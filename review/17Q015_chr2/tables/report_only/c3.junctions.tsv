@@ -1,0 +1,10 @@
+#group	left_end	right_end	set_by	homolog_support
+g06	chain0058-	chain0060-	hic	.
+g06	chain0060+	chain0055-	hic	.
+g06	chain0055+	chain0052-	hic	.
+g06	chain0052+	chain0010+	hic	.
+g06	chain0025-	chain0068-	hic	.
+g11	chain0170+	chain0201-	hic	.
+g11	chain0049+	chain0033+	hic	.
+g11	chain0033-	chain0014-	hic	.
+g11	chain0059+	chain0067+	hic	.

@@ -1,0 +1,8 @@
+#group	left_end	right_end	set_by	homolog_support
+g12	chain0015+	chain0024+	hic	.
+g12	chain0118+	chain0260-	hic	.
+g12	chain0041+	chain0202-	hic	.
+g16	chain0250-	chain0122+	hic	.
+g16	chain0241+	chain0093-	hic	.
+g16	chain0168+	chain0171+	hic	.
+g16	chain0171-	chain0089.g16-	hic	.

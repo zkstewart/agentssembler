@@ -1,0 +1,10 @@
+#group	run	first	last	chains	bp	hic_orientation_llr	hic_position_llr	hic_blind	moved
+g12	1	chain0015+	chain0015+	1	15711499	7168.9	7168.9	no	no
+g12	2	chain0024-	chain0118+	5	11746349	4104.4	4104.4	no	no
+g12	3	chain0260+	chain0041+	14	5936879	134.2	134.2	no	no
+g12	4	chain0202+	chain0185-	14	2536841	0.3	0.3	yes	no
+g16	1	chain0250-	chain0250-	1	128854	0.0	0.0	yes	no
+g16	2	chain0122-	chain0241+	8	1762516	1.2	1.2	yes	no
+g16	3	chain0093+	chain0168+	20	4711119	219.0	-59.7	yes	no
+g16	4	chain0171-	chain0171-	1	202241	0.0	-84.7	yes	no
+g16	5	chain0089.g16+	chain0007-	2	26550604	1931.1	-84.7	yes	no
