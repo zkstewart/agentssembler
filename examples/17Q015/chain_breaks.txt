@@ -1,0 +1,7 @@
+# D04. Chains to break. Fields split by whitespace; anything after the two fields is ignored.
+# chain position reason
+chain0002 16468020 D04 hub: left edge of utg000779l, 2x unique-read core (16.43-16.49 Mb at 110-120x against 1x arms at 60-70x); utg000779l sits in a bubble with the low-depth branch utg000724l-utg000213l-utg000756l
+chain0002 16491751 D04 hub: right edge of utg000779l (core above); freed piece chain0002b to be shared at D14
+chain0100 205657 D04 hub: left edge of utg000599l, 2x unique-read core (160-310 kb at 130-160x unique against arms of 2-6x unique)
+chain0100 317109 D04 hub: right edge of utg000599l; freed piece chain0100b to be shared at D14
+chain0005 155247 D06 HUB: utg000663l (155 kb, 2x unique at 100-160 kb, 140x) at chain0005's start; upstream it forks to chain0163 (g09) and chain0174 (g07), downstream to chain0005 and via utg000930l to chain0003 (g07): both chr3 haplotypes pass through it. Freed hub (chain0005) to be shared at D14

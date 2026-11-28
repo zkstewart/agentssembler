@@ -1,0 +1,16 @@
+#chain	action	value	reason
+# D05, D06, D14. chain<TAB>action<TAB>value<TAB>reason. Actions: group gNN|with:chain, unassigned ., shared cN|with:chain (every haplotype), shared_in with:chain,with:chain (only the haplotypes holding those chains: above ploidy 2, or across a translocation), pair cN|with:chain (sets the chromosome of the chain's group after the edits)
+chain0013	group	with:chain0031	D05 (revised after D11): chain0031 and chain0013 tile end to end on their allele chain0030 (chain0031 covers chain0030 0-4.37 Mb, chain0013 4.30-5.22), so they are one haplotype; chain0013 has a 0.7 Mb allele with chain0030 and cannot share its group
+chain0077	group	with:chain0031	D05 (revised): graph path chain0013 end -> chain8055 -> chain0077 end; allele of chain0061
+chain0019	group	with:chain0030	D05 (revised): graph path chain0043 start -> utg000870l/utg000716l -> chain0019 end; chain0043 sits with chain0030 by graph (bubble utg000255l/utg000665l) and Hi-C (826 vs 27); chain0019 is chain0013's allele over 8.2 Mb. Hi-C 521 to chain0031 vs 88 to chain0030 had misphased it
+chain0061	group	with:chain0030	D05 (revised): graph bubble chain0019 start -> utg000662l/utg000891l -> chain0061 end; allele of chain0077
+chain0008	group	g17	D05: chain0008 (25.2 Mb) is a whole chr6 haplotype: allele of chain0009 over 20.7 Mb, Hi-C flat across groups (60-64/Mb), none special to the chr1 group it was forced into. Moved to g17, emptied when chain0013/0077 leave it
+chain0008	pair	with:chain0009	D05: its group is chain0009's homolog (chr6)
+chain0005	shared	with:chain0003	D14: utg000663l hub freed by the D06 break; both chr3 haplotypes pass through it (chain0163 -> it -> chain0005b; chain0174 -> it -> utg000930l -> chain0003); 2x unique (140x) on the unbroken chain. No interior outside overlaps, so the graph decides
+chain0129	shared	with:chain0107	D14: interior 40.7 kb at 134x (q20 134); both ends link to both chr4-ref groups (chain0107/0199 and chain0122/0237); rescue call fork
+chain0144	shared	with:chain0107	D14: interior 97.6 kb at 140x; one end links to both groups (chain0132, chain0180); rescue call fork
+chain0151	shared	with:chain0046	D14: interior 60.5 kb at 148x; both ends link to both groups (chain0046/0165, chain0049/0201); rescue call fork
+chain0191	shared	with:chain0046	D14: interior 34.3 kb at 153x; ends link to chain0112 and chain0243, one per group; rescue call fork
+chain0231	shared	with:chain0107	D14: interior 17.9 kb at 140x; both ends link to both groups (chain0182/0209, chain0253/0256)
+chain0227	shared	with:chain0107	D14: interior 10.6 kb at 144x, short but both ends link to both groups (chain0100/0225, chain0134/0138); rescue call fork
+chain0100b	shared	with:chain0107	D14: utg000599l core freed at D04; interior 40.5 kb at 148x (q20 148); rescue call fork to c4

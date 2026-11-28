@@ -1,6 +1,6 @@
 # Worked examples
 
-Real hand decisions from 13Q010, WatsonsChoice and Busk, to show the form and the depth of reasoning expected. **Chain names apply to one run only: never copy these into another sample.**
+Real hand decisions from 13Q010, WatsonsChoice, Busk and 17Q015, to show the form and the depth of reasoning expected. **Chain names apply to one run only: never copy these into another sample.**
 
 ## 13Q010 (triploid, 9 chromosomes, 27x per haplotype)
 
@@ -53,3 +53,21 @@ The first genome decided by following the guides, not by replaying earlier decis
 | D12 | A rearrangement on chr8 against the reference, on both haplotypes (high); 2 candidates not supported; 2 size differences | `Busk/sv_calls.tsv` |
 | D13 | The user adopted the rebuild with a code fix (identical end overlaps are graph links), placed chain0099, and closed a chr4_h1 gap through a homozygous path | |
 | | Sites for the human review | `Busk/curation_targets.tsv` |
+
+## 17Q015 (diploid hybrid, 9 chromosomes, 70x per haplotype)
+
+The first build with 0.3.9, adopted as rebuilt with 0.3.10: 18 scaffolds, 621.5 Mb placed, 30 gaps, 48 contigs, contig N50 29.70 Mb, telomeric ends 27 of 36, compleasm complete per set 98.79%, 97.90%. Two problems shaped it: Hi-C phased chr7 wrongly, and chr2's first 9 Mb were misordered on both haplotypes at Hi-C-blind junctions. Both are in [RECORD](../docs/RECORD.md) ("17Q015 (2026-11)", "Homolog-guided ordering at Hi-C-blind junctions").
+
+| Decision | Outcome | File |
+|---|---|---|
+| D01 | `hap_depth` 70, `repeat_depth` 308, `collapsed` true | |
+| D03 | No breaks; 267 joins, the weakest (6 reads) in line with local depth | |
+| D04 | No chimeras; two collapsed hubs broken, each checked in the depth windows. Hi-C allele rescue on (3.7% of chain sequence Hi-C-blind and allele-paired) | `17Q015/chain_breaks.txt` |
+| D05, D06 | Forced to 18 groups from 20 natural clusters: a whole chr6 haplotype had merged into a chr1 group, and chr7 had split. The first chr7 fix was wrong (it put chain0013 with its own allele) and survived to D11; the right edits follow the alleles. A third hub broken after a remap | `17Q015/group_edits.tsv` |
+| D09 | Stage 3 proposed the two chr2 orders (C between D and B on h1; A and D C B flipped on h2): every junction broken had 0 Hi-C cross pairs and no spanning read. Accepted as `order` rows | `17Q015/order_edits.tsv` |
+| D14 | Seven short hubs shared on interior depth; a freed hub core kept on one haplotype to keep its path | `17Q015/group_edits.tsv` |
+| D16, D17 | Two tails kept; one, after the reorder, fills the new C-B gap on chr2_h1 by a graph path. No phase switch | `17Q015/accepted_tails.tsv` |
+| D11, D18 | A gap at a tandem-array end closed by `fill_retry` with `maxTrim=25000` (reads leave the flank 19 kb early); 92 raw q20 reads pass it | `17Q015/fill_retry.tsv` |
+| D12 | 2 high and 4 medium haplotype-specific inversions; one (chr2_h2, 0.96 Mb) inside one homolog alignment, found only from the reference candidates. The chr2 block order resolved; the four homolog-set junctions undetermined for SVs | `17Q015/sv_calls.tsv` |
+| D13 | The user adopted the 0.3.10 rebuild as built. chain0062, a telomeric satellite at the bare chr2_h1 start, left unplaced: raw reads could not choose it | |
+| | Sites for the human review | `17Q015/curation_targets.tsv` |

@@ -316,7 +316,7 @@ def main():
 
     # Stage 3 (--alleleBlocks). Where Hi-C cannot see a junction between runs, or the runs themselves, the homologs' graph-joined sequence
     # may propose the order; D09 accepts a proposal as order edits. The rules came from the 17Q015 chr2 case, two external reviews and
-    # synthetic inversions on 17Q015 and a triploid (review/17Q015_chr2 on the review branch):
+    # synthetic inversions on 17Q015 and a triploid (review/17Q015_chr2):
     #  - only runs with less than --maxInformative of their bp in unique (unshared) informative chains move: Hi-C can see the others,
     #    and their own pairs cannot be trusted to protect a real inversion whose breakpoints Hi-C cannot map (on the triploid a 3.2 Mb
     #    run with 6152 own pairs had no orientation signal once 500 kb at each breakpoint was masked); the chr2 runs are 0-10%;

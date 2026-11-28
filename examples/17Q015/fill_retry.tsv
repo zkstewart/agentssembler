@@ -1,0 +1,2 @@
+#scaffold	minMapq	reason
+chr9_h1	20 maxTrim=25000	D11: chr9_h1:15953174 had 25 unique spanning reads but local_realign_failed, because the reads leave the left flank a median 18953 bp before the gap (past the default maxTrim of 2000). A trial with maxTrim 25000 gave reads_overlap, with 17 of 25 reads agreeing at identity 1.0, trimming 18953 bp left and 11065 bp right. The scaffold's other gaps stayed no_span

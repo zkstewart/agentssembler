@@ -24,7 +24,7 @@ Other documents name these genomes rather than count them.
 | GammaCitrus | 2, 9 | – | true | Tangles, TTT and lost-route forks | Kept outside the repository (confidential) |
 | irma | – | – | – | Hi-C density only ([SETTINGS](SETTINGS.md)) | – |
 | 292 | 2, 9 | 84x | true | Hi-C allele rescue, collapsed hubs, unlocalized scaffolds, genes on the unitigs | Not yet adopted |
-| 17Q015 | 2, 9 | 70x | true | A chromosome Hi-C phased wrongly (three clusters for one chromosome); group edits checked against alleles. Then homolog-guided ordering where Hi-C is blind (0.3.10): the adopted build | Adopted 2026-11-29 (Trial 4) |
+| 17Q015 | 2, 9 | 70x | true | A chromosome Hi-C phased wrongly (three clusters for one chromosome); group edits checked against alleles. Then homolog-guided ordering where Hi-C is blind (0.3.10): the adopted build | [`examples/17Q015`](../examples/README.md) |
 
 All are citrus, so the findings are evidence, not laws.
 
