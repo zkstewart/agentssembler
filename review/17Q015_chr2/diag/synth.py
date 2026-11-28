@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Synthetic SV tests for hic_order stage 3 on 17Q015's real stage 09 inputs (read only; writes OUT only).
+"""Synthetic SV tests for hic_order stage 3 on a work directory's real stage 09 inputs (read only; writes OUT only).
   invert: the homolog's allele blocks of TARGET are strand-flipped, so the homolog says TARGET is inverted on this haplotype
           (a real inversion that Hi-C can see in TARGET's own pairs).
   eject:  TARGET's allele blocks are deleted, so it lifts nowhere (a haplotype-specific insertion); its neighbours still lift.
 Measured pairs with an end within MASK bp of TARGET's ends or of its neighbours' facing ends are removed (breakpoints in satellite or
 collapsed sequence, so the junctions are blind and only the veto can protect), and a fraction KEEP of TARGET's remaining pairs to other
 chains is kept (power).
-Usage: SYNTH_CALIB=calibration.tsv synth.py OUT MODE GROUP TARGET[,TARGET2..] MASK KEEP [extra hic_order args]
-(the calibration is hic_calibrate.py's output for 17Q015)"""
+Usage: SYNTH_WORK=workdir SYNTH_CALIB=calibration.tsv [SYNTH_MINWITHIN=366] synth.py OUT MODE GROUP TARGET[,TARGET2..] MASK KEEP [extra hic_order args]
+(the calibration is hic_calibrate.py's output for that work directory; SYNTH_MINWITHIN its min_within setting)"""
 import sys, gzip, random, os, subprocess
 OUT, MODE, G, TGT, MASK, KEEP = sys.argv[1:7]; extra = sys.argv[7:]
 TGT = TGT.split(","); MASK = int(MASK); KEEP = float(KEEP)
-W = "/home/stewarz2/research/genomes/17Q015/agentssembler_workdir"; D = W + "/12_shared"
+W = os.environ.get("SYNTH_WORK") or sys.exit("set SYNTH_WORK to the work directory"); D = W + "/12_shared"
+MINW = os.environ.get("SYNTH_MINWITHIN", "366")
 CALIB = os.environ.get("SYNTH_CALIB") or sys.exit("set SYNTH_CALIB to a hic_calibrate.py output")
 os.makedirs(OUT, exist_ok=True)
 L = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(D + "/chains.fasta.fai")}
@@ -52,9 +53,9 @@ with open(W + "/10_groups/alleles.blocks.tsv") as fh, open(OUT + "/alleles.block
         o.write("\t".join(s) + "\n")
 grp = [l for l in open(D + "/by_chrom/" + next(f for f in os.listdir(D + "/by_chrom") if f.endswith(".groups.tsv") and any(l.split("\t")[2].strip() == G for l in open(D + "/by_chrom/" + f) if l[0] != "#")))]
 open(OUT + "/groups.tsv", "w").writelines(grp)
-cmd = ["python3", "/home/stewarz2/github/agentssembler_review/scripts/hic_order.py", OUT + "/groups.tsv", OUT + "/pairs.tsv.gz," + D + "/pairs.rescue_order.tsv.gz",
+cmd = ["python3", "/home/stewarz2/github/agentssembler_review/scripts/hic_order.py", OUT + "/groups.tsv", OUT + "/pairs.tsv.gz" + ("," + D + "/pairs.rescue_order.tsv.gz" if os.path.exists(D + "/pairs.rescue_order.tsv.gz") else ""),
        D + "/chains.fasta.fai", OUT + "/order.tsv", "--endLinks", D + "/order_links.tsv", "--linkBonus", "20000", "--telomeres", D + "/telomeres.tsv",
-       "--stats", D + "/chain_stats.tsv", "--minWithin", "366", "--decayIn", D + "/by_chrom/decay.tsv", "--decayNorm", "--alleleBlocks", OUT + "/alleles.blocks.tsv",
+       "--stats", D + "/chain_stats.tsv", "--minWithin", MINW, "--decayIn", D + "/by_chrom/decay.tsv", "--decayNorm", "--alleleBlocks", OUT + "/alleles.blocks.tsv",
        "--repeat", W + "/10_groups/chain_repeat.tsv", "--calibration", CALIB, "--runsOut", OUT + "/runs.tsv", "--junctionsOut", OUT + "/junctions.tsv",
        "--proposalsOut", OUT + "/proposals.tsv"] + extra
 with open(OUT + "/log", "w") as lg: subprocess.run(cmd, stderr=lg, check=True)

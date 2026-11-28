@@ -114,6 +114,8 @@ def main():
     p.add_argument("--proposalsOut", help="stage 3 proposals: per group, the order before and after, each changed junction and the veto terms")
     p.add_argument("--orderIn", help="an order.tsv to start stage 3 from, skipping the stage 1 and 2 search (tests)")
     p.add_argument("--depth2Max", type=int, default=8, help="groups with at most this many breakable blocks also try every pair of moves")
+    p.add_argument("--maxInformative", type=float, default=0.5, help="stage 3 moves only runs with less than this fraction of their bp in "
+                   "unique (unshared) chains at or above --minWithin: a run Hi-C can see is never moved on homolog evidence")
     p.add_argument("--homWindow", type=int, default=300000, help="bp at a run end lifted to the homolog, walking into the run past short chains")
     p.add_argument("--homMaxDist", type=int, default=1000000, help="two run ends support a junction when they lift this close in one homolog run")
     a = p.parse_args()
@@ -342,7 +344,9 @@ def main():
     #  - the veto: each moved run's own measured pairs, conditional on their count (one free scale per moved run, and per pair of moved
     #    runs, so a shorter order scores no better for being shorter), length-normalised decay plus fixed background from --calibration
     #    (shared chains use 1x per-copy coverage from --stats and per-chromosome bg_hom); a run whose own terms lose more than --vetoLLR
-    #    with Vuong z-score below -(--vetoZ), or all terms together, drops the move.
+    #    with Vuong z-score below -(--vetoZ), or all terms together, drops the move;
+    #  - a run with --maxInformative or more of its bp in unique informative chains is never moved: the veto cannot protect a run whose
+    #    orientation evidence sits in breakpoint regions Hi-C cannot map (a synthetic inversion on the triploid test genome).
     # Link and telomere terms must not drop. Moves are proposals unless --applyHomolog.
     base = lambda c: c.split(".")[0]
     shared_groups = collections.defaultdict(set)
@@ -563,7 +567,7 @@ def main():
     def fmt_term(n_, v, K, var, compact=False):
         z = f",z={v / math.sqrt(var):+.1f}" if var > 0 else ""
         return f"{n_}={v:+.1f}(n={K}{z})" if compact else f"{n_} {v:+.1f} (n={K}{z})"
-    final = {}; moved = {}; PROP = {}; alarms = []; RU_g = [None]; nveto = collections.Counter()
+    final = {}; moved = {}; PROP = {}; alarms = []; RU_g = [None]; nveto = collections.Counter(); nvis = collections.Counter()
     for g in sorted(res):
         R = RU[g]; arr0 = [(k, False) for k in range(len(R))]; arr = arr0; RU_g[0] = R
         mat = lambda arr: [x for k, f in arr for x in (flipr(R[k]) if f else R[k])]
@@ -574,6 +578,11 @@ def main():
         # runs (excluded from stage 1 and dropped in greedily by stage 2) are exempted so they cannot deadlock a blind-region fix.
         nolift = {k for k in range(len(R)) if not lift_run(g, k, "start") and not lift_run(g, k, "end")} if a.alleleBlocks else set()
         lowruns = {k for k, r in enumerate(R) if all(c in lowinfo for c, _ in r)}
+        # Runs Hi-C can see stay where Hi-C put them. On 17Q015 the chr2 runs stage 3 moves are 0-10% unique informative sequence;
+        # every synthetic inversion target was 100%, and on a triploid one (3.2 Mb, 6152 own pairs) had no orientation signal left
+        # once 500 kb at each breakpoint was masked, so the veto could not keep it: the run's own informativeness has to gate the move.
+        infofrac = {k: sum(L[c] for c, _ in r if c not in lowinfo and "." not in c) / max(1, sum(L[c] for c, _ in r)) for k, r in enumerate(R)}
+        visible = {k for k in range(len(R)) if infofrac[k] >= a.maxInformative}
         keep_side = {k for k in nolift if k not in lowruns or sum(L[c] for c, _ in R[k]) >= 500_000}
         def keeps_sides(arr0, t):
             for tt in (t, [(k, not f) for k, f in reversed(t)]):
@@ -643,6 +652,9 @@ def main():
                         continue
                     created = [Jt[k] for k in Jt if k not in J0]; ok = True
                     M = lcs_moved(arr0, t)
+                    if M & visible:
+                        if dbg: print(f"# DEBUG {g} {t} {ht}: moves a run Hi-C can see {sorted(k+1 for k in M & visible)}", file=sys.stderr)
+                        nvis[g] += 1; continue
                     if not keeps_sides(arr0, t):
                         if dbg: print(f"# DEBUG {g} {t} {ht}: a run with no homolog lift changes sides", file=sys.stderr)
                         continue
@@ -675,6 +687,7 @@ def main():
         use_arr = PROP[g]["to"] if (g in PROP and a.applyHomolog) else arr0
         final[g] = mat(use_arr); moved[g] = PROP[g]["moved"] if g in PROP else set()
     for m in alarms: print(m, file=sys.stderr)
+    for g, n in sorted(nvis.items()): print(f"# {g}: {n} homolog-supported candidate orders would move a run Hi-C can see (>= --maxInformative); not proposed", file=sys.stderr)
     for g, n in sorted(nveto.items()): print(f"# {g}: Hi-C vetoed {n} homolog-supported candidate orders (the first is above)", file=sys.stderr)
 
     out = open(a.out, "w")

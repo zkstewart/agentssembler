@@ -872,7 +872,7 @@ class T(unittest.TestCase):
     # hic_order stage 3 on a synthetic diploid: group gA (chains a*, no links) and its homolog gB (chains b*, one graph-joined run),
     # allele blocks a_i <-> b_i. Pairs are drawn from gA's true layout with contact ~ 1/s; none within 500 kb of gA's junctions, so
     # every gA junction is Hi-C-blind and only the homolog and the veto decide.
-    def _stage3(self, d, truth, start, homolog, alleles, n=60000, keep=None):
+    def _stage3(self, d, truth, start, homolog, alleles, n=60000, keep=None, extra=("--maxInformative", "1.01")):
         L = {c: 2_000_000 for c, _ in truth}; L.update({c: 2_000_000 for c in homolog})
         rng = np.random.default_rng(7); pos = {}; p = 0
         for c, o in truth: pos[c] = (p, o); p += L[c] + 20000
@@ -897,7 +897,7 @@ class T(unittest.TestCase):
         open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\nbg_inter\t0\nbg_hom\t0\n")
         r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000", "--minLen", "1000",
                 "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop",
-                "--junctionsOut", f"{d}/junc")
+                "--junctionsOut", f"{d}/junc", *extra)
         self.assertEqual(r.returncode, 0, r.stderr)
         P = [l.rstrip("\n").split("\t") for l in open(f"{d}/prop") if l[0] != "#"]
         return P, r.stderr
@@ -916,6 +916,13 @@ class T(unittest.TestCase):
             truth = [("a1", "+"), ("a2", "-"), ("a3", "+")]
             P, err = self._stage3(d, truth, truth, ["b1", "b2", "b3"], [(f"a{i}", f"b{i}", "+") for i in range(1, 4)])
             self.assertEqual(P, [], err); self.assertIn("Hi-C vetoes", err)
+    def test_stage3_never_moves_a_run_hic_can_see(self):
+        # the inversion of test_stage3_keeps_inversion_hic_sees with the informativeness gate on (every chain informative): no proposal,
+        # and the reason is the gate, before any veto is computed
+        with tempfile.TemporaryDirectory() as d:
+            truth = [("a1", "+"), ("a2", "-"), ("a3", "+")]
+            P, err = self._stage3(d, truth, truth, ["b1", "b2", "b3"], [(f"a{i}", f"b{i}", "+") for i in range(1, 4)], extra=())
+            self.assertEqual(P, [], err); self.assertIn("would move a run Hi-C can see", err); self.assertNotIn("Hi-C vetoes", err)
     def test_stage3_no_ejection(self):
         # a2 is an insertion on gA (no allele) between a1 and a3, which the homolog joins directly: moving a2 to the end would join a1|a3
         # with support, but only by leaving a2 at a junction nothing supports, and a2's side gains nothing
@@ -941,7 +948,7 @@ class T(unittest.TestCase):
                     for pos in (100_000, 1_900_000):
                         for k in range(78): fh.write(f"{c}\t{pos}\t{c}\t{pos + 1000 + k}\n")
             r = run("hic_order.py", f"{d}/g", f"{d}/p1.gz", f"{d}/fai", f"{d}/out1", "--endLinks", f"{d}/links", "--linkBonus", "20000",
-                    "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop1")
+                    "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop1")
             self.assertEqual(r.returncode, 0, r.stderr)
             P1 = [l.rstrip("\n").split("\t") for l in open(f"{d}/prop1") if l[0] != "#"]
             self.assertEqual(len(P1), 1, r.stderr)
@@ -952,7 +959,7 @@ class T(unittest.TestCase):
                         for k in range(175): fh.write(f"{c}\t{pos}\t{c}\t{pos + 1000 + k}\n")
                 fh.write("a1\t1900000\ta2\t1900000\n")
             r = run("hic_order.py", f"{d}/g", f"{d}/p2.gz", f"{d}/fai", f"{d}/out2", "--endLinks", f"{d}/links", "--linkBonus", "20000",
-                    "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop2")
+                    "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop2")
             self.assertEqual(r.returncode, 0, r.stderr)
             P2 = [l.rstrip("\n").split("\t") for l in open(f"{d}/prop2") if l[0] != "#"]
             self.assertEqual(P2, [], r.stderr)
@@ -963,7 +970,7 @@ class T(unittest.TestCase):
                         for k in range(700): fh.write(f"{c}\t{pos}\t{c}\t{pos + 1000 + k}\n")
                 for k in range(220): fh.write(f"a1\t1900000\ta2\t{1900000 + k}\n")
             r = run("hic_order.py", f"{d}/g", f"{d}/p3.gz", f"{d}/fai", f"{d}/out3", "--endLinks", f"{d}/links", "--linkBonus", "20000",
-                    "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop3")
+                    "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop3")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([l for l in open(f"{d}/prop3") if l[0] != "#"], [], r.stderr)
     def test_stage3_shared_cov_and_hombg(self):
@@ -999,7 +1006,7 @@ class T(unittest.TestCase):
                     for _ in range(500): fh.write(f"a3\t{b * 1_000_000 + 500_000}\tu_other\t1000\n")
             r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000",
                     "--minLen", "1000", "--minPairs", "1", "--stats", f"{d}/st", "--minWithin", "100", "--orderIn", f"{d}/o",
-                    "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop")
+                    "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop")
             self.assertEqual(r.returncode, 0, r.stderr)
             P = [l.rstrip("\n").split("\t") for l in open(f"{d}/prop") if l[0] != "#"]
             self.assertEqual(len(P), 1, r.stderr); self.assertIn("z=", P[0][5])
@@ -1025,7 +1032,7 @@ class T(unittest.TestCase):
                 for _ in range(112): fh.write("a2\t600000\ta3\t1400000\n")   # closer when a2 is '-'
                 for _ in range(95):  fh.write("a2\t1400000\ta3\t1400000\n")  # closer when a2 is '+'
             base_args = [f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000",
-                         "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab",
+                         "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01",
                          "--calibration", f"{d}/cal", "--vetoLLR", "5.0"]
             r_z2 = run("hic_order.py", *base_args, "--vetoZ", "2.0", "--proposalsOut", f"{d}/prop_z2")
             r_z0 = run("hic_order.py", *base_args, "--vetoZ", "0", "--proposalsOut", f"{d}/prop_z0")
@@ -1051,7 +1058,7 @@ class T(unittest.TestCase):
                     for k in range(500): fh.write(f"a3\t{600_000 + k}\ta3\t{700_000 + k}\n")
                 r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000",
                         "--minLen", "1000", "--minPairs", "1", "--stats", f"{d}/st", "--minWithin", "300", "--orderIn", f"{d}/o",
-                        "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop")
+                        "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop")
                 self.assertEqual(r.returncode, 0, r.stderr)
                 P = [l for l in open(f"{d}/prop") if l[0] != "#"]
                 self.assertEqual(len(P), want_prop, (low_len, r.stderr))
@@ -1071,7 +1078,7 @@ class T(unittest.TestCase):
             with gzip.open(f"{d}/p.gz", "wt") as fh:
                 for k in range(200): fh.write(f"a1\t{600_000 + k}\ta1\t{700_000 + k}\n")
             r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000",
-                    "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal",
+                    "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01", "--calibration", f"{d}/cal",
                     "--proposalsOut", f"{d}/prop", "--junctionsOut", f"{d}/junc")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([l for l in open(f"{d}/prop") if l[0] != "#"], [], r.stderr)

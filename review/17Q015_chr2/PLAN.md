@@ -153,3 +153,77 @@ The reviewer's commit `00ec2a0` was checked against [REVIEW_2.md](REVIEW_2.md), 
 - **The exemption from `keeps_sides`:** low-information runs under 500 kb with no lift are now exempt. No 17Q015 case needed it. It relaxes the ejection guard for small satellites, so any proposal that moves such a run should be listed at D09; check this on 13Q010.
 - **The Vuong variance:** it treats pairs as independent. Clustered pairs make |z| too large, so the gate is closer to `--vetoZ 0` and errs toward protecting.
 - **Trial 4 naming:** REVIEW_2's Trial 4 says "through 13_validate". The stages are 13_rawreads and 15_validate, and D12 follows 15.
+
+### `--decayNorm` as default: tested on both genomes (2026-11-29)
+
+**Determinism:** without `--decayNorm`, the branch's `hic_order.py` reproduces all 27 live 13Q010 groups exactly, and all 18 live 17Q015 groups (Trial 1).
+
+**Orders with `--decayNorm`:** 41 of 45 groups are identical. The 4 that change all change at Hi-C-blind placements:
+
+| genome | group | change | reference check (diagnostic only) |
+|---|---|---|---|
+| 13Q010 | g12 | chain0124 moves to the far end; it is low-information, and its pairs are spread evenly along chain0017 with contacts to other chromosomes, so its position is not in its Hi-C; position LLR 303.6 → 0.6 | neutral (no reference hits) |
+| 17Q015 | g04 | satellite chain0035 flips | neutral |
+| 17Q015 | g12 (chr2_h1) | C flips in place | worse: up/down 1/32 → 14/19 |
+| 17Q015 | g16 (chr2_h2) | B joins A (a correct adjacency) | slightly better: 5/26 → 4/27 |
+
+**Stage 3 proposals are identical under either curve on both genomes.** On 17Q015 both curves give the hand-derived chr2 order. On 13Q010 neither proposes anything. (Stage 3's veto always uses the normalised curve.)
+
+**Verdict: don't make `--decayNorm` the default for stages 1 and 2.**
+- The model fix is real: it matches the confirmed neighbour's contact gradient.
+- But it changes only placements Hi-C can't see, with no net gain on two genomes: one better, one worse, two neutral.
+- Stage 3 now decides those placements.
+- Changing the default would disturb comparisons with recorded builds for no measured benefit.
+- It stays an option. Its evidence goes to IMPROVING, to revisit with a count-based Hi-C model.
+
+### 13Q010 Trial 2: stage 3 proposals (2026-11-29)
+
+**Inputs:** everything stage 09 needs is still present after the cleanup (pairs, chain stats, allele blocks, decay histogram, orders). Nothing had to be regenerated.
+
+**Calibration** (`hic_calibrate.py`):
+- linked-junction ratio q10 / q50 / q90: 0.040 / 0.081 / 0.159 (77 junctions), about 4× 17Q015's;
+- `bg_inter`: 1.7% / 5.4% / 10.2% / 19.5% of cis contact at 1 / 5 / 10 / 20 Mb.
+
+**There are no shared copies at ploidy 3** (no '.' chains). So the dosage-2 shared-chain test in REVIEW_2's 13Q010 Trial 3 can't be run on this data.
+
+**Result:**
+- No proposals, under either curve.
+- Of 36 Hi-C-set junctions, 4 are blind, and none of those has homolog support.
+- No depth-2 alarm.
+- No large low-information run blocks anything.
+
+**Contradiction alarms:**
+- **g22 (chr1_h2) `chain0134|chain0010`:** Hi-C confirms the junction (219 cross pairs). g21 agrees: its ends lift 45 kb apart, facing each other. g23 contradicts by orientation: chain0010's start lifts facing away, about 150 kb from chain0134's end. This is the same-run rule, not the interrupted-run rule. Stage 3 rightly doesn't act. It is a possible small inversion near the start of chr1 on h3 relative to h1/h2, and it isn't in 13Q010's `sv_calls.tsv`.
+- **g21 `chain0141|chain0178`:** Hi-C confirms it (35 cross pairs), and **both** other homologs contradict it. No alarm fires, because the alarm needs one homolog to agree. **The D09/D12 report should list every contradicted junction, not only the disagreements.**
+
+### 13Q010 Trial 3: triploid synthetic inversions, with both homologs collinear (2026-11-29)
+
+Before the informativeness gate (veto 5, z 2, 500 kb breakpoint masks):
+
+| run | size | own pairs: veto (outcome) |
+|---|---|---|
+| chain0075 | 3.76 Mb | 7835: −147 kept; 780: −22 kept; 249: −4.8 **flipped**; 80: **flipped** |
+| chain0081 | 3.36 Mb | 6746: −333; 677: −31; 218: −8.5 (all kept); 78: +0.4 **flipped** |
+| chain0112 | 2.08 Mb | 3054: −23 kept; 311: −3.8 **flipped**; 91, 41: **flipped** |
+| chain0086 | 3.17 Mb | 6152: **+22.0 (z +1.4) flipped**; at every fraction, **flipped** |
+
+- **The veto is weaker per pair on 13Q010:** −0.008 to −0.05 per pair, against −0.08 to −0.11 on 17Q015.
+- **chain0086 can't be protected by its pairs at all.** Unmasked, its Hi-C-only orientation LLR is 499, with 193 and 148 cross pairs at its junctions. Once 500 kb at each breakpoint is masked, its remaining pairs have the same profile toward partners on both sides: they peak 1.6–2.6 Mb along the chain. So the interior carries no orientation signal, and even the pair-only score prefers the flip (−197).
+- **Protection depends on the run's interior gradient, not only its pair count.**
+- **The masks matter:** with 100 kb masks, or none, the junctions keep their cross pairs, stay unbreakable, and no move is proposed.
+
+### Informativeness gate: `--maxInformative 0.5` (2026-11-29)
+
+**The rule:** stage 3 never moves a run with half or more of its bp in unique (unshared) chains at or above `--minWithin`.
+- **chr2's moved runs** have 0% (chr2_h1 C), 10% (chr2_h2 D C B) and 0% (A) unique informative bp.
+- **Every synthetic target** on both genomes is 100%.
+- This matches the original brief: homolog evidence acts only where Hi-C can't see the runs.
+
+**With the gate on:**
+- the 17Q015 chr2 proposals are unchanged (both curves);
+- 13Q010 has no proposals and the same alarm;
+- **none of the 28 synthetic inversions** (12 on 17Q015, 16 on 13Q010, all fractions) is proposed, and each log reports "would move a run Hi-C can see".
+
+**Tests:** the unit tests turn the gate off where they test later rules (`--maxInformative 1.01`). A new test, `test_stage3_never_moves_a_run_hic_can_see`, checks the gate itself. 69 pass and 1 is skipped.
+
+**What the gate gives up:** a real inversion of a run made mostly of low-information sequence still depends on the veto, which can't see it either. Such SVs are undetectable by Hi-C in any case, and every homolog-set junction is listed for D12.
