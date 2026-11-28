@@ -6,12 +6,13 @@
 Measured pairs with an end within MASK bp of TARGET's ends or of its neighbours' facing ends are removed (breakpoints in satellite or
 collapsed sequence, so the junctions are blind and only the veto can protect), and a fraction KEEP of TARGET's remaining pairs to other
 chains is kept (power).
-Usage: synth.py OUT MODE GROUP TARGET[,TARGET2..] MASK KEEP [extra hic_order args]"""
+Usage: SYNTH_CALIB=calibration.tsv synth.py OUT MODE GROUP TARGET[,TARGET2..] MASK KEEP [extra hic_order args]
+(the calibration is hic_calibrate.py's output for 17Q015)"""
 import sys, gzip, random, os, subprocess
 OUT, MODE, G, TGT, MASK, KEEP = sys.argv[1:7]; extra = sys.argv[7:]
 TGT = TGT.split(","); MASK = int(MASK); KEEP = float(KEEP)
 W = "/home/stewarz2/research/genomes/17Q015/agentssembler_workdir"; D = W + "/12_shared"
-T = "/tmp/claude-1000/-home-stewarz2-research-genomes-292/92fb7f42-8df5-4ca6-a107-1fdf169b17ff/scratchpad/trials"
+CALIB = os.environ.get("SYNTH_CALIB") or sys.exit("set SYNTH_CALIB to a hic_calibrate.py output")
 os.makedirs(OUT, exist_ok=True)
 L = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(D + "/chains.fasta.fai")}
 O = [l.rstrip("\n").split("\t") for l in open(D + "/order.tsv") if l.split("\t")[0] == G and l.split("\t")[1] != "."]
@@ -54,7 +55,7 @@ open(OUT + "/groups.tsv", "w").writelines(grp)
 cmd = ["python3", "/home/stewarz2/github/agentssembler_review/scripts/hic_order.py", OUT + "/groups.tsv", OUT + "/pairs.tsv.gz," + D + "/pairs.rescue_order.tsv.gz",
        D + "/chains.fasta.fai", OUT + "/order.tsv", "--endLinks", D + "/order_links.tsv", "--linkBonus", "20000", "--telomeres", D + "/telomeres.tsv",
        "--stats", D + "/chain_stats.tsv", "--minWithin", "366", "--decayIn", D + "/by_chrom/decay.tsv", "--decayNorm", "--alleleBlocks", OUT + "/alleles.blocks.tsv",
-       "--repeat", W + "/10_groups/chain_repeat.tsv", "--calibration", T + "/calib_norm.tsv", "--runsOut", OUT + "/runs.tsv", "--junctionsOut", OUT + "/junctions.tsv",
+       "--repeat", W + "/10_groups/chain_repeat.tsv", "--calibration", CALIB, "--runsOut", OUT + "/runs.tsv", "--junctionsOut", OUT + "/junctions.tsv",
        "--proposalsOut", OUT + "/proposals.tsv"] + extra
 with open(OUT + "/log", "w") as lg: subprocess.run(cmd, stderr=lg, check=True)
 print(OUT, f"pairs kept {nkept} dropped {ndrop}")

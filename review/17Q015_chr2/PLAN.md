@@ -131,3 +131,25 @@ The suite passes: 62, with 1 skipped.
 - a report.py table;
 - docs (D09, D12, IMPROVING, RECORD);
 - the user's choice of veto threshold, shared-pair rule and whether `--decayNorm` is on by default.
+
+### Review 2 checked (2026-11-29)
+
+The reviewer's commit `00ec2a0` was checked against [REVIEW_2.md](REVIEW_2.md), the stage 06 and 08 scripts, and reruns.
+
+- **Tests:** 68 pass and 1 is skipped. `gen_scripts_doc.py --check` passes.
+- **Shared-chain coverage:** `12_shared/chain_stats.tsv` rows for shared copies are copies of the pre-split `10_groups/chain_stats.tsv` row (made from `12_broken` pairs). So `trans_per_mb × L / dosage` is the right per-copy target.
+- **Trial 2:** reproduced exactly with `calib_v2.tsv` (per-group `bg_hom`, g12/g16 3.55e-18, g14 6.83e-18):
+  - only chr2 gets proposals, with the same junctions as before (same checksum), and there are no alarms;
+  - g12 C: +33.3 (n=223, z=+4.7);
+  - g16: −5.0 (n=674, z=−0.9) and +41.5 (n=308, z=+6.7);
+  - live decay: +37.1; and −0.8, +43.6, +30.1.
+- **Trial 3:** the inversions reproduce the reviewer's table to 0.1. `--vetoZ 2` and `--vetoZ 0` give the same outcome in all 12 cases. The protection floor at `--vetoLLR 5` is chain0031 ≥ 86 own pairs, chain0033 ≥ 113, chain0044 ≥ 202.
+- **`diag/synth.py`:** now takes the calibration from `SYNTH_CALIB`, and `run_s3.sh` no longer names a scratch path.
+
+**Notes from the check** (none blocks the plan):
+- **`pcdf`:** it returns 1.0 for k ≥ λ, so it is a lower-tail test helper, not a CDF. That is safe for its one use (< 0.01).
+- **Pruning in `moves()`:** it also drops two-step paths that break and then restore an unbreakable junction, so "100% of candidates" isn't strictly true. The final filters are unchanged.
+- **The interrupted-run contradiction:** it applies at every ploidy, not only at 3 or more. It is conservative where a homolog run continues into sequence missing on this haplotype.
+- **The exemption from `keeps_sides`:** low-information runs under 500 kb with no lift are now exempt. No 17Q015 case needed it. It relaxes the ejection guard for small satellites, so any proposal that moves such a run should be listed at D09; check this on 13Q010.
+- **The Vuong variance:** it treats pairs as independent. Clustered pairs make |z| too large, so the gate is closer to `--vetoZ 0` and errs toward protecting.
+- **Trial 4 naming:** REVIEW_2's Trial 4 says "through 13_validate". The stages are 13_rawreads and 15_validate, and D12 follows 15.
