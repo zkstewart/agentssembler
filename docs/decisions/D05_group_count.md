@@ -22,6 +22,8 @@
 
 **An allopolyploid entered as twice the chromosomes at ploidy 2** ([SETTINGS](../SETTINGS.md)) has homeologs that also align. Pairing counts each alignment's bp times (1 - divergence)^10, so a homolog at 1% outranks a homeolog at 8% of the same length by about two to one. Check the `next best for either` figure on each `pair` line: if it is close to the pair's own, the subgenomes are too similar for this to separate, and the pairs need another test before ordering.
 
+**A chromosome in three clusters** is the cause when the merge scores fall just above the target, not at it, and the forced merges join chromosomes. See the section below.
+
 **The expected number itself may be wrong.** Chromosome number from a reference is an assumption. If the data keep disagreeing, tell the user.
 
 **Changing settings:** edit `settings` in `WORK/config.yaml`, then `reset 07_group`.
@@ -29,3 +31,21 @@
 ## Genes in the groups, and the rescue preview
 
 `10_groups/genes_placed.txt` (with genes on the unitigs) counts genes short of a full set of copies in the groups, and those an unassigned chain carries. With `hic_allele_rescue` off, `10_groups/rescue_preview.txt` and the same file say what the rescue would place and how many short genes it would make whole. If that is many and D04 did not consider it, turn it on now: record D05 with `--set hic_allele_rescue=true` and `agentssembler reset WORK 07_group --keepDecision`. Stages 05-06 have already made its pairs.
+
+## A chromosome in three clusters
+
+Grouping never puts a chain in a group that holds its allele. So when Hi-C puts one large chain with the wrong haplotype, its allele on that haplotype has nowhere to go and stays alone. Hi-C then reaches one cluster more than the target. Forcing the target merges the cheapest pair left, which can be two chromosomes. On 17Q015, Hi-C put chr7's chain0019 (13 Mb) with the wrong haplotype. Its allele chain0013 (16.7 Mb) then conflicted with both chr7 clusters, so the merge scores fell from 184 to 76.6 at 19 clusters. The forced merge joined chain0008, which is all of chr6_h2 in one chain, to a chr1 group at background Hi-C. Moving chain0008 back was right. Joining the orphan to the cluster it had most Hi-C with was wrong: I did that first, and it built a chr7_h1 with a 16.7 Mb block reversed and a chr7_h2 holding 0.9 Mb of both haplotypes ([RECORD](../RECORD.md#17q015-2026-11)).
+
+**Signals:**
+- `hic_group.log`: one chromosome in three clusters, a pair line whose `next best for either` is close to its own allelic bp (chr7: 7.6 against 8.4 Mb), and `WARNING: unpaired group` lines.
+- Later, the same fault shows as a scaffold inverted against its homolog over a large block, a Hi-C junction between two chains that are alleles, or gap-edge reads running into the homolog's scaffold.
+
+**Find the misphased chain from the alleles and the graph, not from Hi-C counts.** Hi-C between near-identical alleles is muddied: on 17Q015 one count (chain0019 to chain0031, 521 against 88 to chain0030) put chain0019 on the wrong haplotype, while every allele and graph signal agreed on the other.
+
+1. **Tile the orphan's alleles.** List its allele blocks along the orphan (`10_groups/alleles.blocks.tsv`, sorted by position on it). The other haplotype then reads off end to end. Along chain0013: chain0030's end (0-0.94 Mb), all of chain0043 (0.94-3.40 Mb), chain0019 (3.47-16.3 Mb) and chain0061 (16.4-16.7 Mb). Each chain that tiles the orphan belongs to the opposite haplotype from it, and from each other chain's allele.
+2. **Tile the neighbours the same way.** Two chains that each align to one stretch of a third, meeting end to end, are consecutive on one haplotype. chain0031 covers chain0030 from 0 to 4.37 Mb and chain0013 covers it from 4.30 Mb, so chain0031 and chain0013 are one haplotype and chain0030 is the other.
+3. **Follow the graph between the chromosome's chain ends,** including through connector chains (`chain8xxx`, `12_broken/connector_chains.tsv`) and bubbles of two unitigs. `10_groups/end_links.tsv` lists only direct links, so read the GFA `L` lines for the end unitigs. On 17Q015 every join of the true haplotype was a graph path: chain0030 to chain0043 through the bubble utg000255l/utg000665l, chain0043 to chain0019 through utg000870l/utg000716l, and chain0019 to chain0061 through a bubble. chain0013's start and chain0031's start had no links, the expected Hi-C gap.
+4. **Write the phasing that breaks no allele conflict and keeps every graph path within one haplotype,** then move the chains that make it, even large ones. On 17Q015 these were chain0019 and chain0061 to chain0030's group, and chain0013 and chain0077 to chain0031's. chain0043 stayed where Hi-C had put it.
+5. **Check before running.** `08_bridges` writes `10_groups/final.edit_conflicts.tsv` and raises an alarm when an edit puts a chain with its own allele. After the edit, the graph links of step 3 should be in-group bridges (`12_shared/graph.bridges.tsv`), the homolog direction should agree, and the reference should no longer show the block. The reference only says where to look, and here it agreed only after the fix.
+
+A graph path between two chains does not decide their haplotype alone: in near-identical haplotypes both alleles can link. It decides here because it agrees with the allele tiling. If the two disagree, take the case to the user at D13 rather than editing.

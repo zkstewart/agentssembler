@@ -24,6 +24,7 @@ Other documents name these genomes rather than count them.
 | GammaCitrus | 2, 9 | – | true | Tangles, TTT and lost-route forks | Kept outside the repository (confidential) |
 | irma | – | – | – | Hi-C density only ([SETTINGS](SETTINGS.md)) | – |
 | 292 | 2, 9 | 84x | true | Hi-C allele rescue, collapsed hubs, unlocalized scaffolds, genes on the unitigs | Not yet adopted |
+| 17Q015 | 2, 9 | 70x | true | A chromosome Hi-C phased wrongly (three clusters for one chromosome); group edits checked against alleles | Not yet adopted |
 
 All are citrus, so the findings are evidence, not laws.
 
@@ -147,6 +148,35 @@ Most were identical over 65-131 kb to a chain on another homolog, with depths su
 - chain0183 left a 321 kb neighbour unplaced.
 
 At D11 the trial had the same 33 gaps, 0.2 Mb less placed, and no gene gained. The rescue is now diploid only, and from 0.3.8 the driver refuses it above ploidy 2 ([D04](decisions/D04_chimeric_chains.md)). Unassign rejected rescue chains with group edits and `reset 08_bridges`, not D09 unplaces: a chain unplaced after stage 08 stays out of the bridges it would form, which cost the trial's first pass a gap.
+
+## 17Q015 (2026-11)
+
+The first build of a hybrid citrus with 0.3.9. Diploid, 9 chromosomes, haplotype depth 70x, `collapsed` true. A Murcott haplotype was used for names and orientation only. The process held through D04: two hubs were broken, and a third (chain0005) was broken after a remap. At D05, grouping reached 19 natural clusters, not the 18 expected. Forcing 18 joined chr6_h2 to a chr1 group. That was one fault, and moving chain0008 back fixed it. The extra cluster had a second cause, chr7, and my first fix for it was wrong. The chr7 error survived D05, D06, D09, D10, D15, D16 and D17, and was found only by comparing with the reference at D11.
+
+| # | What happened | Result if followed as written | Change |
+|---|---|---|---|
+| 1 | **Hi-C phased chr7 wrongly.** It put chain0019 (13 Mb) and chain0061 with chain0031, on the wrong haplotype. Their allele chain0013 (16.7 Mb) then conflicted with both chr7 clusters and stayed alone with chain0077. The merge score fell from 184 to 76.6 at 19 clusters | I joined the orphan to the cluster it had most Hi-C with (chain0030's). That put chain0013 with its own 0.70 Mb allele chain0030. I also moved chain0043. The build had chr7_h1 with a 13.6 Mb block reversed against both the reference and its homolog, and Hi-C on the scaffold supported the reversal. chr7_h2 held 0.9 Mb of both haplotypes, and chr7_h1 was 1.7 Mb short | Tiled the alleles of each chr7 chain and followed graph paths through connectors and bubbles. The true haplotypes are chain0031 > chain0013 > chain0077 and chain0030 > chain0043- > chain0019- > chain0061-. Group edits: chain0013/0077 `with:chain0031`, chain0019/0061 `with:chain0030`, and no edit to chain0043. Reset from 08_bridges. Both haplotypes are now collinear with the reference from end to end, collinear pairs went from 148/160 to 150/160, and chr7_h1 and chr7_h2 differ by 2.6%. Procedure in [D05](decisions/D05_group_count.md) "A chromosome in three clusters" |
+| 2 | Nothing checked a group edit against the alleles | The wrong edit of #1 passed every gate | `apply_group_edits.py --alleles` writes `final.edit_conflicts.tsv`, and `r_bridges` raises it as an alarm. On the wrong edits it flags chain0013 with chain0030 (0.70 Mb); on the right ones it is empty |
+| 3 | D17 links between homologs listed only direct end links. chr7's mistake was behind a connector and a bubble | No switch found | `review/cross_links.py` follows links through one ungrouped chain (`via`) and marks ends where Hi-C to the alternative beats the current neighbour (`ALT`). On the wrong build it flags chain0030+ ~ chain0043+ via chain8017,chain8034 (Hi-C 826 against 731). On the right one only the known chr4-start satellite hub is flagged |
+| 4 | The reference direction for naming counted steps between chain medians, one vote per chain. 31 small chains in a disordered 9 Mb end outvoted one 26 Mb chain running forward | chr2_h2 written against the reference, flip set by hand at D16 | `auto_names.py` decides by aligned bases. It matches all 18 hand flips on the adopted build |
+| 5 | chr9_h1:15953174 had 25 unique reads spanning it, but `local_realign_failed`: the reads stop matching the left flank a median 19 kb before the gap, past `--maxTrim` 2000. `fill_retry.tsv` could only change MAPQ | Gap left open with no alarm | `fill_retry.tsv` takes `MAPQ maxTrim=N`, and `r_fill` raises an alarm on this pattern ([D11](decisions/D11_gap_closures.md) "A flank the reads leave early"). Applied at the user's request: `reads_overlap`, 30,018 bp of flank trimmed. The gap is at the end of a tandem array of about 10 kb units, so I tested it against the WatsonsChoice trap. All 25 spanning reads align end to end to the filled sequence (largest indel 293 bp), while every one of them showed a 6,770 bp deletion against the old sequence. The raw-read audit passed it with 92 clean q20 reads through the join |
+| 6 | `assign_arms2.py` and `cross_links.py` crashed on order rows with rank `.` (`unplaced_in_group`) | Stage 10 failed | Rows skipped |
+| 7 | The homolog block caller missed a 0.96 Mb inversion on chr2_h2, inside one unitig, because minimap2 aligned the two haplotypes as one 20 Mb `+` alignment straight through it | Found only because the reference candidates listed it | None yet. D12 already tests `sv_candidates.tsv`; without a reference this inversion would have gone unreported |
+
+| | Build with the wrong chr7 edits | Adopted candidate (chr7 rephased, chr9_h1 filled) |
+|---|---|---|
+| Placed | 621.6 Mb | 621.5 Mb |
+| Unplaced | 48.7 Mb, 211 sequences | 48.7 Mb, 211 sequences, with 2.18 Mb of it as unlocalized scaffolds |
+| Gaps | 32 | 30 |
+| Contigs, contig N50 | 50, 29.47 Mb | 48, 29.70 Mb |
+| Telomeric ends | – | 27 of 36; 10 of 18 telomere to telomere |
+| compleasm complete per set | – (validation stopped) | 98.79%, 97.90% |
+| Gene copies short of 2 | – | 93, in 76 genes; 43 complete in unplaced |
+| SV calls | – | 2 high, 4 medium haplotype-specific inversions |
+
+None of the fixes regroups chains on its own. Graph must-links in `hic_group.py` would have prevented #1. They were not adopted: many genomes grouped correctly without them, and the user preferred an alarm and a documented procedure to a hard rule. What the fixes replicate is the diagnosis. On the wrong build, the edit check and the `via`/`ALT` rows each point to chain0013 and chain0030, and the D05 procedure then gives the group edits used here.
+
+Where the process held: D01 found the same collapsed pattern as Busk on 1.5 Mb; the hub breaks at D04 were confirmed by the regroup; the other 16 groups' orders were unchanged by the chr7 reset, and every scaffold except chr7 kept its length to the base.
 
 ## Experiments
 
@@ -366,3 +396,4 @@ Stage 04 sets high-copy chains aside (`07_chains2/repeat_chains.txt`), and the c
 - A report alarm I added for those hubs used its list before creating it, and would have stopped the stage 05 report whenever a breakable hub existed.
 - On the Busk rebuild I reported a chr4_h1 gap as closed by a curated link without reading the junction table. The gap had moved, with a 40 kb overlap on both sides of it, and the user had already agreed to adopt the build. Read `13_scaffold/*.junctions.tsv` at every hand-made join.
 - On the 13Q010 rebuild I wrote into a re-recorded D11 that a length alarm had cleared; chr5_h2 was still 3.6 Mb short of its longest homolog. In the same pass I wrote that no other group's order had changed before diffing the orders.
+- On 17Q015 I joined an orphaned chr7 chain to the cluster with most Hi-C, without tiling its alleles. It went in with its own 0.7 Mb allele, and I recorded every decision up to D11 on that build before the reference showed a 13.6 Mb reversed block. I first called the block an inversion Hi-C supported; it was a phasing error. I also told the user grouping had found 20 natural clusters; it was 19. At D12 I first recorded "no unbalanced run" before reading `dosage.txt`, which listed one (a Murcott satellite), and re-recorded it.

@@ -358,6 +358,47 @@ class T(unittest.TestCase):
                 "cB\t500000\tspecific\t\t100000\t300000\t200\t150\t150\t0.2\t.\t.\tinside/inside\t1.00\tno\n")
             o, a = r.r_hic(d, None, {})
             self.assertEqual(len(a), 1); self.assertIn("cA at 120000/310000", a[0]); self.assertTrue(any("not breakable here: 1" in x for x in o))
+    def test_group_edit_allele_conflict(self):
+        # 17Q015 chr7: moving c13 into the group of its allele c30 must be listed; moving it to c31's group must not
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\nc30\t5000000\tg01\nc31\t4000000\tg02\nc13\t9000000\tg03\nsat\t1000000\tg01\n")
+            open(f"{d}/g.chroms.tsv", "w").write("g01\tc1\ng02\tc1\ng03\tc2\n")
+            open(f"{d}/al.tsv", "w").write("#a\tb\tbp_a\tbp_b\tde\tblocks\nc13\tc30\t700000\t660000\t0.0069\t3\nc13\tsat\t900000\t900000\t0.01\t9\n")
+            open(f"{d}/rep.tsv", "w").write("#chain\tlength\tfrac\nsat\t1000000\t0.95\n")
+            for to, n in (("with:c30", 1), ("with:c31", 0)):
+                open(f"{d}/e.tsv", "w").write(f"c13\tgroup\t{to}\ttest\n")
+                r = run("apply_group_edits.py", f"{d}/g", f"{d}/e.tsv", f"{d}/o", "--alleles", f"{d}/al.tsv", "--repeat", f"{d}/rep.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+                rows = [l for l in open(f"{d}/o.edit_conflicts.tsv") if l[0] != "#"]
+                self.assertEqual(len(rows), n, rows)   # the satellite's alignment is ignored
+                if n: self.assertTrue(rows[0].startswith("c13\tg01\tc30\t700000"))
+    def test_cross_links_via_connector(self):
+        # a: g01 [a1 a2], b: g02 [b1 b2]; a1+ reaches b2+ only through ungrouped k (a bubble arm): it must be listed, with ALT where Hi-C says so
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/o.tsv", "w").write("#h\ng01\t1\ta1\t+\ng01\t2\ta2\t+\ng02\t1\tb1\t+\ng02\t2\tb2\t-\n")
+            open(f"{d}/j.tsv", "w").write("")
+            open(f"{d}/el.tsv", "w").write("#h\na1+\tk+\t0\tNA\t5000\nb2+\tk-\t0\tNA\t6000\n")
+            open(f"{d}/ch.tsv", "w").write("g01\tc1\ng02\tc1\n")
+            open(f"{d}/l.tsv", "w").write("a1\ta2\t100\na1\tb2\t300\n")
+            r = run("review/cross_links.py", f"{d}/o.tsv", f"{d}/j.tsv", f"{d}/el.tsv", f"{d}/ch.tsv", f"{d}/l.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("via k", r.stdout); self.assertIn("(ALT): 2", r.stdout)
+    def test_auto_names_flip_by_bases(self):
+        # one long chain running backwards against the reference, then four short chains stepping forwards: flip, by bases
+        with tempfile.TemporaryDirectory() as d:
+            ch = [("big", 10_000_000)] + [(f"s{i}", 100_000) for i in range(4)]
+            open(f"{d}/g.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\tg01\n" for c, n in ch))
+            open(f"{d}/c.tsv", "w").write("g01\tc1\n")
+            open(f"{d}/o.tsv", "w").write("#h\n" + "".join(f"g01\t{i + 1}\t{c}\t+\t{n}\n" for i, (c, n) in enumerate(ch)))
+            agp = []; paf = []
+            for c, n in ch:
+                for k in range(5):
+                    u = f"{c}_u{k}"; s = k * n // 5; agp.append(f"{c}\t{s + 1}\t{s + n // 5}\t{k + 1}\tW\t{u}\t1\t{n // 5}\t+\n")
+                    rp = 20_000_000 - s if c == "big" else 30_000_000 + int(c[1]) * 1_000_000 + s
+                    paf.append(f"{u}\t{n // 5}\t0\t{n // 5}\t+\tref1\t40000000\t{rp}\t{rp + n // 5}\t{n // 5}\t{n // 5}\t60\ttp:A:P\n")
+            open(f"{d}/a.agp", "w").write("".join(agp))
+            with gzip.open(f"{d}/p.paf.gz", "wt") as f: f.write("".join(paf))
+            r = run("auto_names.py", "--groups", f"{d}/g.tsv", "--chroms", f"{d}/c.tsv", "--out", f"{d}/n.tsv", "--order", f"{d}/o.tsv", "--agp", f"{d}/a.agp", "--paf", f"{d}/p.paf.gz")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(f"{d}/n.tsv").read().split("\n")[1].split("\t")[2], "flip")
     def test_unplaced_components(self):
         # u1 placed on s1; u2 - u3 unplaced, joined to each other and to u1 in the graph; u4 unplaced, alone
         with tempfile.TemporaryDirectory() as d:

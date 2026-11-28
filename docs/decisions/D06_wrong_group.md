@@ -29,6 +29,8 @@
 
 **When edits move a whole haplotype between groups** (D05: two chromosomes merged and another split), add a `pair` row as well: `chainX  pair  with:chainY  reason` makes the group holding chainX, after the other edits, a haplotype of chainY's chromosome. Without it the group-to-chromosome pairing is copied unchanged from clustering, and ordering, shared copies and names would follow the old pairing. Here `with:` reads the grouping after the edits. GammaCitrus needed it: chr1 and chr7 haplotypes merged in one group, and one chr9 haplotype split in two.
 
+**Moving a chain that is another chain's allele:** check first that the group it joins holds no allele of it (`10_groups/alleles.pairs.tsv`). Grouping never puts the two together, so needing to is a sign that another chain is misphased. Read [D05](D05_group_count.md#a-chromosome-in-three-clusters), "A chromosome in three clusters". `08_bridges` lists such edits in `10_groups/final.edit_conflicts.tsv` and raises an alarm.
+
 **After:** `run` continues, as `08_bridges` applies the edits. If you find this later, edit and `reset 08_bridges`.
 
 **A low-confidence chain: walk the graph from its gap end first.** In the first Busk build, chain0042 (4.6 Mb, repeat fraction 0.77) had 1,144 links to its scaffold against 874 to another, and Hi-C was flat at its end, as at a control gap. The graph settled it: its end unitig and the next chain's arm converge on one unitig. Do not leave such a note open until validation, as I did.

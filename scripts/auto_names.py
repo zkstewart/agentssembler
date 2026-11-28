@@ -22,11 +22,11 @@ byChrom = collections.defaultdict(list)
 for g in size: byChrom[chromOf[g]].append(g)
 refOf = {}; hits = collections.defaultdict(list)
 if a.paf and a.agp:
-    comp = collections.defaultdict(set)
+    comp = collections.defaultdict(set); place = {}
     for l in open(a.agp):
         if l[0] == "#": continue
         s = l.rstrip("\n").split("\t")
-        if s[4] == "W": comp[s[5]].add(s[0].split(".")[0])
+        if s[4] == "W": comp[s[5]].add(s[0].split(".")[0]); place.setdefault((s[5], s[0].split(".")[0]), (int(s[1]), int(s[2]), int(s[6]), int(s[7]), s[8]))
     gOf = {c.split(".")[0]: g for g, cs in members.items() for c in cs}
     chromHits = collections.defaultdict(collections.Counter)
     with gzip.open(a.paf, "rt") as fh:
@@ -35,7 +35,10 @@ if a.paf and a.agp:
             if "tp:A:P" not in s[12] or int(s[11]) < 20: continue
             for c in comp.get(s[0], ()):
                 g = gOf.get(c)
-                if g: chromHits[chromOf[g]][s[5]] += int(s[3]) - int(s[2]); hits[c].append((s[5], (int(s[7]) + int(s[8])) // 2))
+                if not g: continue
+                q = (int(s[2]) + int(s[3])) // 2; cs, ce, us, ue, o = place[(s[0], c)]
+                cp = cs + (q - us) if o == "+" else ce - (q - us)   # midpoint on the chain
+                chromHits[chromOf[g]][s[5]] += int(s[3]) - int(s[2]); hits[c].append((s[5], (int(s[7]) + int(s[8])) // 2, cp, int(s[3]) - int(s[2])))
     for k, c in chromHits.items(): refOf[k] = c.most_common(1)[0][0]
 flip = {}
 if a.order and refOf:
@@ -43,12 +46,25 @@ if a.order and refOf:
     for l in open(a.order):
         if l[0] == "#": continue
         s = l.rstrip("\n").split("\t"); O[s[0]].append(s)
+    # Direction by bases: each chain's own run against the reference (sign of the covariance of chain and reference positions of its
+    # alignments, turned by its orientation in the order), weighted by its aligned bp. Counting the steps between chain medians gave
+    # every chain one vote: on 17Q015 chr2_h2, 31 small chains in a disordered 9 Mb end outvoted one 26 Mb chain running forward.
+    # The step count is kept only where no chain has three alignments.
     for g, v in O.items():
-        main = refOf.get(chromOf.get(g)); pos = []
+        main = refOf.get(chromOf.get(g)); pos = []; fwd = rev = 0
         for s in v:
-            h = sorted(p for r, p in hits.get(s[2].split(".")[0], ()) if r == main)
-            if h: pos.append(h[len(h) // 2])
-        up = sum(y > x for x, y in zip(pos, pos[1:])); flip[g] = up < len(pos) - 1 - up
+            if s[1] == ".": continue   # unplaced_in_group
+            h = sorted((p, cp, w) for r, p, cp, w in hits.get(s[2].split(".")[0], ()) if r == main)
+            if not h: continue
+            pos.append(h[len(h) // 2][0])
+            if len(h) >= 3:
+                mx = sum(x[1] for x in h) / len(h); my = sum(x[0] for x in h) / len(h)
+                cov = sum((x[1] - mx) * (x[0] - my) for x in h); w = sum(x[2] for x in h)
+                if cov != 0:
+                    if (cov > 0) == (s[3] == "+"): fwd += w
+                    else: rev += w
+        if fwd or rev: flip[g] = rev > fwd
+        else: up = sum(y > x for x, y in zip(pos, pos[1:])); flip[g] = up < len(pos) - 1 - up
 ranks = sorted(byChrom, key=lambda k: -sum(size[g] for g in byChrom[k]))
 seen = collections.Counter()
 with open(a.out, "w") as o:

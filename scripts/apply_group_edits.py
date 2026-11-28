@@ -17,13 +17,22 @@ edits.tsv columns: chain, action, value, reason. Actions:
 A chain can be named utg:<unitig>, the chain holding that unitig in chains.agp, anywhere a chain name goes (TRAPS T16).
 In place of gNN or cN, with:<chain> means that chain's group or chromosome in the input grouping (except for pair, above). Prefer it:
 labels are numbered by size, so any change upstream can renumber them, and an old label would then silently point at another chromosome.
-Usage: apply_group_edits.py in_prefix edits.tsv out_prefix [chains.agp]   (reads and writes prefix.tsv, prefix.shared.tsv, prefix.chroms.tsv)
+With --alleles alleles.pairs.tsv, every chain a group row moves is checked against the other members of its new group: a member that is its
+allele by hic_group.py's conflict rule (>= --minConflict bp and >= --minConflictFrac of the shorter, chains over --maxRepeat in --repeat ignored)
+is written to out_prefix.edit_conflicts.tsv. Hi-C grouping never puts such a pair in one group, so an edit that does is overriding the alleles: on
+17Q015 a D05 edit put chain0013 with its 0.7 Mb allele chain0030, and the true fix was to move two other chains. A row is an alarm, not a refusal.
+Usage: apply_group_edits.py in_prefix edits.tsv out_prefix [chains.agp] [--alleles alleles.pairs.tsv [--repeat chain_repeat.tsv]]
+       (reads and writes prefix.tsv, prefix.shared.tsv, prefix.chroms.tsv)
 '''
 import sys, os, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chainlib import utg_resolver
-pre, ed, out = sys.argv[1:4]
-U = utg_resolver(sys.argv[4]) if len(sys.argv) > 4 else (lambda t: t)
+opt = {}; argv = []; it = iter(sys.argv[1:])
+for x in it:
+    if x in ("--alleles", "--repeat", "--minConflict", "--minConflictFrac", "--maxRepeat"): opt[x[2:]] = next(it)
+    else: argv.append(x)
+pre, ed, out = argv[:3]
+U = utg_resolver(argv[3]) if len(argv) > 3 else (lambda t: t)
 G = [l.rstrip("\n").split("\t") for l in open(pre + ".tsv")]
 hdrG = [r for r in G if r[0].startswith("#")]; G = [r for r in G if not r[0].startswith("#")]
 S = []; hdrS = ["#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio"]
@@ -41,7 +50,7 @@ def resolve(val, act, c):
     m = U(val[5:]); g = base.get(m)
     if g is None or not g.startswith("g"): sys.exit(f"edit for {c}: {m} is not in a group")
     return g if act == "group" else chrom[g]
-pairs = []
+pairs = []; moved = []
 for l in open(ed):
     if l[0] == "#" or not l.strip(): continue
     c, act, val, *why = l.rstrip("\n").split("\t"); c = U(c)
@@ -56,7 +65,7 @@ for l in open(ed):
         D[c] = [c, L[c], val, ".", str(len(gs)), ",".join(gs), ",".join(g for g in chrom if chrom[g] in ks and g not in gs) or ".", ".", "edit"]
     else: val = resolve(val, act, c)
     if act == "group":
-        Srow.pop(c, None); Grow[c] = [c, L[c], val]
+        Srow.pop(c, None); Grow[c] = [c, L[c], val]; moved.append(c)
     elif act == "unassigned":
         Srow.pop(c, None); Grow[c] = [c, L[c], "unassigned"]
     elif act == "shared":
@@ -78,6 +87,27 @@ if D or os.path.exists(out + ".dosage.tsv"):
     with open(out + ".dosage.tsv", "w") as o:
         o.write(hdrD + "\n")
         for r in D.values(): o.write("\t".join(r) + "\n")
+if "alleles" in opt:
+    sat = set()
+    if "repeat" in opt:
+        sat = {l.split("\t")[0] for l in open(opt["repeat"]) if l[0] != "#" and float(l.split("\t")[2]) > float(opt.get("maxRepeat", 0.5))}
+    mc, mf = int(opt.get("minConflict", 50000)), float(opt.get("minConflictFrac", 0.1))
+    fin = {c: r[2] for c, r in Grow.items()}; A = {}
+    for l in open(opt["alleles"]):
+        if l[0] == "#": continue
+        r = l.rstrip("\n").split("\t"); x, y, bx, by = r[0], r[1], int(r[2]), int(r[3])
+        if x in sat or y in sat or x not in L or y not in L: continue
+        if min(bx, by) >= mc and min(bx, by) >= mf * min(int(L[x]), int(L[y])): A[frozenset((x, y))] = (x, y, bx, by, r[4])
+    with open(out + ".edit_conflicts.tsv", "w") as o:
+        o.write("#moved_chain\tgroup\tallele_in_group\tbp_moved\tbp_allele\tmedian_de\n")
+        for c in dict.fromkeys(moved):
+            g = fin.get(c)
+            if not g or not g.startswith("g"): continue
+            for m, gm in fin.items():
+                k = frozenset((c, m))
+                if m != c and gm == g and k in A:
+                    x, y, bx, by, de = A[k]; bc, bm = (bx, by) if x == c else (by, bx)
+                    o.write(f"{c}\t{g}\t{m}\t{bc}\t{bm}\t{de}\n"); print(f"WARNING: edit puts {c} in {g} with its allele {m} ({bc} bp, de {de})", file=sys.stderr)
 if not pairs:
     if os.path.abspath(pre) != os.path.abspath(out): shutil.copyfile(pre + ".chroms.tsv", out + ".chroms.tsv")
 else:

@@ -13,9 +13,15 @@
 | `read_conflict` | Reads continue elsewhere | Report as a misjoin candidate. On the first 13Q010 builds, at chr3_h2, they fit repeat anchoring |
 | `trim_too_long` | A trim would remove a whole component | Examine by hand |
 
-**Action available:** with a shared flank on a collapsed sample, a read can get MAPQ 0 in spite of masking. If a gap reports many low-MAPQ spanning reads, list its scaffold in `edits/fill_retry.tsv` (`chr6_h2<TAB>1<TAB>reason`) and `reset 12_fill --keepDecision`. It closed one gap on WatsonsChoice with 28 of 28 reads.
+**Action available:** with a shared flank on a collapsed sample, a read can get MAPQ 0 in spite of masking. If a gap reports many low-MAPQ spanning reads, list its scaffold in `edits/fill_retry.tsv` (`chr6_h2<TAB>1<TAB>reason`; the second column is the MAPQ, optionally followed by `maxTrim=N`, below) and `reset 12_fill --keepDecision`. It closed one gap on WatsonsChoice with 28 of 28 reads.
 
 **Do not loosen `--minIdentity` or `--maxTrim` globally.** Loosening gained 1 gap and lost 2 on WatsonsChoice.
+
+**A flank the reads leave early.** `local_realign_failed` with many unique spanning reads means the reads cross the gap but stop matching a flank more than `--maxTrim` (2 kb) from its end. The note gives how far. Find out why before trimming more:
+- Look at the flank's end unitig in the GFA. If it ends in a fork, a bubble or another unitig's overlap, its last stretch is shared with another path and need not be this haplotype's.
+- The reads should agree on where they leave it, and should enter the other flank at its start.
+
+On 17Q015 chr9_h1:15953174, utg000035l ends in a fork into utg000489l and utg000111l with 22 kb overlaps. 25 unique reads left it a median 19 kb before its end and entered utg000127l at base 0. A trial fill with `--maxTrim 25000` gave `reads_overlap` from all 25 reads, 17 agreeing, at identity 1.0, trimming 19.0 kb left and 11.1 kb right. Then add `maxTrim=N` after the MAPQ in `edits/fill_retry.tsv` (`chr9_h1<TAB>20 maxTrim=25000<TAB>reason`) and `reset 12_fill --keepDecision`. The trim applies to every gap of that scaffold, so check the others in its report. An overlap closure in a tandem array can be wrong, so D18's raw-read audit must pass it.
 
 **Direction check:** if a scaffold came out reversed against its homolog as a whole, list it in `edits/flip.txt`. The D16 stop raises this from the pre-build (`12_shared/homolog_direction.tsv`), the `11_build` report again with the tails (`13_scaffold/homolog_direction.tsv`), and `15_validate` on the final files. It changes writing direction only, and `12_fill` applies it: listed before stage 12, it costs nothing; after, it costs `reset 12_fill`.
 

@@ -198,6 +198,9 @@ def r_bridges(w, c, s):
     B = list(rows(f"{w}/12_shared/graph.bridges.tsv")); y = sum(r[2] == "yes" for r in B); T = list(rows(f"{w}/12_shared/graph.tips.tsv"))
     al = []; cl = f"{w}/12_shared/copies.log"; wn = [l for l in open(cl) if l.startswith("# WARNING")] if os.path.exists(cl) else []
     if wn: al.append(f"{len(wn)} warnings in 12_shared/copies.log about the haplotypes given to shared chains, such as a graph link into a haplotype that was left out. Read them (D14).")
+    ec = list(rows(f"{w}/10_groups/final.edit_conflicts.tsv"))
+    if ec: al.append(f"{len(ec)} group edits put a chain in a group with its own allele (10_groups/final.edit_conflicts.tsv): " + ", ".join(f"{r[0]} with {r[2]} in {r[1]} ({int(r[3])/1e6:.2f} Mb)" for r in ec[:6])
+                     + ". Hi-C grouping never does this. Unless the allele call is wrong, the edit moved the wrong chain: tile the alleles and follow the graph paths before keeping it (D05, 'A chromosome in three clusters').")
     return [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."], al
 def r_order(w, c, s):
     out = []; al = []
@@ -305,19 +308,27 @@ def component_alarms(p, minMb=1.0):
             m = re.match(r"(\d+) chains, ([\d.]+) Mb; graph contacts: (\{.*\})", l)
             if m and float(m[2]) >= minMb: out.append(f"Unplaced tangle of {m[1]} chains, {m[2]} Mb, graph contacts {m[3]} (unplaced_components.txt). Report it; do not place it on this alone.")
     return out
+def fill_rows(w, c):
+    """Per-gap fill rows; a fill_retry pass (14_readfill/retry_<scaffold>/) replaces the first pass for its scaffold."""
+    g = {}
+    for f in fill_reports(w, c) + sorted(glob.glob(f"{w}/14_readfill/retry_*/fill.report.tsv")):
+        for r in rows(f): g[r[0]] = r
+    return list(g.values())
 def r_fill(w, c, s):
-    K = collections.Counter(); R = fill_reports(w, c)
-    for f in R:
-        for r in rows(f): K[(r[4], r[5])] += 1
+    K = collections.Counter(); F = fill_rows(w, c)
+    for r in F: K[(r[4], r[5])] += 1
     out = ["Outcomes: " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in K.most_common())]
     st_ = f"{w}/15_final/stats.txt"
     if os.path.exists(st_): out.append(open(st_).read().strip())
     al = []
     lm = []
-    for f in R:
-        for r in rows(f):
-            if r[5] == "no" and int(r[7]) >= 10 and int(r[6]) < 2: lm.append(r[0])
+    for r in F:
+        if r[5] == "no" and int(r[7]) >= 10 and int(r[6]) < 2: lm.append(r[0])
     if lm: al.append(f"Many low-MAPQ spanning reads at {lm}: consider edits/fill_retry.tsv (D11).")
+    lt = [f"{r[0]} ({r[6]} unique)" for r in F if r[4] == "local_realign_failed" and r[5] == "no" and int(r[6]) >= 5]
+    if lt: al.append(f"Unique reads span {', '.join(lt)} but leave a flank more than --maxTrim from its end (note column). Find out why before trimming: "
+                     "a flank end that runs into a graph fork, with the reads agreeing on where they leave it, belongs to the other path; then a "
+                     "`maxTrim=N` row in edits/fill_retry.tsv can close it (D11, 'A flank the reads leave early').")
     sm = c["sample"]; al += homolog_lengths(f"{w}/15_final/{sm}.final.fasta.fai", f"{w}/15_final/{sm}.final.agp") + tail_alarms(f"{w}/14_readfill/gap_tails.tsv")
     return out, al
 def r_raw(w, c, s):

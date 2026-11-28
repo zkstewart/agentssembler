@@ -27,11 +27,14 @@ if collapsed; then
   wait
   for h in $HAPS; do grep -v '^#' $R/$h/fill.$h.agp; done > $R/merged.agp
   cat $R/h*/fill.h*.fills.fasta > $R/fills.fasta
-  # D11: re-fill listed scaffolds at another MAPQ (a shared flank can leave anchored reads at MAPQ 0)
+  # D11: re-fill listed scaffolds at another MAPQ (a shared flank can leave anchored reads at MAPQ 0), and/or with a longer flank trim.
+  # Second column: the MAPQ, then optionally maxTrim=N, e.g. "20 maxTrim=25000". The trim applies to every gap of that scaffold.
   if has_rows edits/fill_retry.tsv; then
-    grep -v '^#' edits/fill_retry.tsv | while IFS=$'\t' read -r sc mq why; do
+    grep -v '^#' edits/fill_retry.tsv | while IFS=$'\t' read -r sc opts why; do
+      [ -n "$sc" ] || continue
+      mq=${opts%% *}; X=(); for o in ${opts#"$mq"}; do case $o in maxTrim=*) X+=(--maxTrim "${o#maxTrim=}");; *) echo "fill_retry.tsv: unknown option $o for $sc" >&2; exit 1;; esac; done
       h=${sc##*_}; d=$R/retry_$sc; mkdir -p $d; awk -F'\t' -v s="$sc" '$1~/^#/||$1==s' $R/$h/in.agp > $d/in.agp
-      python3 "$S/readfill.py" --agp $d/in.agp --fasta $R/$h/in.fasta --paf $R/$h/ont.paf.gz --reads $READS --out $d/fill "${RF[@]}" --threads "$AS_THREADS" --minMapq "$mq" --fillTag retry > $d/fill.log 2>&1
+      python3 "$S/readfill.py" --agp $d/in.agp --fasta $R/$h/in.fasta --paf $R/$h/ont.paf.gz --reads $READS --out $d/fill "${RF[@]}" --threads "$AS_THREADS" --minMapq "$mq" "${X[@]}" --fillTag retry > $d/fill.log 2>&1
       awk -F'\t' -v s="$sc" '$1!=s' $R/merged.agp > $R/merged.tmp; grep -v '^#' $d/fill.agp >> $R/merged.tmp; mv $R/merged.tmp $R/merged.agp
       cat $d/fill.fills.fasta >> $R/fills.fasta
     done

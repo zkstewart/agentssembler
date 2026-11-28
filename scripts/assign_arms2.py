@@ -77,7 +77,7 @@ for l in open(a.ranked):
 
 # junctions adjacent in the order
 J = {}
-for rows in [[l.rstrip("\n").split("\t") for l in open(a.order) if l[0] != "#"]]:
+for rows in [[r for r in (l.rstrip("\n").split("\t") for l in open(a.order) if l[0] != "#") if r[1] != "."]]:  # skip unplaced_in_group rows
     for r, d in zip(rows, rows[1:]):
         if r[0] != d[0]: continue
         x, y = r[2] + r[3], d[2] + fl[d[3]]

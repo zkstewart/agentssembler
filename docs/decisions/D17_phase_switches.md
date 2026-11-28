@@ -4,6 +4,8 @@
 
 **Read:** `scripts/review/cross_links.py 12_shared/order.tsv 12_shared/pre/SAMPLE.junctions.tsv 12_shared/end_links.tsv 10_groups/final.chroms.tsv 12_broken/links.tsv` (the last is the Hi-C link table, not read pairs), then `scripts/validate/phase_scan.py` (`15_validate` writes `phase_scan.txt`).
 
+**Links can run through one ungrouped chain.** `cross_links.py` also lists links through a connector chain or a two-unitig bubble, marked `via`. Most are bubbles between small homolog chains, with no Hi-C on either side. An end marked `ALT` has at least as much Hi-C to the alternative as to its current neighbour, and the last line counts them: read those first. On 17Q015 the only real phase switch was such a row, chain0030+ ~ chain0043+ via chain8017,chain8034 (Hi-C 826 against 731). Direct links alone had missed it. It came from grouping, so the fix was [D05](D05_group_count.md#a-chromosome-in-three-clusters)'s, not an order edit.
+
 **Links between homologs are normally overlap at divergent ends,** not phase switches. On WatsonsChoice `cross_links.py` found 21 such links, and Hi-C to current neighbours usually beat the alternative by 5x or more.
 
 **How to decide:** compare Hi-C to the current neighbour with Hi-C to the alternative, then scan the ratio of homolog to far own contacts along the scaffold.
