@@ -869,6 +869,60 @@ class T(unittest.TestCase):
             open(f"{d}/l.tsv", "w").write(links.replace("P+\tY-\t0\tNA\t50000\n", ""))   # Y cannot take X's place: no swap
             run("review/rescue_swaps.py", f"{d}/j.tsv", f"{d}/l.tsv", f"{d}/b.tsv", f"{d}/o.tsv")
             self.assertEqual([l for l in open(f"{d}/o.tsv") if l[0] != "#"], [])
+    # hic_order stage 3 on a synthetic diploid: group gA (chains a*, no links) and its homolog gB (chains b*, one graph-joined run),
+    # allele blocks a_i <-> b_i. Pairs are drawn from gA's true layout with contact ~ 1/s; none within 500 kb of gA's junctions, so
+    # every gA junction is Hi-C-blind and only the homolog and the veto decide.
+    def _stage3(self, d, truth, start, homolog, alleles, n=60000, keep=None):
+        L = {c: 2_000_000 for c, _ in truth}; L.update({c: 2_000_000 for c in homolog})
+        rng = np.random.default_rng(7); pos = {}; p = 0
+        for c, o in truth: pos[c] = (p, o); p += L[c] + 20000
+        tot = p; J = [pos[c][0] - 10000 for c, _ in truth[1:]]
+        def where(x):
+            for c, (s, o) in pos.items():
+                if s <= x < s + L[c]: return c, (x - s if o == "+" else s + L[c] - 1 - x)
+            return None
+        with gzip.open(f"{d}/p.gz", "wt") as fh:
+            for _ in range(n):
+                x = rng.integers(0, tot); s = int(np.exp(rng.uniform(np.log(1e3), np.log(6e6)))); y = x + s
+                if y >= tot or any(abs(x - j) < 500_000 or abs(y - j) < 500_000 for j in J): continue
+                u, v = where(x), where(y)
+                if u and v and (keep is None or keep(u[0], v[0])): fh.write(f"{u[0]}\t{u[1]}\t{v[0]}\t{v[1]}\n")
+        open(f"{d}/fai", "w").writelines(f"{c}\t{l}\n" for c, l in L.items())
+        open(f"{d}/g", "w").writelines([f"{c}\t{L[c]}\tgA\n" for c, _ in truth] + [f"{c}\t{L[c]}\tgB\n" for c in homolog])
+        open(f"{d}/o", "w").writelines(["#group\trank\tchain\torientation\n"] + [f"gA\t{i+1}\t{c}\t{o}\n" for i, (c, o) in enumerate(start)]
+                                       + [f"gB\t{i+1}\t{c}\t+\n" for i, c in enumerate(homolog)])
+        open(f"{d}/links", "w").writelines(f"{x}+\t{y}-\t1\n" for x, y in zip(homolog, homolog[1:]))
+        open(f"{d}/ab", "w").writelines(["#chain_a\tstart_a\tend_a\tchain_b\tstart_b\tend_b\tde\tstrand\n"]
+                                        + [f"{x}\t0\t{L[x]}\t{y}\t0\t{L[y]}\t0.0\t{st}\n" for x, y, st in alleles])
+        open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\nbg_inter\t0\nbg_hom\t0\n")
+        r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000", "--minLen", "1000",
+                "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop",
+                "--junctionsOut", f"{d}/junc")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        P = [l.rstrip("\n").split("\t") for l in open(f"{d}/prop") if l[0] != "#"]
+        return P, r.stderr
+    def test_stage3_blind_homolog_order(self):
+        # Hi-C is blind at every gA junction and a2/a3 carry almost no pairs: the homolog's run b1 b2 b3 b4 is proposed, and not applied
+        with tempfile.TemporaryDirectory() as d:
+            truth = [("a1", "+"), ("a2", "+"), ("a3", "+"), ("a4", "+")]
+            P, err = self._stage3(d, truth, [("a1", "+"), ("a3", "+"), ("a2", "-"), ("a4", "+")], ["b1", "b2", "b3", "b4"],
+                                  [(f"a{i}", f"b{i}", "+") for i in range(1, 5)], keep=lambda x, y: x == y or {x, y} <= {"a1", "a4"})
+            self.assertEqual(len(P), 1, err); self.assertEqual(P[0][1], "no")
+            to = P[0][7].split(); self.assertIn(to, (["run1+", "run3-", "run2+", "run4+"], ["run4-", "run2-", "run3+", "run1-"]), P[0])   # a1 a2 a3 a4
+            self.assertEqual([l.split()[0] for l in open(f"{d}/out") if l[0] != "#"].count("gA"), 4)
+    def test_stage3_keeps_inversion_hic_sees(self):
+        # a2 is truly inverted on gA (pairs drawn from a1+ a2- a3+); the homolog is collinear and would flip it; a2's own pairs veto
+        with tempfile.TemporaryDirectory() as d:
+            truth = [("a1", "+"), ("a2", "-"), ("a3", "+")]
+            P, err = self._stage3(d, truth, truth, ["b1", "b2", "b3"], [(f"a{i}", f"b{i}", "+") for i in range(1, 4)])
+            self.assertEqual(P, [], err); self.assertIn("Hi-C vetoes", err)
+    def test_stage3_no_ejection(self):
+        # a2 is an insertion on gA (no allele) between a1 and a3, which the homolog joins directly: moving a2 to the end would join a1|a3
+        # with support, but only by leaving a2 at a junction nothing supports, and a2's side gains nothing
+        with tempfile.TemporaryDirectory() as d:
+            truth = [("a1", "+"), ("a2", "+"), ("a3", "+")]
+            P, err = self._stage3(d, truth, truth, ["b1", "b3"], [("a1", "b1", "+"), ("a3", "b3", "+")], keep=lambda x, y: x == y)
+            self.assertEqual(P, [], err)
     def test_build_curated_overlap(self):
         # A ends with the 30 bp that B starts with, and the graph has no link: overlap:30 joins them with no gap, a wrong length does not
         import random; random.seed(1); q = lambda n: "".join(random.choice("ACGT") for _ in range(n))

@@ -68,3 +68,66 @@ The 13Q010 folder isn't on this machine at present; the user is restoring it.
 ## Results
 
 Append results here as each trial finishes.
+
+### Trial 1: `--decayNorm` alone (2026-11-28)
+
+The reviewer's numbers are confirmed: 15 of 18 groups are identical to the live orders. The three that change are all at blind junctions:
+- **g04:** chain0035 flips.
+- **g12:** C flips in place, and stays outside X.
+- **g16:** the order rearranges and is still wrong; in the new order, B sits next to A.
+
+### Trial 2: stage 3, second version, proposals only (2026-11-28)
+
+**Calibration** (`scripts/hic_calibrate.py`):
+- **Ratios:** linked-junction ratio q10 0.0082, q50 0.021, q90 0.070, from 57 junctions with windows kept inside runs.
+- **Backgrounds:** in normalised-decay units, between chromosomes 1.1%, 3.9%, 8.1%, 21% and 33% of cis contact at 1, 5, 10, 20 and 25 Mb. Between homologs it is 1.55 times that.
+
+**All 9 chromosomes, three variants** (`--decayNorm` with shared pairs kept at the homolog background; `--decayNorm` with shared pairs excluded; live decay with shared pairs kept):
+- Only g12 and g16 get proposals. Every other group is unchanged.
+- All variants propose the same junctions, which are the hand-derived order: chr2_h1 X S0 A B C D rest, chr2_h2 A B C D rest.
+- **chr2_h1:** the created C→B junction (`chain0185-|chain0260-`) has homolog support and Hi-C confirmation, with 16 cross pairs against 10.9 expected at the median ratio. C's own veto term is +64 (n=223) with shared pairs kept, and 0 (n=0) with them excluded, since all of C's informative chains are shared.
+- **chr2_h2:** homolog support goes from 2 to 3 (1 to 3 with live decay). Veto terms are −3.5 (n=674), +20.6 (n=308) and 0, with shared pairs kept.
+- **chain0250:** no homolog lift (its allele chain0217 is unassigned). It stays at the scaffold start and gains a new neighbour (A), which the no-lift side rule allows.
+
+**Rules changed from the review's version, and why:**
+- **Breaking a junction:** a junction may be broken when Hi-C "doubts" it (cross ≤ 1 and P(X ≤ cross | median expectation) < 0.2), not only when it's blind at q90. Under `--decayNorm`, the X|C junction has 0 cross pairs where 2.1 are expected at the median ratio and 7.2 at q90. The q90-only rule called it visible and locked C to X. A junction with no cross pairs where some are expected is evidence against the adjacency, and the veto still protects any moved run.
+- **No-lift runs:** a run with no homolog lift keeps every other run on the same side of it. This replaces "unsupported created junctions only if the moved runs gain support". That earlier rule let the synthetic insertion be ejected by moving its flank instead.
+- **Per-run veto:** the veto judges each moved run on all its own terms. Otherwise another run's gain could cover its loss: chain0031 at 86 pairs slipped through in a 2-run move before this fix.
+
+**Code fixes:**
+- the lookup walks into the run;
+- the veto is cumulative against the order before stage 3;
+- every pair of moves is tried for groups of up to 8 runs;
+- the weighted common subsequence picks the moved runs;
+- `hic()` counts stage 2 pairs;
+- the contradiction rule raises an alarm.
+
+The negative position LLRs remain; they are report-only. With low-information and projected pairs counted, g12 run 3 is still −1,598. That is the compaction bias of the pair-only likelihood, not the spacer bug alone.
+
+### Trial 3: synthetic tests (2026-11-28)
+
+**Inversions** (`synth.py`, in the session scratchpad and not in the repo): the homolog's allele blocks of one run are mirrored, and breakpoint windows are masked so the junctions are blind. Stage 3 starts from the live order (`--orderIn`). Veto threshold 10.
+
+| run | size | own pairs kept: veto term (outcome) |
+|---|---|---|
+| chain0031 | 4.66 Mb | 979: −101 (kept); 267: −30 (kept); 86: −12 (kept); 25: −4 (flipped) |
+| chain0033 | 4.41 Mb | 3677: −410; 1063: −118; 367: −36 (all kept); 113: −8.7 (flipped) |
+| chain0044 | 2.58 Mb | 623: −48 (kept); 202: −9.9, 71: −4.2, 24: −1.7 (flipped) |
+| chain0037 | 3.37 Mb | no homolog-supported move arises, so it isn't a test |
+
+So protection needs roughly 100–600 own pairs, depending on the run, at about −0.05 to −0.11 per pair. A threshold of 5 would protect chain0033 at 113 pairs and chain0044 at 202. The smallest chr2 term is −3.5, so a threshold of 5 would still pass chr2, but with little margin.
+
+**Ejection:** on 17Q015 neither candidate insertion (g18 run 4, g14 run 2) has flanks that lift into one homolog run, so the trap can't arise on real data. It is covered by the unit test instead.
+
+**Unit tests** (`tests/test_units.py`, all on a synthetic diploid):
+- `test_stage3_blind_homolog_order`: a blind order is proposed in the homolog's order and not applied.
+- `test_stage3_keeps_inversion_hic_sees`: a real inversion that Hi-C sees is vetoed.
+- `test_stage3_no_ejection`: an insertion isn't ejected. This test failed before the no-lift rule.
+
+The suite passes: 62, with 1 skipped.
+
+**Still to do before trial 4:**
+- wire stage 09: calibration, then stage 3 proposals, then D09 acceptance through order edits;
+- a report.py table;
+- docs (D09, D12, IMPROVING, RECORD);
+- the user's choice of veto threshold, shared-pair rule and whether `--decayNorm` is on by default.

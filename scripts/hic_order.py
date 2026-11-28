@@ -40,10 +40,11 @@ loss in log-likelihood: small values mean Hi-C does not settle that chain's orie
 Usage: hic_order.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv [--endLinks links.tsv] [--decayIn decay.tsv]
        hic_order.py groups.tsv pairs.tsv.gz[,more] chains.fai - --decayOut decay.tsv
 '''
-import gzip, math, argparse, collections, sys, zlib
+import gzip, math, argparse, collections, os, sys, zlib
 import numpy as np
 
 EDGES = np.logspace(2, 9, 141)
+S3BIN = 1_000_000   # stage 3 coverage bins
 def decay_hist(pairs_within):
     """Counts of within-chain pair distances in the decay model's log bins."""
     d = np.asarray(pairs_within, dtype=float); d = d[d > 0]
@@ -96,12 +97,22 @@ def main():
     p.add_argument("--decayIn", help="read the histogram --decayOut wrote, instead of collecting within-chain pairs")
     p.add_argument("--runsOut", help="per run (chains joined by end links): Hi-C-only orientation and position LLRs, and whether stage 3 moved it")
     p.add_argument("--junctionsOut", help="per junction between runs in the output order: what set it (hic or homolog) and its homolog support")
-    p.add_argument("--alleleBlocks", help="alleles.blocks.tsv: enables stage 3, which places Hi-C-blind runs by the homologs' graph-joined runs")
+    p.add_argument("--alleleBlocks", help="alleles.blocks.tsv: enables stage 3, which proposes orders for runs at Hi-C-blind junctions from the "
+                   "homologs' graph-joined runs (needs --calibration)")
+    p.add_argument("--calibration", help="hic_calibrate.py output: linked-junction ratio quantiles and background levels")
     p.add_argument("--repeat", help="chain_repeat.tsv: chains over --maxRepeat are not used to lift positions to a homolog")
     p.add_argument("--maxRepeat", type=float, default=0.5)
-    p.add_argument("--blindLLR", type=float, default=20.0, help="a run is Hi-C-blind when its Hi-C-only orientation or position LLR is below "
-                   "this; stage 3 never accepts a move that costs Hi-C more than this")
-    p.add_argument("--homWindow", type=int, default=300000, help="bp at a run end lifted to the homolog")
+    p.add_argument("--blindLLR", type=float, default=20.0, help="runs table only: a run whose Hi-C-only orientation or position LLR is below this")
+    p.add_argument("--window", type=int, default=500000, help="bp each side of a junction, kept inside the run, for the junction's Hi-C counts")
+    p.add_argument("--vetoLLR", type=float, default=10.0, help="stage 3 drops a move when the moved runs' own measured pairs prefer the order "
+                   "before stage 3 by more than this (any one term, or their sum)")
+    p.add_argument("--sharedVeto", choices=("exclude", "hombg"), default="exclude", help="pairs with a shared chain in the veto: left out, "
+                   "or kept with the between-homolog background")
+    p.add_argument("--applyHomolog", action="store_true", help="write stage 3's orders; by default they are only proposed (--proposalsOut)")
+    p.add_argument("--proposalsOut", help="stage 3 proposals: per group, the order before and after, each changed junction and the veto terms")
+    p.add_argument("--orderIn", help="an order.tsv to start stage 3 from, skipping the stage 1 and 2 search (tests)")
+    p.add_argument("--depth2Max", type=int, default=8, help="groups with at most this many runs also try every pair of moves")
+    p.add_argument("--homWindow", type=int, default=300000, help="bp at a run end lifted to the homolog, walking into the run past short chains")
     p.add_argument("--homMaxDist", type=int, default=1000000, help="two run ends support a junction when they lift this close in one homolog run")
     a = p.parse_args()
     L = { l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai) }
@@ -111,21 +122,32 @@ def main():
         c, n, g = l.rstrip().split("\t")
         if g != "unassigned": gr[g].append(c); of[c] = g
     within = []; wchains = set(); P = collections.defaultdict(list); H = None
+    # stage 3 uses measured pairs only (the first pairs file; later files are projected pairs): Pm between chains of one group, Wm within
+    # chains, and cov, each 1 Mb bin's pair ends whose mate is on another chain
+    Pm = collections.defaultdict(list); Wm = collections.defaultdict(list); cov = collections.Counter(); S3 = bool(a.alleleBlocks)
     if a.decayIn:
         for l in open(a.decayIn):
             k, *v = l.rstrip("\n").split("\t")
             if k == "hist": H = [int(x) for x in v]
             elif k == "chain": wchains.add(v[0])
-    for l in (l for f in a.pairs.split(",") for l in gzip.open(f, "rt")):
-        x, u, y, v = l.split("\t")
-        if x == y:
-            if H is None: within.append(abs(int(u) - int(v))); wchains.add(x)
-            continue
-        if a.decayOut: continue
-        if x in of and y in of and of[x] == of[y]:
-            u = int(u); v = int(v)
-            if x < y: P[(x, y)].append((u, v))
-            else: P[(y, x)].append((v, u))
+    for fi, f in enumerate(a.pairs.split(",")):
+        for l in gzip.open(f, "rt"):
+            x, u, y, v = l.split("\t")
+            if x == y:
+                if H is None: within.append(abs(int(u) - int(v))); wchains.add(x)
+                if S3 and fi == 0 and x in of: Wm[x].append((int(u), int(v)))
+                continue
+            if a.decayOut: continue
+            if S3 and fi == 0:
+                if x in of: cov[(x, int(u) // S3BIN)] += 1
+                if y in of: cov[(y, int(v) // S3BIN)] += 1
+            if x in of and y in of and of[x] == of[y]:
+                u = int(u); v = int(v)
+                if x < y: P[(x, y)].append((u, v))
+                else: P[(y, x)].append((v, u))
+                if S3 and fi == 0:
+                    if x < y: Pm[(x, y)].append((u, v))
+                    else: Pm[(y, x)].append((v, u))
     if a.decayOut:
         with open(a.decayOut, "w") as o:
             o.write("hist\t" + "\t".join(str(int(x)) for x in decay_hist(within)) + "\n")
@@ -197,9 +219,17 @@ def main():
         return s + tel_score(order)
     def links_to(c, cs):
         return sum(len(P.get((c, x) if c < x else (x, c), ())) for x in cs if x != c)
-    res = {}
+    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list)
+    if a.orderIn:
+        for l in open(a.orderIn):
+            r = l.rstrip("\n").split("\t")
+            if r[0][0] == "#" or r[0] not in gr: continue
+            if r[1] == ".": OR[r[0]].append(r[2])
+            else: OI[r[0]].append((r[2], r[3]))
     for g in sorted(gr):
         cs = sorted(gr[g], key=lambda c: -L[c])
+        if a.orderIn:
+            res[g] = {"order": OI[g], "rest": OR[g], "cs": cs, "it": 0}; continue
         # a chain that is its whole group has nothing to link to, and is already in order
         linked = { e[0] for k in bonus for e in k }
         use = cs if len(cs) == 1 else [ c for c in cs if (L[c] >= a.minLen and links_to(c, cs) >= a.minPairs) or c in linked or "T" in tel.get(c, "") ]
@@ -251,25 +281,18 @@ def main():
         res[g] = {"order": order, "rest": rest, "cs": cs, "it": it}
 
     # Runs and Hi-C alone. Link and telomere bonuses are in total() and in the LLRs above, so a chain joined by graph links reads as
-    # confident whatever Hi-C says. The units Hi-C decides are runs (chains joined by end links); hic() scores an order by Hi-C only.
-    # On 17Q015 chr2 four runs of 1-6 Mb sat at junctions with 0-5 pairs per 500 kb: Hi-C could not tell their order from any other,
-    # while the homolog's graph-joined sequence crossed each junction's position without a gap.
+    # confident whatever Hi-C says. The units Hi-C decides are runs (chains joined by end links). hic() scores an order by Hi-C only, with
+    # the pairs stage 2 counted (low-information and projected pairs too): without them a run beside a low-information spacer read as
+    # better placed elsewhere, because jumping the spacer shortened every pair across it (17Q015 g16, g05, g14: position LLRs to -727).
     flip1 = lambda o: "-" if o == "+" else "+"
-    def hic(order):
-        keep = stage2[0]; stage2[0] = False
-        s = 0.0; pos = 0; st = []
-        for c, o in order: st.append(pos); pos += L[c] + a.gap
-        for m in range(len(order)):
-            i, oi = order[m]; nb = NB[0][i]; sm = st[m] + L[i]
-            if nb:
-                for n in range(m + 1, len(order)):
-                    j, oj = order[n]
-                    if j in nb: s += ps(i, oi, j, oj, st[n] - sm)
-        stage2[0] = keep
-        return s
     def priors(order):
         s = sum(bonus.get(frozenset(((i, oi), (j, flip1(oj)))), 0.0) for (i, oi), (j, oj) in zip(order, order[1:]))
         return s + tel_score(order)
+    def hic(order):
+        keep = stage2[0]; stage2[0] = True
+        s = total(order) - priors(order)
+        stage2[0] = keep
+        return s
     def joined(x, y): return frozenset(((x[0], x[1]), (y[0], flip1(y[1])))) in bonus
     def split_runs(order):
         R = []
@@ -297,13 +320,25 @@ def main():
     LL = {g: run_llrs(RU[g]) for g in res}
     blind = {g: [min(x) < a.blindLLR for x in LL[g]] for g in res}
 
-    # Stage 3 (--alleleBlocks). A Hi-C-blind run may move only to junctions that a homolog's graph-joined sequence crosses: both facing ends
-    # lift, through allele blocks or a shared copy, into one run of the homolog (never across the homolog's own Hi-C junctions, so two guesses
-    # cannot support each other), close together and facing each other. A move must gain homolog support, keep every link and telomere
-    # term, and cost Hi-C under --blindLLR, so where Hi-C decides the order it stays as it was. Positions come from stage-2 orders.
+    # Stage 3 (--alleleBlocks). Where Hi-C cannot settle a junction between runs, the homologs' graph-joined sequence may propose it.
+    # The rules came from the 17Q015 chr2 case, its external review and the synthetic tests (review/17Q015_chr2 on the review branch):
+    #  - a junction the move breaks shows at most 1 measured cross pair in --window bp each side (kept inside the two runs), and Hi-C
+    #    either could not see it (q90 expectation < 5) or doubts it (P(X <= cross | median expectation) < 0.2);
+    #  - a junction the move creates needs homolog support, Hi-C confirmation, or a run with no homolog lift on one side; it is refused
+    #    if Hi-C could see it and shows too few pairs (q10 expectation >= 5, P(X <= cross) < 0.01) or a homolog contradicts it;
+    #  - homolog support counts only a homolog's graph-joined run, so two Hi-C guesses never support each other; a homolog whose run holds
+    #    both ends in another arrangement contradicts the junction (ploidy >= 3: no support, and an alarm when another homolog agrees);
+    #  - a run with no homolog lift keeps every other run on the same side of it, so a haplotype-specific insertion is never ejected;
+    #  - the veto: each moved run's own measured pairs, conditional on their count (one free scale per moved run, so a shorter order
+    #    scores no better for being shorter), length-normalised decay plus a fixed background from --calibration; a run whose own terms
+    #    lose more than --vetoLLR, or all terms together, drops the move. On 17Q015 this kept synthetic inversions of 2.6-4.7 Mb runs
+    #    with a few hundred or more own pairs, and not below about 100.
+    # Link and telomere terms must not drop. Moves are proposals unless --applyHomolog.
     base = lambda c: c.split(".")[0]
-    where = collections.defaultdict(list); AB = collections.defaultdict(list); sat = set()
+    where = collections.defaultdict(list); AB = collections.defaultdict(list); sat = set(); CAL = {}
     if a.alleleBlocks:
+        if not a.calibration: sys.exit("--alleleBlocks needs --calibration (hic_calibrate.py)")
+        CAL = {l.split("\t")[0]: float(l.rstrip("\n").split("\t")[1]) for l in open(a.calibration) if l.strip() and l[0] != "#"}
         if a.repeat:
             sat = { l.split("\t")[0] for l in open(a.repeat) if l[0] != "#" and float(l.split("\t")[2]) > a.maxRepeat }
         for g in res:
@@ -316,70 +351,264 @@ def main():
             x, s1, e1, y, s2, e2, _, st = l.rstrip("\n").split("\t")[:8]
             if x in sat or y in sat: continue
             AB[x].append((int(s1), int(e1), y, int(s2), int(e2), st)); AB[y].append((int(s2), int(e2), x, int(s1), int(e1), st))
+    Pa = {k: np.asarray(v, dtype=float) for k, v in Pm.items()}
+    Wa = {k: np.asarray(v, dtype=float) for k, v in Wm.items()}
     LC = {}
-    def lift(g, c, end):
-        """where the last --homWindow bp at chain c's end ('+' its end, '-' its start) lie in each homolog group:
-        {h: (run in h, scaffold position, direction on h that leads out of the run end)}"""
-        if (g, c, end) in LC: return LC[(g, c, end)]
-        W = a.homWindow; Lc = L[c]; bc = base(c); d = 1 if end == "+" else -1
+    def lift(g, c, end, W):
+        """where the last W bp at chain c's end ('+' its end, '-' its start) lie in each homolog group:
+        {h: (run in h, scaffold position of the end, direction on h that leads out of the end)}"""
+        key = (g, c, end, W)
+        if key in LC: return LC[key]
+        Lc = L[c]; bc = base(c); d = 1 if end == "+" else -1
         lo, hi = (max(0, Lc - W), Lc) if d > 0 else (0, min(Lc, W))
         cand = []
         if bc not in sat:
             for h, m, S, om, ri in where.get(bc, ()):            # a shared copy: the same sequence on the homolog
-                if h != g: cand.append((hi - lo, h, m, S, om, ri, hi if d > 0 else lo, d))
+                if h != g: cand.append((hi - lo, h, m, S, om, ri, hi if d > 0 else lo, d, 0))
             for a1, a2, bm, b1, b2, st in AB.get(bc, ()):
                 ov = min(a2, hi) - max(a1, lo)
                 if ov <= 0: continue
-                x = min(a2, hi) if d > 0 else max(a1, lo)       # the block's point nearest the run end
+                x = min(a2, hi) if d > 0 else max(a1, lo)       # the block's point nearest the end
                 f = (x - a1) / max(a2 - a1, 1)
                 y = b1 + f * (b2 - b1) if st == "+" else b2 - f * (b2 - b1)
                 for h, m, S, om, ri in where.get(bm, ()):
-                    if h != g: cand.append((ov, h, m, S, om, ri, y, d if st == "+" else -d))
+                    if h != g: cand.append((ov, h, m, S, om, ri, y, d if st == "+" else -d, (hi - x) if d > 0 else (x - lo)))
         best = {}
-        for ov, h, m, S, om, ri, y, dm in cand:
+        for ov, h, m, S, om, ri, y, dm, off in cand:
             if h not in best or ov > best[h][0]:
-                best[h] = (ov, ri, S + y if om == "+" else S + L[m] - y, dm if om == "+" else -dm)
-        LC[(g, c, end)] = { h: v[1:] for h, v in best.items() }
-        return LC[(g, c, end)]
+                u = dm if om == "+" else -dm
+                best[h] = (ov, ri, (S + y if om == "+" else S + L[m] - y) + u * off, u)   # extended to the chain end
+        LC[key] = { h: v[1:] for h, v in best.items() }
+        return LC[key]
+    def lift_run(g, k, side):
+        """the run end ('end' or 'start' of RU[g][k] as ordered) lifted to each homolog: walk into the run up to --homWindow, so a short
+        chain at the end that lifts nowhere does not hide the run (17Q015 chr2: chain0185, chain0250)"""
+        key = ("run", g, k, side)
+        if key in LC: return LC[key]
+        r = RU[g][k]; seq = list(reversed(r)) if side == "end" else r; off = 0; out = {}
+        for c, o in seq:
+            if off >= a.homWindow: break
+            facing = (o if side == "end" else flip1(o))
+            for h, (ri, P_, u) in lift(g, c, facing, a.homWindow - off).items():
+                if h not in out: out[h] = (ri, P_ + u * off, u)
+            off += L[c] + a.gap
+        LC[key] = out
+        return out
+    ends = lambda k, f: (("start", "end") if not f else ("end", "start"))   # (left side, right side) of run k flipped or not
+    SUP = {}
     def support(g, x, y):
-        """homologs whose graph-joined sequence crosses the junction of x's right end and y's left end"""
-        e1, e2 = lift(g, x[0], x[1]), lift(g, y[0], flip1(y[1])); n = 0
+        """homologs agreeing / contradicting that run end x = (k, f) right side meets run end y = (k2, f2) left side"""
+        key = (g, x, y)
+        if key in SUP: return SUP[key]
+        e1 = lift_run(g, x[0], ends(*x)[1]); e2 = lift_run(g, y[0], ends(*y)[0]); n = m = 0
         for h in e1:
             if h not in e2: continue
             r1, p1, u1 = e1[h]; r2, p2, u2 = e2[h]
-            if r1 == r2 and u2 == -u1 and (p2 - p1) * u1 >= -a.homWindow and abs(p2 - p1) <= a.homMaxDist: n += 1
+            if r1 != r2: continue                                # across the homolog's own Hi-C junction: no evidence
+            if u2 == -u1 and (p2 - p1) * u1 >= -a.homWindow and abs(p2 - p1) <= a.homMaxDist: n += 1
+            else: m += 1
+        SUP[key] = (n, m)
+        return SUP[key]
+    def win(g, k, side):
+        """chain intervals within --window bp of a run end, inside the run"""
+        r = RU[g][k]; seq = list(reversed(r)) if side == "end" else r; rem = a.window; out = []
+        for c, o in seq:
+            if rem <= 0: break
+            t = min(L[c], rem); atEnd = (o == "+") == (side == "end")
+            out.append((c, L[c] - t, L[c]) if atEnd else (c, 0, t)); rem -= L[c] + a.gap
+        return out
+    def npair(A_, B_):
+        n = 0
+        for c1, l1, h1 in A_:
+            for c2, l2, h2 in B_:
+                if c1 == c2:
+                    if A_ is not B_: continue
+                    w = Wa.get(c1)
+                    if w is not None and len(w): n += int(((w[:, 0] >= l1) & (w[:, 0] < h1) & (w[:, 1] >= l1) & (w[:, 1] < h1)).sum())
+                    continue
+                if A_ is B_ and c1 > c2: continue
+                k = (c1, c2) if c1 < c2 else (c2, c1); arr = Pa.get(k)
+                if arr is None: continue
+                u, v = (arr[:, 0], arr[:, 1]) if c1 < c2 else (arr[:, 1], arr[:, 0])
+                n += int(((u >= l1) & (u < h1) & (v >= l2) & (v < h2)).sum())
         return n
-    final = {}; moved = {}
+    JS = {}
+    def jstat(g, x, y):
+        """measured Hi-C at the junction of run end x (right side) and y (left side): self_L, self_R, cross"""
+        key = (g, x, y)
+        if key not in JS:
+            A_ = win(g, x[0], ends(*x)[1]); B_ = win(g, y[0], ends(*y)[0])
+            JS[key] = (npair(A_, A_), npair(B_, B_), npair(A_, B_))
+        return JS[key]
+    def pcdf(k, lam):
+        return sum(math.exp(-lam) * lam ** i / math.factorial(i) for i in range(k + 1))
+    def judge(g, x, y):
+        sL, sR, cr = jstat(g, x, y); r = math.sqrt(sL * sR)
+        e90, e50, e10 = CAL["ratio_q90"] * r, CAL["ratio_q50"] * r, CAL["ratio_q10"] * r
+        return {"self_L": sL, "self_R": sR, "cross": cr, "e90": e90, "e50": e50, "e10": e10,
+                "blind": e90 < 5 and cr <= 1, "doubtful": cr <= 1 and pcdf(cr, e50) < 0.2,
+                "confirmed": e50 >= 5 and cr >= max(3, 0.5 * e50),
+                "contradicted": e10 >= 5 and pcdf(cr, e10) < 0.01}
+    lp_norm = decay_model(within, lengths=[L[c] for c in wchains], hist=H) if a.alleleBlocks else None
+    def veto_terms(g, arr0, arr1, M):
+        """conditional log-likelihood of the moved runs' own measured pairs, arr1 against arr0, one free scale per moved run (and per
+        pair of moved runs): sum log f(d1)/f(d0) - K log(W1/W0), f = normalised decay + fixed background, W = coverage-weighted f over 1 Mb bins"""
+        R = RU[g]
+        def place(arr):
+            st = {}; pos = 0
+            for k, fl in arr:
+                for c, o in (flipr(R[k]) if fl else R[k]): st[c] = (pos, o); pos += L[c] + a.gap
+            return st
+        s0, s1 = place(arr0), place(arr1)
+        runOf = {c: k for k, r in enumerate(R) for c, _ in r}
+        usable = lambda c: c not in lowinfo and not (a.sharedVeto == "exclude" and "." in c)
+        bgOf = lambda c1, c2: CAL["bg_hom"] if ("." in c1 or "." in c2) else CAL["bg_inter"]
+        f = lambda d, bg: np.exp(lp_norm(np.maximum(d, 100.0))) + bg
+        def sp(st, c, u):
+            p0, o = st[c]; return p0 + (u if o == "+" else L[c] - u)
+        def bins(st, c):
+            nb = L[c] // S3BIN + 1; cen = np.minimum((np.arange(nb) + 0.5) * S3BIN, L[c] - 1)
+            return sp(st, c, cen), np.array([cov[(c, b)] for b in range(nb)], float)
+        def term(cs1, cs2):
+            K = 0.0; dl = 0.0; W0 = 0.0; W1 = 0.0
+            for c1 in cs1:
+                for c2 in cs2:
+                    bg = bgOf(c1, c2); k = (c1, c2) if c1 < c2 else (c2, c1); arr = Pa.get(k)
+                    if arr is not None and len(arr):
+                        u, v = (arr[:, 0], arr[:, 1]) if c1 < c2 else (arr[:, 1], arr[:, 0])
+                        d0 = np.abs(sp(s0, c1, u) - sp(s0, c2, v)); d1 = np.abs(sp(s1, c1, u) - sp(s1, c2, v))
+                        dl += float(np.log(f(d1, bg)).sum() - np.log(f(d0, bg)).sum()); K += len(arr)
+                    for st, acc in ((s0, 0), (s1, 1)):
+                        p1, m1 = bins(st, c1); p2, m2 = bins(st, c2)
+                        w = float((m1[:, None] * m2[None, :] * f(np.abs(p1[:, None] - p2[None, :]), bg)).sum())
+                        if acc: W1 += w
+                        else: W0 += w
+            if K == 0 or W0 <= 0 or W1 <= 0: return 0.0, 0
+            return dl - K * math.log(W1 / W0), int(K)
+        chains = lambda ks: [c for k in ks for c, _ in R[k] if usable(c)]
+        fixed = [k for k in range(len(R)) if k not in M]; out = []
+        Ms = sorted(M)
+        for m in Ms:
+            v, K = term(chains([m]), chains(fixed)); out.append((f"run{m+1}:fixed", v, K))
+        for i in range(len(Ms)):
+            for j in range(i + 1, len(Ms)):
+                v, K = term(chains([Ms[i]]), chains([Ms[j]])); out.append((f"run{Ms[i]+1}:run{Ms[j]+1}", v, K))
+        return out
+    def lcs_moved(arr0, arr1):
+        """the runs that moved: those outside the common subsequence of the two orders (either direction of arr1) that keeps the most bp"""
+        w = {k: sum(L[c] for c, _ in RU_g[0][k]) for k, _ in arr0}; best = None
+        for t in (arr1, [(k, not f) for k, f in reversed(arr1)]):
+            n, m = len(arr0), len(t); D = [[0] * (m + 1) for _ in range(n + 1)]
+            for i in range(n - 1, -1, -1):
+                for j in range(m - 1, -1, -1):
+                    D[i][j] = max(D[i + 1][j], D[i][j + 1], D[i + 1][j + 1] + w[arr0[i][0]] if arr0[i] == t[j] else 0)
+            i = j = 0; keep = set()
+            while i < n and j < m:
+                if arr0[i] == t[j] and D[i][j] == D[i + 1][j + 1] + w[arr0[i][0]]: keep.add(arr0[i][0]); i += 1; j += 1
+                elif D[i + 1][j] >= D[i][j + 1]: i += 1
+                else: j += 1
+            if best is None or D[0][0] > best[1]: best = (keep, D[0][0])
+        return {k for k, _ in arr0} - best[0]
+    def canon_j(x, y):
+        """a junction as an unordered pair of run sides"""
+        return frozenset(((x[0], ends(*x)[1]), (y[0], ends(*y)[0])))
+    final = {}; moved = {}; PROP = {}; alarms = []; RU_g = [None]; nveto = collections.Counter()
     for g in sorted(res):
-        R = RU[g]; arr = [(k, False) for k in range(len(R))]
+        R = RU[g]; arr0 = [(k, False) for k in range(len(R))]; arr = arr0; RU_g[0] = R
         mat = lambda arr: [x for k, f in arr for x in (flipr(R[k]) if f else R[k])]
-        hom = lambda arr: sum(support(g, (flipr(R[k1]) if f1 else R[k1])[-1], (flipr(R[k2]) if f2 else R[k2])[0]) for (k1, f1), (k2, f2) in zip(arr, arr[1:]))
-        if a.alleleBlocks and any(blind[g]) and len(R) > 1:
-            h0 = hom(arr); o0 = mat(arr); hic0 = hic(o0); hc = hic0; pc = priors(o0); hcur = h0
-            for _ in range(100):
-                best = None; n = len(arr)
-                for size in range(1, n + 1):
+        J0 = {canon_j(x, y): (x, y) for x, y in zip(arr0, arr0[1:])}
+        # A run that lifts to no homolog (haplotype-specific sequence, or an allele placed nowhere) has no homolog evidence about where
+        # it goes, so stage 3 keeps every other run on the same side of it; otherwise its flanks could be joined by moving either flank
+        # past it, which ejects a real insertion to the scaffold end (the external review's case).
+        nolift = {k for k in range(len(R)) if not lift_run(g, k, "start") and not lift_run(g, k, "end")} if a.alleleBlocks else set()
+        def keeps_sides(arr0, t):
+            for tt in (t, [(k, not f) for k, f in reversed(t)]):
+                i0 = {k: i for i, (k, _) in enumerate(arr0)}; it = {k: i for i, (k, _) in enumerate(tt)}
+                if all((i0[k] < i0[u]) == (it[k] < it[u]) for u in nolift for k in i0 if k != u): return True
+            return False
+        def hom(arr):
+            n = m = 0
+            for x, y in zip(arr, arr[1:]):
+                s, c = support(g, x, y)
+                if c: m += 1
+                else: n += s
+            return n, m
+        if a.alleleBlocks and len(R) > 1:
+            for x, y in zip(arr0, arr0[1:]):
+                s, c = support(g, x, y)
+                if c and s: alarms.append(f"# ALARM {g}: homologs disagree at {R[x[0]][-1][0]}|{R[y[0]][0][0]} ({s} agree, {c} contradict)")
+            h0 = hom(arr0); o0 = mat(arr0); pc = priors(o0); hcur = h0; chosen = None
+            if os.environ.get("S3DEBUG"):
+                for x, y in zip(arr0, arr0[1:]): print(f"# DEBUG {g} current {x}|{y}: {judge(g, x, y)}", file=sys.stderr)
+                for k in range(len(R)):
+                    t = arr0[:k] + [(k, True)] + arr0[k + 1:]
+                    print(f"# DEBUG {g} flip run{k+1}: hom {hom(t)}; ends L {lift_run(g, k, 'start')} R {lift_run(g, k, 'end')}", file=sys.stderr)
+            def moves(arr):
+                n = len(arr); out = []
+                for size in range(1, n):
                     for x in range(n - size + 1):
-                        seg = arr[x:x + size]
-                        if not all(blind[g][k] for k, _ in seg): continue
-                        rest_ = arr[:x] + arr[x + size:]; rev = [(k, not f) for k, f in reversed(seg)]
+                        seg = arr[x:x + size]; rest_ = arr[:x] + arr[x + size:]; rev = [(k, not f) for k, f in reversed(seg)]
                         for q in range(len(rest_) + 1):
                             for sg in (seg, rev):
                                 t = rest_[:q] + sg + rest_[q:]
-                                if t == arr: continue
-                                ht = hom(t)
-                                if ht <= hcur: continue
-                                ot = mat(t)
-                                if priors(ot) < pc - 1e-6: continue
-                                st_ = hic(ot)
-                                if st_ < hc - a.blindLLR: continue
-                                if best is None or (ht, st_) > best[:2]: best = (ht, st_, t)
-                if best is None: break
-                hcur, hc, arr = best
-            if arr != [(k, False) for k in range(len(R))]:
-                print(f"# {g}: stage 3 moved Hi-C-blind runs: homolog-supported junctions {h0} -> {hcur}, Hi-C {hc - hic0:+.1f}", file=sys.stderr)
-        final[g] = mat(arr); moved[g] = { k for i, (k, f) in enumerate(arr) if (k, f) != (i, False) }
-        moved[g].update(k for k in range(len(R)) if (k, False) not in arr and (k, True) in arr)
+                                if t != arr: out.append(t)
+                return out
+            for _ in range(20):
+                cands = moves(arr)
+                if len(R) <= a.depth2Max: cands = cands + [t2 for t in cands for t2 in moves(t)]
+                seen = set(); scored = []
+                for t in cands:
+                    key = tuple(t); rk = tuple((k, not f) for k, f in reversed(t))
+                    if key in seen or rk in seen: continue
+                    seen.add(key)
+                    ht = hom(t)
+                    if ht[0] <= hcur[0] or ht[1] > hcur[1]: continue
+                    Jt = {canon_j(x, y): (x, y) for x, y in zip(t, t[1:])}
+                    broken = [J0[k] for k in J0 if k not in Jt]
+                    if not all(judge(g, *xy)["blind"] or judge(g, *xy)["doubtful"] for xy in broken): continue
+                    scored.append((ht, -len(lcs_moved(arr0, t)), t, Jt, broken))
+                scored.sort(key=lambda z: (z[0][0], z[1]), reverse=True)
+                pick = None; dbg = os.environ.get("S3DEBUG")
+                if dbg: print(f"# DEBUG {g}: {len(scored)} candidates gain support with blind breaks (support now {hcur})", file=sys.stderr)
+                for ht, _, t, Jt, broken in scored:
+                    ot = mat(t)
+                    if priors(ot) < pc - 1e-6:
+                        if dbg: print(f"# DEBUG {g} {t} {ht}: priors drop", file=sys.stderr)
+                        continue
+                    created = [Jt[k] for k in Jt if k not in J0]; ok = True
+                    M = lcs_moved(arr0, t)
+                    if not keeps_sides(arr0, t):
+                        if dbg: print(f"# DEBUG {g} {t} {ht}: a run with no homolog lift changes sides", file=sys.stderr)
+                        continue
+                    for x, y in created:
+                        j = judge(g, x, y); s, c = support(g, x, y)
+                        if j["contradicted"] or c or not (s or j["confirmed"] or x[0] in nolift or y[0] in nolift):
+                            ok = False
+                            if dbg: print(f"# DEBUG {g} {t} {ht}: created {x}|{y} refused: support {s}/{c}, cross {j['cross']}, e50 {j['e50']:.1f}", file=sys.stderr)
+                            break
+                    if not ok: continue
+                    terms = veto_terms(g, arr0, t, M)
+                    per = collections.Counter()       # each moved run on all its own terms: another run's gain cannot cover its loss
+                    for n_, v, _ in terms:
+                        for part in n_.split(":"):
+                            if part != "fixed": per[part] += v
+                    if any(v < -a.vetoLLR for v in per.values()) or sum(v for _, v, _ in terms) < -a.vetoLLR:
+                        nveto[g] += 1
+                        if nveto[g] == 1: alarms.append(f"# {g}: Hi-C vetoes a homolog-supported order (moved runs {sorted(k+1 for k in M)}: "
+                                      + ", ".join(f"{n} {v:+.1f} (n={K})" for n, v, K in terms) + ")")
+                        continue
+                    pick = (ht, t, broken, created, M, terms); break
+                if pick is None: break
+                hcur, arr = pick[0], pick[1]; chosen = pick
+            if chosen:
+                ht, t, broken, created, M, terms = chosen
+                PROP[g] = {"from": arr0, "to": t, "broken": broken, "created": created, "moved": M, "terms": terms, "h": (h0, ht)}
+                print(f"# {g}: stage 3 {'moved' if a.applyHomolog else 'proposes moving'} runs {sorted(k+1 for k in M)}: homolog-supported "
+                      f"junctions {h0[0]} -> {ht[0]}, veto terms " + ", ".join(f"{n} {v:+.1f} (n={K})" for n, v, K in terms), file=sys.stderr)
+        use_arr = PROP[g]["to"] if (g in PROP and a.applyHomolog) else arr0
+        final[g] = mat(use_arr); moved[g] = PROP[g]["moved"] if g in PROP else set()
+    for m in alarms: print(m, file=sys.stderr)
+    for g, n in sorted(nveto.items()): print(f"# {g}: Hi-C vetoed {n} homolog-supported candidate orders (the first is above)", file=sys.stderr)
 
     out = open(a.out, "w")
     out.write("#group\trank\tchain\torientation\tlength\tlinks\torientation_llr\tposition_llr\tend_link\n")
@@ -409,15 +638,31 @@ def main():
                     ol, pl = LL[g][k]
                     o.write(f"{g}\t{k+1}\t{r[0][0]}{r[0][1]}\t{r[-1][0]}{r[-1][1]}\t{len(r)}\t{sum(L[c] for c, _ in r)}\t{ol:.1f}\t{pl:.1f}\t"
                             f"{'yes' if blind[g][k] else 'no'}\t{'yes' if k in moved[g] else 'no'}\n")
+    def jrow(g, which, x, y, set_by):
+        R = RU[g]; le = (R[x[0]][0] if x[1] else R[x[0]][-1]); ri = (R[y[0]][-1] if y[1] else R[y[0]][0])
+        le = (le[0], flip1(le[1]) if x[1] else le[1]); ri = (ri[0], flip1(ri[1]) if y[1] else ri[1])
+        if not a.alleleBlocks: return f"{g}\t{which}\t{le[0]}{le[1]}\t{ri[0]}{flip1(ri[1])}\t{set_by}" + "\t." * 9 + "\n"
+        j = judge(g, x, y); s, c = support(g, x, y)
+        return (f"{g}\t{which}\t{le[0]}{le[1]}\t{ri[0]}{flip1(ri[1])}\t{set_by}\t{j['self_L']}\t{j['self_R']}\t{j['cross']}\t{j['e90']:.1f}\t"
+                f"{j['e50']:.1f}\t{'yes' if j['blind'] else 'no'}\t{'yes' if j['confirmed'] else 'no'}\t{s}\t{c}\n")
     if a.junctionsOut:
         with open(a.junctionsOut, "w") as o:
-            o.write("#group\tleft_end\tright_end\tset_by\thomolog_support\n")
+            o.write("#group\torder\tleft_end\tright_end\tset_by\tself_L\tself_R\tcross\texp_q90\texp_q50\tblind\thic_confirmed\thomolog_agree\thomolog_contradict\n")
             for g in sorted(res):
-                before = { frozenset(((x[0], x[1]), (y[0], flip1(y[1])))) for x, y in zip(res[g]["order"], res[g]["order"][1:]) }
-                for x, y in zip(final[g], final[g][1:]):
-                    if joined(x, y): continue
-                    k = frozenset(((x[0], x[1]), (y[0], flip1(y[1]))))
-                    o.write(f"{g}\t{x[0]}{x[1]}\t{y[0]}{flip1(y[1])}\t{'hic' if k in before else 'homolog'}\t{support(g, x, y) if a.alleleBlocks else '.'}\n")
+                arr0 = [(k, False) for k in range(len(RU[g]))]
+                for x, y in zip(arr0, arr0[1:]): o.write(jrow(g, "current", x, y, "hic"))
+                if g in PROP:
+                    t = PROP[g]["to"]; J0 = {canon_j(x, y) for x, y in zip(arr0, arr0[1:])}
+                    for x, y in zip(t, t[1:]): o.write(jrow(g, "proposed", x, y, "hic" if canon_j(x, y) in J0 else "homolog"))
+    if a.proposalsOut:
+        with open(a.proposalsOut, "w") as o:
+            o.write("#group\tapplied\tmoved_runs\thomolog_support_before\thomolog_support_after\tveto_terms\torder_before\torder_after\n")
+            for g in sorted(PROP):
+                Pg = PROP[g]; R = RU[g]
+                fmt = lambda arr: " ".join(f"run{k+1}{'-' if f else '+'}" for k, f in arr)
+                o.write(f"{g}\t{'yes' if a.applyHomolog else 'no'}\t{','.join(str(k+1) for k in sorted(Pg['moved']))}\t{Pg['h'][0][0]}\t{Pg['h'][1][0]}\t"
+                        + ";".join(f"{n}={v:+.1f}(n={K})" for n, v, K in Pg["terms"]) + f"\t{fmt(Pg['from'])}\t{fmt(Pg['to'])}\n")
+
 
 if __name__ == "__main__":
     main()
