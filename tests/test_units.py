@@ -1075,6 +1075,12 @@ class T(unittest.TestCase):
             self.assertEqual(o.returncode, 0, o.stderr)
             ev = [l.rstrip("\n").split("\t")[8] for l in open(f"{d}/b.agp") if l[0] != "#" and l.split("\t")[4] == "U"]
             self.assertEqual(ev, ["proximity_ligation", "unspecified"])
+            # the builder leaves a chain out between two homolog-set ends: the gap that remains is still the homologs'
+            open(f"{d}/hj.tsv", "w").write("#group\tleft_end\tright_end\treason\ng1\tA+\tX-\tD09\n")
+            o = run("build_scaffolds.py", "--order", f"{d}/o.tsv", "--agp", f"{d}/c.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv",
+                    "--stats", f"{d}/s.tsv", "--names", f"{d}/n.tsv", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", "--homologJunctions", f"{d}/hj.tsv")
+            ev = [l.rstrip("\n").split("\t")[8] for l in open(f"{d}/b.agp") if l[0] != "#" and l.split("\t")[4] == "U"]
+            self.assertEqual(ev, ["unspecified", "proximity_ligation"])
     def test_homolog_direction(self):
         # u1 and u2 align forward (unitig strand +), but u2 lies reversed in s_h2: s_h2 is written in reverse against s_h1
         with tempfile.TemporaryDirectory() as d:

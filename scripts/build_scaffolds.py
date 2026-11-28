@@ -39,7 +39,8 @@ p.add_argument("--extraUnplaced", help="FASTA of further unplaced sequence, copi
 p.add_argument("--tails", help="make_tails.py output: end, group, path written outward from the end")
 p.add_argument("--curated", help="order_links.tsv: rows of type overlap:N join as direct after a sequence check")
 p.add_argument("--homologJunctions", help="order_homolog_junctions.tsv (apply_order_edits.py): Hi-C gaps whose adjacency came from an accepted "
-               "stage 3 proposal, so from the homologs' graph joins; their AGP linkage evidence is unspecified, not proximity_ligation")
+               "stage 3 proposal, so from the homologs' graph joins: a Hi-C gap at either end of one has AGP linkage evidence unspecified, "
+               "not proximity_ligation")
 a = p.parse_args()
 fl = {"+": "-", "-": "+"}
 
@@ -76,10 +77,11 @@ def junction(c1, o1, c2, o2):
     if rd.get(k, 0) >= a.minReads: return "read", []
     return "hic", []
 
-homj = set()
+homj = set()   # ends of adjacencies an accepted stage 3 proposal created; a gap at either end is placed by the homologs, also when the
+               # builder leaves out a chain between them (17Q015 chr2_h2: chain0093-|chain0171+ built as chain0093|chain0089.g16)
 if a.homologJunctions:
     for l in open(a.homologJunctions):
-        if l[0] != "#" and l.strip(): r = l.rstrip("\n").split("\t"); homj.add(frozenset((r[1], r[2])))
+        if l[0] != "#" and l.strip(): r = l.rstrip("\n").split("\t"); homj.update((r[1], r[2]))
 order = collections.defaultdict(list); group_of = {}; status = {}
 for l in open(a.order):
     if l[0] == "#": continue
@@ -202,7 +204,7 @@ for g in sorted(plan, key=lambda g: names[g]):
         else:
             if kind == "hic": tail_out(e1)
             part += 1
-            ev = "unspecified" if (kind == "hic" and k in homj) else "proximity_ligation"   # a gap placed by the homologs, not by Hi-C
+            ev = "unspecified" if (kind == "hic" and (e1 in homj or e2 in homj)) else "proximity_ligation"   # placed by the homologs, not by Hi-C
             agp.write(f"{name}\t{pos+1}\t{pos+a.gap}\t{part}\tU\t{a.gap}\tscaffold\tyes\t{ev}\n")
             jt.write(f"{name}\t{pos}\t{c1}{o1}\t{c2}{o2}\t{kind}\t.\t{rd.get(k, 0)}\t.\t.\t.\t.\n")
             pos += a.gap; pieces.append("N" * a.gap)
