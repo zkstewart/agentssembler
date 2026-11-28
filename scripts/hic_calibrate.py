@@ -52,15 +52,17 @@ def main():
     cnt = collections.defaultdict(lambda: [0, 0, 0])
     cov = collections.Counter(); within = collections.defaultdict(list)
     shared = {c for c in L if "." in c}
-    Ninter = 0; Nhom = 0
+    Ninter = 0; Nhom = 0; NhomC = collections.Counter()
+    bidx = lambda c, u: min(u // BIN, max(0, (L[c] - 1) // BIN))
     with gzip.open(a.pairs, "rt") as fh:
         for l in fh:
             x, u, y, v = l.split("\t"); u = int(u); v = int(v)
             if x != y:
-                cov[(x, u // BIN)] += 1; cov[(y, v // BIN)] += 1
+                if x in L: cov[(x, bidx(x, u))] += 1
+                if y in L: cov[(y, bidx(y, v))] += 1
                 if x not in shared and y not in shared and x in grp and y in grp:
                     if chromOf[grp[x]] != chromOf[grp[y]]: Ninter += 1
-                    elif grp[x] != grp[y]: Nhom += 1
+                    elif grp[x] != grp[y]: Nhom += 1; NhomC[chromOf[grp[x]]] += 1
             elif L.get(x, 0) >= 5_000_000 and x not in shared: within[x].append((u, v))
             if x not in pos or y not in pos: continue
             rx, ry = runOf[x], runOf[y]
@@ -83,26 +85,37 @@ def main():
     logp = decay_model([], hist=H, lengths=[L[c] for c in wc])
     num = 0.0; den = 0.0
     for c, uv in within.items():
-        nb = L[c] // BIN + 1; N = np.zeros((nb, nb))
-        arr = np.asarray(uv) // BIN
+        nb = max(1, (L[c] - 1) // BIN + 1); N = np.zeros((nb, nb))
+        arr = np.minimum(np.asarray(uv) // BIN, nb - 1)
         np.add.at(N, (np.minimum(arr[:, 0], arr[:, 1]), np.maximum(arr[:, 0], arr[:, 1])), 1)
         m = np.array([cov[(c, b)] for b in range(nb)], float)
         for i in range(nb):
             for k in range(i + 2, nb):
                 num += N[i, k]; den += m[i] * m[k] * math.exp(logp((k - i) * BIN))
     C = num / den if den else float("nan")
-    T = collections.Counter(); Tg = collections.Counter(); S2 = 0.0
+    T = collections.Counter(); Tg = collections.Counter()
     for (c, b), n in cov.items():
         if c in shared or c not in grp: continue
         T[chromOf[grp[c]]] += n; Tg[grp[c]] += n
     tot = sum(T.values()); inter = (tot ** 2 - sum(t * t for t in T.values())) / 2
     byChrom = collections.defaultdict(list)
-    for g, t in Tg.items(): byChrom[chromOf[g]].append(t)
-    hom = sum((sum(v) ** 2 - sum(t * t for t in v)) / 2 for v in byChrom.values())
+    for g, t in Tg.items(): byChrom[chromOf[g]].append((g, t))
+    hom = sum((sum(t for _, t in v) ** 2 - sum(t * t for _, t in v)) / 2 for v in byChrom.values())
+    bg_inter = (Ninter / inter) / C if (inter > 0 and C > 0) else 0.0
+    bg_hom = (Nhom / hom) / C if (hom > 0 and C > 0) else 0.0
     with open(a.out, "w") as o:
         o.write(f"ratio_q10\t{q(.1):.5f}\nratio_q50\t{q(.5):.5f}\nratio_q90\t{q(.9):.5f}\nlinked_junctions\t{len(rat)}\n")
-        o.write(f"cis_scale\t{C:.6g}\nbg_inter\t{(Ninter / inter) / C:.6g}\nbg_hom\t{(Nhom / hom) / C:.6g}\n")
+        o.write(f"cis_scale\t{C:.6g}\nbg_inter\t{bg_inter:.6g}\nbg_hom\t{bg_hom:.6g}\n")
         o.write(f"pairs_inter\t{Ninter}\npairs_hom\t{Nhom}\n")
+        # per-chromosome between-homolog background (keyed by group for hic_order.py, falling back to bg_hom when sparse)
+        for ch in sorted(byChrom):
+            v = byChrom[ch]
+            if len(v) < 2 or NhomC[ch] < 500 or not (C > 0): continue
+            hc = (sum(t for _, t in v) ** 2 - sum(t * t for _, t in v)) / 2
+            if hc <= 0: continue
+            bhc = (NhomC[ch] / hc) / C
+            for g, _ in sorted(v):
+                o.write(f"bg_hom:{g}\t{bhc:.6g}\n")
 
 if __name__ == "__main__":
     main()
