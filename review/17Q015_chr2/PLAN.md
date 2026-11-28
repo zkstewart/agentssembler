@@ -227,3 +227,24 @@ Before the informativeness gate (veto 5, z 2, 500 kb breakpoint masks):
 **Tests:** the unit tests turn the gate off where they test later rules (`--maxInformative 1.01`). A new test, `test_stage3_never_moves_a_run_hic_can_see`, checks the gate itself. 69 pass and 1 is skipped.
 
 **What the gate gives up:** a real inversion of a run made mostly of low-information sequence still depends on the veto, which can't see it either. Such SVs are undetectable by Hi-C in any case, and every homolog-set junction is listed for D12.
+
+### Simplification (2026-11-29, agreed with the user)
+
+**Removed:**
+- the veto: the conditional likelihood of the moved runs' own pairs, the background levels, the per-copy shared-chain coverage, and the Vuong z gate, with their options (`--vetoLLR`, `--vetoZ`, `--sharedVeto`);
+- `hic_calibrate.py` now writes only the three linked-junction ratio quantiles (and takes no chroms or decay files).
+
+**Why:** with the informativeness gate, the veto never decided a case, real or synthetic. Where stage 3 acts (Hi-C-poor runs), it has almost no pairs to judge with. It was the most complex part and where both reviews found bugs, and it would have put n/z/LLR columns in front of the D09 agent for no decision.
+
+**Changed:**
+- `--maxInformative` 0.5 → **0.25**: the chr2 runs are at most 10%, and the synthetic targets 100%.
+- **Every contradicted junction is now listed** (`# CONTRADICTED ...`), with its cross pairs and whether Hi-C confirms it or is blind, not only junctions where homologs disagree.
+- **The proposals table lists each created junction's evidence** (`homolog` / `Hi-C` / `no-lift run`, support, cross pairs) in place of veto terms.
+
+**Size:** `hic_order.py` goes from 748 to 651 lines (main has 259); `hic_calibrate.py` from 121 to 55.
+
+**Rerun:**
+- **Tests:** 66 pass and 1 is skipped. The veto tests were removed and the calibration test rewritten. The gate test, `test_stage3_never_moves_a_run_hic_can_see`, now carries the "real inversion is kept" case.
+- **17Q015, all 9 chromosomes:** the chr2 proposals are unchanged (same junction checksum, e0b214a5). `CONTRADICTED` lists exactly the three wrong chr2 junctions in the live order: blind, with a homolog contradicting. That one line would have flagged chr2 at D09 on its own.
+- **13Q010:** no proposals. `CONTRADICTED` lists g21 `chain0141|chain0178` (both homologs contradict, Hi-C confirms) and g22 `chain0134|chain0010` (one agrees, one contradicts, Hi-C confirms).
+- **Synthetic inversions:** none of the 28 (both genomes, all pair fractions, no `--decayNorm`) is proposed; all are stopped by the gate.

@@ -44,7 +44,6 @@ import gzip, math, argparse, collections, os, sys, zlib
 import numpy as np
 
 EDGES = np.logspace(2, 9, 141)
-S3BIN = 1_000_000   # stage 3 coverage bins
 def decay_hist(pairs_within):
     """Counts of within-chain pair distances in the decay model's log bins."""
     d = np.asarray(pairs_within, dtype=float); d = d[d > 0]
@@ -104,17 +103,11 @@ def main():
     p.add_argument("--maxRepeat", type=float, default=0.5)
     p.add_argument("--blindLLR", type=float, default=20.0, help="runs table only: a run whose Hi-C-only orientation or position LLR is below this")
     p.add_argument("--window", type=int, default=500000, help="bp each side of a junction, kept inside the run, for the junction's Hi-C counts")
-    p.add_argument("--vetoLLR", type=float, default=5.0, help="stage 3 drops a move when a moved run's own measured pairs (or all moved "
-                   "runs together) prefer the order before stage 3 by more than this (and exceed --vetoZ)")
-    p.add_argument("--vetoZ", type=float, default=2.0, help="minimum Vuong z-score magnitude (-LLR / SE) required alongside --vetoLLR "
-                   "to veto a move (0 disables)")
-    p.add_argument("--sharedVeto", choices=("exclude", "hombg"), default="hombg", help="pairs with a shared chain in the veto: left out, "
-                   "or kept with per-copy coverage and bg_inter + (dosage - 1) * bg_hom")
     p.add_argument("--applyHomolog", action="store_true", help="write stage 3's orders; by default they are only proposed (--proposalsOut)")
-    p.add_argument("--proposalsOut", help="stage 3 proposals: per group, the order before and after, each changed junction and the veto terms")
+    p.add_argument("--proposalsOut", help="stage 3 proposals: per group, the order before and after, and the evidence at each junction it creates")
     p.add_argument("--orderIn", help="an order.tsv to start stage 3 from, skipping the stage 1 and 2 search (tests)")
     p.add_argument("--depth2Max", type=int, default=8, help="groups with at most this many breakable blocks also try every pair of moves")
-    p.add_argument("--maxInformative", type=float, default=0.5, help="stage 3 moves only runs with less than this fraction of their bp in "
+    p.add_argument("--maxInformative", type=float, default=0.25, help="stage 3 moves only runs with less than this fraction of their bp in "
                    "unique (unshared) chains at or above --minWithin: a run Hi-C can see is never moved on homolog evidence")
     p.add_argument("--homWindow", type=int, default=300000, help="bp at a run end lifted to the homolog, walking into the run past short chains")
     p.add_argument("--homMaxDist", type=int, default=1000000, help="two run ends support a junction when they lift this close in one homolog run")
@@ -126,10 +119,9 @@ def main():
         c, n, g = l.rstrip().split("\t")
         if g != "unassigned": gr[g].append(c); of[c] = g
     within = []; wchains = set(); P = collections.defaultdict(list); H = None
-    # stage 3 uses measured pairs only (the first pairs file; later files are projected pairs): Pm between chains of one group, Wm within
-    # chains, and cov, each 1 Mb bin's pair ends whose mate is on another chain
-    Pm = collections.defaultdict(list); Wm = collections.defaultdict(list); cov = collections.Counter(); S3 = bool(a.alleleBlocks)
-    bidx = lambda c, u: min(int(u) // S3BIN, max(0, (L[c] - 1) // S3BIN))
+    # stage 3 counts measured pairs only (the first pairs file; later files are projected pairs): Pm between chains of one group, Wm
+    # within chains
+    Pm = collections.defaultdict(list); Wm = collections.defaultdict(list); S3 = bool(a.alleleBlocks)
     if a.decayIn:
         for l in open(a.decayIn):
             k, *v = l.rstrip("\n").split("\t")
@@ -143,9 +135,6 @@ def main():
                 if S3 and fi == 0 and x in of: Wm[x].append((int(u), int(v)))
                 continue
             if a.decayOut: continue
-            if S3 and fi == 0:
-                if x in of: cov[(x, bidx(x, u))] += 1
-                if y in of: cov[(y, bidx(y, v))] += 1
             if x in of and y in of and of[x] == of[y]:
                 u = int(u); v = int(v)
                 if x < y: P[(x, y)].append((u, v))
@@ -184,14 +173,9 @@ def main():
         c, o = order[-1]; call = tel.get(c, "--")         # the last chain's right end faces out
         if (call[1] if o == "+" else call[0]) == "T": s += a.telBonus
         return s
-    lowinfo = set(); trans_total = {}; stage2 = [False]
+    lowinfo = set(); stage2 = [False]
     if a.stats:
-        for l in open(a.stats):
-            if l[0] == "#" or not l.strip(): continue
-            s = l.rstrip("\n").split("\t")
-            if float(s[2]) < a.minWithin: lowinfo.add(s[0])
-            if len(s) >= 5 and s[4] not in ("", "."):
-                trans_total[s[0]] = float(s[4]) * L.get(s[0], int(s[1])) / 1e6
+        lowinfo = { l.split("\t")[0] for l in open(a.stats) if l[0] != "#" and l.strip() and float(l.split("\t")[2]) < a.minWithin }
     def pair_score(i, oi, j, oj, between):
         '''i before j in the scaffold, orientations oi/oj, `between` bp between them'''
         k = (i, j) if i < j else (j, i)
@@ -330,29 +314,25 @@ def main():
     LL = {g: run_llrs(RU[g]) for g in res}
     blind = {g: [min(x) < a.blindLLR for x in LL[g]] for g in res}
 
-    # Stage 3 (--alleleBlocks). Where Hi-C cannot settle a junction between runs, the homologs' graph-joined sequence may propose it.
-    # The rules came from the 17Q015 chr2 case, its external reviews and the synthetic tests (review/17Q015_chr2 on the review branch):
-    #  - a junction the move breaks is breakable when cross == 0 (either blind or unsupported), or cross == 1 and either Hi-C could not
-    #    see it (q90 expectation < 5) or Hi-C actively contradicts it (q10 expectation >= 5, P(X <= 1) < 0.01);
+    # Stage 3 (--alleleBlocks). Where Hi-C cannot see a junction between runs, or the runs themselves, the homologs' graph-joined sequence
+    # may propose the order; D09 accepts a proposal as order edits. The rules came from the 17Q015 chr2 case, two external reviews and
+    # synthetic inversions on 17Q015 and a triploid (review/17Q015_chr2 on the review branch):
+    #  - only runs with less than --maxInformative of their bp in unique (unshared) informative chains move: Hi-C can see the others,
+    #    and their own pairs cannot be trusted to protect a real inversion whose breakpoints Hi-C cannot map (on the triploid a 3.2 Mb
+    #    run with 6152 own pairs had no orientation signal once 500 kb at each breakpoint was masked); the chr2 runs are 0-10%;
+    #  - a junction the move breaks shows no measured cross pair in --window bp each side (kept inside the two runs), or one where Hi-C
+    #    could not see it (q90 expectation < 5) or contradicts it (q10 expectation >= 5, P(X <= 1) < 0.01);
     #  - a junction the move creates needs homolog support, Hi-C confirmation, or a run with no homolog lift on one side; it is refused
     #    if Hi-C could see it and shows too few pairs (q10 expectation >= 5, P(X <= cross) < 0.01) or a homolog contradicts it;
     #  - homolog support counts only a homolog's graph-joined run, so two Hi-C guesses never support each other; a homolog contradicts
     #    when its run holds both ends in another arrangement, or when either end lifts inside a different homolog run with > --homMaxDist
-    #    of graph-joined sequence continuing past it (ploidy >= 3: no support, and an alarm when another homolog agrees);
+    #    of graph-joined sequence continuing past it; every contradicted junction is listed;
     #  - a run with no homolog lift keeps every other run on the same side of it, so a haplotype-specific insertion is never ejected
-    #    (except tiny < 500 kb stage-2 low-information chains, which stage 1 did not place and should not deadlock blind-region fixes);
-    #  - the veto: each moved run's own measured pairs, conditional on their count (one free scale per moved run, and per pair of moved
-    #    runs, so a shorter order scores no better for being shorter), length-normalised decay plus fixed background from --calibration
-    #    (shared chains use 1x per-copy coverage from --stats and per-chromosome bg_hom); a run whose own terms lose more than --vetoLLR
-    #    with Vuong z-score below -(--vetoZ), or all terms together, drops the move;
-    #  - a run with --maxInformative or more of its bp in unique informative chains is never moved: the veto cannot protect a run whose
-    #    orientation evidence sits in breakpoint regions Hi-C cannot map (a synthetic inversion on the triploid test genome).
-    # Link and telomere terms must not drop. Moves are proposals unless --applyHomolog.
+    #    (except < 500 kb stage-2 low-information runs, which stage 1 did not place);
+    #  - link and telomere terms must not drop.
+    # An earlier version also vetoed moves by the moved runs' own pairs; with the informativeness gate it never decided a case, real or
+    # synthetic, and was removed (review/17Q015_chr2/PLAN.md).
     base = lambda c: c.split(".")[0]
-    shared_groups = collections.defaultdict(set)
-    for c in L:
-        if "." in c:
-            bc, sg = c.rsplit(".", 1); shared_groups[bc].add(sg)
     where = collections.defaultdict(list); run_span = {}; AB = collections.defaultdict(list); sat = set(); CAL = {}
     if a.alleleBlocks:
         if not a.calibration: sys.exit("--alleleBlocks needs --calibration (hic_calibrate.py)")
@@ -484,68 +464,6 @@ def main():
                 "blind": blind, "breakable": breakable,
                 "confirmed": e50 >= 5 and cr >= max(3, 0.5 * e50),
                 "contradicted": contradicted}
-    lp_norm = decay_model(within, lengths=[L[c] for c in wchains], hist=H) if a.alleleBlocks else None
-    def veto_terms(g, arr0, arr1, M):
-        """conditional log-likelihood of the moved runs' own measured pairs, arr1 against arr0, one free scale per moved run (and per
-        pair of moved runs): sum log f(d1)/f(d0) - K log(W1/W0), f = normalised decay + fixed background, W = coverage-weighted f over
-        1 Mb bins; returns (name, llr, K, vuong_var) per term"""
-        R = RU[g]
-        def place(arr):
-            st = {}; pos = 0
-            for k, fl in arr:
-                for c, o in (flipr(R[k]) if fl else R[k]): st[c] = (pos, o); pos += L[c] + a.gap
-            return st
-        s0, s1 = place(arr0), place(arr1)
-        usable = lambda c: c not in lowinfo and not (a.sharedVeto == "exclude" and "." in c)
-        bg_inter = CAL["bg_inter"]; bg_hom_g = CAL.get(f"bg_hom:{g}", CAL["bg_hom"])
-        def pair_model(c1, c2):
-            G1 = (shared_groups[base(c1)] | {g}) if "." in c1 else {g}
-            G2 = (shared_groups[base(c2)] | {g}) if "." in c2 else {g}
-            d_cis = len(G1 & G2)
-            return float(d_cis), bg_inter + ((len(G1) * len(G2) - d_cis) / d_cis) * bg_hom_g
-        f = lambda d, bg: np.exp(lp_norm(np.maximum(d, 100.0))) + bg
-        def sp(st, c, u):
-            p0, o = st[c]; return p0 + (u if o == "+" else L[c] - u)
-        def bins(st, c):
-            nb = max(1, (L[c] - 1) // S3BIN + 1)
-            lo = np.arange(nb, dtype=float) * S3BIN
-            hi = np.minimum(lo + S3BIN, float(L[c]))
-            cen = 0.5 * (lo + hi)
-            m = np.array([cov[(c, b)] for b in range(nb)], float)
-            if "." in c and c in trans_total:
-                target = trans_total[c] / max(1, len(shared_groups[base(c)]))
-                s = m.sum()
-                if s > 0: m = m * (target / s)
-                elif target > 0 and L[c] > 0: m = target * (hi - lo) / L[c]
-            return sp(st, c, cen), m
-        def term(cs1, cs2):
-            W0 = 0.0; W1 = 0.0; lrs = []
-            for c1 in cs1:
-                for c2 in cs2:
-                    mult, bg = pair_model(c1, c2); k = (c1, c2) if c1 < c2 else (c2, c1); arr = Pa.get(k)
-                    if arr is not None and len(arr):
-                        u, v = (arr[:, 0], arr[:, 1]) if c1 < c2 else (arr[:, 1], arr[:, 0])
-                        d0 = np.abs(sp(s0, c1, u) - sp(s0, c2, v)); d1 = np.abs(sp(s1, c1, u) - sp(s1, c2, v))
-                        lrs.append(np.log(f(d1, bg)) - np.log(f(d0, bg)))
-                    for st, acc in ((s0, 0), (s1, 1)):
-                        p1, m1 = bins(st, c1); p2, m2 = bins(st, c2)
-                        w = mult * float((m1[:, None] * m2[None, :] * f(np.abs(p1[:, None] - p2[None, :]), bg)).sum())
-                        if acc: W1 += w
-                        else: W0 += w
-            if not lrs or W0 <= 0 or W1 <= 0: return 0.0, 0, 0.0
-            xs = np.concatenate(lrs) - math.log(W1 / W0)
-            K = len(xs)
-            var = float(np.var(xs, ddof=1) * K) if K > 1 else 0.0
-            return float(xs.sum()), K, var
-        chains = lambda ks: [c for k in ks for c, _ in R[k] if usable(c)]
-        fixed = [k for k in range(len(R)) if k not in M]; out = []
-        Ms = sorted(M)
-        for m in Ms:
-            v, K, var = term(chains([m]), chains(fixed)); out.append((f"run{m+1}:fixed", v, K, var))
-        for i in range(len(Ms)):
-            for j in range(i + 1, len(Ms)):
-                v, K, var = term(chains([Ms[i]]), chains([Ms[j]])); out.append((f"run{Ms[i]+1}:run{Ms[j]+1}", v, K, var))
-        return out
     def lcs_moved(arr0, arr1):
         """the runs that moved: those outside the common subsequence of the two orders (either direction of arr1) that keeps the most bp"""
         w = {k: sum(L[c] for c, _ in RU_g[0][k]) for k, _ in arr0}; best = None
@@ -564,10 +482,7 @@ def main():
     def canon_j(x, y):
         """a junction as an unordered pair of run sides"""
         return frozenset(((x[0], ends(*x)[1]), (y[0], ends(*y)[0])))
-    def fmt_term(n_, v, K, var, compact=False):
-        z = f",z={v / math.sqrt(var):+.1f}" if var > 0 else ""
-        return f"{n_}={v:+.1f}(n={K}{z})" if compact else f"{n_} {v:+.1f} (n={K}{z})"
-    final = {}; moved = {}; PROP = {}; alarms = []; RU_g = [None]; nveto = collections.Counter(); nvis = collections.Counter()
+    final = {}; moved = {}; PROP = {}; alarms = []; RU_g = [None]; nvis = collections.Counter()
     for g in sorted(res):
         R = RU[g]; arr0 = [(k, False) for k in range(len(R))]; arr = arr0; RU_g[0] = R
         mat = lambda arr: [x for k, f in arr for x in (flipr(R[k]) if f else R[k])]
@@ -578,9 +493,6 @@ def main():
         # runs (excluded from stage 1 and dropped in greedily by stage 2) are exempted so they cannot deadlock a blind-region fix.
         nolift = {k for k in range(len(R)) if not lift_run(g, k, "start") and not lift_run(g, k, "end")} if a.alleleBlocks else set()
         lowruns = {k for k, r in enumerate(R) if all(c in lowinfo for c, _ in r)}
-        # Runs Hi-C can see stay where Hi-C put them. On 17Q015 the chr2 runs stage 3 moves are 0-10% unique informative sequence;
-        # every synthetic inversion target was 100%, and on a triploid one (3.2 Mb, 6152 own pairs) had no orientation signal left
-        # once 500 kb at each breakpoint was masked, so the veto could not keep it: the run's own informativeness has to gate the move.
         infofrac = {k: sum(L[c] for c, _ in r if c not in lowinfo and "." not in c) / max(1, sum(L[c] for c, _ in r)) for k, r in enumerate(R)}
         visible = {k for k in range(len(R)) if infofrac[k] >= a.maxInformative}
         keep_side = {k for k in nolift if k not in lowruns or sum(L[c] for c, _ in R[k]) >= 500_000}
@@ -599,15 +511,15 @@ def main():
         if a.alleleBlocks and len(R) > 1:
             for x, y in zip(arr0, arr0[1:]):
                 s, c = support(g, x, y)
-                if c and s: alarms.append(f"# ALARM {g}: homologs disagree at {R[x[0]][-1][0]}|{R[y[0]][0][0]} ({s} agree, {c} contradict)")
+                if c:
+                    j = judge(g, x, y)
+                    alarms.append(f"# CONTRADICTED {g}: {R[x[0]][-1][0]}|{R[y[0]][0][0]}: {c} homolog(s) contradict, {s} agree; "
+                                  f"{j['cross']} measured cross pairs ({'Hi-C confirms' if j['confirmed'] else 'blind' if j['blind'] else 'Hi-C weak'})")
             h0 = hom(arr0); o0 = mat(arr0); pc = priors(o0); hcur = h0; chosen = None
             unbrk = {k for k, xy in J0.items() if not judge(g, *xy)["breakable"]}
             d2_warned = False
             if os.environ.get("S3DEBUG"):
                 for x, y in zip(arr0, arr0[1:]): print(f"# DEBUG {g} current {x}|{y}: {judge(g, x, y)}", file=sys.stderr)
-                for k in range(len(R)):
-                    t = arr0[:k] + [(k, True)] + arr0[k + 1:]
-                    print(f"# DEBUG {g} flip run{k+1}: hom {hom(t)}; ends L {lift_run(g, k, 'start')} R {lift_run(g, k, 'end')}", file=sys.stderr)
             def moves(arr):
                 n = len(arr); out = []
                 for size in range(1, n):
@@ -621,10 +533,6 @@ def main():
                                 t = rest_[:q] + sg + rest_[q:]
                                 if t != arr: out.append(t)
                 return out
-            def vetoed(v, var):
-                if v >= -a.vetoLLR: return False
-                if a.vetoZ <= 0 or var <= 0: return True
-                return v / math.sqrt(var) < -a.vetoZ
             for _ in range(20):
                 cands = moves(arr)
                 n_blk = 1 + sum(1 for x, y in zip(arr, arr[1:]) if canon_j(x, y) not in unbrk)
@@ -665,30 +573,18 @@ def main():
                             if dbg: print(f"# DEBUG {g} {t} {ht}: created {x}|{y} refused: support {s}/{c}, cross {j['cross']}, e50 {j['e50']:.1f}", file=sys.stderr)
                             break
                     if not ok: continue
-                    terms = veto_terms(g, arr0, t, M)
-                    per_v = collections.Counter(); per_var = collections.Counter()       # each moved run on all its own terms: another run's gain cannot cover its loss
-                    for n_, v, _, var in terms:
-                        for part in n_.split(":"):
-                            if part != "fixed": per_v[part] += v; per_var[part] += var
-                    tot_v = sum(v for _, v, _, _ in terms); tot_var = sum(var for _, _, _, var in terms)
-                    if any(vetoed(per_v[p], per_var[p]) for p in per_v) or vetoed(tot_v, tot_var):
-                        nveto[g] += 1
-                        if nveto[g] == 1: alarms.append(f"# {g}: Hi-C vetoes a homolog-supported order (moved runs {sorted(k+1 for k in M)}: "
-                                      + ", ".join(fmt_term(*x) for x in terms) + ")")
-                        continue
-                    pick = (ht, t, broken, created, M, terms); break
+                    pick = (ht, t, broken, created, M); break
                 if pick is None: break
                 hcur, arr = pick[0], pick[1]; chosen = pick
             if chosen:
-                ht, t, broken, created, M, terms = chosen
-                PROP[g] = {"from": arr0, "to": t, "broken": broken, "created": created, "moved": M, "terms": terms, "h": (h0, ht)}
+                ht, t, broken, created, M = chosen
+                PROP[g] = {"from": arr0, "to": t, "broken": broken, "created": created, "moved": M, "h": (h0, ht)}
                 print(f"# {g}: stage 3 {'moved' if a.applyHomolog else 'proposes moving'} runs {sorted(k+1 for k in M)}: homolog-supported "
-                      f"junctions {h0[0]} -> {ht[0]}, veto terms " + ", ".join(fmt_term(*x) for x in terms), file=sys.stderr)
+                      f"junctions {h0[0]} -> {ht[0]}", file=sys.stderr)
         use_arr = PROP[g]["to"] if (g in PROP and a.applyHomolog) else arr0
         final[g] = mat(use_arr); moved[g] = PROP[g]["moved"] if g in PROP else set()
     for m in alarms: print(m, file=sys.stderr)
     for g, n in sorted(nvis.items()): print(f"# {g}: {n} homolog-supported candidate orders would move a run Hi-C can see (>= --maxInformative); not proposed", file=sys.stderr)
-    for g, n in sorted(nveto.items()): print(f"# {g}: Hi-C vetoed {n} homolog-supported candidate orders (the first is above)", file=sys.stderr)
 
     out = open(a.out, "w")
     out.write("#group\trank\tchain\torientation\tlength\tlinks\torientation_llr\tposition_llr\tend_link\n")
@@ -734,14 +630,21 @@ def main():
                 if g in PROP:
                     t = PROP[g]["to"]; J0 = {canon_j(x, y) for x, y in zip(arr0, arr0[1:])}
                     for x, y in zip(t, t[1:]): o.write(jrow(g, "proposed", x, y, "hic" if canon_j(x, y) in J0 else "homolog"))
+    def cj(g, x, y):
+        """a created junction for the proposals table: chain ends, homolog support, measured cross pairs"""
+        R = RU[g]; le = (R[x[0]][0] if x[1] else R[x[0]][-1]); ri = (R[y[0]][-1] if y[1] else R[y[0]][0])
+        le = (le[0], flip1(le[1]) if x[1] else le[1]); ri = (ri[0], flip1(ri[1]) if y[1] else ri[1])
+        s, c = support(g, x, y); j = judge(g, x, y)
+        why = "homolog" if s else ("Hi-C" if j["confirmed"] else "no-lift run")
+        return f"{le[0]}{le[1]}|{ri[0]}{flip1(ri[1])}:{why},support={s},cross={j['cross']}"
     if a.proposalsOut:
         with open(a.proposalsOut, "w") as o:
-            o.write("#group\tapplied\tmoved_runs\thomolog_support_before\thomolog_support_after\tveto_terms\torder_before\torder_after\n")
+            o.write("#group\tapplied\tmoved_runs\thomolog_support_before\thomolog_support_after\tcreated_junctions\torder_before\torder_after\n")
             for g in sorted(PROP):
                 Pg = PROP[g]; R = RU[g]
                 fmt = lambda arr: " ".join(f"run{k+1}{'-' if f else '+'}" for k, f in arr)
                 o.write(f"{g}\t{'yes' if a.applyHomolog else 'no'}\t{','.join(str(k+1) for k in sorted(Pg['moved']))}\t{Pg['h'][0][0]}\t{Pg['h'][1][0]}\t"
-                        + ";".join(fmt_term(*x, compact=True) for x in Pg["terms"]) + f"\t{fmt(Pg['from'])}\t{fmt(Pg['to'])}\n")
+                        + ";".join(cj(g, x, y) for x, y in Pg["created"]) + f"\t{fmt(Pg['from'])}\t{fmt(Pg['to'])}\n")
 
 
 if __name__ == "__main__":

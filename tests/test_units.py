@@ -871,7 +871,7 @@ class T(unittest.TestCase):
             self.assertEqual([l for l in open(f"{d}/o.tsv") if l[0] != "#"], [])
     # hic_order stage 3 on a synthetic diploid: group gA (chains a*, no links) and its homolog gB (chains b*, one graph-joined run),
     # allele blocks a_i <-> b_i. Pairs are drawn from gA's true layout with contact ~ 1/s; none within 500 kb of gA's junctions, so
-    # every gA junction is Hi-C-blind and only the homolog and the veto decide.
+    # every gA junction is Hi-C-blind and only the homolog and the rules decide.
     def _stage3(self, d, truth, start, homolog, alleles, n=60000, keep=None, extra=("--maxInformative", "1.01")):
         L = {c: 2_000_000 for c, _ in truth}; L.update({c: 2_000_000 for c in homolog})
         rng = np.random.default_rng(7); pos = {}; p = 0
@@ -894,7 +894,7 @@ class T(unittest.TestCase):
         open(f"{d}/links", "w").writelines(f"{x}+\t{y}-\t1\n" for x, y in zip(homolog, homolog[1:]))
         open(f"{d}/ab", "w").writelines(["#chain_a\tstart_a\tend_a\tchain_b\tstart_b\tend_b\tde\tstrand\n"]
                                         + [f"{x}\t0\t{L[x]}\t{y}\t0\t{L[y]}\t0.0\t{st}\n" for x, y, st in alleles])
-        open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\nbg_inter\t0\nbg_hom\t0\n")
+        open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\n")
         r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000", "--minLen", "1000",
                 "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop",
                 "--junctionsOut", f"{d}/junc", *extra)
@@ -910,19 +910,13 @@ class T(unittest.TestCase):
             self.assertEqual(len(P), 1, err); self.assertEqual(P[0][1], "no")
             to = P[0][7].split(); self.assertIn(to, (["run1+", "run3-", "run2+", "run4+"], ["run4-", "run2-", "run3+", "run1-"]), P[0])   # a1 a2 a3 a4
             self.assertEqual([l.split()[0] for l in open(f"{d}/out") if l[0] != "#"].count("gA"), 4)
-    def test_stage3_keeps_inversion_hic_sees(self):
-        # a2 is truly inverted on gA (pairs drawn from a1+ a2- a3+); the homolog is collinear and would flip it; a2's own pairs veto
-        with tempfile.TemporaryDirectory() as d:
-            truth = [("a1", "+"), ("a2", "-"), ("a3", "+")]
-            P, err = self._stage3(d, truth, truth, ["b1", "b2", "b3"], [(f"a{i}", f"b{i}", "+") for i in range(1, 4)])
-            self.assertEqual(P, [], err); self.assertIn("Hi-C vetoes", err)
     def test_stage3_never_moves_a_run_hic_can_see(self):
-        # the inversion of test_stage3_keeps_inversion_hic_sees with the informativeness gate on (every chain informative): no proposal,
-        # and the reason is the gate, before any veto is computed
+        # a2 is truly inverted on gA and every chain is informative; the homolog is collinear and would flip a2: the informativeness
+        # gate keeps it, since Hi-C can see a2
         with tempfile.TemporaryDirectory() as d:
             truth = [("a1", "+"), ("a2", "-"), ("a3", "+")]
             P, err = self._stage3(d, truth, truth, ["b1", "b2", "b3"], [(f"a{i}", f"b{i}", "+") for i in range(1, 4)], extra=())
-            self.assertEqual(P, [], err); self.assertIn("would move a run Hi-C can see", err); self.assertNotIn("Hi-C vetoes", err)
+            self.assertEqual(P, [], err); self.assertIn("would move a run Hi-C can see", err)
     def test_stage3_no_ejection(self):
         # a2 is an insertion on gA (no allele) between a1 and a3, which the homolog joins directly: moving a2 to the end would join a1|a3
         # with support, but only by leaving a2 at a junction nothing supports, and a2's side gains nothing
@@ -941,7 +935,7 @@ class T(unittest.TestCase):
                                       "gB\t1\tb1\t+\ngB\t2\tb2\t+\ngB\t3\tb3\t+\n")
             open(f"{d}/links", "w").write("b1+\tb2-\t1\nb2+\tb3-\t1\n")
             open(f"{d}/ab", "w").writelines(["#h\n"] + [f"a{i}\t0\t2000000\tb{i}\t0\t2000000\t0.0\t+\n" for i in (1, 2, 3)])
-            open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\nbg_inter\t0\nbg_hom\t0\n")
+            open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\n")
             # Case 1: 78 self pairs in each 500 kb end window -> e50 = 1.56, e90 = 5.46 >= 5; cross = 0 -> breakable, flips a2
             with gzip.open(f"{d}/p1.gz", "wt") as fh:
                 for c in ("a1", "a2", "a3"):
@@ -973,74 +967,6 @@ class T(unittest.TestCase):
                     "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop3")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([l for l in open(f"{d}/prop3") if l[0] != "#"], [], r.stderr)
-    def test_stage3_shared_cov_and_hombg(self):
-        # Shared chain s.gA/s.gB has inter-chromosomal pairs stripped (low raw cov), while --stats carries pre-split trans_per_mb.
-        # Moving s.gA + a2 from wrong order to homolog order must not be falsely vetoed when coverage is rescaled and bg_hom:gA is used.
-        with tempfile.TemporaryDirectory() as d:
-            L = {"a1": 2_000_000, "s.gA": 2_000_000, "s.gB": 2_000_000, "a3": 10_000_000, "b1": 2_000_000, "b3": 10_000_000}
-            open(f"{d}/fai", "w").writelines(f"{c}\t{l}\n" for c, l in L.items())
-            open(f"{d}/g", "w").write("a1\t2000000\tgA\ns.gA\t2000000\tgA\na3\t10000000\tgA\nb1\t2000000\tgB\ns.gB\t2000000\tgB\nb3\t10000000\tgB\n")
-            open(f"{d}/o", "w").write("#group\trank\tchain\torientation\ngA\t1\ts.gA\t-\ngA\t2\ta1\t+\ngA\t3\ta3\t+\n"
-                                      "gB\t1\tb1\t+\ngB\t2\ts.gB\t+\ngB\t3\tb3\t+\n")
-            open(f"{d}/links", "w").write("b1+\ts.gB-\t1\ns.gB+\tb3-\t1\n")
-            open(f"{d}/ab", "w").write("#h\na1\t0\t2000000\tb1\t0\t2000000\t0.0\t+\na3\t0\t10000000\tb3\t0\t10000000\t0.0\t+\n")
-            open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\nbg_inter\t1e-12\nbg_hom\t1e-11\nbg_hom:gA\t2e-11\n")
-            open(f"{d}/st", "w").write("#chain\tlength\twithin_per_mb\tfar_per_mb\ttrans_per_mb\n"
-                                       "a1\t2000000\t1000\t200\t500\ns.gA\t2000000\t1000\t200\t1000\ns.gB\t2000000\t1000\t200\t1000\n"
-                                       "a3\t10000000\t1000\t200\t500\nb1\t2000000\t1000\t200\t500\nb3\t10000000\t1000\t200\t500\n")
-            rng = np.random.default_rng(11)
-            with gzip.open(f"{d}/p.gz", "wt") as fh:
-                # within-chain pairs on a3 for decay curve, keeping away from junctions; true order a1+ s.gA+ a3+
-                for _ in range(15000):
-                    x = int(rng.integers(600_000, 9_500_000)); s = int(np.exp(rng.uniform(np.log(1e3), np.log(8e6))))
-                    if x + s < 9_900_000: fh.write(f"a3\t{x}\ta3\t{x + s}\n")
-                # s.gA (bins 0, 1) pairs to a3 concentrated toward s.gA's + end (near a3 in true order) and a3's start
-                for _ in range(120):
-                    u = int(rng.integers(1_200_000, 1_900_000)); v = int(rng.integers(600_000, 3_000_000))
-                    fh.write(f"s.gA\t{u}\ta3\t{v}\n")
-                for _ in range(60):
-                    u = int(rng.integers(100_000, 900_000)); v = int(rng.integers(4_000_000, 9_500_000))
-                    fh.write(f"s.gA\t{u}\ta3\t{v}\n")
-                # give a3 normal trans coverage across all 10 bins via an unassigned chain u_other (stripped on s.gA)
-                for b in range(10):
-                    for _ in range(500): fh.write(f"a3\t{b * 1_000_000 + 500_000}\tu_other\t1000\n")
-            r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000",
-                    "--minLen", "1000", "--minPairs", "1", "--stats", f"{d}/st", "--minWithin", "100", "--orderIn", f"{d}/o",
-                    "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01", "--calibration", f"{d}/cal", "--proposalsOut", f"{d}/prop")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            P = [l.rstrip("\n").split("\t") for l in open(f"{d}/prop") if l[0] != "#"]
-            self.assertEqual(len(P), 1, r.stderr); self.assertIn("z=", P[0][5])
-    def test_stage3_vuong_z_gate(self):
-        # Pairs with high variance around a mild negative LLR (~-8, |z| < 1.5) are NOT vetoed at --vetoZ 2.0, but ARE vetoed at --vetoZ 0.
-        with tempfile.TemporaryDirectory() as d:
-            L = {c: 2_000_000 for c in ("a1", "a2", "a3", "b1", "b2", "b3")}
-            open(f"{d}/fai", "w").writelines(f"{c}\t{l}\n" for c, l in L.items())
-            open(f"{d}/g", "w").writelines([f"a{i}\t2000000\tgA\n" for i in (1, 2, 3)] + [f"b{i}\t2000000\tgB\n" for i in (1, 2, 3)])
-            open(f"{d}/o", "w").write("#group\trank\tchain\torientation\ngA\t1\ta1\t+\ngA\t2\ta2\t-\ngA\t3\ta3\t+\n"
-                                      "gB\t1\tb1\t+\ngB\t2\tb2\t+\ngB\t3\tb3\t+\n")
-            open(f"{d}/links", "w").write("b1+\tb2-\t1\nb2+\tb3-\t1\n")
-            open(f"{d}/ab", "w").writelines(["#h\n"] + [f"a{i}\t0\t2000000\tb{i}\t0\t2000000\t0.0\t+\n" for i in (1, 2, 3)])
-            open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\nbg_inter\t0\nbg_hom\t0\n")
-            rng = np.random.default_rng(13)
-            with gzip.open(f"{d}/p.gz", "wt") as fh:
-                for _ in range(10000):
-                    x = int(rng.integers(550_000, 1_450_000)); s = int(np.exp(rng.uniform(np.log(1e3), np.log(8e5))))
-                    if x + s < 1_450_000: fh.write(f"a1\t{x}\ta1\t{x + s}\n")
-                # symmetric coverage on a1/a2/a3 bins (all outside 500 kb junction windows), with slightly more pairs favouring a2- than a2+
-                for _ in range(112): fh.write("a2\t1400000\ta1\t600000\n")   # closer when a2 is '-'
-                for _ in range(95):  fh.write("a2\t600000\ta1\t600000\n")    # closer when a2 is '+'
-                for _ in range(112): fh.write("a2\t600000\ta3\t1400000\n")   # closer when a2 is '-'
-                for _ in range(95):  fh.write("a2\t1400000\ta3\t1400000\n")  # closer when a2 is '+'
-            base_args = [f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000",
-                         "--minLen", "1000", "--minPairs", "1", "--orderIn", f"{d}/o", "--alleleBlocks", f"{d}/ab", "--maxInformative", "1.01",
-                         "--calibration", f"{d}/cal", "--vetoLLR", "5.0"]
-            r_z2 = run("hic_order.py", *base_args, "--vetoZ", "2.0", "--proposalsOut", f"{d}/prop_z2")
-            r_z0 = run("hic_order.py", *base_args, "--vetoZ", "0", "--proposalsOut", f"{d}/prop_z0")
-            self.assertEqual(r_z2.returncode, 0, r_z2.stderr); self.assertEqual(r_z0.returncode, 0, r_z0.stderr)
-            P_z2 = [l for l in open(f"{d}/prop_z2") if l[0] != "#"]
-            P_z0 = [l for l in open(f"{d}/prop_z0") if l[0] != "#"]
-            self.assertEqual(len(P_z2), 1, r_z2.stderr)
-            self.assertEqual(len(P_z0), 0, r_z0.stderr); self.assertIn("Hi-C vetoes", r_z0.stderr)
     def test_stage3_lowinfo_nolift_not_blocking(self):
         # A tiny (< 500 kb) low-info nolift chain placed between two blind runs must not block fixing them; a >= 500 kb one still does.
         for low_len, want_prop in ((100_000, 1), (600_000, 0)):
@@ -1052,7 +978,7 @@ class T(unittest.TestCase):
                                           "gB\t1\tb1\t+\ngB\t2\tb2\t+\ngB\t3\tb3\t+\n")
                 open(f"{d}/links", "w").write("b1+\tb2-\t1\nb2+\tb3-\t1\n")
                 open(f"{d}/ab", "w").writelines(["#h\n"] + [f"a{i}\t0\t2000000\tb{i}\t0\t2000000\t0.0\t+\n" for i in (1, 2, 3)])
-                open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\nbg_inter\t0\nbg_hom\t0\n")
+                open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\n")
                 open(f"{d}/st", "w").write("#chain\tlength\twithin_per_mb\n" + "".join(f"{c}\t{L[c]}\t{50 if c == 'low' else 1000}\n" for c in L))
                 with gzip.open(f"{d}/p.gz", "wt") as fh:
                     for k in range(500): fh.write(f"a3\t{600_000 + k}\ta3\t{700_000 + k}\n")
@@ -1074,7 +1000,7 @@ class T(unittest.TestCase):
             open(f"{d}/links", "w").write("b1+\tb2-\t1\nc1+\tcX-\t1\n")
             open(f"{d}/ab", "w").write("#h\na1\t0\t2000000\tb1\t0\t2000000\t0.0\t+\na2\t0\t2000000\tb2\t0\t2000000\t0.0\t+\n"
                                        "a1\t0\t2000000\tc1\t0\t2000000\t0.0\t+\na2\t0\t2000000\tc2\t0\t2000000\t0.0\t+\n")
-            open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\nbg_inter\t0\nbg_hom\t0\n")
+            open(f"{d}/cal", "w").write("ratio_q10\t0.008\nratio_q50\t0.02\nratio_q90\t0.07\n")
             with gzip.open(f"{d}/p.gz", "wt") as fh:
                 for k in range(200): fh.write(f"a1\t{600_000 + k}\ta1\t{700_000 + k}\n")
             r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", f"{d}/out", "--endLinks", f"{d}/links", "--linkBonus", "20000",
@@ -1082,40 +1008,23 @@ class T(unittest.TestCase):
                     "--proposalsOut", f"{d}/prop", "--junctionsOut", f"{d}/junc")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([l for l in open(f"{d}/prop") if l[0] != "#"], [], r.stderr)
-    def test_hic_calibrate_per_chrom_and_haploid(self):
-        # Diploid with two chromosomes having distinct trans-homolog rates emits bg_hom:<group> per chrom; haploid does not crash.
+    def test_hic_calibrate_ratio(self):
+        # one graph-linked junction (a1|a2) with 200 self pairs in each 500 kb window and 20 across it: ratio 20 / sqrt(200 * 200) = 0.1;
+        # the unlinked junction a2|a3 and pairs outside the windows are not counted
         with tempfile.TemporaryDirectory() as d:
-            L = {"a1": 6_000_000, "a2": 6_000_000, "b1": 6_000_000, "b2": 6_000_000}
-            open(f"{d}/fai", "w").writelines(f"{c}\t{l}\n" for c, l in L.items())
-            open(f"{d}/o", "w").write("#h\ng1\t1\ta1\t+\ng2\t1\ta2\t+\ng3\t1\tb1\t+\ng4\t1\tb2\t+\n")
-            open(f"{d}/ch", "w").write("#h\ng1\tc1\ng2\tc1\ng3\tc2\ng4\tc2\n")
-            open(f"{d}/lk", "w").write("#h\n")
+            open(f"{d}/fai", "w").write("a1\t2000000\na2\t2000000\na3\t2000000\n")
+            open(f"{d}/o", "w").write("#h\ng1\t1\ta1\t+\ng1\t2\ta2\t+\ng1\t3\ta3\t+\n")
+            open(f"{d}/lk", "w").write("a1+\ta2-\tdirect\n")
             with gzip.open(f"{d}/p.gz", "wt") as fh:
-                for c in L:
-                    for x in range(0, 3_500_000, 10_000): fh.write(f"{c}\t{x}\t{c}\t{x + 2_200_000}\n")
-                # equal total inter-chain coverage per chain (~3000) via inter-chrom pairs, with 3x higher homolog pairs on c2 than c1
-                for i in range(600): fh.write(f"a1\t{(i * 9973) % 6_000_000}\ta2\t{(i * 7919) % 6_000_000}\n")
-                for i in range(1800): fh.write(f"b1\t{(i * 9973) % 6_000_000}\tb2\t{(i * 7919) % 6_000_000}\n")
-                for x in ("a1", "a2"):
-                    for y in ("b1", "b2"):
-                        for i in range(1200): fh.write(f"{x}\t{(i * 9973) % 6_000_000}\t{y}\t{(i * 7919) % 6_000_000}\n")
-                for x in ("a1", "a2"):
-                    for i in range(1200): fh.write(f"{x}\t{(i * 9973) % 6_000_000}\tu_bg\t1000\n")
-            open(f"{d}/g", "w").write("a1\t6000000\tg1\na2\t6000000\tg2\nb1\t6000000\tg3\nb2\t6000000\tg4\n")
-            r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/fai", "-", "--decayOut", f"{d}/dec")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            r = run("hic_calibrate.py", f"{d}/o", f"{d}/p.gz", f"{d}/fai", f"{d}/lk", f"{d}/ch", f"{d}/dec", f"{d}/cal")
+                for i in range(200): fh.write(f"a1\t{1_600_000 + i * 1000}\ta1\t{1_700_000 + i * 1000}\n")
+                for i in range(200): fh.write(f"a2\t{100_000 + i * 1000}\ta2\t{200_000 + i * 1000}\n")
+                for i in range(20): fh.write(f"a1\t{1_800_000 + i * 1000}\ta2\t{100_000 + i * 1000}\n")
+                for i in range(50): fh.write(f"a2\t{1_900_000}\ta3\t{100_000}\n")
+                for i in range(50): fh.write(f"a1\t{100_000}\ta1\t{200_000}\n")
+            r = run("hic_calibrate.py", f"{d}/o", f"{d}/p.gz", f"{d}/fai", f"{d}/lk", f"{d}/cal")
             self.assertEqual(r.returncode, 0, r.stderr)
             cal = {l.split("\t")[0]: float(l.split("\t")[1]) for l in open(f"{d}/cal")}
-            self.assertIn("bg_hom:g1", cal); self.assertIn("bg_hom:g3", cal)
-            self.assertGreater(cal["bg_hom:g3"], cal["bg_hom:g1"] * 1.5)
-            # haploid: single group per chromosome -> hom == 0 -> bg_hom == 0 cleanly
-            open(f"{d}/ch1", "w").write("#h\ng1\tc1\ng3\tc2\n")
-            open(f"{d}/o1", "w").write("#h\ng1\t1\ta1\t+\ng3\t1\tb1\t+\n")
-            r = run("hic_calibrate.py", f"{d}/o1", f"{d}/p.gz", f"{d}/fai", f"{d}/lk", f"{d}/ch1", f"{d}/dec", f"{d}/cal1")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            cal1 = {l.split("\t")[0]: float(l.split("\t")[1]) for l in open(f"{d}/cal1")}
-            self.assertEqual(cal1["bg_hom"], 0.0)
+            self.assertEqual(cal["linked_junctions"], 1); self.assertAlmostEqual(cal["ratio_q50"], 0.1, places=4)
     def test_build_curated_overlap(self):
         # A ends with the 30 bp that B starts with, and the graph has no link: overlap:30 joins them with no gap, a wrong length does not
         import random; random.seed(1); q = lambda n: "".join(random.choice("ACGT") for _ in range(n))

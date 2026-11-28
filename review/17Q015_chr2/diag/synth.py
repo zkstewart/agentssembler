@@ -55,7 +55,7 @@ grp = [l for l in open(D + "/by_chrom/" + next(f for f in os.listdir(D + "/by_ch
 open(OUT + "/groups.tsv", "w").writelines(grp)
 cmd = ["python3", "/home/stewarz2/github/agentssembler_review/scripts/hic_order.py", OUT + "/groups.tsv", OUT + "/pairs.tsv.gz" + ("," + D + "/pairs.rescue_order.tsv.gz" if os.path.exists(D + "/pairs.rescue_order.tsv.gz") else ""),
        D + "/chains.fasta.fai", OUT + "/order.tsv", "--endLinks", D + "/order_links.tsv", "--linkBonus", "20000", "--telomeres", D + "/telomeres.tsv",
-       "--stats", D + "/chain_stats.tsv", "--minWithin", MINW, "--decayIn", D + "/by_chrom/decay.tsv", "--decayNorm", "--alleleBlocks", OUT + "/alleles.blocks.tsv",
+       "--stats", D + "/chain_stats.tsv", "--minWithin", MINW, "--decayIn", D + "/by_chrom/decay.tsv", "--alleleBlocks", OUT + "/alleles.blocks.tsv",
        "--repeat", W + "/10_groups/chain_repeat.tsv", "--calibration", CALIB, "--runsOut", OUT + "/runs.tsv", "--junctionsOut", OUT + "/junctions.tsv",
        "--proposalsOut", OUT + "/proposals.tsv"] + extra
 with open(OUT + "/log", "w") as lg: subprocess.run(cmd, stderr=lg, check=True)
