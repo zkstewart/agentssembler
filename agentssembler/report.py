@@ -222,6 +222,41 @@ def r_order(w, c, s):
                    + (f": {', '.join(imp)}" if imp else "") + f". Groups no restart reached the best order: {len(none)}" + (f" ({', '.join(none[:12])})" if none else "") + ".")
         if imp: al.append(f"Random restarts found better orders than the first search in {', '.join(imp)}: the search has local optima there, so the order may still be one. "
                           "Read those groups' orientation_llr and position_llr (by_chrom/cN.order.tsv) before trusting junctions with small values (D09).")
+    o3, a3 = stage3_report(w)
+    return out + o3, al + a3
+def stage3_report(w):
+    """stage 3 of hic_order.py (D09): proposals from the homologs where Hi-C is blind, and junctions a homolog contradicts"""
+    out = []; al = []; st = f"{w}/12_shared/order_stage3.txt"
+    if not os.path.exists(st): return out, al
+    acc = {r[2] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 5 and r[1] == "order"}
+    P = list(rows(f"{w}/12_shared/order_proposals.tsv"))
+    lines = open(st).read().splitlines()
+    con = [l[len("# CONTRADICTED "):] for l in lines if l.startswith("# CONTRADICTED ")]
+    gated = [l[2:] for l in lines if "homolog-supported candidate" in l]
+    J = list(rows(f"{w}/12_shared/order_junctions.tsv")); cur = [r for r in J if r[1] == "current"]
+    out.append(f"Stage 3 (homolog order where Hi-C is blind; 12_shared/order_junctions.tsv): {len(cur)} junctions between runs, {sum(r[10] == 'yes' for r in cur)} blind; "
+               f"{len(P)} proposals (12_shared/order_proposals.tsv), {len(con)} junctions a homolog contradicts (12_shared/order_stage3.txt).")
+    for r in P:
+        state = "accepted in edits/order_edits.tsv" if r[0] in acc else "not accepted"
+        out.append(f"- Proposal {r[0]} ({state}): move runs {r[2]}; homolog-supported junctions {r[3]} -> {r[4]}; created {r[5].replace(';', '; ')}.")
+        if r[0] not in acc:
+            al.append(f"Stage 3 proposes a new order for {r[0]} where Hi-C cannot see the junctions or the runs it moves (12_shared/order_proposals.tsv). "
+                      "Accept it by copying its row from 12_shared/order_proposals.edits.tsv into edits/order_edits.tsv, then `reset 09_order --keepDecision`; "
+                      "or record at D09 why not (raw reads across a junction, a D12 SV call). D09.")
+    adj = collections.defaultdict(set); prev = {}
+    for r in rows(f"{w}/12_shared/order.tsv"):
+        if r[1] == ".": continue
+        if r[0] in prev: adj[r[0]].add(frozenset((prev[r[0]], r[2])))
+        prev[r[0]] = r[2]
+    def still(c):   # "g12: chainA|chainB: ..." still adjacent in the order after edits
+        g, j = c.split(": ")[:2]; x, y = j.split("|"); return frozenset((x, y)) in adj[g]
+    resolved = [c.split(": ")[0] + ": " + c.split(": ")[1] for c in con if not still(c)]; con = [c for c in con if still(c)]
+    if resolved: out.append("Contradicted junctions an accepted order edit removed: " + ", ".join(resolved) + ".")
+    blind = [c for c in con if "(blind)" in c or "(Hi-C weak)" in c]; seen = [c for c in con if "(Hi-C confirms)" in c]
+    if blind: al.append("Junctions Hi-C cannot see that a homolog's graph joins contradict (12_shared/order_stage3.txt): " + "; ".join(blind)
+                        + ". Each is a guess the homolog disputes: covered by a proposal above, or to be judged at D09.")
+    if seen: out.append("Junctions Hi-C confirms that a homolog contradicts (SV candidates for D12, no order change): " + "; ".join(seen) + ".")
+    if gated: out.append("Not proposed because a moved run is one Hi-C can see (--maxInformative): " + "; ".join(gated) + ".")
     return out, al
 def r_arms(w, c, s):
     T = list(rows(f"{w}/12_shared/tails.tsv")); C = list(rows(f"{w}/12_shared/tail_checks.tsv")); L = collections.Counter(r[3] for r in T); placed = sum(int(r[2]) - int(r[1]) + 1 for r in rows(f"{w}/12_shared/pre/{c['sample']}.agp") if r[4] == "W"); out = [f"Pre-build placed {Mb(placed)}."]

@@ -505,6 +505,23 @@ class T(unittest.TestCase):
             r = run("apply_order_edits.py", f"{d}/e", f"{d}/o", f"{d}/g", f"{d}/oo", f"{d}/go"); self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([l.split("\t")[2] for l in open(f"{d}/oo") if l[0] != "#"], ["x", "z"])
             self.assertIn("y\t10\tunassigned", open(f"{d}/go").read())
+    def test_apply_order_edits_order(self):
+        # an `order` row replaces a group's order (stage 3 proposal accepted at D09): ranks renumbered, LLRs reset, unplaced_in_group rows
+        # kept last with rank '.', and the adjacencies it creates written for the build; a row that drops or repeats a chain is refused
+        with tempfile.TemporaryDirectory() as d:
+            p = lambda n, x: open(f"{d}/{n}", "w").write(x)
+            p("o", "#group\trank\tchain\to\tlen\tlinks\tollr\tpllr\tend_link\ng1\t1\tx\t+\t10\t5\t9\t9\t.\ng1\t2\ty\t+\t10\t5\t9\t9\tno\n"
+                   "g1\t3\tz\t+\t10\t5\t9\t9\tno\ng1\t.\tu\t.\t10\t1\t.\t.\tunplaced_in_group\n")
+            p("g", "#chain\tlength\tgroup\nx\t10\tg1\ny\t10\tg1\nz\t10\tg1\nu\t10\tg1\n")
+            p("e", "#chain\taction\tgroup\twhere\torientation\treason\n.\torder\tg1\tx+,z-,y+\t.\tD09: stage 3 proposal\n")
+            r = run("apply_order_edits.py", f"{d}/e", f"{d}/o", f"{d}/g", f"{d}/oo", f"{d}/go", f"{d}/j"); self.assertEqual(r.returncode, 0, r.stderr)
+            R = [l.rstrip("\n").split("\t") for l in open(f"{d}/oo") if l[0] != "#"]
+            self.assertEqual([(r[1], r[2], r[3]) for r in R], [("1", "x", "+"), ("2", "z", "-"), ("3", "y", "+"), (".", "u", ".")])
+            self.assertEqual(R[1][6:9], ["0", "0", "edit"])
+            J = [l.rstrip("\n").split("\t")[1:3] for l in open(f"{d}/j") if l[0] != "#"]
+            self.assertEqual(J, [["x+", "z+"], ["z-", "y-"]])
+            p("e", "#chain\taction\tgroup\twhere\torientation\treason\n.\torder\tg1\tx+,z-,z+\t.\tD09\n")
+            r = run("apply_order_edits.py", f"{d}/e", f"{d}/o", f"{d}/g", f"{d}/oo", f"{d}/go"); self.assertNotEqual(r.returncode, 0)
     def test_choose_bridges_none(self):
         # no bridges: no read extraction or mapping (the tools do not exist here), a header-only choices table, no blank id line
         with tempfile.TemporaryDirectory() as d:
@@ -1042,6 +1059,22 @@ class T(unittest.TestCase):
                 o = run("build_scaffolds.py", *args)
                 self.assertEqual(o.returncode, 0, o.stderr)
                 self.assertEqual(open(f"{d}/b.fasta").read().split("\n")[1], want)
+    def test_build_homolog_gap_evidence(self):
+        # two Hi-C gaps; the one an accepted stage 3 proposal created (order_homolog_junctions.tsv) is written with linkage evidence
+        # unspecified, the other stays proximity_ligation
+        import random; random.seed(2); q = lambda n: "".join(random.choice("ACGT") for _ in range(n))
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/u.fa", "w").write("".join(f">u{c}\n{q(100)}\n" for c in "ABC"))
+            open(f"{d}/c.agp", "w").write("".join(f"{c}\t1\t100\t1\tW\tu{c}\t1\t100\t+\n" for c in "ABC"))
+            open(f"{d}/o.tsv", "w").write("#h\ng1\t1\tA\t+\t.\t.\t.\t0\ng1\t2\tB\t+\t.\t.\t.\t0\ng1\t3\tC\t+\t.\t.\t.\t0\n")
+            open(f"{d}/l.tsv", "w").write("#h\n"); open(f"{d}/ch.tsv", "w").write("#h\n")
+            open(f"{d}/s.tsv", "w").write("A\t100\t1000\nB\t100\t1000\nC\t100\t1000\n"); open(f"{d}/n.tsv", "w").write("g1\tchr1_h1\tkeep\n")
+            open(f"{d}/hj.tsv", "w").write("#group\tleft_end\tright_end\treason\ng1\tB+\tC-\tD09: stage 3 proposal\n")
+            o = run("build_scaffolds.py", "--order", f"{d}/o.tsv", "--agp", f"{d}/c.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv",
+                    "--stats", f"{d}/s.tsv", "--names", f"{d}/n.tsv", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", "--homologJunctions", f"{d}/hj.tsv")
+            self.assertEqual(o.returncode, 0, o.stderr)
+            ev = [l.rstrip("\n").split("\t")[8] for l in open(f"{d}/b.agp") if l[0] != "#" and l.split("\t")[4] == "U"]
+            self.assertEqual(ev, ["proximity_ligation", "unspecified"])
     def test_homolog_direction(self):
         # u1 and u2 align forward (unitig strand +), but u2 lies reversed in s_h2: s_h2 is written in reverse against s_h1
         with tempfile.TemporaryDirectory() as d:

@@ -38,6 +38,8 @@ p.add_argument("--connectors", help="connector_chains.tsv: chains restored only 
 p.add_argument("--extraUnplaced", help="FASTA of further unplaced sequence, copied as is")
 p.add_argument("--tails", help="make_tails.py output: end, group, path written outward from the end")
 p.add_argument("--curated", help="order_links.tsv: rows of type overlap:N join as direct after a sequence check")
+p.add_argument("--homologJunctions", help="order_homolog_junctions.tsv (apply_order_edits.py): Hi-C gaps whose adjacency came from an accepted "
+               "stage 3 proposal, so from the homologs' graph joins; their AGP linkage evidence is unspecified, not proximity_ligation")
 a = p.parse_args()
 fl = {"+": "-", "-": "+"}
 
@@ -74,6 +76,10 @@ def junction(c1, o1, c2, o2):
     if rd.get(k, 0) >= a.minReads: return "read", []
     return "hic", []
 
+homj = set()
+if a.homologJunctions:
+    for l in open(a.homologJunctions):
+        if l[0] != "#" and l.strip(): r = l.rstrip("\n").split("\t"); homj.add(frozenset((r[1], r[2])))
 order = collections.defaultdict(list); group_of = {}; status = {}
 for l in open(a.order):
     if l[0] == "#": continue
@@ -196,7 +202,8 @@ for g in sorted(plan, key=lambda g: names[g]):
         else:
             if kind == "hic": tail_out(e1)
             part += 1
-            agp.write(f"{name}\t{pos+1}\t{pos+a.gap}\t{part}\tU\t{a.gap}\tscaffold\tyes\tproximity_ligation\n")
+            ev = "unspecified" if (kind == "hic" and k in homj) else "proximity_ligation"   # a gap placed by the homologs, not by Hi-C
+            agp.write(f"{name}\t{pos+1}\t{pos+a.gap}\t{part}\tU\t{a.gap}\tscaffold\tyes\t{ev}\n")
             jt.write(f"{name}\t{pos}\t{c1}{o1}\t{c2}{o2}\t{kind}\t.\t{rd.get(k, 0)}\t.\t.\t.\t.\n")
             pos += a.gap; pieces.append("N" * a.gap)
             if kind == "hic": tail_in(e2, c2, o2)

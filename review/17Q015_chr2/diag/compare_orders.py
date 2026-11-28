@@ -9,7 +9,7 @@ def rd(fs):
             r = l.rstrip("\n").split("\t")
             if r[0][0] != "#" and r[1] != ".": O[r[0]].append((r[2], r[3]))
     return O
-A = rd([sys.argv[1]]); B = rd(glob.glob(sys.argv[2] + "/c*.order.tsv"))
+A = rd([sys.argv[1]]); B = rd([f for f in glob.glob(sys.argv[2] + "/c*.order.tsv") if ".stage3." not in f])
 fl = lambda o: "-" if o == "+" else "+"
 adj = lambda o: {frozenset([(o[i][0], o[i][1]), (o[i + 1][0], fl(o[i + 1][1]))]) for i in range(len(o) - 1)}
 same = 0

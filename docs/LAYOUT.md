@@ -61,7 +61,7 @@ Everything else is written by a stage, and **must not be edited by hand**.
 | `edits/shared.txt` | D14 | Replaces the whole candidate list. Collapsed samples only |
 | `edits/group_edits.tsv` | D05, D06, D07, D14 | |
 | `edits/order_links.tsv` | D07, D09, D10 | The type column is free text: `telomere_tip`, `curated`, `ttt` ([TANGLES](TANGLES.md)), except `overlap:N`: an end overlap the graph lacks, joined with no gap after a sequence check ([D10](decisions/D10_curation.md)) |
-| `edits/order_edits.tsv` | D09 | |
+| `edits/order_edits.tsv` | D09 | Actions `unplace`, `append`, `prepend`, and `order`: a group's whole order (oriented chains in the `where` column), copied from `12_shared/order_proposals.edits.tsv` |
 | `edits/names.tsv` | stage 10 | Replaces the automatic names |
 | `edits/accepted_tails.tsv` | D16 | Rows copied unchanged from `12_shared/tails.tsv` |
 | `edits/fill_retry.tsv` | D11 | |
@@ -148,7 +148,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 | `groups.tsv`, `chains.agp`, `chains.fasta.fai`, `pairs.tsv.gz`, `end_links.tsv`, `chain_stats.tsv`, `telomeres.tsv`, `copies.log` **[C]** | 08 |
 | `pairs.rescue_order.tsv.gz` and `projected.log` **[set: hic_allele_rescue]**: rescued pairs projected onto one group, read by ordering only; `pairs.tsv.gz` keeps unique pairs, which validation uses | 08 |
 | `graph.bridges.tsv`, `graph.tips.tsv` (read at D07), `base.bridges.tsv` **[C]** | 08 |
-| `order_links.base.tsv`, `order_links.tsv`, `by_chrom/decay.tsv` (Hi-C decay model, built once for all chromosomes), `by_chrom/cN.groups.tsv`, `by_chrom/cN.order.tsv`, `by_chrom/cN.log`, `order.raw.tsv`, `order.tsv`, `groups.edited.tsv` **[edit: order_edits]**, `eval_order.txt` **[ref]**, `unhonoured.txt` | 09 |
+| `order_links.base.tsv`, `order_links.tsv`, `by_chrom/decay.tsv` (Hi-C decay model, built once for all chromosomes), `by_chrom/cN.groups.tsv`, `by_chrom/cN.order.tsv`, `by_chrom/cN.log`, `order.raw.tsv`, `order.tsv`, `groups.edited.tsv` **[edit: order_edits]**, `eval_order.txt` **[ref]**, `unhonoured.txt`; stage 3 **[set: homolog_order]**: `by_chrom/hic_calibration.tsv`, `by_chrom/cN.{runs,junctions,proposals}.tsv`, `by_chrom/cN.stage3.log`, `order_runs.tsv`, `order_junctions.tsv`, `order_proposals.tsv`, `order_proposals.edits.tsv`, `order_stage3.txt`, and `order_homolog_junctions.tsv` **[edit: order rows]** | 09 |
 | `choices.tsv`, `arm_report.tsv` `arm_depth.tsv` `arm_usage.tsv` **[C]**, `build_args.txt` | 10 |
 | `pre/S.agp`, `pre/S.fasta`, `pre/S.junctions.tsv`, `pre/S.placement.tsv`, `pre/S.unplaced.fasta`, `pre/target.fasta` | 10, a trial build to find tails |
 | `tails.tsv`, `tail_report.tsv`, `tail_checks.tsv` (when there are candidates), `phase_reads.pre.tsv` **[C, setting raw_phase_early]**, `tail_genes.tsv` and `tail_genes.txt`, `unplaced_genes.tsv` and `unplaced_genes.txt` (genes on chains left unplaced) **[opt: compleasm]** | 10, read at D16 |

@@ -1,7 +1,8 @@
 #!/bin/bash
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# Order each chromosome's groups in parallel by Hi-C with graph links and telomeres as near-hard constraints. Reference check is an alarm. Writes into 12_shared. Stops for D09, D10.
+# Order each chromosome's groups in parallel by Hi-C with graph links and telomeres as near-hard constraints; then stage 3 proposes orders
+# from the homologs where Hi-C is blind. Reference check is an alarm. Writes into 12_shared. Stops for D09, D10.
 source "$AS_REPO/stages/lib.sh"
 D=12_shared
 step $D/order_links.base.tsv python3 "$S/make_order_links.py" $D/groups.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/order_links.base.tsv
@@ -22,6 +23,28 @@ if [ ! -s $D/order.raw.tsv ]; then
   for p in "${pids[@]:-}"; do [ -n "$p" ] && wait "$p"; done
   { head -n 1 $D/by_chrom/$(cut -f2 $CH | sort -u | head -1).order.tsv; for c in $(cut -f2 $CH | sort -u); do grep -v '^#' $D/by_chrom/$c.order.tsv; done; } | LC_ALL=C sort -s -t$'\t' -k1,1 > $D/order.raw.tsv
 fi
-if has_rows edits/order_edits.tsv; then python3 "$S/apply_order_edits.py" edits/order_edits.tsv $D/order.raw.tsv $D/groups.tsv $D/order.tsv $D/groups.edited.tsv; else cp $D/order.raw.tsv $D/order.tsv; fi
+# Stage 3 (settings.homolog_order, ploidy >= 2): where Hi-C cannot see a junction between runs, or the runs themselves, the homologs'
+# graph-joined sequence may propose the order. Proposals only: D09 accepts one by copying its row from order_proposals.edits.tsv into
+# edits/order_edits.tsv. Every junction a homolog contradicts is listed for D09 and D12, whether or not Hi-C confirms it.
+if [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ] && [ ! -s $D/order_junctions.tsv ]; then
+  step $D/by_chrom/hic_calibration.tsv python3 "$S/hic_calibrate.py" $D/order.raw.tsv $D/pairs.tsv.gz $D/chains.fasta.fai $D/order_links.tsv $D/by_chrom/hic_calibration.tsv
+  pids=()
+  for c in $(cut -f2 $CH | sort -u); do
+    while [ "$(jobs -rp | wc -l)" -ge "$AS_THREADS" ]; do wait -n || true; done
+    python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.stage3.order.tsv --orderIn $D/order.raw.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv \
+      --alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv --calibration $D/by_chrom/hic_calibration.tsv \
+      --runsOut $D/by_chrom/$c.runs.tsv --junctionsOut $D/by_chrom/$c.junctions.tsv --proposalsOut $D/by_chrom/$c.proposals.tsv > $D/by_chrom/$c.stage3.log 2>&1 &
+    pids+=($!)
+  done
+  for p in "${pids[@]:-}"; do [ -n "$p" ] && wait "$p"; done
+  for x in runs proposals junctions; do
+    { head -n 1 $D/by_chrom/$(cut -f2 $CH | sort -u | head -1).$x.tsv; for c in $(cut -f2 $CH | sort -u); do grep -v '^#' $D/by_chrom/$c.$x.tsv || true; done; } > $D/order_$x.tsv.part
+    mv $D/order_$x.tsv.part $D/order_$x.tsv
+  done
+  grep -h -E '^# (CONTRADICTED|ALARM|\S+: stage 3 |\S+: [0-9]+ homolog-supported candidate)' $D/by_chrom/c*.stage3.log > $D/order_stage3.txt || true
+  # ready-made edit rows, one per proposal: copy a row into edits/order_edits.tsv and give the D09 reason
+  awk -F'\t' 'BEGIN{OFS="\t"; print "#chain","action","group","where","orientation","reason"} !/^#/{print ".","order",$1,$9,".","D09: stage 3 proposal, moved runs "$3", homolog-supported junctions "$4" -> "$5"; created "$6}' $D/order_proposals.tsv > $D/order_proposals.edits.tsv
+fi
+if has_rows edits/order_edits.tsv; then python3 "$S/apply_order_edits.py" edits/order_edits.tsv $D/order.raw.tsv $D/groups.tsv $D/order.tsv $D/groups.edited.tsv $D/order_homolog_junctions.tsv; else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv; fi
 has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp 03_unitig_align/unitigs_vs_ref.paf.gz > $D/eval_order.txt || true
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"

@@ -639,12 +639,13 @@ def main():
         return f"{le[0]}{le[1]}|{ri[0]}{flip1(ri[1])}:{why},support={s},cross={j['cross']}"
     if a.proposalsOut:
         with open(a.proposalsOut, "w") as o:
-            o.write("#group\tapplied\tmoved_runs\thomolog_support_before\thomolog_support_after\tcreated_junctions\torder_before\torder_after\n")
+            o.write("#group\tapplied\tmoved_runs\thomolog_support_before\thomolog_support_after\tcreated_junctions\torder_before\torder_after\tchains_after\n")
             for g in sorted(PROP):
                 Pg = PROP[g]; R = RU[g]
                 fmt = lambda arr: " ".join(f"run{k+1}{'-' if f else '+'}" for k, f in arr)
                 o.write(f"{g}\t{'yes' if a.applyHomolog else 'no'}\t{','.join(str(k+1) for k in sorted(Pg['moved']))}\t{Pg['h'][0][0]}\t{Pg['h'][1][0]}\t"
-                        + ";".join(cj(g, x, y) for x, y in Pg["created"]) + f"\t{fmt(Pg['from'])}\t{fmt(Pg['to'])}\n")
+                        + ";".join(cj(g, x, y) for x, y in Pg["created"]) + f"\t{fmt(Pg['from'])}\t{fmt(Pg['to'])}\t"
+                        + ",".join(f"{c}{o_}" for k, f in Pg["to"] for c, o_ in (flipr(R[k]) if f else R[k])) + "\n")
 
 
 if __name__ == "__main__":

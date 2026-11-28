@@ -248,3 +248,34 @@ Before the informativeness gate (veto 5, z 2, 500 kb breakpoint masks):
 - **17Q015, all 9 chromosomes:** the chr2 proposals are unchanged (same junction checksum, e0b214a5). `CONTRADICTED` lists exactly the three wrong chr2 junctions in the live order: blind, with a homolog contradicting. That one line would have flagged chr2 at D09 on its own.
 - **13Q010:** no proposals. `CONTRADICTED` lists g21 `chain0141|chain0178` (both homologs contradict, Hi-C confirms) and g22 `chain0134|chain0010` (one agrees, one contradicts, Hi-C confirms).
 - **Synthetic inversions:** none of the 28 (both genomes, all pair fractions, no `--decayNorm`) is proposed; all are stopped by the gate.
+
+### Stage 09 wiring (2026-11-29)
+
+- **`settings.homolog_order`** (default true, ploidy 2 and up), exported as `AS_HOMOLOG_ORDER`.
+- **`stages/09_order.sh`:** after stages 1–2 and `order.raw.tsv`, it runs:
+  - `hic_calibrate.py` → `by_chrom/hic_calibration.tsv`;
+  - stage 3 per chromosome (`--orderIn order.raw.tsv`, measured pairs first);
+  - the merge into `order_runs.tsv`, `order_junctions.tsv`, `order_proposals.tsv`, `order_stage3.txt` (proposals, CONTRADICTED lines, gated moves) and `order_proposals.edits.tsv` (one ready `order` row per proposal).
+
+  Then the order edits are applied as before, now also writing `order_homolog_junctions.tsv`.
+- **`apply_order_edits.py`:**
+  - a new `order` action sets a group's whole order (it must name each placed chain once), resets those rows' LLRs, and lists the adjacencies it creates;
+  - `unplaced_in_group` rows now keep rank `.` and stay last (before, any edit renumbered them).
+- **`build_scaffolds.py --homologJunctions`** (passed by stage 10 when the file has rows): those Hi-C gaps get AGP evidence `unspecified`. Gap kinds and everything downstream are unchanged.
+- **The D09 report (`report.py`, `stage3_report`):**
+  - proposals with their created-junction evidence and whether they are accepted, with an alarm for each one not accepted;
+  - contradicted junctions Hi-C cannot see, as an alarm;
+  - junctions Hi-C confirms, as D12 candidates;
+  - contradictions an accepted edit removed, as resolved;
+  - gated moves.
+- **Docs:** D09 (stage 3 section and the `order` edit), D12 (homolog-set junctions are undetermined; contradicted Hi-C-confirmed junctions are candidates), SETTINGS (`homolog_order`), LAYOUT (the new outputs and the `order` action), IMPROVING (`--decayNorm` and the veto under "Not worth repeating", the synteny entry reconciled, the count-based likelihood as an open question). SCRIPTS is regenerated.
+- **Tests:** `test_apply_order_edits_order` and `test_build_homolog_gap_evidence` added. 68 pass and 1 is skipped.
+
+**Checked on a scratch work directory** (stage 09 inputs symlinked from 17Q015, the real `09_order.sh` with the live settings):
+- 41 s for the whole stage;
+- `order.raw.tsv` identical to live in all 18 groups;
+- the same two chr2 proposals and three CONTRADICTED lines.
+
+With both `order_proposals.edits.tsv` rows copied into `edits/order_edits.tsv` and the stage rerun:
+- g12 and g16 are reordered, with the 5 created junctions in `order_homolog_junctions.tsv`;
+- the report shows both proposals as accepted and the three contradictions as resolved, and raises no alarm.
