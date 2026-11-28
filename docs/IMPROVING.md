@@ -11,12 +11,14 @@ The user's decisions, so that nobody re-proposes them as next steps:
 
 ## Not yet tried
 
-**Neither of these has been tested**, so each is a hypothesis with a test. **The process is already large: an idea joins it only if a test shows a gain worth the added size.** A test that says no is a good result, and it goes under "Not worth repeating".
+**None of these has been tested**, so each is a hypothesis with a test. **The process is already large: an idea joins it only if a test shows a gain worth the added size.** A test that says no is a good result, and it goes under "Not worth repeating".
 
 | Idea | Would improve | Cost |
 |---|---|---|
 | Reads under 5 kb, and local assembly at gaps | A few more closures | Medium |
 | hifiasm's `r_utg` graph at gap ends | A few more closures | Low |
+| Homolog blocks from split alignments | Inversions inside one long homolog alignment found without a reference | Low |
+| Tails that leave a fork inside a chain, or pass through a unitig in no chain | Telomeric arms at bare scaffold ends | Medium |
 
 ### Reads under 5 kb, and local assembly at gaps
 
@@ -27,6 +29,18 @@ Reads under 5 kb are never mapped (WatsonsChoice: 13.3 of 42.7 Gb, and on 13Q010
 ### hifiasm's raw-unitig graph at gap ends
 
 The process uses the processed `p_utg` graph. hifiasm's `r_utg` graph keeps bubbles that `p_utg` pops, so gap ends may connect there. It costs one minimap2 run of chain ends against `r_utg` and a graph walk. Any path found needs read support like any other.
+
+### Homolog blocks from split alignments
+
+The homolog block caller missed a 0.96 Mb inversion on 17Q015 chr2_h2 (14.87-15.83 Mb, inside one unitig) because minimap2 aligned the two haplotypes as one 20 Mb `+` alignment through it. A realignment of the region alone gives `+`/`-`/`+`, and so does a default asm10 run on 1.5 Mb windows. Only the reference candidates found it. RECORD: "17Q015 (2026-11)", #7.
+
+**Test:** align homologs in overlapping windows (or with a lower `-z`), call blocks from the pieces, and check that it finds chr2_h2 14.87-15.83 and adds no calls on Busk and 13Q010 that the reference contradicts.
+
+### Tails that leave a fork inside a chain, or pass through a unitig in no chain
+
+`make_tails.py` walks from scaffold ends through unassigned chains. On 17Q015 the graph continues chr2_h1's bare start into a 1 Mb telomeric satellite chain (chain0062, or equally chain0063), but the path leaves from a fork one unitig inside chain0041 and passes through utg000068l (80 kb), which is in no chain, so no tail was offered. **Expect little:** on that case, raw reads could not choose between the branches and the two satellite chains are 98.4% identical (RECORD: "Raw reads across a fork at a bare scaffold end"), so such tails would mostly be arbitrary.
+
+**Test:** list scaffold ends without an outward telomere where such a path reaches a telomeric chain, on every genome run so far, and count how many any evidence decides.
 
 ## Waiting for a regression build
 
@@ -42,6 +56,7 @@ The process uses the processed `p_utg` graph. hifiasm's `r_utg` graph keeps bubb
 | **Allele conflict as a fraction of the shorter chain** (built, on main since 97fbaa1; both chains had to pass before) | `hic_group.py` | Groups. On the 292 rebuild's inputs, 3 of 490 chains move before the rescue: chain0107 joins g10 (the side the D13 swap took it from), chain0194 and chain0228 become unassigned. The review-v2 trial ran with it; `hic_order` orders on the rebuild's inputs are unchanged |
 | **`hic_group.py` agglomeration below O(N^2)** | `hic_group.py` | Groups identical; time on a genome with many more chains |
 | **One unmasked raw-read pass to pick reads near gaps** | stage 13 | `neargap` reads, fills and audits identical; time |
+| **`homolog_order` on by default** (stage 3 of `hic_order.py`, branch `review/hic-blind-ordering`): proposals for D09 where Hi-C cannot see a junction or a run | `hic_order.py`, `hic_calibrate.py`, `apply_order_edits.py`, `09_order.sh` | Done for one diploid: 17Q015 Trial 4 (RECORD: "Homolog-guided ordering at Hi-C-blind junctions"). On 13Q010 only stage 09 was run: no proposals, orders identical. Each new genome: proposals, contradicted junctions, and the build after accepting them |
 | **`raw_phase_early` on by default** (built, off; on two 292 builds it matched stage 13 on 16 of 16 arms, including both conflicts; see RECORD) | stage 10 | Whether an early conflict changes a D15 choice on a new genome, and the time (about 2.7 h on 292, repeated on every reset to stage 10) |
 
 Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto chains instead of mapping again ("not worth the risk of bugs or behaviour non-identical to a real mapping run"). Splitting chains inside a unitig, POA consensus for fills, MILP ordering and three-way swaps stay deferred until a genome needs them.
@@ -49,6 +64,8 @@ Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto
 ## Open questions
 
 - **A count-based Hi-C likelihood for ordering.** `hic_order.py` scores only the pairs present, so a shorter order always scores better whether or not the pair counts fit adjacency. On 17Q015 chr2 this made the wrong order look 722 and 220 better than the right one. An expected-count term (with a background) would remove the bias at its source; it changes every order, so it needs the regression builds of "Waiting for a regression build".
+- **Is `--maxInformative 0.25` right?** Stage 3 never moves a run with 25% or more of its bp in unique informative chains. The value was chosen, not fitted: the runs it moved on 17Q015 have 0-10%, the synthetic inversions it must protect 100%, and 0.25 and 0.5 gave identical results on both genomes tested. A genome with a real blind-run case between those will set it.
+- **Why did chr2's 2x depth windows halve after the reorder?** In 17Q015 Trial 4, 2x windows fell from 62 to 27 on chr2 (33 to 16 on h1, 29 to 11 on h2), identical elsewhere, and shared sequence on chr2_h2 rose from 2.28 to 2.63 Mb. Not explained; possibly shared copies trimmed differently at the new adjacencies. If misorders raise 2x depth, depth could flag them.
 - **Are a gap locus's own reads rare, or do they go to a cleaner sibling copy?** See "Why reads stop at gaps" in [RECORD](RECORD.md).
 - **Is collapsed handling sound above ploidy 2?** Only ploidy 2 has been run. Above it, a shared chain gets a dosage and goes to that many haplotypes ([D14](decisions/D14_shared_chains.md)), and arm and tail targets rise to the ploidy. Unit tests on made-up data cover this. Whether Hi-C, alleles and graph links choose the right haplotypes on a real autotetraploid, with its short chains, is not known.
 - **Does anything work outside heterozygous citrus?** `ploidy: 1`, allopolyploids and mostly collapsed genomes have config recipes ([SETTINGS](SETTINGS.md)) and no run behind them.
@@ -62,6 +79,8 @@ One line each: what was decided. The numbers are in [RECORD](RECORD.md), under t
 - **Why reads stop at gaps:** nothing physically stops them. Flanks have near-identical copies elsewhere, so read length is the likely limit; no longer library has been tried. RECORD: "Why reads stop at gaps".
 - **Phasing arms with reads:** possible at a minority of junctions. Built as a report, `review/phase_reads.py`, in stage 13 ([D15](decisions/D15_arm_phase.md)). RECORD: "Phasing arms".
 - **TTT on small tangles with boundaries:** a gain on GammaCitrus, so it is part of D16's tangle check ([TANGLES](TANGLES.md)). RECORD: "TTT on graph tangles".
+- **Homolog-guided ordering where Hi-C is blind (stage 3):** on 17Q015 it proposed only the two chr2 orders found by hand. Accepted at D09, the rebuild differs from the old build only on chr2 (same lengths), with the four chr2 inverted homolog blocks gone. No proposals on 13Q010. On by default on its branch; see "Waiting for a regression build". RECORD: "Homolog-guided ordering at Hi-C-blind junctions".
+- **Raw reads across a fork at a bare scaffold end:** in the old build 11 of 17 raw read tails at X's outer edge pointed into chain0062, but the scaffold tip shares 37.5 kb with that chain's end at 99.98%, so tails were bound to land there. Reads that start in X and cross the branch point: 2 against 3-5, too few. Before counting read tails as support, check whether the edge shares sequence with the destination. RECORD: "Raw reads across a fork at a bare scaffold end".
 - **Hi-C allele rescue for Hi-C-blind chains:** a gain in genes placed on 292, at the cost of Hi-C gaps and arbitrary haplotype calls. Built as the `hic_allele_rescue` setting, decided at [D04](decisions/D04_chimeric_chains.md). RECORD: "Hi-C allele rescue and collapsed hubs (292)".
 
 ## Not worth repeating
@@ -75,6 +94,6 @@ The numbers are in [RECORD](RECORD.md) where a section is named; the others are 
 - **TTT as an early stage, before chains:** planned for after D01 on GammaCitrus, and not built. Its one gain came from one small tangle. The largest tangle (254 unitigs) was beyond it, and most other output confirmed the baseline or was bubble alleles that chains cannot express. RECORD: "TTT on graph tangles (GammaCitrus)".
 - **TTT on a large tangle or one with dead ends:** no valid path, as every route needs banned connections, and the MILP grew by about 340 MB a minute. RECORD: "TTT on graph tangles (GammaCitrus)".
 - **hifiasm's `rd:i` as TTT coverage:** it dropped real alleles to multiplicity 0. Use stage 03's corrected-read depth.
-- **A homolog synteny term in ordering:** a small bonus for junctions whose alleles are adjacent on a homolog had no effect over four rounds. Removed from the code. RECORD: "A homolog synteny term in ordering: no effect". Stage 3 of ordering is a different thing: it acts only where Hi-C cannot see the junctions or the runs, uses only the homologs' graph-joined runs, and proposes for D09. RECORD: "17Q015 (2026-11)".
+- **A homolog synteny term in ordering:** a small bonus for junctions whose alleles are adjacent on a homolog had no effect over four rounds. Removed from the code. RECORD: "A homolog synteny term in ordering: no effect". Stage 3 of ordering is a different thing: it acts only where Hi-C cannot see the junctions or the runs, uses only the homologs' graph-joined runs, and proposes for D09. RECORD: "Homolog-guided ordering at Hi-C-blind junctions".
 - **`--decayNorm` (length-normalised Hi-C decay) as the ordering default:** the curve it gives is right (it matches the contact gradient of a confirmed neighbour; the raw curve falls far too steeply past 10 Mb), but on 17Q015 and 13Q010 it changed only placements Hi-C cannot see (41 of 45 groups identical; of the 4 others, by the reference check one better, one worse, two neutral) and no stage 3 proposal. It stays an option.
 - **A Hi-C veto on stage 3 moves:** the moved runs' own pairs, scored conditional on their count with background and per-copy coverage terms. Once moves were limited to runs Hi-C cannot see, it never decided a case, real or synthetic, and it carried most of the parameters and both review rounds' bugs. Removed. Synthetic inversions of informative runs are kept by the informativeness rule instead (28 of 28 on 17Q015 and 13Q010). Review record: `review/17Q015_chr2/` on branch `review/hic-blind-ordering`.

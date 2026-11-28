@@ -329,3 +329,19 @@ With both `order_proposals.edits.tsv` rows copied into `edits/order_edits.tsv` a
   - no Hi-C-confirmed contradicted junctions.
 
 **Verdict:** with stage 3 wired in and its proposals accepted, the pipeline fixes the chr2 block order. Nothing else in the assembly changes, and the depth evenness on chr2 improves. Adopting the trial build in place of live is the user's D13 call. The 13Q010 rebuild is not needed: stage 3 proposes nothing there.
+
+### chain0062 at the chr2_h1 start: raw reads across the fork (2026-11-29)
+
+This asks whether the telomeric satellite chain0062 continues chr2_h1 past X. Full numbers are in RECORD, "Raw reads across a fork at a bare scaffold end"; the scripts are `diag/fork_constructs.py`, `fork_windows.py` and `fork_anchor.py`, with the inputs in the session scratchpad.
+
+**Method:** the 6,970 raw reads that touch the region were aligned (lr:hq, `--eqx`, secondaries) to three constructs: X + utg000068l + chain0062, X + utg000068l + chain0063, and X + utg000067l + utg000340l (the current tip). Identity was compared in equal windows on each.
+
+**Findings:**
+- utg000067l and utg000068l are identical for 37.5 kb past X, and that stretch includes utg000068l's overlap with chain0062's end. So the live build's tail signal (11 of 17 tails into chain0062) is explained by shared sequence.
+- Reads starting in X and crossing the divergence: 2 toward chain0062/0063, 3–5 toward the current tip.
+- chain0062 and chain0063 are 98.4% identical.
+- No read reaches chain0062's body.
+
+**Verdict:** raw reads do not decide it. Trial 4's `curation_targets.tsv` row is updated; leaving it as is stays the recommendation for D13.
+
+**For the process:** the useful part is the check on tails, not a new decision. Read tails into an unplaced chain can come from sequence the edge already shares with it. IMPROVING lists this under "Tested" and, as "Not yet tried", tails from forks inside chains.

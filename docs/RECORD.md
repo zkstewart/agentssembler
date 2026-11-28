@@ -161,7 +161,9 @@ The first build of a hybrid citrus with 0.3.9. Diploid, 9 chromosomes, haplotype
 | 4 | The reference direction for naming counted steps between chain medians, one vote per chain. 31 small chains in a disordered 9 Mb end outvoted one 26 Mb chain running forward | chr2_h2 written against the reference, flip set by hand at D16 | `auto_names.py` decides by aligned bases. It matches all 18 hand flips on the adopted build |
 | 5 | chr9_h1:15953174 had 25 unique reads spanning it, but `local_realign_failed`: the reads stop matching the left flank a median 19 kb before the gap, past `--maxTrim` 2000. `fill_retry.tsv` could only change MAPQ | Gap left open with no alarm | `fill_retry.tsv` takes `MAPQ maxTrim=N`, and `r_fill` raises an alarm on this pattern ([D11](decisions/D11_gap_closures.md) "A flank the reads leave early"). Applied at the user's request: `reads_overlap`, 30,018 bp of flank trimmed. The gap is at the end of a tandem array of about 10 kb units, so I tested it against the WatsonsChoice trap. All 25 spanning reads align end to end to the filled sequence (largest indel 293 bp), while every one of them showed a 6,770 bp deletion against the old sequence. The raw-read audit passed it with 92 clean q20 reads through the join |
 | 6 | `assign_arms2.py` and `cross_links.py` crashed on order rows with rank `.` (`unplaced_in_group`) | Stage 10 failed | Rows skipped |
-| 7 | The homolog block caller missed a 0.96 Mb inversion on chr2_h2, inside one unitig, because minimap2 aligned the two haplotypes as one 20 Mb `+` alignment straight through it | Found only because the reference candidates listed it | None yet. D12 already tests `sv_candidates.tsv`; without a reference this inversion would have gone unreported |
+| 7 | The homolog block caller missed a 0.96 Mb inversion on chr2_h2, inside one unitig, because minimap2 aligned the two haplotypes as one 20 Mb `+` alignment straight through it | Found only because the reference candidates listed it | None yet (IMPROVING: "Homolog blocks from split alignments"). D12 already tests `sv_candidates.tsv`; without a reference this inversion would have gone unreported |
+| 8 | Stage 3 rebuild (Trial 4, branch `review/hic-blind-ordering`): the builder left low-information chains out between two chains joined by a homolog-set adjacency, so the gap there was written as Hi-C evidence | One of four homolog-set chr2 gaps labelled `proximity_ligation` | `build_scaffolds.py` marks a Hi-C gap `unspecified` when either end is a homolog-set end (fe7925a) |
+| 9 | Same rebuild: the `order` edit action reset the LLRs of every chain in the group, including chain0171 (202 kb, position LLR 994), which stage 3 never moved | chain0171 built as `unplaced:hic_not_decisive`; chr2_h2 202 kb short | Chains an `order` row leaves in place (bp-weighted longest common subsequence) keep their LLRs (bf12546) |
 
 | | Build with the wrong chr7 edits | Adopted candidate (chr7 rephased, chr9_h1 filled) |
 |---|---|---|
@@ -217,6 +219,45 @@ Where the process held: D01 found the same collapsed pattern as Busk on 1.5 Mb; 
 | Both ends MAPQ at least 20 | 49 | chr7_h3 8 pairs |
 
 At 0.03% divergence a 150 bp read carries a difference about once in 20 reads, and the pairs that do carry one spread over all chromosomes. With the arm result on Busk (99.6% exact ties), the margin adds too few pairs to change any placement. Not built. The scratch tool was a stream of the Hi-C BAM through `awk` (9 minutes for 20 GB) and a tally by scaffold.
+
+### Homolog-guided ordering at Hi-C-blind junctions (17Q015, 13Q010)
+
+**Result: on 17Q015 stage 3 proposed exactly the two chr2 orders found by hand. Accepted at D09, they changed the build only on chr2. On 13Q010 it proposed nothing.** Code, reviews and every trial: `review/17Q015_chr2/` (PLAN.md) on branch `review/hic-blind-ordering`.
+
+**Why it was needed.** chr2's first 9 Mb were misordered on both 17Q015 haplotypes, with every discordant edge at a Hi-C-only gap. The pair-only likelihood of `hic_order.py` preferred the wrong orders by 722 and 220, because it scores only the pairs present, so compact orders win (IMPROVING: open question on a count-based likelihood).
+
+**What it does.** A junction is blind when its measured cross pairs are 0, or 1 with the expected count low or contradicted. The expected count is calibrated per library from graph-linked junctions: median ratio 0.021 on 17Q015, 0.081 on 13Q010. Stage 3 moves only runs under 25% unique informative bp. Moves must be supported by a homolog's graph-joined runs and must not lower the link and telomere priors. Proposals go to D09 as `order` edits; nothing is applied automatically.
+
+| Test | Result |
+|---|---|
+| Proposals, 17Q015 | g12 (C moved between D and B) and g16 (A and D C B flipped in place). Moved runs 0-10% unique informative. The broken junctions had 0 cross pairs and 0 spanning raw reads |
+| Proposals, 13Q010 (triploid) | None. Two junctions are contradicted by homologs but confirmed by Hi-C (219 and 35 cross pairs): D12 candidates, not moves |
+| Synthetic inversions of informative runs | 28 of 28 kept, by the informativeness rule. A Hi-C veto was tried and removed (IMPROVING: "Not worth repeating") |
+| `--decayNorm` | 41 of 45 groups identical, proposals unchanged: kept off |
+| Trial 4: 17Q015 rebuilt from 09 with both proposals accepted | Final AGP, sequence and validation identical outside chr2; chr2_h1 and chr2_h2 keep their lengths to the base. Inverted homolog blocks 9 to 5. chr2_h2 0-7 Mb aligns `+` to chr2_h1 3.08-9.87. Murcott, checked afterwards only: both haplotypes collinear over the first 9 Mb, where the old build had three pieces each. 2x depth windows on chr2 62 to 27. The D16 tail chain0185- fills the new C-B gap by a graph path, independent support. Raw reads: no spanner at the four homolog-set gaps, as at the Hi-C gaps before |
+
+**Two defects found by the rebuild:** 17Q015 table #8 and #9.
+
+**Not settled:** the 25% threshold has two genomes behind it; homolog-set junctions hide any SV with a breakpoint there (D12 grades such candidates undetermined).
+
+### Raw reads across a fork at a bare scaffold end (17Q015 chain0062)
+
+**Result: reads cannot place chain0062, and the read tails that seemed to support it came from shared sequence.** Scripts: `review/17Q015_chr2/diag/fork_*.py`.
+
+After the chr2 reorder, X (chain0041) starts chr2_h1, which has no telomere there. Past the end of utg000019l the graph forks two ways. One branch is the current tip, utg000067l, then utg000340l (a chr7_h2 satellite). The other is utg000068l (80 kb, in no chain), then either chain0062 or chain0063: 1 Mb telomeric satellite chains, unassigned, depth 0.25x, 91% repeat. Measured Hi-C: 2 pairs for chain0062. Rescued pairs lean to chr2_h1 (23 of 83), weakly.
+
+Raw ONT reads were collected that touch the region (6,970 reads, 194 Mb) and aligned to three constructs, each the last 150 kb of utg000019l followed by one branch, joined at the GFA overlaps:
+
+| Finding | Numbers |
+|---|---|
+| utg000067l and utg000068l are the same sequence for 37.5 kb past X | 99.98% identity; they diverge 37.5 kb in |
+| That shared stretch includes utg000068l's overlap with chain0062's end | So the old build's 11 of 17 tails "into chain0062" were bound to land there, whatever the true path |
+| Reads crossing the divergence from the shared stretch | 68 toward chain0062/0063 against 18 toward utg000340l (5 kb past it); 10 against 0 at 20 kb. Not linkage to X: chain0062's own reads pass there |
+| Reads that start in X and cross the divergence (identity >= 0.97 in both windows) | 2 toward chain0062/0063, 3-5 toward the current tip |
+| chain0062 against chain0063 | 98.4% identical. The same reads fit both |
+| Reads from X through utg000068l into chain0062's body | 0 (it needs more than 60 kb at high identity through satellite) |
+
+**So:** before counting read tails into an unplaced chain as support, check whether the edge already shares sequence with that chain. The question stays with the user (D13). Read length is the limit here, as at gaps ("Why reads stop at gaps").
 
 ### A homolog synteny term in ordering: no effect
 
