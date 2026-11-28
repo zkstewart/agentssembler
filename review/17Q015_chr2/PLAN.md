@@ -279,3 +279,53 @@ Before the informativeness gate (veto 5, z 2, 500 kb breakpoint masks):
 With both `order_proposals.edits.tsv` rows copied into `edits/order_edits.tsv` and the stage rerun:
 - g12 and g16 are reordered, with the 5 created junctions in `order_homolog_junctions.tsv`;
 - the report shows both proposals as accepted and the three contradictions as resolved, and raises no alarm.
+
+### Trial 4: full 17Q015 rebuild with both chr2 proposals accepted (2026-11-29)
+
+**Setup:**
+- Work directory `/home/stewarz2/research/genomes/17Q015/trial4_workdir`: an rsync copy of the live directory without `archive/`. The live directory was not touched.
+- Driver: this branch's `bin/agentssembler`; the run log is `../trial4_run.log`.
+- `reset 09_order`, then the two `order_proposals.edits.tsv` rows were added to `edits/order_edits.tsv` (with full reasons) and the stage rerun.
+- Every decision D09–D12 was recorded `--by claude`, each comparing against the live decision. The run stops at D13, which is the user's.
+
+**Two defects the rebuild exposed, both fixed on this branch:**
+- **fe7925a (AGP labelling):** the builder leaves out low-information chains, so a homolog-set adjacency can end up as a gap between other chains. The `unspecified` evidence now applies when either end of the gap is a homolog-set end.
+- **bf12546 (LLRs after an `order` row):** the `order` action reset the LLRs of every chain in the group. chain0171 (202 kb, position LLR 994, never moved by stage 3) then fell below `--minLLR` and was built as `unplaced:hic_not_decisive`, so chr2_h2 lost 202 kb.
+  - Chains the edit leaves in place (the bp-weighted longest common subsequence of chain and orientation) now keep their LLRs.
+  - Only moved chains get 0, and only new adjacencies get `end_link edit`.
+  - After the fix: `reset 09_order --keepDecision`; D17/D15/D16 were re-recorded (their inputs byte-identical); the order and the homolog junctions are unchanged.
+
+**Result:** the final assembly is the live one with the chr2 0–9 Mb block reordered.
+- Outside chr2, the final AGP (components and gaps) is identical to live, and so are the fasta index and all validation inputs.
+- chr2_h1 and chr2_h2 keep their exact live lengths (35,593,602 and 32,952,907 bp).
+- chr2_h2 6.27–32.95 and chr2_h1 9.07–35.59 are byte-identical to live.
+
+| `agentssembler compare` | Trial 4 | live |
+|---|---|---|
+| assembly, telomeres, compleasm, gene copies, unplaced | identical | |
+| inverted homolog blocks | 5 | 9 (the four chr2 ones gone) |
+| depth, specific windows >1.5x | 0.49% (CV 0.196) | 0.78% (CV 0.202) |
+| depth, shared windows: median, CV | 140.7, CV 0.179 | 136.0, CV 0.239 |
+| depth, mixed windows: median, CV | 122.3, CV 0.175 | 113.7, CV 0.256 |
+| chains reading 2x over ≥100 kb | 14 | 23 |
+| 2x depth windows: chr2_h1, chr2_h2 (other scaffolds identical) | 16, 11 | 33, 29 |
+| shared sequence: chr2_h1, chr2_h2 | 2.33 Mb, 2.63 Mb | 2.30 Mb, 2.28 Mb |
+
+**chr2 0–9 Mb:**
+- **h1 against h2:** chr2_h2 0–7.00 Mb aligns '+' to chr2_h1 3.08–9.87 Mb, split only at the homolog-set gap chr2_h1:5.58. chr2_h1 0–3.08 (X and S0) has no h2 counterpart; on h2, only chain0250 (128 kb, unplaced) is S0.
+- **Murcott (post hoc, diagnostic only):**
+  - chr2_h1 1.07–35.56 aligns '+' to 0.01–34.47; X (0–1.07) has no hit.
+  - chr2_h2 0–12.35 aligns '+' to 2.00–13.97.
+  - In live, each haplotype was three pieces, with h2 0–6.27 reversed.
+- **D16 tail:** chain0185- now fills the C|B gap with a graph path (chain0200 > chain0196 > chain0127, 357 kb). That is independent graph support for the new adjacency.
+- **Raw reads (D18):**
+  - no spanning read at any of the four homolog-set gaps (as at their Hi-C-only predecessors);
+  - tails only into the homolog: chr2_h1:5583711, 2 reads into the h2 allele utg000479l, which is ~50 kb longer;
+  - the live alarm at chr2_h1:2563421 (11 of 17 tails into telomeric chain0062) is gone with the gap. chain0062 beyond the chr2_h1 start stays a D13 candidate. chr2_h1 has no telomere at its start, in both builds.
+- **D12:**
+  - the homolog_block_order row is `not_supported` and resolved;
+  - the four homolog-set junctions are undetermined for SVs;
+  - the other 9 rows were re-tested and are unchanged, including the chr2_h2 14.87–15.83 inversion (medium);
+  - no Hi-C-confirmed contradicted junctions.
+
+**Verdict:** with stage 3 wired in and its proposals accepted, the pipeline fixes the chr2 block order. Nothing else in the assembly changes, and the depth evenness on chr2 improves. Adopting the trial build in place of live is the user's D13 call. The 13Q010 rebuild is not needed: stage 3 proposes nothing there.
