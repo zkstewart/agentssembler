@@ -4,8 +4,9 @@
 '''Apply a hand-edit table to a chain order and groups file. Actions: unplace (out of the order), append or prepend (added to a
 group's end and assigned to it), and order: the group's whole order, as oriented chains in the `where` column (chain0015+,chain0024-,...,
 chain column `.`), the same chains the order already places; this is how a stage 3 proposal (12_shared/order_proposals.edits.tsv) is
-accepted at D09. Every row must carry a reason. Ranks are renumbered; added rows have no Hi-C statistics, and reordered rows keep their
-lengths and links but not their LLRs (0), with end_link `edit`.
+accepted at D09. Every row must carry a reason. Ranks are renumbered; added rows have no Hi-C statistics. In an `order` row, chains the edit
+leaves in place (the longest common subsequence of chain and orientation, by bp) keep their LLRs, so the build still places a chain Hi-C
+placed; chains it moves get LLRs 0, and every new adjacency gets end_link `edit`.
 An unplaced chain is also written as unassigned in groups_out, so the stages that read it (arms, tails) treat it as free, not as a group
 member missing from the order. With junctions_out, every adjacency an `order` row creates is written there (group, left end, right end,
 reason): the build marks those gaps as set by homolog evidence, not by Hi-C. Blank lines are skipped. `order` rows apply before the others.
@@ -37,16 +38,31 @@ for l in open(od):
     if s[1] == ".": rest[s[0]].append(s)
     else: R[s[0]].append(s)
 fl = {"+": "-", "-": "+"}
+def in_place(old, new, L):
+    '''chains an order row leaves in place: the longest common subsequence of (chain, orientation) by bp'''
+    n, m = len(old), len(new); D = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n):
+        for j in range(m):
+            D[i + 1][j + 1] = D[i][j] + L[old[i][0]] if old[i] == new[j] else max(D[i][j + 1], D[i + 1][j])
+    i, j, keep = n, m, set()
+    while i and j:
+        if old[i - 1] == new[j - 1] and D[i][j] == D[i - 1][j - 1] + L[old[i - 1][0]]: keep.add(old[i - 1][0]); i -= 1; j -= 1
+        elif D[i - 1][j] >= D[i][j - 1]: i -= 1
+        else: j -= 1
+    return keep
+
 created = []
 for g, (want, why) in reorder.items():
     have = {s[2]: s for s in R.get(g, [])}
     if sorted(c for c, _ in want) != sorted(have) or any(o not in fl for _, o in want):
         raise SystemExit(f"order row for {g}: must name each of its {len(have)} placed chains once, with + or -")
     old_adj = {frozenset(((a[2], a[3]), (b[2], fl[b[3]]))) for a, b in zip(R[g], R[g][1:])}
+    stay = in_place([(s[2], s[3]) for s in R[g]], want, {c: int(s[4]) for c, s in have.items()})
     rows_ = []
-    for c, o in want:
+    for k, (c, o) in enumerate(want):
         s = list(have[c]); s[3] = o
-        s[6] = s[7] = "0"; s[8] = "edit"
+        if c not in stay: s[6] = s[7] = "0"
+        if k and frozenset((want[k - 1], (c, fl[o]))) not in old_adj: s[8] = "edit"
         rows_.append(s)
     for (c1, o1), (c2, o2) in zip(want, want[1:]):
         if frozenset(((c1, o1), (c2, fl[o2]))) not in old_adj: created.append((g, c1 + o1, c2 + fl[o2], why))

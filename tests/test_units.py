@@ -506,7 +506,8 @@ class T(unittest.TestCase):
             self.assertEqual([l.split("\t")[2] for l in open(f"{d}/oo") if l[0] != "#"], ["x", "z"])
             self.assertIn("y\t10\tunassigned", open(f"{d}/go").read())
     def test_apply_order_edits_order(self):
-        # an `order` row replaces a group's order (stage 3 proposal accepted at D09): ranks renumbered, LLRs reset, unplaced_in_group rows
+        # an `order` row replaces a group's order (stage 3 proposal accepted at D09): ranks renumbered, LLRs reset for the moved chain only
+        # (x and y stay in place and keep theirs, so the build still places what Hi-C placed), unplaced_in_group rows
         # kept last with rank '.', and the adjacencies it creates written for the build; a row that drops or repeats a chain is refused
         with tempfile.TemporaryDirectory() as d:
             p = lambda n, x: open(f"{d}/{n}", "w").write(x)
@@ -517,7 +518,7 @@ class T(unittest.TestCase):
             r = run("apply_order_edits.py", f"{d}/e", f"{d}/o", f"{d}/g", f"{d}/oo", f"{d}/go", f"{d}/j"); self.assertEqual(r.returncode, 0, r.stderr)
             R = [l.rstrip("\n").split("\t") for l in open(f"{d}/oo") if l[0] != "#"]
             self.assertEqual([(r[1], r[2], r[3]) for r in R], [("1", "x", "+"), ("2", "z", "-"), ("3", "y", "+"), (".", "u", ".")])
-            self.assertEqual(R[1][6:9], ["0", "0", "edit"])
+            self.assertEqual([r[6:9] for r in R[:3]], [["9", "9", "."], ["0", "0", "edit"], ["9", "9", "edit"]])
             J = [l.rstrip("\n").split("\t")[1:3] for l in open(f"{d}/j") if l[0] != "#"]
             self.assertEqual(J, [["x+", "z+"], ["z-", "y-"]])
             p("e", "#chain\taction\tgroup\twhere\torientation\treason\n.\torder\tg1\tx+,z-,z+\t.\tD09\n")
