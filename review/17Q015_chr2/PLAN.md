@@ -106,7 +106,7 @@ The negative position LLRs remain; they are report-only. With low-information an
 
 ### Trial 3: synthetic tests (2026-11-28)
 
-**Inversions** (`synth.py`, in the session scratchpad and not in the repo): the homolog's allele blocks of one run are mirrored, and breakpoint windows are masked so the junctions are blind. Stage 3 starts from the live order (`--orderIn`). Veto threshold 10.
+**Inversions** (`diag/synth.py`): the homolog's allele blocks of one run are mirrored, and breakpoint windows are masked so the junctions are blind. Stage 3 starts from the live order (`--orderIn`). Veto threshold 10.
 
 | run | size | own pairs kept: veto term (outcome) |
 |---|---|---|
