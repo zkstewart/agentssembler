@@ -24,7 +24,7 @@ Other documents name these genomes rather than count them.
 | GammaCitrus | 2, 9 | – | true | Tangles, TTT and lost-route forks | Kept outside the repository (confidential) |
 | irma | – | – | – | Hi-C density only ([SETTINGS](SETTINGS.md)) | – |
 | 292 | 2, 9 | 84x | true | Hi-C allele rescue, collapsed hubs, unlocalized scaffolds, genes on the unitigs | Not yet adopted |
-| 17Q015 | 2, 9 | 70x | true | A chromosome Hi-C phased wrongly (three clusters for one chromosome); group edits checked against alleles | Not yet adopted |
+| 17Q015 | 2, 9 | 70x | true | A chromosome Hi-C phased wrongly (three clusters for one chromosome); group edits checked against alleles. Then homolog-guided ordering where Hi-C is blind (0.3.10): the adopted build | Adopted 2026-11-29 (Trial 4) |
 
 All are citrus, so the findings are evidence, not laws.
 
@@ -165,16 +165,19 @@ The first build of a hybrid citrus with 0.3.9. Diploid, 9 chromosomes, haplotype
 | 8 | Stage 3 rebuild (Trial 4, 0.3.10): the builder left low-information chains out between two chains joined by a homolog-set adjacency, so the gap there was written as Hi-C evidence | One of four homolog-set chr2 gaps labelled `proximity_ligation` | `build_scaffolds.py` marks a Hi-C gap `unspecified` when either end is a homolog-set end (fe7925a) |
 | 9 | Same rebuild: the `order` edit action reset the LLRs of every chain in the group, including chain0171 (202 kb, position LLR 994), which stage 3 never moved | chain0171 built as `unplaced:hic_not_decisive`; chr2_h2 202 kb short | Chains an `order` row leaves in place (bp-weighted longest common subsequence) keep their LLRs (bf12546) |
 
-| | Build with the wrong chr7 edits | Adopted candidate (chr7 rephased, chr9_h1 filled) |
-|---|---|---|
-| Placed | 621.6 Mb | 621.5 Mb |
-| Unplaced | 48.7 Mb, 211 sequences | 48.7 Mb, 211 sequences, with 2.18 Mb of it as unlocalized scaffolds |
-| Gaps | 32 | 30 |
-| Contigs, contig N50 | 50, 29.47 Mb | 48, 29.70 Mb |
-| Telomeric ends | – | 27 of 36; 10 of 18 telomere to telomere |
-| compleasm complete per set | – (validation stopped) | 98.79%, 97.90% |
-| Gene copies short of 2 | – | 93, in 76 genes; 43 complete in unplaced |
-| SV calls | – | 2 high, 4 medium haplotype-specific inversions |
+| | Build with the wrong chr7 edits | Candidate (chr7 rephased, chr9_h1 filled) | **Adopted:** Trial 4 (the candidate with the chr2 stage 3 orders, 0.3.10) |
+|---|---|---|---|
+| Placed | 621.6 Mb | 621.5 Mb | 621.5 Mb |
+| Unplaced | 48.7 Mb, 211 sequences | 48.7 Mb, 211 sequences, with 2.18 Mb of it as unlocalized scaffolds | The same |
+| Gaps | 32 | 30 | 30 |
+| Contigs, contig N50 | 50, 29.47 Mb | 48, 29.70 Mb | 48, 29.70 Mb |
+| Telomeric ends | – | 27 of 36; 10 of 18 telomere to telomere | The same |
+| compleasm complete per set | – (validation stopped) | 98.79%, 97.90% | The same |
+| Gene copies short of 2 | – | 93, in 76 genes; 43 complete in unplaced | The same |
+| Inverted homolog blocks to test | – | 9 (4 of them the chr2 block order) | 5 |
+| SV calls | – | 2 high, 4 medium haplotype-specific inversions | The same 6 inversions; the chr2 block-order row resolved |
+
+The user adopted Trial 4 at D13 with no further edits: the open curation targets stay as assembled, chain0062 included ("Raw reads across a fork at a bare scaffold end"). Trial 4 is identical to the candidate outside chr2, with chr2's lengths unchanged ("Homolog-guided ordering at Hi-C-blind junctions").
 
 None of the fixes regroups chains on its own. Graph must-links in `hic_group.py` would have prevented #1. They were not adopted: many genomes grouped correctly without them, and the user preferred an alarm and a documented procedure to a hard rule. What the fixes replicate is the diagnosis. On the wrong build, the edit check and the `via`/`ALT` rows each point to chain0013 and chain0030, and the D05 procedure then gives the group edits used here.
 
