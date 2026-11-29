@@ -2,6 +2,8 @@
 
 The costly steps are mappings. Any of them can be made on another machine, such as an HPC, and put in place: a step is skipped when its output exists.
 
+To run a whole build on a cluster reached through the hportalc gate, with a local mirror for decisions, see [HPORTALC.md](HPORTALC.md) instead.
+
 **Nothing here has to be done by the user.** Write the job script, hand it over or submit it if you have access, check what comes back, and carry on.
 
 ## Which mappings, and what to bring back
