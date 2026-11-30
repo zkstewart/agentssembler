@@ -25,6 +25,7 @@ Other documents name these genomes rather than count them.
 | irma | – | – | – | Hi-C density only ([SETTINGS](SETTINGS.md)) | – |
 | 292 | 2, 9 | 84x | true | Hi-C allele rescue, collapsed hubs, unlocalized scaffolds, genes on the unitigs | Not yet adopted |
 | 17Q015 | 2, 9 | 70x | true | A chromosome Hi-C phased wrongly (three clusters for one chromosome); group edits checked against alleles. Then homolog-guided ordering where Hi-C is blind (0.3.10): the adopted build | [`examples/17Q015`](../examples/README.md) |
+| 17Q020 | 2, 9 | 55x | false | The first build run entirely on an HPC through hportalc (sandboxed PBS jobs); stages 01-02 in parallel; D13 trials of an orientation flip and of satellite placement in gaps | Adopted; decisions in its work directory on the HPC |
 
 All are citrus, so the findings are evidence, not laws.
 
@@ -182,6 +183,19 @@ The user adopted Trial 4 at D13 with no further edits: the open curation targets
 None of the fixes regroups chains on its own. Graph must-links in `hic_group.py` would have prevented #1. They were not adopted: many genomes grouped correctly without them, and the user preferred an alarm and a documented procedure to a hard rule. What the fixes replicate is the diagnosis. On the wrong build, the edit check and the `via`/`ALT` rows each point to chain0013 and chain0030, and the D05 procedure then gives the group edits used here.
 
 Where the process held: D01 found the same collapsed pattern as Busk on 1.5 Mb; the hub breaks at D04 were confirmed by the regroup; the other 16 groups' orders were unchanged by the chr7 reset, and every scaffold except chr7 kept its length to the base.
+
+## 17Q020 (2026-11)
+
+A diploid citrus, built with 0.3.10 (700e712) entirely on QUT aqua through hportalc ([HPORTALC](HPORTALC.md)). Haplotype depth 55x with one peak and no 2x sequence in long unitigs, so `collapsed` false. compleasm on the unitigs: 97.4% duplicated, both haplotypes present. The process ran with no hand edits: 18 of 18 groups, no breaks, no tails, no read fills. 634.3 Mb in 18 scaffolds, 20 gaps, contig N50 30.4 Mb, telomere to telomere 17 of 18 (chr6_h2 lacks its end telomere), compleasm 99.68% and 99.61% complete per haplotype. Unplaced 26.6 Mb, almost all 181 bp centromeric satellite. Adopted as built at D13; the user left the unlocalized scaffolds out (0.43 Mb, no genes, phase arbitrary).
+
+| # | What happened | Result | Change |
+|---|---|---|---|
+| 1 | Stage 01 and the three stage 02 mappings were run as four PBS jobs at once, each mapping with the stage's own `map_paf` and the driver's environment, then the driver in a job held by `depend=afterok` | All four done in 23 min; the driver accepted the mappings by their `.target` checksums and only wrote the report. One serial job would have taken about an hour | Documented in [HPORTALC](HPORTALC.md), "The first stretch in parallel" |
+| 2 | Stage 15 failed at `juicer_tools pre`: Java writes its temporary files to `/tmp`, which the sandbox refuses, and ignores `TMPDIR` | A lost 31 min job | hportalc now points Java at `TMPDIR` (928635c); `JAVA_TOOL_OPTIONS` in the job for older gates |
+| 3 | `group_profile.py` flagged 12 large chains as preferring another chromosome, all toward the two smallest groups | Would have read as misplacements | A normalisation effect: own-group density is low when a group's other members are small satellite chains, and trans contacts on the two "preferred" chains are even along their length. Allele pairing and the reference agreed with the groups. No edit (IMPROVING: "Tooling suggested by 17Q020") |
+| 4 | D12: an 8 Mb inversion between chr1 homologs, almost all of one chain (chain0024) between two Hi-C-only gaps | Graded medium; flipping the chain would make it collinear with both the homolog and Murcott | `score_orders.py` preferred the built orientation by 1196.9, mostly from contacts with the chain beyond its neighbour (the adjacent junction favoured the flip by 185), and the user preferred it in Juicebox. A trial build with the flip was identical in every other metric. Kept |
+| 5 | Raw-read tails at nine gaps entered unplaced satellite chains, and the Hi-C order had already put those chains in the same gaps; the builder left them out as `hic_not_decisive` | A trial placed them with curated order links in their Hi-C order: +15.0 Mb, 40 gaps, genes and telomeres unchanged | Only 4 of the 20 new junctions had any q20 raw spanning read (1-4 each); edge reads landed all along the inserted satellite in both strands at MAPQ 0-5, not at the facing end of the next chain, and at chr7_h2 they pointed into the third chain of the run. chr1_h1 grew to 39.9 Mb against a 26.4 Mb telomere-to-telomere chr1_h2, and gap reads from chr4 and chr7 landed in its satellite. Not adopted: the reads give chromosome, haplotype and region, not order, orientation or array length |
+| 6 | Trial copies left out the large scaffold-level folders, but two early-stage files live there (`16_validate/telomeres.chains.tsv`, `13_scaffold/bridges/`) | Each trial failed twice, at stages 09 and 10; the stage 09 error was only in `12_shared/by_chrom/cN.log` | The copy recipe in HPORTALC lists them (IMPROVING: "Tooling suggested by 17Q020") |
 
 ## Experiments
 

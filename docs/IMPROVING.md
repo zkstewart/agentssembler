@@ -42,6 +42,20 @@ The homolog block caller missed a 0.96 Mb inversion on 17Q015 chr2_h2 (14.87-15.
 
 **Test:** list scaffold ends without an outward telomere where such a path reaches a telomeric chain, on every genome run so far, and count how many any evidence decides.
 
+## Tooling suggested by 17Q020
+
+Small changes from the first build run through hportalc ([RECORD](RECORD.md#17q020-2026-11)). None changes results, so none needs a regression build, only a check that reports and outputs stay the same.
+
+- **Honour `AS_THREADS` from the environment** in `stage_env`, over `compute.threads`, so a driver job for a light stretch (08, 09, 10, the D01 report) can ask for fewer cpus. Today the config value overwrites it.
+- **Write the parallel stage 01-02 jobs** (`agentssembler hpc-jobs W`, say): four job bodies and the held driver job, with the stage's own `map_paf` arguments, so they can't drift from `02_map_unitigs.sh`.
+- **`agentssembler trial SRC NEW --from STAGE`:** copy or link exactly what a reset from STAGE keeps, including early outputs that live in later stages' folders (`16_validate/telomeres.chains.tsv`, `13_scaffold/bridges/`).
+- **Stage 09 should print a failing per-chromosome log** (`12_shared/by_chrom/cN.log`); the stage log showed only the step name.
+- **Stage 15's Java call:** pass `-Djava.io.tmpdir="${TMPDIR:-...}"` to `juicer_tools`, so it does not depend on the environment.
+- **D01 report:** a table of long unitigs (100 kb or more) by median primary and class depth with GFA degree per end, and the Mb of windows at 1.6-2.5x. The "about 2x in both" list missed what D01 asks about class depth.
+- **D03 report:** joins under 10 reads and long-overlap joins with few MAPQ >= 20 reads, each with chain length and flank depth.
+- **`group_profile.py`:** compare against each group without its members below `min_within`, or flag only where the best group disagrees with the allele pairing (RECORD 17Q020 #3).
+- **Per-scaffold end telomere calls** in stage 12, printed beside the D11 "shorter homolog" alarms that ask to check them.
+
 ## Waiting for a regression build
 
 **Agreed or built, but each changes results, so it needs a full build compared with the current code on the same sample.** The next new assembly will be that test, together with the `shared-pairs` branch. Run both builds from the same edits, compare with `agentssembler compare`, `utilities/agp_compare.py` and `utilities/hic_crosstalk.py compare`, and explain each difference at its site before adopting.
@@ -87,6 +101,7 @@ One line each: what was decided. The numbers are in [RECORD](RECORD.md), under t
 
 The numbers are in [RECORD](RECORD.md) where a section is named; the others are small enough to stand here.
 
+- **Placing unplaced satellite in gaps by its Hi-C order and raw-read tails:** on 17Q020 the reads at the new junctions did not support the order (4 of 20 with any q20 spanner), so it adds uncertain sequence for no gene. RECORD: "17Q020 (2026-11)", #5.
 - **Loosening `readfill.py`:** `--minIdentity 0.95 --maxTrim 15000` gained 1 gap and lost 2.
 - **Fewer or more hops than 12:** 3 missed a real path on one genome, and 8 missed one on another once connectors were in the graph. 16 found the same as 12.
 - **Raw reads to place unplaced sequence:** one q20 link in total on 13Q010. The evidence there is Hi-C or nothing.
