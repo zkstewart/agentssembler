@@ -26,7 +26,7 @@
 | Sample | Reads | Peaks | `hap_depth` | `repeat_depth` | `collapsed` |
 |---|---|---|---|---|---|
 | 13Q010 (triploid) | 26.1 Gb | 27x | 27 | 120 | false |
-| WatsonsChoice (diploid) | 19.15 Gb | 27-28x and 56x | 28 | 123 | true |
+| WatsonsChoice (diploid) | 19.15 Gb | 27-28x and 56x (the 0.3.10 rebuild: 26-30x, and a 50-58x hump in about 2% of windows from unitigs of 1 Mb or more) | 28 | 123 | true |
 | Busk (diploid) | 41.1 Gb | 62x, a shelf at 4-40x that is 1x as a class, no visible 2x peak | 62 | 273 | true |
 
 On 13Q010 I first said 28x total and 9x per haplotype. That was wrong, and it came from reasoning about coverage instead of reading the histogram.

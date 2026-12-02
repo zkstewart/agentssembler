@@ -12,8 +12,8 @@
 
 - **Accepted.** 13Q010 chain0221 to g16 via chain0139+.
 - **Left unplaced.** 13Q010 chain0255, the competing tip on chain0139+: it lies inside chain0221 at 0.19% divergence, and their depths sum to one haplotype (9.4 and 16.7x), so it is one tip assembled twice. chain0266 links an end that already carries a telomere (surplus).
-- **Competing tips with Hi-C.** WatsonsChoice chain0530 and chain0539 both link to chain0305 with a telomere at the far end. Each went to a haplotype on 7 pairs. Report how thin that is.
-- **Surplus.** WatsonsChoice chain0563 would be a third telomeric end in g14, so it was unplaced.
+- **Competing tips with Hi-C.** On the first WatsonsChoice build, chain0530 and chain0539 both linked to chain0305 with a telomere at the far end. Each went to a haplotype on 7 pairs. Report how thin that is. The 0.3.10 rebuild found no telomeric tip path at all (25 tips, none with a telomere call).
+- **Surplus.** A WatsonsChoice chain would be a third telomeric end in g14, so it was unplaced: chain0563 on the first build, chain0561 (50 kb, repeat 0.77, no links) on the 0.3.10 rebuild, where the D06 group edit unassigned it.
 
 **Edit:**
 

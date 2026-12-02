@@ -24,7 +24,7 @@ A breakpoint inside one unitig has read-level support from the assembler. At a H
 
 **Junctions set by the homologs** (`12_shared/order_homolog_junctions.tsv`, AGP evidence `unspecified`) were placed by an accepted stage 3 proposal (D09), so the haplotypes agree there by construction. An SV with its breakpoints at such a junction cannot be seen; grade any candidate touching one undetermined. Junctions Hi-C confirms but a homolog contradicts (`12_shared/order_stage3.txt`, "Hi-C confirms") are candidates to test here.
 
-**An opposite direction between homologs with flat Hi-C and no reads is undetermined, not an inversion.** WatsonsChoice chr5 chains 0275 and 0350 are the example.
+**An opposite direction between homologs with flat Hi-C and no reads is undetermined, not an inversion.** WatsonsChoice chr5 chains 0275 and 0350 (first build) are the example. On the 0.3.10 rebuild, the last 0.49 Mb of chr1_h2 is inverted against chr1_h1. It ends at an open scaffold end with 0 reads at the breakpoint and 0 Hi-C pairs in its outer flank (36 on h1): graded undetermined.
 
 **After rebuilding an adopted build,** expect more than the gaps to change ([RECORD](../RECORD.md), "What rebuilding with connectors changed"):
 

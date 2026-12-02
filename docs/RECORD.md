@@ -19,7 +19,7 @@ Other documents name these genomes rather than count them.
 | Genome | Ploidy, chromosomes | Haplotype depth | `collapsed` | What it tested first | Decisions |
 |---|---|---|---|---|---|
 | 13Q010 | 3, 9 | 27x | false | The graph-first build; ploidy 3; organelle decoys; gene sets across translocations. Rebuilt 2026 with 0.3.7 as the regression test for ploidy above 2 | [`examples/13Q010`](../examples/README.md) |
-| WatsonsChoice | 2, 9 | 28x | true | `hap_first` grouping; read correction against raw reads; the raw-read join audit | [`examples/WatsonsChoice`](../examples/README.md) |
+| WatsonsChoice | 2, 9 | 28x | true | `hap_first` grouping; read correction against raw reads; the raw-read join audit. Rebuilt 2026-12 with 0.3.10 and the Hi-C allele rescue on: where the rescue's noise comes from | [`examples/WatsonsChoice`](../examples/README.md) |
 | Busk | 2, 9 | 62x | true | The first run made by following the guides; connectors. Rebuilt 2026 with 0.3.7: the Hi-C allele rescue at 62x, identical end overlaps | [`examples/Busk`](../examples/README.md) |
 | GammaCitrus | 2, 9 | – | true | Tangles, TTT and lost-route forks | Kept outside the repository (confidential) |
 | irma | – | – | – | Hi-C density only ([SETTINGS](SETTINGS.md)) | – |
@@ -196,6 +196,34 @@ A diploid citrus, built with 0.3.10 (700e712) entirely on QUT aqua through hport
 | 4 | D12: an 8 Mb inversion between chr1 homologs, almost all of one chain (chain0024) between two Hi-C-only gaps | Graded medium; flipping the chain would make it collinear with both the homolog and Murcott | `score_orders.py` preferred the built orientation by 1196.9, mostly from contacts with the chain beyond its neighbour (the adjacent junction favoured the flip by 185), and the user preferred it in Juicebox. A trial build with the flip was identical in every other metric. Kept |
 | 5 | Raw-read tails at nine gaps entered unplaced satellite chains, and the Hi-C order had already put those chains in the same gaps; the builder left them out as `hic_not_decisive` | A trial placed them with curated order links in their Hi-C order: +15.0 Mb, 40 gaps, genes and telomeres unchanged | Only 4 of the 20 new junctions had any q20 raw spanning read (1-4 each); edge reads landed all along the inserted satellite in both strands at MAPQ 0-5, not at the facing end of the next chain, and at chr7_h2 they pointed into the third chain of the run. chr1_h1 grew to 39.9 Mb against a 26.4 Mb telomere-to-telomere chr1_h2, and gap reads from chr4 and chr7 landed in its satellite. Not adopted: the reads give chromosome, haplotype and region, not order, orientation or array length |
 | 6 | Trial copies left out the large scaffold-level folders, but two early-stage files live there (`16_validate/telomeres.chains.tsv`, `13_scaffold/bridges/`) | Each trial failed twice, at stages 09 and 10; the stage 09 error was only in `12_shared/by_chrom/cN.log` | The copy recipe in HPORTALC lists them (IMPROVING: "Tooling suggested by 17Q020") |
+
+## WatsonsChoice rebuilt with 0.3.10 (2026-12)
+
+**The build:**
+- A rebuild from the same inputs as the first build: 19.15 Gb of corrected reads; the raw reads as one merged BAM of the same two runs.
+- 0.3.10 (e654d45), run locally on 16 threads, with the Hi-C allele rescue on.
+- D01 reproduced the first build: 28, 123, `collapsed` true.
+- The rescue placed 190 chains (24.5 Mb). 138 of them (73%) were `arbitrary` or `allele_of_arbitrary`.
+
+**Results:**
+- 18 scaffolds, 681.9 Mb, 49 gaps, contig N50 16.38 Mb (50 before the chain0520 fix, row 8 below).
+- Telomeric ends 30 of 36; compleasm single-copy 98.86% and 99.07%.
+- The first build had 35 gaps and contig N50 20.43 Mb, with 47 tails against 7 here: the rescue placed as chains most of what were tails.
+- D18's three chr8 rejections reproduced.
+- **Not adopted:** D13 is open.
+
+Rows 3-6 come from trials run after D13 on copies; the build itself was not changed. The work directory's `notes/D13_proposals.md` has the full evidence.
+
+| # | What happened | Result | Change |
+|---|---|---|---|
+| 1 | Of the 23 chains given group edits, 20 were rescue chains, and so were all 4 chains unplaced at D09. 13 of the 20 were `fork` calls that D14 shared: the process working. The other 11 were corrections of rescue calls | 7 group edits and 4 unplace rows to correct rescue placements | Traced to rules in `rescue_groups.py` (rows 2-4) |
+| 2 | Identical short copies placed in one group: chain0563 (42 kb) and chain0421 in g08, chain0566 (30 kb) and chain0518 in g06, both at de 0. The allele relation needs blocks of at least `--minConflict` (50 kb), so a shorter chain is never an allele. The `copy` test only looks at chains already placed (the short copy went first), and their depths summed to 1.6x, over its 1.25x limit | Duplicates in a haplotype, removed by hand | Trial: the floor at `min(50 kb, 0.8 x the shorter chain)` splits each pair across homologs, and nothing else changes. Not yet in the code |
+| 3 | Copies of shared sequence placed: chain0552 (= chain0191), chain0507 (= chain0103's end), chain0474 (0.5x near-copy of chain0182). `covered()` counts only chains whose group equals the candidate's, so shared chains never count. A shared chain's 2x depth also defeats the `copy` test | 3 hand removals, and one duplicate not found by hand (chain0482, 89 kb on chr3_h1) | Trial: counting interior blocks at de 0.002 or less with shared chains as coverage makes exactly these 4 `redundant`. **Counting dovetails or all divergences is wrong:** that version unplaced 64 chains, 6.8 Mb. Not yet in the code |
+| 4 | Two wrong orders at D09 (g16: a block reversed; g17: a 9-chain block beyond a telomere that faced inward) each held by a rescued chain's graph link: chain0507 competed with chain0103.g16 for chain0284.g16's end, and chain0457 sat on a dead-end branch from chain0180.g17. One `link_bonus` (20,000) outweighs the Hi-C at stake | Both fixed by hand order edits | Trial: stage 09's search, rerun with those chains left out and nothing else changed, finds exactly the hand-edited g16 and g17 orders. **A block-reversal move was not missing:** `climb()` already has one. Projected rescue pairs moved the scores by 111-148 only |
+| 5 | Order stability: in the 5 groups with 10-27 rescued chains (median 22) and 15-27 shared copies, no restart reproduced the kept order. In the 13 others the median was 4 rescued chains, and restarts reproduced it. In g17, 97.6% of the 28,730 unique-Hi-C penalty against the graph-supported order came from pairs between two shared chains | Rescued and shared chains are confounded here | Proposal only: down-weight shared-shared pairs in ordering |
+| 6 | TTT on the chr4 subtelomeric satellite tangle: 40 unitigs (4.76 Mb), a chain of allelic bubbles at about half haplotype depth, with dead ends beyond | No valid path, at the D01 coverage scale and at the tangle's own (14). 10 banned connections at two cross-linked bubble regions. No GraphAligner read crossed more than one junction | Left unplaced (IMPROVING) |
+| 7 | The D18 audit flagged a 150 bp trim (chr2_h2:35126979) as having no copy in the kept flank | `asm20` returns nothing for a query that short; `-x sr` aligns it 150/150; 21 clean q20 reads | Kept. D18 guide now says to use `-x sr` for trims under about 300 bp |
+| 8 | Agent error: a D16 order row wrote chain0520 as `-` after chain0269.g01+, where the graph link needs `+` | chain0520 built reversed between two Hi-C gaps on chr5_h2. Found after D13 by scoring the order with `hic_order.py`'s objective: one link bonus lost | Fixed after D13 (`chain0520+`, `reset 09_order`): a direct 30.4 kb overlap, one gap fewer, chr5_h2 30.5 kb shorter, nothing else changed. An order-edit report of links lost and gained is proposed |
 
 ## Experiments
 

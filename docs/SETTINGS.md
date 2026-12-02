@@ -104,7 +104,7 @@ A chain is low-information when its Hi-C reads rarely place uniquely, as in a sa
 |---|---|---|---|
 | 13Q010 | 5,655 | 0.124 | 735 |
 | irma | 5,446 | 0.129 | 708 |
-| WatsonsChoice | 4,699 | 0.149 | 611 |
+| WatsonsChoice | 4,692 (4,699 on the first build) | 0.149 | 610 |
 | Busk | 22,951 | 0.030 | 2,984 |
 
 - **On the first three it changes nothing:** no seed chain, and at most 2 chains of 20 kb or more (0.2 Mb), cross the threshold.
