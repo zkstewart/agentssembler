@@ -5,7 +5,10 @@
 Chromosome: links from rescued pairs (hic_rescue_pairs.py) to chains already in each chromosome's groups, per Mb of those chains; the
 best chromosome needs >= --minLinks links and >= --ratio times the next, as hic_group.py's step 3. Rounds repeat with the chains placed
 so far, so a block of chains can follow its anchored end inward.
-Haplotype, in this order: a group holding an allele of the chain is excluded (call allele); else unique Hi-C pairs to each group,
+Haplotype, in this order: a group holding an allele of the chain is excluded (call allele). An allele is a block of >= --minConflict bp,
+or of >= --alleleFrac of the shorter chain when that is less: with the fixed floor alone, a chain under 50 kb could never be an allele,
+and two identical short copies could both land in one group (RECORD, 2026-12 rebuild: chain0563, 42 kb, de 0 to chain0421; chain0566, 30 kb,
+to chain0518; each pair went to one group, and a trial with the fraction split both across the homologs and changed nothing else); else unique Hi-C pairs to each group,
 >= --ratio times the other (call hic); else, with --endLinks, the one group the chain has graph links to (>= 5 kb overlap or >= 3 reads,
 as make_order_links.py; call graph: a tie-break only, since near-identical alleles can both link, which is why a link to every group
 decides nothing and a confident Hi-C call is never overruled); else the group with less sequence placed by this script so far (call
@@ -21,6 +24,10 @@ Two more calls leave a chain unassigned, tested before the haplotype, once its c
              chromosome: a near-copy of sequence both haplotypes already hold. The allele rule counts only alleles of >= --minConflict bp, so a short
              chain whose copies are each under that passed it (292: chain0288, 83 kb, covered 0.79 and 0.65 by blocks of 30-83 kb, dropped
              between a chain and its telomeric tip). Tested when the chain's chromosome is found, and again after the last round.
+             A shared chain (group `shared`) is in every group, so interior blocks (not dovetails) at de <= --copyDe with one count
+             as cover in every group. Without this, copies of shared sequence were placed (same build: chain0552 = shared chain0191,
+             chain0507 = the end of shared chain0103, chain0474 a near-copy of shared chain0182; the trial found these three and one
+             more, chain0482). Only near-identical interior blocks: counting all divergences made 64 chains redundant (6.8 Mb).
 --dovetails (allele_table.py's dovetails.tsv): near-identical end overlaps where one chain runs on into the other. They are graph
 links, added to --endLinks' for the graph call, never alleles. As with any link, a hub reaches both haplotypes, so a link to every
 group decides nothing (a homozygous stretch: one chain's start overlaps chains of both haplotypes). With --dovetails, a chain whose
@@ -45,7 +52,7 @@ import argparse, collections, gzip, os, shutil, sys
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
-p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
+p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
 p.add_argument("--hubCores"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
@@ -63,7 +70,7 @@ allele = collections.defaultdict(set)
 for l in open(a.alleles):
     if l[0] == "#": continue
     s = l.split("\t"); x, y, bx, by = s[0], s[1], int(s[2]), int(s[3])
-    if x in L and y in L and min(bx, by) >= a.minConflict and min(bx, by) >= a.minConflictFrac * min(L[x], L[y]) and max(rep.get(x, 0), rep.get(y, 0)) <= a.maxRepeat:
+    if x in L and y in L and min(bx, by) >= min(a.minConflict, a.alleleFrac * min(L[x], L[y])) and min(bx, by) >= a.minConflictFrac * min(L[x], L[y]) and max(rep.get(x, 0), rep.get(y, 0)) <= a.maxRepeat:
         allele[x].add(y); allele[y].add(x)
 cand = {c for c, g in grp.items() if g == "unassigned" and rep.get(c, 0) <= a.maxRepeat}
 R = collections.defaultdict(collections.Counter)            # candidate -> other chain -> rescued links
@@ -105,6 +112,14 @@ for f in (a.blocks, a.dovetails):   # a dovetail is no allele, but it is sequenc
         s = l.split("\t")
         if s[0] in cand: BL[s[0]].append((int(s[1]), int(s[2]), s[3]))
         if s[3] in cand: BL[s[3]].append((int(s[4]), int(s[5]), s[0]))
+SH = collections.defaultdict(list)                           # candidate -> [(start, end, shared chain)]: interior blocks at de <= copyDe
+if a.blocks:
+    for l in open(a.blocks):
+        if l[0] == "#": continue
+        s = l.split("\t"); x, y = s[0], s[3]
+        if x == y or float(s[6]) > a.copyDe: continue
+        if x in cand and grp.get(y) == "shared": SH[x].append((int(s[1]), int(s[2]), y))
+        if y in cand and grp.get(x) == "shared": SH[y].append((int(s[4]), int(s[5]), x))
 IB = collections.defaultdict(list)                           # chain -> [(start, end, other, other_start, other_end)], blocks at de <= copyDe
 TAKE = collections.defaultdict(set)                         # (chain, end h/t) -> chains that dovetail into that end
 for f in (a.blocks, a.dovetails):
@@ -149,8 +164,7 @@ def copy_of(c):   # a placed chain c duplicates (one haplotype's sequence twice)
     return None
 def covered(c, g):
     n = e = 0
-    for x, y, o in sorted(BL[c]):
-        if o == c or grp.get(o) != g: continue
+    for x, y, o in sorted([b for b in BL[c] if b[2] != c and grp.get(b[2]) == g] + SH[c]):   # a shared chain is in every group
         x = max(x, e)
         if y > x: n += y - x; e = y
     return n / L[c]

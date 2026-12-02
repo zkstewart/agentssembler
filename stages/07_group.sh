@@ -28,6 +28,10 @@ elif [ -s 12_broken/pairs.rescued.tsv.gz ]; then
   fi
   RT=10_groups/rescue_preview/groups.rescued.tsv; GB=10_groups/groups.tsv
 fi
+# A chain held twice in one group (one haplotype's sequence twice): listed for D06 and D14, never changed here
+if [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ]; then
+  python3 "$S/review/group_copies.py" 10_groups/groups.tsv 10_groups/alleles.blocks.tsv ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.shared.tsv ] && echo --shared 10_groups/groups.shared.tsv) > 10_groups/group_copies.tsv
+fi
 # Genes short of a copy in the groups, and how many the rescue places (D05); needs compleasm on the unitigs (stage 01)
 if has_genes && [ ! -s 10_groups/genes_placed.txt ]; then
   python3 "$S/review/genes_placed.py" --genes "$GENES" --agp 12_broken/chains.agp --groups "${GB:-10_groups/groups.tsv}" --ploidy "$AS_PLOIDY" --out 10_groups/genes_placed.tsv ${RT:+--rescued "$RT"} > 10_groups/genes_placed.txt
