@@ -1,32 +1,25 @@
 #chain	action	value	reason
-chain0175	shared	c8	Interior depth 64.6x; Hi-C to chr3 5.23x next chromosome (32,356 pairs), no separation between g17 and g18; 13 complete genes; graph-linked hub of the chr3 gap
-chain0176	shared	c8	Interior depth 60.9x; Hi-C to chr3 5.11x next (31,121 pairs); 5 genes; same hub
-chain0208	shared	c8	Interior depth 64.9x; Hi-C to chr3 5.35x next (18,080 pairs); 12 genes; same hub
-chain0236	shared	c8	Interior depth 55.0x; Hi-C to chr3 5.13x next (9,190 pairs); 6 genes; same hub
-chain0144	shared	c0	Interior depth 43.9x; Hi-C to chr5 9.37x next (29,915 pairs), g01 and g02 tied; graph-linked through chain0323 to chain0052 and chain0057
-chain0215	shared	c0	Interior depth 50.2x; Hi-C to chr5 7.05x next (10,938 pairs), g01 and g02 tied
-chain0239	shared	c0	Interior depth 49.9x; Hi-C to chr5 8.79x next (5,007 pairs), g01 and g02 tied
-chain0323	shared	c0	Interior depth 51.0x; Hi-C to chr5 8.51x next (5,609 pairs), g01 and g02 tied; graph links to chain0052 and chain0057
-chain0349	shared	c0	Interior depth 58.5x; Hi-C to chr5 7.54x next (2,388 pairs); graph links to chain0140 and chain0152
-chain0350	shared	c0	Interior depth 50.9x; Hi-C to chr5 6.29x next (2,036 pairs), g01 and g02 tied
-chain0426	shared	c0	Interior depth 55.5x; Hi-C to chr5 5.88x next (801 pairs), g01 and g02 tied
-chain0184	unassigned	.	Depth 262x (about 9 haplotype copies); Hi-C spread over all groups (97,601 pairs outside g03, 26,032 inside): high-copy sequence with no single locus
-chain0267	unassigned	.	Depth 99.6x; 33,716 Hi-C pairs outside g03, 10,128 inside; strongest partners chain0184 and chain0562
-chain0562	unassigned	.	Hi-C almost entirely to chain0267 and chain0184, so no placement evidence once they are removed
-chain0297	unassigned	.	No graph link; 102 pairs to g01, none to its order neighbours; depth 8.8x
-chain0563	unassigned	.	D7: third telomeric end in g14; chain0084 beside it already has a telomere facing out; no graph link, 86 pairs to the group
-chain0304	unassigned	.	26 pairs to g12, no separation; graph link only to chain0044 of g11, alternative to chain0407
-chain0348	unassigned	.	24 pairs to g03, no link
-chain0362	unassigned	.	17 pairs to g13; one graph link, to chain0256; left for bridges
-chain0530	group	g11	D7: graph link to chain0305 (36 kb overlap), telomere at far end; Hi-C 7 pairs to g11 chains, against chain0539 going to g12
-chain0539	group	g12	D7: graph link to chain0305 (30 kb overlap), telomere at far end; Hi-C 7 pairs to g12 chains, against chain0530 going to g11
-chain0263	group	g04	Graph path beyond chain0285 through 0281/0395 and 0483; no telomere; haplotype arbitrary (almost no Hi-C)
-chain0227	group	g08	Graph path beyond chain0285 through 0281/0395 and 0483; no telomere; haplotype arbitrary (5 pairs to g08, 1 to g04)
-chain0178	shared	with:chain0011	Interior 377 kb at 44.7x; Hi-C 8.9x next chromosome (10,611 pairs), homologs tied at 1.1
-chain0251	shared	with:chain0061	Interior 102 kb at 49.0x; Hi-C 3.0x next chromosome (2,060 pairs), homologs tied at 1.2
-chain0310	shared	with:chain0024	Interior 55 kb at 61.2x; Hi-C 5.5x next chromosome (3,048 pairs), homologs tied at 1.1
-chain0324	shared	with:chain0024	Interior 30 kb at 58.1x; Hi-C 5.6x next chromosome (1,815 pairs), homologs tied at 1.2
-chain0358	shared	with:chain0026	Interior 40 kb at 64.0x; Hi-C 3.1x next chromosome (2,626 pairs), homologs tied at 1.0
-chain0361	shared	with:chain0006	Interior 47 kb at 53.8x; Hi-C 7.8x next chromosome (2,819 pairs), homologs tied at 1.2
-chain0377	shared	with:chain0004	Interior 42 kb at 52.8x; Hi-C 2.5x next chromosome (2,327 pairs), homologs tied at 1.0
-chain0389	shared	with:chain0006	Interior 35 kb at 58.9x; Hi-C 4.6x next chromosome (2,453 pairs), homologs tied at 1.1
+# D05, D06, D14. chain<TAB>action<TAB>value<TAB>reason. Actions: group gNN|with:chain, unassigned ., shared cN|with:chain (every haplotype), shared_in with:chain,with:chain (only the haplotypes holding those chains: above ploidy 2, or across a translocation), pair cN|with:chain (sets the chromosome of the chain's group after the edits)
+chain0561	unassigned	.	D06/D07: third telomeric end in g14 (T- like chain0163, and chain0084 -T); 50 kb, repeat 0.77, depth 18.8x; 84 Hi-C pairs to g14 (3/Mb) against 22 to g18 (2/Mb); no graph or read end links. chain0163 (558 kb, 91/Mb to g14 vs 9 to g13) holds that end
+chain0021b	shared	with:chain0013	D14 (D04 hub core): interior 41.6 kb at 52.1x (q20 52.0) by hub_depth; Hi-C tied g11 65/Mb vs g12 61/Mb; freed by the D04 breaks of chain0021
+chain0250	shared	with:chain0061	D14: interior 102 kb at 49.0x; rescue fork (links to both c8 groups); Hi-C g17 10/Mb vs g18 9/Mb
+chain0300	shared	with:chain0016	D14: interior 19.8 kb at 52.0x; Hi-C g07 6/Mb vs g05 5/Mb (c3, tied)
+chain0308	shared	with:chain0026	D14: interior 55 kb at 61.2x; rescue fork; Hi-C g10 22/Mb vs g04 19/Mb; 2x core inside one unitig
+chain0310	shared	with:chain0032	D14: interior 19.7 kb at 67.5x; rescue fork; Hi-C g16 9/Mb vs g15 9/Mb
+chain0321	shared	with:chain0009	D14: interior 77.9 kb at 51.0x; rescue fork; Hi-C g01 43/Mb vs g02 31/Mb; 2x core inside one unitig
+chain0322	shared	with:chain0026	D14: interior 30.0 kb at 58.1x; rescue fork; Hi-C g10 13/Mb vs g04 11/Mb
+chain0347	shared	with:chain0009	D14: interior 36.5 kb at 58.5x; rescue fork; Hi-C g01 14/Mb vs g02 13/Mb
+chain0348	shared	with:chain0009	D14: interior 52.8 kb at 50.9x; rescue fork; Hi-C g01 11/Mb vs g02 10/Mb; 2x core inside one unitig
+chain0356	shared	with:chain0026	D14: interior 39.9 kb at 64.0x; rescue fork; Hi-C g04 13/Mb vs g10 13/Mb
+chain0359	shared	with:chain0012	D14: interior 47.2 kb at 53.8x; rescue fork; Hi-C g09 26/Mb vs g06 22/Mb; 2x core inside one unitig
+chain0375	shared	with:chain0009	D14: interior 41.6 kb at 52.8x; rescue fork; Hi-C g01 11/Mb vs g02 10/Mb
+chain0387	shared	with:chain0012	D14: interior 35.4 kb at 58.9x; rescue fork; Hi-C g06 14/Mb vs g09 16/Mb
+chain0424	shared	with:chain0009	D14: interior 16.8 kb at 55.5x; rescue fork; Hi-C g01 5/Mb vs g02 5/Mb (thin, 788 pairs)
+chain0441	shared	with:chain0011	D14: interior 16.6 kb at 50.1x; rescue fork; Hi-C g13 14/Mb vs g14 12/Mb
+chain0144	shared	with:chain0009	D09 (revises D06/D14): both haplotypes route through it. g01: chain0424.g01 -[chain0258]- chain0144 -[chain0511]- chain0321.g01 (bridges). g02: chain0424.g02 chain0281 | chain0534 chain0321.g02 were ordered adjacent across a Hi-C-weak junction (9 cross pairs), and chain0281 and chain0534 have direct graph overlaps (90 kb, 37 kb) to the two ends of chain0144. Interior 43.7x (1.56x) by hub_depth with 2x cores inside unitigs; 0 genes
+chain0488	group	with:chain0096	D09: chain0449 and chain0488 are the two arms of one bubble between shared chain0181 and shared chain0135 (each has graph overlaps to both: 0449 42 kb/7 kb, 0488 5.9 kb/33.7 kb). The rescue put both in g17 (0449 arbitrary, 0488 graph) and left g18 with an unlinked chain0181.g18|chain0135.g18 junction. Which arm goes to which haplotype is arbitrary
+chain0566	unassigned	.	D09: 30 kb, identical (de 0) over all its length to chain0518 in the same group g06; both join chain0091 and chain0463.g06. A duplicate copy; 14.5x
+chain0563	unassigned	.	D09: 42 kb, identical (de 0) over all its length to chain0421 in the same group g08 (rescue arbitrary for both); 17.2x. A duplicate copy
+chain0552	unassigned	.	D09: 57 kb, identical (de 0) over its whole length to shared chain0191 (already in g10 as chain0191.g10); rescued by graph; 16.1x. A duplicate copy
+chain0474	unassigned	.	D09: 91 kb at 14.7x (about 0.5x), aligns over 121 kb to shared chain0182 at de 0.009; rescue arbitrary; sits between chain0182.g15 and chain0190.g15, which have a direct graph link to each other. A near-copy of shared sequence
+chain0520	group	with:chain0009	D16 tangle check (LOST fork chain0214->chain0520): 77 kb at 19x carrying 1 gene short of a full set (12_shared/unplaced_genes.tsv). Its only link is a 30.4 kb overlap to the right end of shared chain0269, which in g02 is taken by chain0214 (44.2 kb) and in g01 is free (chain0269.g01+ next to chain0372 with no link). The other arm of that bubble, for g01. Replaces the D09 unplace row

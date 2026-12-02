@@ -23,19 +23,39 @@ The 2026 rebuild with 0.3.7, and the regression test for ploidy above 2: 27 scaf
 
 ## WatsonsChoice (diploid, 9 chromosomes, 28x per haplotype)
 
-35 gaps, contig N50 20.43 Mb. Also a rebuild of an earlier adopted build.
+The 2026-12 rebuild with 0.3.10, run locally, with the Hi-C allele rescue on. It reached D13 on 2026-12-02 and **has not been adopted yet**.
+
+**Results:**
+- 18 scaffolds, 681.9 Mb placed.
+- 49 gaps, 67 contigs, contig N50 16.38 Mb.
+- Telomeric ends 30 of 36; telomere to telomere 12 of 18.
+- compleasm single-copy 98.86% on h1 and 99.07% on h2.
+
+**Against the earlier adopted build:**
+- That build had 35 gaps and contig N50 20.43 Mb, but it placed 47 tails, against 7 here.
+- The three D18 rejections and the chr8, chr2 and chr5 inversion blocks reproduced.
+- Where each build exposed problems in the process is in [RECORD](../docs/RECORD.md) ("WatsonsChoice rebuilt with 0.3.10").
 
 | Decision | Outcome | File |
 |---|---|---|
-| D01 | `hap_depth` 28, `repeat_depth` 123, `collapsed` true | |
-| D04 | No breaks; `cross_ratio` alone flagged six chains | |
-| D05 | `hap_first`: chromosome-first split chr5 by haplotype and merged chr2 with chr6 | |
-| D06, D07, D14 | Group edits, each with a reason | `WatsonsChoice/group_edits.tsv` |
-| D11 | `chr6_h2` retried at `--minMapq 1`, closing one gap with 28 of 28 reads (earlier build) | |
-| D16 | 47 tails placed before the stronger tests existed; those tests later found no tandem false duplication among them (earlier build) | |
-| D18 | 3 chr8 joins rejected: two tandem arrays, one trim with no copy in the kept flank | `WatsonsChoice/rejected_joins.tsv` |
-| D12 | SV calls; two withdrawn because connectors now set orientations that came from Hi-C alone | `WatsonsChoice/sv_calls.tsv` |
+| D01 | `hap_depth` 28, `repeat_depth` 123, `collapsed` true (as in the earlier build) | |
+| D03 | 1 of 197 joins broken by rule; no extra breaks | |
+| D04 | No chimeras. The chain0021 hub core was broken out (2 breaks). Hi-C allele rescue turned on: 222 Hi-C-blind chains, 27.6 Mb, 4.2% | |
+| D05 | `hap_first`, 18 groups. Merge-score cliff 117.6 to 39.8 at the target. chr3 is largely collapsed: about 13 Mb per haplotype plus about 24 Mb shared | |
+| D06, D14 | Group edits, each with a reason. 15 hubs shared, 13 of them rescue `fork` calls. chain0144, a mosaic with 2x cores inside unitigs, shared. 4 rescue placements unassigned because they duplicate a chain already in the group | `WatsonsChoice/group_edits.tsv` |
+| D09 | 8 order edits, listed below. The chain0520 orientation in the g01 row was wrong at the hand-over (chain0520 built reversed between two Hi-C gaps); corrected to `chain0520+` with `reset 09_order`, which joined it by a 30.4 kb graph overlap | |
+| D16 | 7 of 10 tails. Tangle check: 5 LOST rows, none broken; one resolved by a group edit. The chr4 satellite tangle was left: TTT later found no valid path ([RECORD](../docs/RECORD.md)) | |
+| D11 | 4 corrected-read fills (`reads_overlap`); a `maxTrim` retry at chr9_h1 failed its check | |
+| D18 | 3 chr8 joins rejected: two tandem arrays, and one trim with no copy in the kept flank, as in the earlier build. A 150 bp trim flagged as having no copy was kept: `asm20` cannot align it, and `-x sr` aligns it 150/150 | `WatsonsChoice/rejected_joins.tsv` |
+| D12 | 14 rows: 6 high, 3 medium, 3 undetermined, 2 not supported | `WatsonsChoice/sv_calls.tsv` |
 | | Sites for the human review | `WatsonsChoice/curation_targets.tsv` |
+
+**The D09 order edits:**
+- g16: a block reversed.
+- g17: a 9-chain block moved from beyond a telomere that faced inward.
+- g18: a flip.
+- g01: chain0520 placed (`+`; the hand-over row had `-`).
+- 4 rescued chains unplaced.
 
 ## Busk (diploid, 9 chromosomes, 62x per haplotype)
 

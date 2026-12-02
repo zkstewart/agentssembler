@@ -6,9 +6,9 @@
 
 **Yes when** interior depth (outside graph overlaps) is near 2x and Hi-C is tied between homologs.
 
-**Not shared when** the chain is high copy: over about `ploidy` + 1 times haplotype depth (3x on a diploid), with Hi-C across all groups. Unassign it (WatsonsChoice chain0184, 262x, and chain0267, 100x).
+**Not shared when** the chain is high copy: over about `ploidy` + 1 times haplotype depth (3x on a diploid), with Hi-C across all groups. Unassign it (WatsonsChoice chain0184, 262x, and chain0267, 100x, on the first build).
 
-**The score ratio alone is too strict.** Hub chains at 2x with a ratio of 1.5 were left unassigned or forced into one haplotype on WatsonsChoice. Read the call with depth and graph position. 11 chains were promoted by hand, for example:
+**The score ratio alone is too strict.** Hub chains at 2x with a ratio of 1.5 were left unassigned or forced into one haplotype on WatsonsChoice. Read the call with depth and graph position. 11 chains were promoted by hand on the first build. On the 0.3.10 rebuild, `hub_depth.py` promoted 15 with interior of 15 kb or more at 50-68x. 13 of them were rescue `fork` calls, which the rescue had rightly left unassigned. For example:
 
 `chain0175  shared  with:<a chain of that chromosome>  Interior depth 64.6x; Hi-C to chr3 5.23x next chromosome (32,356 pairs), no separation between g17 and g18; 13 complete genes; graph-linked hub of the chr3 gap`
 

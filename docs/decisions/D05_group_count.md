@@ -14,7 +14,7 @@
 
 **Independent support to report:**
 
-- With `hap_first`, a cliff in merge scores right after the target (WatsonsChoice: 114.8 to 38.9). Groups pair clearly by allelic bp (7.4-30.8 Mb against at most 0.1 Mb for the next group).
+- With `hap_first`, a cliff in merge scores right after the target (WatsonsChoice: 117.6 to 39.8 on the 0.3.10 rebuild, 114.8 to 38.9 on the first build). Groups pair clearly by allelic bp (7.4-30.7 Mb against at most 0.1 Mb for the next group).
 - The cliff can be absent. On Busk (`...22:17.1 21:16.9 20:16.6 19:9.3 18:6.6 17:6.5`) the drop came at 20 to 19, and the last merge, to 18 groups, scored no better than the next (6.6 against 6.5), while pairing still left no doubt (16.3-30.3 Mb allelic against at most 0.3 Mb for the next group). A missing cliff is a reason to look, and the allele pairing is the stronger test.
 - Bridges and links falling within one group (13Q010: 128/128 bridges and 31/35 graph links between grouped chains; the 4 others join homologs, or a chain where paths meet).
 - No group with more than 2 telomeric ends.
