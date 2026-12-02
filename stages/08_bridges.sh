@@ -17,6 +17,10 @@ fi
 if hic_rescue && [ -s 10_groups/groups.rescued.tsv ] && [ ! -s $D/pairs.rescue_order.tsv.gz ]; then
   python3 "$S/rescue/project_rescued.py" $D/groups.tsv 12_broken/pairs.rescued.tsv.gz 10_groups/alleles.blocks.tsv 10_groups/groups.rescued.tsv $D/pairs.rescue_order.tsv.gz 2> $D/projected.log
 fi
+# again after the group edits (D06, D14), shared copies included: listed for D07 and D09
+if [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ]; then
+  python3 "$S/review/group_copies.py" $D/groups.tsv 10_groups/alleles.blocks.tsv $([ -s 10_groups/groups.rescued.tsv ] && echo --rescued 10_groups/groups.rescued.tsv) > $D/group_copies.tsv
+fi
 step $D/graph.bridges.tsv python3 "$S/chain_bridges.py" $D/end_links.tsv $D/groups.tsv $D/graph --hops "$AS_HOPS"
 if collapsed; then step $D/base.bridges.tsv python3 "$S/assign_arms.py" prepare $D/graph.bridges.tsv $D/base.bridges.tsv; B=$D/base.bridges.tsv; else B=$D/graph.bridges.tsv; fi
 step 13_scaffold/bridges/choices.tsv python3 "$S/choose_bridges.py" "$B" 10_groups/end_links.tsv 12_broken/chains.fasta 11_ont_chains/ont_vs_chains.paf.gz "$AS_READS_LINK" 13_scaffold/bridges --preset "$AS_READ_PRESET" --minimap2 "$AS_MINIMAP2" --seqkit "$AS_SEQKIT" --threads "$AS_THREADS"

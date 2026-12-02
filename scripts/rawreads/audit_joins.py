@@ -10,7 +10,9 @@ for the overlap test the FASTA each report's gap IDs refer to.
 
 Columns: reads through the join with at least --flank bp each side, the same at MAPQ >= 20, those with no indel above --maxIndel within 2 kb,
 reads breaking at the join, identity at the join and in the flanks, read/target length ratio, alignments per kb within 20 kb (a tandem
-array shows hundreds of times normal depth), and for overlap joins the share of the trimmed sequence with a copy in the kept flank.
+array shows hundreds of times normal depth), and for overlap joins the share of the trimmed sequence with a copy in the kept flank. That
+copy is found with minimap2 -x asm20, or -x sr for a trim under --shortTrim bp: asm20 cannot seed so short a query and returns nothing,
+which read as no copy (RECORD, 2026-12: chr2_h2:35126979, a 150 bp trim: asm20 no alignment, sr 150/150; asm20 aligns it from 300 bp).
 
 Each --report is label=report.tsv or label=report.tsv,pre.fasta, where pre.fasta is the sequence that report's gap IDs refer to.
 Usage: audit_joins.py --agp final.agp --paf audit.paf.gz --report corrected=a.report.tsv,pre1.fasta --report raw=b.report.tsv,pre2.fasta
@@ -20,7 +22,7 @@ import argparse, collections, csv, gzip, os, re, statistics as st, subprocess, t
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--agp", required=True); ap.add_argument("--paf", required=True, nargs="+"); ap.add_argument("--report", action="append", required=True)
 ap.add_argument("--minimap2", default="minimap2"); ap.add_argument("--hapDepth", type=float, required=True)
-ap.add_argument("--flank", type=int, default=3000); ap.add_argument("--maxIndel", type=int, default=50); ap.add_argument("--out", required=True)
+ap.add_argument("--flank", type=int, default=3000); ap.add_argument("--shortTrim", type=int, default=300); ap.add_argument("--maxIndel", type=int, default=50); ap.add_argument("--out", required=True)
 a = ap.parse_args()
 rows = collections.defaultdict(list)
 for l in open(a.agp):
@@ -80,7 +82,7 @@ def overlapTest(j):
     with tempfile.TemporaryDirectory() as d:
         open(d + "/L.fa", "w").write(">L\n" + faidx(j["pre"], t, max(0, p - tr - 20000), p) + "\n")
         open(d + "/R.fa", "w").write(">R\n" + faidx(j["pre"], t, p + 100, p + 100 + j["trimR"] if j["trimR"] else p + 100 + 1) + "\n")
-        o = subprocess.run([a.minimap2, "-x", "asm20", "-c", "--secondary=no", d + "/L.fa", d + "/R.fa"], capture_output=True, text=True).stdout.splitlines()
+        o = subprocess.run([a.minimap2, "-x", "sr" if j["trimR"] < a.shortTrim else "asm20", "-c", "--secondary=no", d + "/L.fa", d + "/R.fa"], capture_output=True, text=True).stdout.splitlines()
     if not o: return (0.0, 0.0)
     b = max((x.split("\t") for x in o), key=lambda s: int(s[10]))
     return (int(b[3]) - int(b[2])) / max(1, j["trimR"]), int(b[9]) / int(b[10])

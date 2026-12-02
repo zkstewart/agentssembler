@@ -37,6 +37,16 @@ Output columns: group, rank, chain, orientation, length, links to group, orienta
 end_link (whether the junction with the previous chain has a link). The LLRs are the best alternative's
 loss in log-likelihood: small values mean Hi-C does not settle that chain's orientation or position.
 
+--sharedPairWeight w scales pairs between two shared copies (chains whose base name, before the `.gNN` suffix, is in more than one group).
+Stage 09 runs it only as a cross-check, a second search at 0.5 beside the real one, never as the order: in collapsed groups such pairs
+dominate the score, and changing their weight changes the search's path. On a 2026-12 build (RECORD), in one group, the second search found an order
+the real objective prefers by 11,195 that the real search had missed (review/order_crosscheck.py).
+
+--scoreOrders scores given orders instead of searching (review/order_edit_check.py, D09): rows name, group, chain+,chain-,...; written
+to out as the search objective (stage 1: links, telomeres, Hi-C without low-information chains), its priors, and Hi-C alone with every
+pair counted. Compare two orders only over the same chains. Pairs over --maxPairs are subsampled as in the search, so values match a
+search's own only when the groups file is the same.
+
 Usage: hic_order.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv [--endLinks links.tsv] [--decayIn decay.tsv]
        hic_order.py groups.tsv pairs.tsv.gz[,more] chains.fai - --decayOut decay.tsv
 '''
@@ -105,6 +115,8 @@ def main():
     p.add_argument("--window", type=int, default=500000, help="bp each side of a junction, kept inside the run, for the junction's Hi-C counts")
     p.add_argument("--applyHomolog", action="store_true", help="write stage 3's orders; by default they are only proposed (--proposalsOut)")
     p.add_argument("--proposalsOut", help="stage 3 proposals: per group, the order before and after, and the evidence at each junction it creates")
+    p.add_argument("--sharedPairWeight", type=float, default=1.0, help="weight of pairs between two shared copies; see above")
+    p.add_argument("--scoreOrders", help="score these orders (name, group, oriented chains) and stop; see above")
     p.add_argument("--orderIn", help="an order.tsv to start stage 3 from, skipping the stage 1 and 2 search (tests)")
     p.add_argument("--depth2Max", type=int, default=8, help="groups with at most this many breakable blocks also try every pair of moves")
     p.add_argument("--maxInformative", type=float, default=0.25, help="stage 3 moves only runs with less than this fraction of their bp in "
@@ -150,10 +162,14 @@ def main():
     logp = decay_model(within, lengths=[L[c] for c in wchains] if a.decayNorm else None, hist=H)
     rng = np.random.default_rng(1)
     A = {}; W = {}
+    base = collections.defaultdict(set)
+    for c, g in of.items(): base[c.split(".")[0]].add(g)
+    copy = {c for c in of if len(base[c.split(".")[0]]) > 1}   # a shared chain's copies, one per group
     for k, v in P.items():
         arr = np.asarray(v, dtype=float); W[k] = 1.0
         if len(arr) > a.maxPairs:
             W[k] = len(arr) / a.maxPairs; arr = arr[rng.choice(len(arr), a.maxPairs, replace=False)]
+        if k[0] in copy and k[1] in copy: W[k] *= a.sharedPairWeight
         A[k] = arr
     bonus = collections.defaultdict(float)
     if a.endLinks:
@@ -213,6 +229,18 @@ def main():
         return s + tel_score(order)
     def links_to(c, cs):
         return sum(len(P.get((c, x) if c < x else (x, c), ())) for x in cs if x != c)
+    if a.scoreOrders:
+        fl_ = {"+": "-", "-": "+"}
+        with open(a.out, "w") as o:
+            o.write("#name\tgroup\tchains\tobjective\tpriors\thic_all_pairs\n")
+            for l in open(a.scoreOrders):
+                if l[0] == "#" or not l.strip(): continue
+                name, g, ords = l.rstrip("\n").split("\t")[:3]; order = [(x[:-1], x[-1]) for x in ords.split(",") if x]
+                if any(c not in L for c, _ in order): raise SystemExit(f"{name}: a chain is not in the fai")
+                pri = sum(bonus.get(frozenset(((i, oi), (j, fl_[oj]))), 0.0) for (i, oi), (j, oj) in zip(order, order[1:])) + tel_score(order)
+                stage2[0] = False; t1 = total(order); stage2[0] = True; t2 = total(order); stage2[0] = False
+                o.write(f"{name}\t{g}\t{len(order)}\t{t1:.1f}\t{pri:.1f}\t{t2 - pri:.1f}\n")
+        return
     res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list)
     if a.orderIn:
         for l in open(a.orderIn):

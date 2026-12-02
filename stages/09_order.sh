@@ -12,16 +12,32 @@ PAIRS=$D/pairs.tsv.gz; [ -s $D/pairs.rescue_order.tsv.gz ] && PAIRS+=",$D/pairs.
 if [ ! -s $D/order.raw.tsv ]; then
   # the decay model comes from pairs within chains, the same for every chromosome: build it once
   step $D/by_chrom/decay.tsv python3 "$S/hic_order.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai - --decayOut $D/by_chrom/decay.tsv
+  # Cross-check (collapsed builds with shared copies): a second search per chromosome with shared-shared pairs at half weight, run beside
+  # the real one. Never the order: review/order_crosscheck.py scores both under the real objective and lists where they differ (D09).
+  XC=""; collapsed && grep -q '^chain[^[:space:]]*\.' $D/groups.tsv && XC=1
   pids=()
   for c in $(cut -f2 $CH | sort -u); do
+    if [ ! -s $D/by_chrom/$c.order.tsv ] || { [ -n "$XC" ] && [ ! -s $D/by_chrom/$c.xcheck.order.tsv ]; }; then awk -v c="$c" 'NR==FNR{if($2==c)k[$1]=1;next} /^#/{print;next} ($3 in k)' $CH $D/groups.tsv > $D/by_chrom/$c.groups.tsv; fi
+    if [ -n "$XC" ] && [ ! -s $D/by_chrom/$c.xcheck.order.tsv ]; then
+      while [ "$(jobs -rp | wc -l)" -ge "$AS_THREADS" ]; do wait -n || true; done
+      python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.xcheck.order.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv --sharedPairWeight 0.5 > $D/by_chrom/$c.xcheck.log 2>&1 &
+      pids+=($!)
+    fi
     if [ -s $D/by_chrom/$c.order.tsv ]; then continue; fi
     while [ "$(jobs -rp | wc -l)" -ge "$AS_THREADS" ]; do wait -n || true; done   # at most AS_THREADS jobs; each pid's status is checked below
-    awk -v c="$c" 'NR==FNR{if($2==c)k[$1]=1;next} /^#/{print;next} ($3 in k)' $CH $D/groups.tsv > $D/by_chrom/$c.groups.tsv
     python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.order.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv > $D/by_chrom/$c.log 2>&1 &
     pids+=($!)
   done
   for p in "${pids[@]:-}"; do [ -n "$p" ] && wait "$p"; done
   { head -n 1 $D/by_chrom/$(cut -f2 $CH | sort -u | head -1).order.tsv; for c in $(cut -f2 $CH | sort -u); do grep -v '^#' $D/by_chrom/$c.order.tsv; done; } | LC_ALL=C sort -s -t$'\t' -k1,1 > $D/order.raw.tsv
+  if [ -n "$XC" ]; then
+    { head -n 1 $D/order.raw.tsv; for c in $(cut -f2 $CH | sort -u); do grep -v '^#' $D/by_chrom/$c.xcheck.order.tsv; done; } | LC_ALL=C sort -s -t$'\t' -k1,1 > $D/order.xcheck.tsv
+    python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.xcheck.tsv $D/order_links.tsv $D/groups.tsv $D/by_chrom/xcheck
+    if [ -s $D/by_chrom/xcheck.orders.tsv ]; then
+      python3 "$S/hic_order.py" $D/by_chrom/xcheck.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/xcheck.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv --scoreOrders $D/by_chrom/xcheck.orders.tsv
+    else : > $D/by_chrom/xcheck.scores.tsv; fi
+    python3 "$S/review/order_crosscheck.py" $D/by_chrom/xcheck.tsv $D/by_chrom/xcheck.scores.tsv $D/order.xcheck.tsv $D/order_crosscheck
+  fi
 fi
 # Stage 3 (settings.homolog_order, ploidy >= 2): where Hi-C cannot see a junction between runs, or the runs themselves, the homologs'
 # graph-joined sequence may propose the order. Proposals only: D09 accepts one by copying its row from order_proposals.edits.tsv into
@@ -45,6 +61,13 @@ if [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10
   # ready-made edit rows, one per proposal: copy a row into edits/order_edits.tsv and give the D09 reason
   awk -F'\t' 'BEGIN{OFS="\t"; print "#chain","action","group","where","orientation","reason"} !/^#/{print ".","order",$1,$9,".","D09: stage 3 proposal, moved runs "$3", homolog-supported junctions "$4" -> "$5"; created "$6}' $D/order_proposals.tsv > $D/order_proposals.edits.tsv
 fi
-if has_rows edits/order_edits.tsv; then python3 "$S/apply_order_edits.py" edits/order_edits.tsv $D/order.raw.tsv $D/groups.tsv $D/order.tsv $D/groups.edited.tsv $D/order_homolog_junctions.tsv; else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv; fi
+if has_rows edits/order_edits.tsv; then
+  python3 "$S/apply_order_edits.py" edits/order_edits.tsv $D/order.raw.tsv $D/groups.tsv $D/order.tsv $D/groups.edited.tsv $D/order_homolog_junctions.tsv
+  # what the edits did, against the search's order: links lost and gained, neighbours joined at the wrong ends, and the score change (D09)
+  python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check
+  if [ -s $D/order_edit_check.orders.tsv ]; then
+    python3 "$S/hic_order.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv --scoreOrders $D/order_edit_check.orders.tsv
+  fi
+else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv $D/order_edit_check.*; fi
 has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp 03_unitig_align/unitigs_vs_ref.paf.gz > $D/eval_order.txt || true
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"

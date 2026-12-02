@@ -14,6 +14,8 @@
 
 On Busk five short hubs (190-335 kb) had medians of 64-88x, depth class `specific`, with long overlaps at each end and interiors of 27-119 kb at 125-156x (`hub_depth.py`). The auto-candidates missed them, because class comes from the median. The report lists such chains from the middle third of their windows, **which only nominates them**.
 
+**Rescue `fork` chains at 1.2x or more.** A `fork` (stage 07, `10_groups/groups.rescued.tsv`) is a chain whose graph links reach every group of its chromosome: it sits where the haplotypes meet. The report lists those whose median 10 kb window depth is at least 1.2x haplotype depth as shared candidates. On WatsonsChoice (2026-12), 11 of 46 forks read that high and 9 of those ended shared; most of the rest were later placed as bridge connectors. The list only nominates, like the middle-third list: `hub_depth.py` decides.
+
 **Then run `scripts/review/hub_depth.py`, and require real interior.** I first promoted seven on window depth, then reversed two: chain0171 and chain0206 had 4.7 and 4.4 kb outside graph overlaps, and about 360 Hi-C pairs. A depth over that little sequence says nothing. The five kept had 27-119 kb. Unassigned chains can still serve as bridge arms, so leaving one out loses little. Read degree too: chain0108 is tied in Hi-C but has degree 1,1 and depth about 60-88x, and was left alone.
 
 **Why this matters:** promotion and 8-hop ordering, with tails, took genes complete only in unplaced sequence from 52 to 0. They were tested together, so their separate contributions are not known.

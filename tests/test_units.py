@@ -1189,4 +1189,122 @@ class T(unittest.TestCase):
         self.assertEqual(chainlib.stable_key(P, "chain0007.g05"), chainlib.stable_key(Q, "chain0012.g05"))
         self.assertEqual(chainlib.stable_path(P, ["chain8001+", "chain0007-"]), chainlib.stable_path(Q, ["chain8003+", "chain0012-"]))
         self.assertEqual(chainlib.stable_key(P, "chainX"), (("chainX",), ""))
+    def rescue_fixture(self, d, L, groups, rescued, unique, alleles="", blocks=""):
+        """chromosome c1 with groups g1 (a1) and g2 (a2); rescued and unique pairs as {chain: [(partner, n)]}"""
+        open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{n}\t{groups.get(c, 'unassigned')}\n" for c, n in L.items()))
+        open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n")
+        for f, P in (("r", rescued), ("u", unique)):
+            with gzip.open(f"{d}/{f}.tsv.gz", "wt") as o:
+                for c, v in P.items():
+                    for y, n in v: o.write(f"{c}\t1\t{y}\t1\n" * n)
+        open(f"{d}/al.tsv", "w").write("#chain_a\tchain_b\tbp_a\tbp_b\tmedian_de\tblocks\n" + alleles)
+        open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t0.0\n" for c, n in L.items()))
+        open(f"{d}/b.tsv", "w").write("#chain_a\tstart_a\tend_a\tchain_b\tstart_b\tend_b\tde\tstrand\n" + blocks)
+        r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--blocks", f"{d}/b.tsv")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+    def test_rescue_short_allele(self):
+        # s1 (30 kb) and s2 (40 kb) are identical over 30 kb, under --minConflict, and both have unique Hi-C to g1. The allele floor of
+        # 0.8 x the shorter chain makes them alleles, so s1 goes to g2 (call allele); with the fixed 50 kb floor both went to g1.
+        L = {"a1": 2000000, "a2": 2000000, "s1": 30000, "s2": 40000}
+        R = {c: [("a1", 10), ("a2", 10)] for c in ("s1", "s2")}; U = {c: [("a1", 30)] for c in ("s1", "s2")}
+        with tempfile.TemporaryDirectory() as d:
+            C = self.rescue_fixture(d, L, {"a1": "g1", "a2": "g2"}, R, U, alleles="s1\ts2\t30000\t30000\t0.0\t1\n")
+            self.assertEqual(C["s2"], ("g1", "hic")); self.assertEqual(C["s1"], ("g2", "allele"))
+    def test_rescue_shared_cover(self):
+        # x (80 kb) is a de 0 interior copy of the shared chain sh: sequence every group holds, so redundant. At de 0.01 it is an allele-
+        # like near-copy and is placed; a dovetail with sh (not in --blocks) never counts.
+        L = {"a1": 2000000, "a2": 2000000, "sh": 500000, "x": 80000}
+        R = {"x": [("a1", 10), ("a2", 10)]}
+        for de, want in (("0.0", ("unassigned", "redundant")), ("0.01", None)):
+            with tempfile.TemporaryDirectory() as d:
+                C = self.rescue_fixture(d, L, {"a1": "g1", "a2": "g2", "sh": "shared"}, R, {}, blocks=f"x\t0\t80000\tsh\t100000\t180000\t{de}\t+\n")
+                if want: self.assertEqual(C["x"], want)
+                else: self.assertIn(C["x"][0], ("g1", "g2"))
+    def test_group_copies(self):
+        # c (60 kb) is a de 0 copy of b in g1: listed. e is a copy of b but in g2: not listed. f copies b at de 0.01: not listed.
+        # s.g1 is a shared copy whose base chain s holds c2 in g1; the shorter of an equal pair is chosen by name.
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\nb\t500000\tg1\nc\t60000\tg1\ne\t60000\tg2\nf\t60000\tg1\ns.g1\t300000\tg1\ns.g2\t300000\tg2\nc2\t50000\tg1\n")
+            open(f"{d}/b.tsv", "w").write("#h\nc\t0\t60000\tb\t1000\t61000\t0.0\t+\ne\t0\t60000\tb\t1000\t61000\t0.0\t+\nf\t0\t60000\tb\t1000\t61000\t0.01\t+\nc2\t0\t45000\ts\t0\t45000\t0.001\t-\n")
+            r = run("review/group_copies.py", f"{d}/g.tsv", f"{d}/b.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            got = sorted((l.split("\t")[0], l.split("\t")[3], l.split("\t")[5]) for l in r.stdout.splitlines() if l[0] != "#")
+            self.assertEqual(got, [("c", "b", "g1"), ("c2", "s", "g1")])
+    def test_inward_telomeres(self):
+        sys.path.insert(0, R); from agentssembler.report import inward_telomeres
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/t.tsv", "w").write("#chain\tlength\ta\tb\tcall\nt1\t1\t.\t.\tT-\nt2\t1\t.\t.\t-T\n")
+            row = lambda g, k, c, o: f"{g}\t{k}\t{c}\t{o}\t1\t1\t0\t0\tno\n"
+            # g1: t1+ first (telomere out), t2+ last (out): no alarm. g2: t1- in the middle faces x: alarm with 1 chain beyond.
+            open(f"{d}/o.tsv", "w").write("#h\n" + row("g1", 1, "t1", "+") + row("g1", 2, "x", "+") + row("g1", 3, "t2", "+")
+                                          + row("g2", 1, "y", "+") + row("g2", 2, "t1", "-") + row("g2", 3, "x", "+") + row("g2", ".", "t2", "+"))
+            self.assertEqual(inward_telomeres(f"{d}/o.tsv", f"{d}/t.tsv"), [("g2", "t1-", 1)])
+    def test_order_edit_check(self):
+        # the search joins a+ b+ c+ by links a+/b- and b+/c-. The edit writes b- (one character): both links lost, and both
+        # neighbours of b named as joined at the wrong ends. Unplacing c instead loses its link only to an unplaced chain.
+        with tempfile.TemporaryDirectory() as d:
+            row = lambda c, o, k: f"g1\t{k}\t{c}\t{o}\t100000\t1\t0\t0\tno\n"
+            open(f"{d}/raw.tsv", "w").write("#h\n" + row("a", "+", 1) + row("b", "+", 2) + row("c", "+", 3))
+            open(f"{d}/l.tsv", "w").write("a+\tb-\tdirect\nb+\tc-\tdirect\n")
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na\t100000\tg1\nb\t100000\tg1\nc\t100000\tg1\n")
+            for fin, lost, wrong, lu, same in (([("a", "+"), ("b", "-"), ("c", "+")], "a+/b-,b+/c-", 2, ".", "yes"), ([("a", "+"), ("b", "+")], ".", 0, "b+/c-", "raw_less_unplaced")):
+                open(f"{d}/fin.tsv", "w").write("#h\n" + "".join(row(c, o, k + 1) for k, (c, o) in enumerate(fin)))
+                r = run("review/order_edit_check.py", f"{d}/raw.tsv", f"{d}/fin.tsv", f"{d}/l.tsv", f"{d}/g.tsv", f"{d}/x"); self.assertEqual(r.returncode, 0, r.stderr)
+                v = [l.rstrip("\n").split("\t") for l in open(f"{d}/x.tsv") if l[0] != "#"][0]
+                self.assertEqual((v[3], v[6], len(v[8].split(";")) if v[8] != "." else 0, v[9]), (same, lost, wrong, lu))
+                self.assertEqual(sum(1 for _ in open(f"{d}/x.orders.tsv")), 2)
+    def test_score_orders(self):
+        # --scoreOrders: an order that honours the link scores linkBonus more in priors than one that does not
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na\t100000\tg1\nb\t100000\tg1\n")
+            open(f"{d}/f.fai", "w").write("a\t100000\nb\t100000\n")
+            with gzip.open(f"{d}/p.tsv.gz", "wt") as o:
+                for i in range(200): o.write(f"a\t{i * 400}\ta\t{i * 400 + 5000}\nb\t{i * 400}\tb\t{i * 400 + 3000}\na\t{99000 - i}\tb\t{1000 + i}\n")
+            open(f"{d}/l.tsv", "w").write("a+\tb-\tdirect\n")
+            open(f"{d}/o.tsv", "w").write("good\tg1\ta+,b+\nbad\tg1\ta+,b-\n")
+            r = run("hic_order.py", f"{d}/g.tsv", f"{d}/p.tsv.gz", f"{d}/f.fai", f"{d}/s.tsv", "--endLinks", f"{d}/l.tsv", "--linkBonus", "20000", "--scoreOrders", f"{d}/o.tsv")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            S = {l.split("\t")[0]: [float(x) for x in l.rstrip("\n").split("\t")[3:]] for l in open(f"{d}/s.tsv") if l[0] != "#"}
+            self.assertEqual(S["good"][1] - S["bad"][1], 20000.0); self.assertGreater(S["good"][2], S["bad"][2])
+    @unittest.skipUnless((os.environ.get("MINIMAP2") or shutil.which("minimap2")) and shutil.which("samtools"), "needs minimap2 and samtools")
+    def test_audit_short_trim(self):
+        # a 150 bp trim whose sequence is in the kept flank: found with -x sr (trim cover 1), where asm20 found nothing
+        import random; random.seed(3); mm = os.environ.get("MINIMAP2") or shutil.which("minimap2")
+        X = "".join(random.choice("ACGT") for _ in range(30000)); Y = "".join(random.choice("ACGT") for _ in range(30000))
+        with tempfile.TemporaryDirectory() as d:
+            pre = X + "N" * 100 + X[-1000:-850] + Y   # gap at 30000; the right side starts with the trimmed 150 bp, a copy from the left flank
+            open(f"{d}/pre.fa", "w").write(">s1\n" + pre + "\n"); subprocess.run(["samtools", "faidx", f"{d}/pre.fa"], check=True)
+            open(f"{d}/a.agp", "w").write("s1\t1\t30000\t1\tW\tuL\t1\t30000\t+\ns1\t30001\t60000\t2\tW\tuR\t1\t30000\t+\n")
+            open(f"{d}/r.tsv", "w").write("#gap_id\tleft\tright\tfilled\tmethod\ttrim_left\ttrim_right\tfill_bp\ns1:30001\tuL+\tuR+\tyes\treads_overlap\t0\t150\t0\n")
+            with gzip.open(f"{d}/p.paf.gz", "wt") as o: o.write("")
+            r = run("rawreads/audit_joins.py", "--agp", f"{d}/a.agp", "--paf", f"{d}/p.paf.gz", "--report", f"raw={d}/r.tsv,{d}/pre.fa", "--minimap2", mm, "--hapDepth", "30", "--out", f"{d}/o.tsv")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            v = [l.rstrip("\n").split("\t") for l in open(f"{d}/o.tsv") if l[0] != "#"][0]
+            self.assertEqual(v[16], "1.0"); self.assertNotIn("trim_has_no_copy", v[18])
+    def test_shared_pair_weight(self):
+        # a and b are shared (copies .g1 and .g2): their pairs score at half weight with --sharedPairWeight 0.5; c is not a copy
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na.g1\t100000\tg1\nb.g1\t100000\tg1\nc\t100000\tg1\na.g2\t100000\tg2\nb.g2\t100000\tg2\n")
+            open(f"{d}/f.fai", "w").write("".join(f"{x}\t100000\n" for x in ("a.g1", "b.g1", "c", "a.g2", "b.g2")))
+            with gzip.open(f"{d}/p.tsv.gz", "wt") as o:
+                for i in range(200): o.write(f"c\t{i * 400}\tc\t{i * 400 + 5000}\na.g1\t{99000 - i}\tb.g1\t{1000 + i}\n")
+            open(f"{d}/o.tsv", "w").write("x\tg1\ta.g1+,b.g1+\n")
+            S = {}
+            for wt in ("1", "0.5"):
+                r = run("hic_order.py", f"{d}/g.tsv", f"{d}/p.tsv.gz", f"{d}/f.fai", f"{d}/s.tsv", "--sharedPairWeight", wt, "--scoreOrders", f"{d}/o.tsv")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                S[wt] = float([l for l in open(f"{d}/s.tsv") if l[0] != "#"][0].split("\t")[5])
+            self.assertAlmostEqual(S["0.5"], 0.5 * S["1"], delta=0.1); self.assertLess(S["1"], -100)
+    def test_order_crosscheck(self):
+        # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (worse: no row)
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/c.tsv", "w").write("#h\ng1\t2\t2\tyes\t1\t1\t.\t.\t.\t.\ng2\t2\t2\tyes\t1\t0\ta+/b-\t.\t.\t.\n")
+            open(f"{d}/s.tsv", "w").write("#h\nraw\tg1\t2\t-100.0\t0.0\t-100.0\nedited\tg1\t2\t-50.0\t0.0\t-50.0\nraw\tg2\t2\t-10.0\t20000.0\t-20010.0\nedited\tg2\t2\t-90.0\t0.0\t-90.0\n")
+            row = lambda g, k, c, o: f"{g}\t{k}\t{c}\t{o}\t1\t1\t0\t0\tno\n"
+            open(f"{d}/x.tsv", "w").write("#h\n" + row("g1", 1, "b", "+") + row("g1", 2, "a", "-") + row("g1", ".", "z", "+") + row("g2", 1, "a", "+") + row("g2", 2, "b", "-"))
+            r = run("review/order_crosscheck.py", f"{d}/c.tsv", f"{d}/s.tsv", f"{d}/x.tsv", f"{d}/o"); self.assertEqual(r.returncode, 0, r.stderr)
+            V = {l.split("\t")[0]: l.split("\t")[1:3] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            self.assertEqual(V, {"g1": ["better", "50.0"], "g2": ["worse", "-80.0"]})
+            E = [l.split("\t") for l in open(f"{d}/o.edits.tsv") if l[0] != "#"]
+            self.assertEqual([(e[1], e[2], e[3]) for e in E], [("order", "g1", "b+,a-")])
 if __name__ == "__main__": unittest.main(verbosity=1)

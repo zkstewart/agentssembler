@@ -146,6 +146,13 @@ def r_evidence(w, c, s):
         lo = [(int(r[1]), r[0]) for r in rows(f"{w}/10_groups/chain_stats.tsv") if float(r[2]) < mw]
         out.append(f"Chains below min_within: {len(lo)}, {Mb(sum(n for n, _ in lo))}; of 1 Mb or more: {sum(n >= 1e6 for n, _ in lo)}. Mostly satellite arrays: they do not seed grouping, and are ordered after the rest.")
     return out, al
+def copies_alarm(w, rel, when):
+    """review/group_copies.py: a chain held twice in one group"""
+    C = list(rows(f"{w}/{rel}"))
+    if not C: return []
+    return [f"{len(C)} chains are near-identical copies (interior blocks at de <= 0.002 over >= 80%) of another chain in the same group ({rel}): "
+            + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}) in {r[3]}, {r[5]}" for r in C[:10]) + (" ..." if len(C) > 10 else "")
+            + f". That is one haplotype's sequence twice. Unassign the shorter copy, or move it to the homolog where it is that haplotype's allele ({when})."]
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
@@ -171,6 +178,11 @@ def r_group(w, c, s):
         for r in rows(f"{w}/11_ont_chains/depth.windows.tsv"): W[r[0]].append(float(r[3]))
         hub = [f"{u} ({st.median(W[u][len(W[u]) // 3:2 * len(W[u]) // 3]):.0f}x)" for u in Un if len(W[u]) >= 6 and 1.54 * h <= st.median(W[u][len(W[u]) // 3:2 * len(W[u]) // 3]) <= (max(int(c["ploidy"]), 2) + 0.68) * h]
         if hub: out.append(f"Unassigned with {'2x' if int(c['ploidy']) <= 2 else '2x or more'} depth in their middle third, candidates only; test each with review/hub_depth.py (D14): {', '.join(hub)}.")
+        # a rescue fork sits where the haplotypes meet; read near 2x it is collapsed shared sequence (WatsonsChoice: 9 of 11 at >= 1.2x ended shared)
+        fk = [(r[0], st.median(W[r[0]]) / h) for r in rows(f"{w}/10_groups/groups.rescued.tsv") if r[4] == "fork" and W[r[0]]]
+        hi = sorted([x for x in fk if x[1] >= 1.2], key=lambda x: -x[1])
+        if hi: out.append(f"Rescue fork chains at >= 1.2x haplotype depth (median of 10 kb windows), shared candidates for D14, {len(hi)} of {len(fk)}: "
+                          + ", ".join(f"{x} ({d:.2f}x)" for x, d in hi) + ". Test each with review/hub_depth.py: its interior depth decides, not this list.")
     dos = list(rows(f"{w}/10_groups/groups.dosage.tsv"))
     if dos:
         K = collections.Counter(r[8] for r in dos); arb = [f"{r[0]} ({r[4]} of {r[4] if r[6] == '.' else int(r[4]) + len(r[6].split(','))}, {r[3]}x)" for r in dos if r[8] == "arbitrary"]
@@ -201,6 +213,7 @@ def r_group(w, c, s):
         for r in RS: k[r[4]].append(r[0])
         out.append("Rescue left unassigned (10_groups/groups.rescued.tsv): " + "; ".join(f"{x} {len(v)} ({', '.join(v[:10])}{' ...' if len(v) > 10 else ''})" for x, v in sorted(k.items()))
                    + ". collapsed: a breakable 2x unique-read core, both haplotypes, for D06 to break (10_groups/hub_cores.tsv). redundant: a near-copy of sequence every group already holds.")
+    al += copies_alarm(w, "10_groups/group_copies.tsv", "D06, D14")
     for f, lab in ((f"{w}/10_groups/rescue_preview.txt", "Rescue preview (hic_allele_rescue off; what it would place, in 10_groups/rescue_preview/" + ("; diploids only, so not an option here" if int(c["ploidy"]) > 2 else "") + ")"), (f"{w}/10_groups/genes_placed.txt", "Genes in the groups")):
         if os.path.exists(f): out.append(f"{lab}: " + " ".join(open(f).read().split()))
     gp = f"{w}/10_groups/genes_placed.txt"
@@ -215,14 +228,59 @@ def r_bridges(w, c, s):
     B = list(rows(f"{w}/12_shared/graph.bridges.tsv")); y = sum(r[2] == "yes" for r in B); T = list(rows(f"{w}/12_shared/graph.tips.tsv"))
     al = []; cl = f"{w}/12_shared/copies.log"; wn = [l for l in open(cl) if l.startswith("# WARNING")] if os.path.exists(cl) else []
     if wn: al.append(f"{len(wn)} warnings in 12_shared/copies.log about the haplotypes given to shared chains, such as a graph link into a haplotype that was left out. Read them (D14).")
+    al += copies_alarm(w, "12_shared/group_copies.tsv", "a group edit and `reset 08_bridges`, or an unplace row at D09")
     ec = list(rows(f"{w}/10_groups/final.edit_conflicts.tsv"))
     if ec: al.append(f"{len(ec)} group edits put a chain in a group with its own allele (10_groups/final.edit_conflicts.tsv): " + ", ".join(f"{r[0]} with {r[2]} in {r[1]} ({int(r[3])/1e6:.2f} Mb)" for r in ec[:6])
                      + ". Hi-C grouping never does this. Unless the allele call is wrong, the edit moved the wrong chain: tile the alleles and follow the graph paths before keeping it (D05, 'A chromosome in three clusters').")
     return [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."], al
+def inward_telomeres(order, tel):
+    """(group, chain+orientation, chains beyond it) for each telomeric chain end that faces other chains of its group's order.
+    A telomere ends an arm, so chains beyond it are misplaced, or the telomeric chain is. hic_order.py rewards an outward telomere but never
+    penalises an inward one, so the search can trade it away silently (WatsonsChoice g17: chain0135.g17- with 9 chains beyond)."""
+    T = {r[0]: r[4] for r in rows(tel)}; O = collections.defaultdict(list); out = []
+    for r in rows(order):
+        if r[1] != ".": O[r[0]].append((r[2], r[3]))
+    for g, v in sorted(O.items()):
+        for k, (ch, o) in enumerate(v):
+            t = T.get(ch, "--")
+            if len(t) < 2: continue
+            left, right = (t[0], t[1]) if o == "+" else (t[1], t[0])
+            if left == "T" and k > 0: out.append((g, ch + o, k))
+            if right == "T" and k < len(v) - 1: out.append((g, ch + o, len(v) - 1 - k))
+    return out
 def r_order(w, c, s):
     out = []; al = []
+    tel = f"{w}/12_shared/telomeres.tsv"
+    if os.path.exists(tel):
+        fin = inward_telomeres(f"{w}/12_shared/order.tsv", tel); raw = inward_telomeres(f"{w}/12_shared/order.raw.tsv", tel)
+        if fin: al.append("Telomeres facing into the chromosome in 12_shared/order.tsv: " + ", ".join(f"{g} {x} with {n} chain{'s' if n > 1 else ''} beyond it" for g, x, n in fin)
+                          + ". A telomere ends an arm: the chains beyond it are misplaced, or the telomeric chain is. Check the graph links and the homolog's order there (D09).")
+        gone = [x for x in raw if x[:2] not in {f[:2] for f in fin}]
+        if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
+    XC = list(rows(f"{w}/12_shared/order_crosscheck.tsv"))
+    if os.path.exists(f"{w}/12_shared/order_crosscheck.tsv"):
+        out.append(f"Order cross-check (a second search with shared-shared pairs at half weight; 12_shared/order_crosscheck.tsv): {len(XC)} group{'s' if len(XC) != 1 else ''} ordered differently"
+                   + (": " + ", ".join(f"{r[0]} {r[1]} ({float(r[2]):+,.0f})" if r[2] != "." else f"{r[0]} {r[1]}" for r in XC) if XC else "") + ".")
+        acc = {r[2] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 5 and r[1] == "order"}
+        for r in XC:
+            if r[1] == "better" and r[0] not in acc:
+                al.append(f"In {r[0]} the cross-check search found an order the real search's own objective prefers by {float(r[2]):,.0f} (Hi-C alone {float(r[3]):+,.0f}; links {r[4]} -> {r[5]}): "
+                          "the real search stopped in a local optimum. Compare the two orders' junctions; accept by copying the group's row from "
+                          "12_shared/order_crosscheck.edits.tsv into edits/order_edits.tsv and `reset 09_order --keepDecision`, or record at D09 why not.")
+            elif r[1] == "worse":
+                out.append(f"- {r[0]}: the cross-check's order scores {float(r[2]):,.0f} lower; the junctions where they differ rest on shared-shared pairs (links lost {r[6]}, gained {r[7]}).")
+    E = list(rows(f"{w}/12_shared/order_edit_check.tsv")); SC = collections.defaultdict(dict)
+    for r in rows(f"{w}/12_shared/order_edit_check.scores.tsv"): SC[r[1]][r[0]] = (float(r[3]), float(r[5]))
+    for r in E:
+        g = r[0]; d = SC.get(g, {})
+        sc = (f"; search objective {d['edited'][0] - d['raw'][0]:+,.0f}, Hi-C alone {d['edited'][1] - d['raw'][1]:+,.0f}"
+              + (" (search order without the unplaced chains)" if r[3] == "raw_less_unplaced" else "")) if "raw" in d and "edited" in d else "; not scored (different chains)"
+        out.append(f"Order edits, {g} (12_shared/order_edit_check.tsv): links honoured {r[4]} -> {r[5]}; lost {r[6]}; gained {r[7]}" + (f"; lost with unplaced chains {r[9]}" if len(r) > 9 and r[9] != "." else "") + f"{sc}.")
+        if r[6] != "." or r[8] != ".":
+            why = ([f"lose links the search honoured ({r[6]})"] if r[6] != "." else []) + ([f"join neighbours at ends their link does not join: {r[8]}"] if r[8] != "." else [])
+            al.append(f"The order edits in {g} " + " and ".join(why) + ". Check each chain's orientation in the row against order_links.tsv; a lost link is right only when the edit means to break it (D09).")
     u = f"{w}/12_shared/unhonoured.txt"
     if os.path.exists(u): out += ["Reference-free order tests (12_shared/unhonoured.txt):", "```"] + open(u).read().splitlines()[:25] + ["```"]
     # random restarts of the order search, per group (hic_order.py): improved = the first search was a local optimum
