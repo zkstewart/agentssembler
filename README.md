@@ -157,6 +157,7 @@ Thus, `agentssembler` is *not* meant to be a tool that is used for decades to co
 | [docs/LAYOUT.md](docs/LAYOUT.md) | The work directory: which stage writes what, every file, and the files you write | When looking for a file |
 | [docs/SETTINGS.md](docs/SETTINGS.md) | Every setting and how to choose it | When writing the config, or when a guide sets a value |
 | [docs/HPC.md](docs/HPC.md) | Running a mapping on another machine and putting it in place | Only if mapping elsewhere |
+| [docs/RESOURCES.md](docs/RESOURCES.md) | Measured threads, memory and time per step, locally and on an HPC | When choosing `compute.threads`, or an HPC job's request |
 | [docs/TANGLES.md](docs/TANGLES.md) | D16's tangle check: lost-route forks, and TTT for small tangles | At D16 |
 | [docs/SCRIPTS.md](docs/SCRIPTS.md) | Every script | When a guide names a script |
 | [docs/CLEANUP.md](docs/CLEANUP.md) | Which files a finished work directory can lose, and the script that deletes and remakes them | When the user asks to free disk |

@@ -124,6 +124,6 @@ A chain is low-information when its Hi-C reads rarely place uniquely, as in a sa
 
 | Setting | Meaning |
 |---|---|
-| `compute.threads` | Threads per job. About 16 cores and 30 GB RAM were enough, except for the stage 02 mappings, which took up to 50 GB |
+| `compute.threads` | Threads per job. Pick a count that fits within your memory limit: the stage 02 unitig self-alignment needs the most, about 40 GB at 16 threads. Measurements and examples are in [RESOURCES](RESOURCES.md) |
 | `compute.min_free_gb` | Mappings stop below this. Default 40 |
 | `compute.guard_path` | Path whose free space counts. **Under WSL use the host drive**, such as `/mnt/d`, because `df /` overstates it |
