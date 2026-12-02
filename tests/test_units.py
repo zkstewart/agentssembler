@@ -213,6 +213,30 @@ class T(unittest.TestCase):
                 for f in files: os.makedirs(os.path.dirname(f"{w}/{f}"), exist_ok=True); open(f"{w}/{f}", "w").close()
                 cli.cmd_reset(argparse.Namespace(work=w, stage=stage, remap=remap, keepDecision=False))
                 self.assertEqual({f for f in files if not os.path.exists(f"{w}/{f}")}, gone, (stage, remap))
+    def test_provenance_recorded(self):
+        """The code version is found from git, else from a stamp file in a copy without .git (HPC upload), else 'unknown';
+        reset and init append to state/versions.tsv, and status shows each finished stage's commit."""
+        sys.path.insert(0, R); from agentssembler import cli
+        import argparse, io, contextlib, json
+        p = cli.provenance()
+        if os.path.exists(f"{R}/.git"): self.assertEqual((p["source"], len(p["commit"])), ("git", 40))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual((cli.provenance(d)["commit"], cli.provenance(d)["source"]), ("unknown", "none"))
+            open(f"{d}/{cli.STAMP}", "w").write("abc123def456789 yes\n")
+            q = cli.provenance(d); self.assertEqual((q["commit"], q["dirty"], q["source"]), ("abc123def456789", "yes", "stamp"))
+            self.assertEqual(cli.prov_text(q), f"{cli.__version__}, commit abc123def456 (uncommitted changes)")
+        with tempfile.TemporaryDirectory() as w:
+            for x in ("state", "decisions", "reports"): os.makedirs(f"{w}/{x}")
+            open(f"{w}/config.yaml", "w").write("sample: s\nploidy: 2\ninputs: {}\n")
+            cli.cmd_reset(argparse.Namespace(work=w, stage="12_fill", remap=False, keepDecision=False))
+            rows = [l.split("\t") for l in open(f"{w}/state/versions.tsv")]
+            self.assertEqual((rows[0][0], len(rows), rows[1][1]), ("#time", 2, "reset 12_fill"))
+            a = dict(version="0.3.1", commit="a" * 40, dirty="no", source="git"); b = dict(a, commit="b" * 40)
+            for sid, pv in (("01_inputs", a), ("02_map_unitigs", b)): json.dump(dict(finished="t", agentssembler=pv, settings={}), open(f"{w}/state/{sid}.done", "w"))
+            self.assertIsNone(cli.stage_provenance(w, "03_depth"))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out): cli.cmd_status(argparse.Namespace(work=w))
+            self.assertIn("0.3.1, commit aaaaaaaaaaaa", out.getvalue()); self.assertIn("2 different versions", out.getvalue())
     def test_read_formats(self):
         """init accepts FASTA or FASTQ reads, gzipped or not, and raw BAM/CRAM/SAM; raw_bams is read as well as raw_reads."""
         sys.path.insert(0, R); from agentssembler import cli
@@ -431,6 +455,69 @@ class T(unittest.TestCase):
                 self.assertEqual(x.returncode, 0, x.stderr)
                 F = [l.split("\t") for l in open(f"{d}/o.tsv") if l[0] != "#"]
                 self.assertEqual(len(F), 1, n); self.assertEqual(F[0][:6], ["s", "20000", "right", "1", "un", "1"], n)
+    def test_d01_genes_on_collapse_candidates(self):
+        # D01 report: compleasm statuses beside each 2x candidate; Single genes mark collapsed genic sequence, none a possible repeat
+        sys.path.insert(0, R); from agentssembler import report as r
+        with tempfile.TemporaryDirectory() as w:
+            for d in ("00_inputs", "04_copynumber", "01_genes/lin"): os.makedirs(f"{w}/{d}")
+            U = {f"u{i}": (2000000, 30) for i in range(1, 6)}; U["gen2x"] = (500000, 60); U["rep2x"] = (400000, 60)
+            with open(f"{w}/00_inputs/unitigs.fasta.fai", "w") as o:
+                for u, (n, _) in U.items(): o.write(f"{u}\t{n}\t0\t60\t61\n")
+            with open(f"{w}/04_copynumber/class_depth.tsv", "w") as o:
+                for u, (n, dp) in U.items():
+                    for k in range(n // 10000): o.write(f"{u}\t{k * 10000}\t{dp}\t0\t0\t0\t{dp}\n")
+            with open(f"{w}/01_genes/lin/full_table.tsv", "w") as o:
+                o.write("Gene\tStatus\tSequence\n")
+                for g, st, u in (("a", "Single", "gen2x"), ("b", "Single", "gen2x"), ("c", "Duplicated", "gen2x"), ("d", "Duplicated", "u1"), ("d", "Duplicated", "u2")):
+                    o.write(f"{g}\t{st}\t{u}\n")
+            out = "\n".join(r.r_depth(w, {"ploidy": 2}, None)[0])
+            self.assertIn("gen2x 0.5 Mb at 60x, degree 0,0, genes Single 2, Duplicated 1", out)
+            self.assertIn("rep2x 0.4 Mb at 60x, degree 0,0, genes Single 0, Duplicated 0", out)
+            self.assertIn("Single 2, Duplicated 1; unitigs with a Single gene 1, 0.5 Mb", out)
+            shutil.rmtree(f"{w}/01_genes")   # without compleasm the list is as before
+            out = "\n".join(r.r_depth(w, {"ploidy": 2}, None)[0])
+            self.assertIn("gen2x 0.5 Mb at 60x, degree 0,0\n", out + "\n"); self.assertNotIn("genes Single", out)
+    def test_group_profile_shared_and_alone(self):
+        # shared is never a target; a group that is one chain is "alone"; a flag needs a group above the others' background
+        G = [("a1", 20000000, "g1"), ("a2", 5000000, "g1"), ("x", 2000000, "g1"), ("b1", 20000000, "g2"), ("c1", 20000000, "g3"),
+             ("c1copy", 20000000, "g3"), ("s1", 500000, "shared")]
+        P = [("a1", "a2", 500), ("a1", "b1", 100), ("a1", "c1", 100), ("a1", "s1", 100), ("x", "c1", 400), ("x", "a1", 20), ("x", "b1", 20),
+             ("b1", "a1", 0), ("b1", "c1", 100), ("b1", "s1", 50)]
+        with tempfile.TemporaryDirectory() as d:
+            with open(f"{d}/g.tsv", "w") as o:
+                for c, n, g in G: o.write(f"{c}\t{n}\t{g}\n")
+            with open(f"{d}/c.tsv", "w") as o: o.write("g1\tc1\ng2\tc2\ng3\tc3\n")
+            with gzip.open(f"{d}/p.tsv.gz", "wt") as o:
+                for x, y, n in P:
+                    for _ in range(n): o.write(f"{x}\t1\t{y}\t1\n")
+            x = run("review/group_profile.py", f"{d}/g.tsv", f"{d}/p.tsv.gz", f"{d}/c.tsv", f"{d}/out.tsv")
+            self.assertEqual(x.returncode, 0, x.stderr)
+            rel = {r[0]: r for r in (l.rstrip("\n").split("\t") for l in open(f"{d}/out.tsv") if l[0] != "#")}
+            self.assertEqual(rel["a1"][10], "own"); self.assertEqual(rel["a1"][12], "100")       # 200 pairs/Mb to shared, not compared
+            self.assertEqual(rel["x"][10], "OTHER_CHROM"); self.assertEqual(rel["x"][5], "g3")
+            self.assertEqual(rel["x"][6], "20.0")      # c1copy has no pairs, so g3 is 20 Mb, not 40
+            self.assertEqual(rel["b1"][10], "alone"); self.assertEqual(rel["b1"][4], "-")
+            self.assertNotIn("s1", rel)
+    def test_sv_candidates_ref_repeat(self):
+        # rows from several chromosomes on one short reference window are marked and listed last; a rearrangement shared by the
+        # haplotypes of one chromosome is not a hotspot
+        agp = [("chrA_h1", "uA1", 3000000), ("chrB_h1", "uB1", 3000000), ("chrC_h1", "uC1", 3000000), ("chrD_h1", "uD1", 3000000), ("chrD_h2", "uD2", 3000000)]
+        paf = [("uA1", 0, 1000000, "chrA"), ("uA1", 1000000, 3000000, "chrS"), ("uB1", 0, 1000000, "chrB"), ("uB1", 1000000, 3000000, "chrS"),
+               ("uC1", 0, 1000000, "chrC"), ("uC1", 1000000, 3000000, "chrS"), ("uD1", 0, 1000000, "chrD"), ("uD1", 1000000, 3000000, "chrE"),
+               ("uD2", 0, 1000000, "chrD"), ("uD2", 1000000, 3000000, "chrE")]
+        with tempfile.TemporaryDirectory() as d:
+            with open(f"{d}/a.agp", "w") as o:
+                for sc, u, n in agp: o.write(f"{sc}\t1\t{n}\t1\tW\t{u}\t1\t{n}\t+\n")
+            with gzip.open(f"{d}/p.paf.gz", "wt") as o:
+                for u, q0, q1, t in paf:
+                    t0, t1 = (100000, 300000) if t == "chrS" else (q0, q1)    # 2 Mb of query on a 200 kb reference window
+                    o.write(f"{u}\t3000000\t{q0}\t{q1}\t+\t{t}\t5000000\t{t0}\t{t1}\t{q1 - q0}\t{q1 - q0}\t60\ttp:A:P\n")
+            x = run("sv_candidates.py", f"{d}/a.agp", f"{d}/p.paf.gz", f"{d}/sv.tsv")
+            self.assertEqual(x.returncode, 0, x.stderr)
+            R = [l.rstrip("\n").split("\t") for l in open(f"{d}/sv.tsv") if l[0] != "#"]
+            self.assertEqual([r[0] for r in R[:2]], ["chrD_h1", "chrD_h2"])
+            self.assertTrue(all(r[11] == "." and r[10] == "1" for r in R[:2]))
+            self.assertEqual({r[11] for r in R[2:]}, {"ref_repeat,ref_hotspot"}); self.assertEqual({r[10] for r in R[2:]}, {"3"})
     def test_complement_genes(self):
         # c1_h1 lacks gene b, carried by c2_h2: numbering decides whether a set is complete. Genes a and d have all copies; gene e has one copy short.
         rows = {"h1": [("a", "c1_h1"), ("d", "c2_h1"), ("e", "c1_h1")], "h2": [("a", "c1_h2"), ("b", "c1_h2"), ("b", "c2_h2"), ("d", "c2_h2")]}

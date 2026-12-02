@@ -53,7 +53,7 @@ The stage scripts read everything from `AS_*` variables, so a stage runs anywher
    bash "$AS_REPO/stages/02_map_unitigs.sh"
    ```
 
-   For SLURM, replace the header with `#SBATCH -c 24 --mem=64G -t 12:00:00`. A job that is killed leaves `.part` files, never a finished-looking output. Submit it again and it resumes at the first missing mapping.
+   Pick `ncpus` and `mem` together so the thread count fits the memory; [RESOURCES](RESOURCES.md) has measurements and examples. For SLURM, replace the header with `#SBATCH -c 24 --mem=64G -t 12:00:00`. A job that is killed leaves `.part` files, never a finished-looking output. Submit it again and it resumes at the first missing mapping.
 
 4. **Check before copying back.** Each output must pass `gzip -t`. Record `md5sum` there, and compare after the copy. Bring back each mapping's `.target` file with it (`pairs.tsv.gz.target`, `ont_vs_chains.paf.gz.target`, ...): it holds the checksum of the sequence mapped to, and the stage compares it with the work directory's copy. A mapping without one is accepted unchecked; one whose `.target` differs stops the stage (exit 4), which is the point.
 

@@ -53,7 +53,7 @@ Small changes from the first build run through hportalc ([RECORD](RECORD.md#17q0
 - **Stage 15's Java call:** pass `-Djava.io.tmpdir="${TMPDIR:-...}"` to `juicer_tools`, so it does not depend on the environment.
 - **D01 report:** a table of long unitigs (100 kb or more) by median primary and class depth with GFA degree per end, and the Mb of windows at 1.6-2.5x. The "about 2x in both" list missed what D01 asks about class depth.
 - **D03 report:** joins under 10 reads and long-overlap joins with few MAPQ >= 20 reads, each with chain length and flank depth.
-- **`group_profile.py`:** compare against each group without its members below `min_within`, or flag only where the best group disagrees with the allele pairing (RECORD 17Q020 #3).
+- **`group_profile.py`:** partly done, after 14Q046. Shared chains are no longer a target. Group size counts only chains with pairs, and own density is measured against the rest of the group. A flag needs a group above the others' background. On 17Q015 that took `OTHER_CHROM` from 101 chains (561 Mb) to 3 near-ties (32 Mb); 13Q010 was unchanged. Still open: a target group whose density comes from one promiscuous satellite member (RECORD 17Q020 #3). Leaving members below `min_within` out of targets would cover it.
 - **Per-scaffold end telomere calls** in stage 12, printed beside the D11 "shorter homolog" alarms that ask to check them.
 
 ## Waiting for a regression build

@@ -1,6 +1,6 @@
 # D06. Is a chain in the wrong group?
 
-**Read:** the sizes and alarms in `reports/07_group.md`, `10_groups/eval_groups.txt` (an alarm, never a reason), `scripts/review/group_profile.py` (give it `09_hic_map/pairs.tsv.gz`: with the rescue's `pairs.rescued.tsv.gz` it reports false `OTHER_CHROM` rows, 18 on 13Q010), `scripts/review/weak_placed.py`.
+**Read:** the sizes and alarms in `reports/07_group.md`, `10_groups/eval_groups.txt` (an alarm, never a reason), `scripts/review/group_profile.py` (give it `09_hic_map/pairs.tsv.gz`: with the rescue's `pairs.rescued.tsv.gz` it reports false `OTHER_CHROM` rows, 18 on 13Q010), `scripts/review/weak_placed.py`. In `group_profile.py`, `alone` (the chain is its group's only chain with pairs) and `own_low` (no group stands above the background) are not flags; only `homolog` and `OTHER_CHROM` are.
 
 **Signals:**
 

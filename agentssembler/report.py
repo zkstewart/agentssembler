@@ -26,6 +26,14 @@ def r_inputs(w, c, s):
         out.append(f"compleasm on the unitigs (01_genes): {' '.join(z)}. This is what the assembly could hold: at ploidy 2 with distinct haplotypes, most genes are D here. "
                    "Stages 05, 07 and 10 lift these hits onto chains.")
     return out, []
+def unitig_genes(w):
+    """unitig -> Counter of compleasm statuses (Single, Duplicated, ...) from stage 01, or None without compleasm"""
+    t = sorted(glob.glob(f"{w}/01_genes/*/full_table.tsv"))
+    if not t: return None
+    G = collections.defaultdict(collections.Counter)
+    for r in rows(t[0]):
+        if len(r) > 2 and r[1] != "Status": G[r[2]][r[1]] += 1
+    return G
 def r_depth(w, c, s):
     L = fai(f"{w}/00_inputs/unitigs.fasta.fai")
     C = [(r[0], float(r[2]), float(r[6])) for r in rows(f"{w}/04_copynumber/class_depth.tsv")]
@@ -62,7 +70,16 @@ def r_depth(w, c, s):
                 f"- Below 0.64x alone but 1x as a class, one haplotype represented more than once: {Mb(twin)}.",
                 f"- Below 0.64x even as a class, truly low depth: {Mb(low)}.",
                 f"- {span} in both primary and class depth, candidates for collapse: {len(two)} unitigs, {Mb(sum(x[0] for x in two))}, of which graph degree at least 2 at both ends: {Mb(sum(x[0] for x in two if deg[(x[1], '+')] >= 2 and deg[(x[1], '-')] >= 2))}."]
-        out += [f"  - {u} {Mb(n)} at {p:.0f}x, degree {deg[(u, '+')]},{deg[(u, '-')]}" for n, u, p in two[:8]]
+        # Genes tell collapse from repeat. With distinct haplotypes a gene is Duplicated on the unitigs, so Single genes on a 2x unitig mean
+        # one copy stands for both haplotypes; a tandem repeat at the same depth carries none (14Q046: 13 Single on utg000215l, 0 on utg000245l).
+        G = unitig_genes(w)
+        if G is not None and two:
+            sg = [x for x in two if G[x[1]]["Single"]]
+            out.append(f"  compleasm genes on these unitigs (01_genes): Single {sum(G[u]['Single'] for _, u, _p in two)}, Duplicated {sum(G[u]['Duplicated'] for _, u, _p in two)}; "
+                       f"unitigs with a Single gene {len(sg)}, {Mb(sum(x[0] for x in sg))}. Single genes at 2x are collapsed genic sequence; 2x with no genes may be a repeat. "
+                       "Read them with depth and degree: sequence missing from one haplotype also carries Single genes, at 1x.")
+        gn = (lambda u: f", genes Single {G[u]['Single']}, Duplicated {G[u]['Duplicated']}") if G is not None else (lambda u: "")
+        out += [f"  - {u} {Mb(n)} at {p:.0f}x, degree {deg[(u, '+')]},{deg[(u, '-')]}{gn(u)}" for n, u, p in two[:8]]
     out.append(f"Set hap_depth, repeat_depth (about {max(4.4, max(int(c['ploidy']), 2) + 1.4):.1f} x hap_depth: above anything {c['ploidy']} haplotypes can share) and collapsed. See D01.")
     return out, []
 def r_chains(w, c, s):

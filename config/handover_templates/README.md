@@ -17,6 +17,8 @@
 
 **Unplaced sequence:** <!-- how much, and what it mostly is -->
 
+**Code:** <!-- leave as is unless the build ran on uncommitted code: then say what differed. --> The agentssembler version and commit of each stage are in `state/versions.tsv` and `agentssembler status`.
+
 **Re-runs:** <!-- each `reset`: from which stage, why, and whether archive/ was kept or deleted. -->
 
 **Anything not made by the driver:** <!-- seeded or linked mappings and where they came from; files or folders you added by hand. -->

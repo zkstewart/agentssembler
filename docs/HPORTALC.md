@@ -36,8 +36,7 @@ STAGE_DIR/projects/<p>/
 ├── jobs/                         job scripts you upload
 ├── logs/                         PBS output
 └── workdir/                      the only place anything you run can write
-    ├── tools/agentssembler/      the repo, uploaded by you (below)
-    ├── tools/agentssembler.commit
+    ├── tools/agentssembler/      the repo, uploaded by you (below), with its agentssembler.commit stamp
     ├── tools/juicer_tools.jar    optional, uploaded
     ├── agentssembler_workdir/    AS_WORK: the build
     ├── trial_<what>_workdir/     a D13 trial, if the user asks for one
@@ -59,17 +58,17 @@ Put the build in a subfolder of `workdir/`, so a trial can sit beside it.
    ssh hportalc run <p> 'mkdir -p tools diag/out'
    ```
 
-2. **Upload the code at a known commit.** Record the commit first, then upload without `.git`:
+2. **Upload the code at a known commit.** The copy goes up without `.git`, so stamp the commit into it first, with `yes` or `no` for uncommitted changes. The driver reads `agentssembler.commit` when it finds no git, and records the version and commit per stage (`state/versions.tsv`, `agentssembler status`). The file is ignored by git.
 
    ```bash
-   cd /home/<user>/github/agentssembler && git status --short && git rev-parse HEAD > /home/<user>/research/genomes/<p>/agentssembler.commit
+   cd /home/<user>/github/agentssembler && echo "$(git rev-parse HEAD) $(test -n "$(git status --porcelain --untracked-files=no)" && echo yes || echo no)" > agentssembler.commit
    ```
 
    ```bash
    rsync -a --exclude .git /home/<user>/github/agentssembler/ hportalc:projects/<p>/workdir/tools/agentssembler/
    ```
 
-   Upload the commit file to `tools/agentssembler.commit`, have every job echo it, and say in the build's `README.md` which commit ran. If `git status` shows uncommitted changes, say so too. Re-upload whenever the local repo changes, and note it in the README.
+   Re-stamp and re-upload whenever the local repo changes. Stages run after that record the new commit.
 
 3. **Write `config.yaml`** locally, with HPC paths throughout, and upload it to the workdir:
 
@@ -117,7 +116,7 @@ Stage 01's compleasm and stage 02's three mappings don't depend on each other. R
   #PBS -l ncpus=16
   #PBS -l mem=64G
   #PBS -j oe
-  # Why: unitig self-alignment (asm20, -N 20); 17Q020: 4.5 min, 41 GB peak at 16 threads
+  # Why: unitig self-alignment (asm20, -N 20), the step that needs the most memory; 17Q020: 4.5 min, 40 GB peak at 16 threads (docs/RESOURCES.md)
   set -euo pipefail
   W=/scratch/<user>/agent_work/projects/<p>/workdir/agentssembler_workdir
   cd "$W"
@@ -146,7 +145,7 @@ Stage 01's compleasm and stage 02's three mappings don't depend on each other. R
    set -euo pipefail
    P=/scratch/<user>/agent_work/projects/<p>
    cd "$P/workdir"
-   echo "[$(date -Is)] job ${PBS_JOBID:-local}; agentssembler $(cat tools/agentssembler.commit)"
+   echo "[$(date -Is)] job ${PBS_JOBID:-local}; agentssembler $(cat tools/agentssembler/agentssembler.commit)"
    python3 tools/agentssembler/bin/agentssembler run agentssembler_workdir
    python3 tools/agentssembler/bin/agentssembler status agentssembler_workdir
    ```
@@ -187,25 +186,7 @@ Stage 01's compleasm and stage 02's three mappings don't depend on each other. R
 
 ## Sizing jobs
 
-Measured on 17Q020 on aqua: 692 Mb of unitigs, 36.4 GB of corrected ONT reads, a 42.5 GB raw ONT BAM, 2 x 4.4 GB of Hi-C reads (17.4 M pairs kept), diploid, 9 chromosomes, 634 Mb placed. Every job is in that build's `job_resources.tsv`. Scale by input size for other genomes, and add your own measurements (`qstat -x -f <ID>`: `resources_used.walltime`, `mem`, `cput`) to the build's README.
-
-| Job covers | Stops at | 17Q020 wall / peak memory | Suggested request |
-|---|---|---|---|
-| 01 (compleasm on unitigs) | (parallel) | 23 min / 5 GB | 24 cpus, 16G, 2h |
-| 02: ONT reads to unitigs | (parallel) | 21 min / 8 GB | 24 cpus, 24G, 3h |
-| 02: unitig self-alignment | (parallel) | 4.5 min / 40 GB (16 threads) | 16 cpus, 64G, 2h |
-| 02: unitigs to reference | (parallel) | 7 min / 17 GB (8 threads) | 8 cpus, 32G, 2h |
-| 02 report, 03 | D01 | 43 s / 0.1 GB | 24 cpus, 8G, 1h |
-| 04 | D03 | 47 min / 18 GB | 24 cpus, 48G, 3h |
-| 05 (bwa Hi-C) | D04 | 56 min / 13 GB | 24 cpus, 32G, 3h |
-| 06-07 | D05 D06 | 26 min / 5 GB | 24 cpus, 16G, 2h |
-| 08 | D07 | 2 min / 7 GB | 24 cpus, 16G, 1h |
-| 09 | D09 D10 | 1 min / 0.7 GB | 24 cpus, 8G, 1h |
-| 10 | D16 | 20 s / 0.1 GB | 24 cpus, 4G, 1h |
-| 11-12 | D11 | 19 min / 5 GB | 24 cpus, 16G, 2h |
-| 13 (raw reads) | D18 | 50 min / 13 GB | 24 cpus, 32G, 3h |
-| 14-15 (validation, compleasm on haplotypes, Juicebox files) | D12 D13 | 1 h 36 min / 9 GB | 24 cpus, 32G, 4h |
-| A D13 trial from 09 to D12/D13 | D12 D13 | 3 h / 14 GB | 24 cpus, 32G, 6h |
+Measured wall time and peak memory per job, with suggested requests, are in [RESOURCES](RESOURCES.md): the whole 17Q020 build on aqua, and the unitig self-alignment, the step that needs the most memory, across builds. Pick each job's cpus and memory together so the thread count fits the memory. Add your own measurements (`qstat -x -f <ID>`: `resources_used.walltime`, `mem`, `cput`) to the build's README and to RESOURCES.
 
 `compute.threads` must equal the job's `ncpus`. The driver takes the thread count from the config alone (an `AS_THREADS` in the job's environment is overwritten), so every driver job asks for that many cpus, even the stages that barely use them; only the hand-run mapping jobs of the parallel stretch, which set `AS_THREADS` after `agentssembler env`, can ask for fewer. Queue waits on aqua were a few minutes. Stages 08-10 together took under 4 minutes, so when D07 and D09/D10 are likely to need nothing (a non-collapsed build with no tips), the agent may prefer one job for 08-10 and accept a reset if a decision then needs one.
 

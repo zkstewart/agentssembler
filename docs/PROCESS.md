@@ -43,7 +43,7 @@ Links inputs, indexes them, checks tools, and checks `unitigs.gfa` against `unit
 
 Corrected reads to all unitigs, with base-level alignment and near-equal secondaries. Unitigs against themselves, to find alleles and near-identical twins. Unitigs to the reference, as an alarm.
 
-**Memory:** these mappings have taken up to 50 GB. minimap2's memory grows with `-t`, and the unitig self-alignment (`-N 20`) is the largest. If the stage is killed by the OOM killer (`dmesg`, or exit 137), delete the `.part` file and run the stage again with fewer threads: `AS_THREADS=6` held 292's self-alignment to 21.7 GB on a 30 GB machine. Use the driver's environment (`agentssembler env`, as in [HPC](HPC.md)), and record the thread count in the work directory's `README.md`.
+**Memory:** pick a thread count that fits within your memory limit; [RESOURCES](RESOURCES.md) has measurements and examples. minimap2's memory grows with `-t`, and the unitig self-alignment (`-N 20`) needs the most: 40 GB at 16 threads on 17Q020. If the stage is killed by the OOM killer (`dmesg`, or exit 137), delete the `.part` file and run the stage again with fewer threads: `AS_THREADS=6` held 292's self-alignment to 21.7 GB on a 30 GB machine. Use the driver's environment (`agentssembler env`, as in [HPC](HPC.md)), and record the thread count in the work directory's `README.md`.
 
 ## 03_depth, then D01
 
