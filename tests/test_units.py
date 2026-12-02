@@ -213,6 +213,30 @@ class T(unittest.TestCase):
                 for f in files: os.makedirs(os.path.dirname(f"{w}/{f}"), exist_ok=True); open(f"{w}/{f}", "w").close()
                 cli.cmd_reset(argparse.Namespace(work=w, stage=stage, remap=remap, keepDecision=False))
                 self.assertEqual({f for f in files if not os.path.exists(f"{w}/{f}")}, gone, (stage, remap))
+    def test_provenance_recorded(self):
+        """The code version is found from git, else from a stamp file in a copy without .git (HPC upload), else 'unknown';
+        reset and init append to state/versions.tsv, and status shows each finished stage's commit."""
+        sys.path.insert(0, R); from agentssembler import cli
+        import argparse, io, contextlib, json
+        p = cli.provenance()
+        if os.path.exists(f"{R}/.git"): self.assertEqual((p["source"], len(p["commit"])), ("git", 40))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual((cli.provenance(d)["commit"], cli.provenance(d)["source"]), ("unknown", "none"))
+            open(f"{d}/{cli.STAMP}", "w").write("abc123def456789 yes\n")
+            q = cli.provenance(d); self.assertEqual((q["commit"], q["dirty"], q["source"]), ("abc123def456789", "yes", "stamp"))
+            self.assertEqual(cli.prov_text(q), f"{cli.__version__}, commit abc123def456 (uncommitted changes)")
+        with tempfile.TemporaryDirectory() as w:
+            for x in ("state", "decisions", "reports"): os.makedirs(f"{w}/{x}")
+            open(f"{w}/config.yaml", "w").write("sample: s\nploidy: 2\ninputs: {}\n")
+            cli.cmd_reset(argparse.Namespace(work=w, stage="12_fill", remap=False, keepDecision=False))
+            rows = [l.split("\t") for l in open(f"{w}/state/versions.tsv")]
+            self.assertEqual((rows[0][0], len(rows), rows[1][1]), ("#time", 2, "reset 12_fill"))
+            a = dict(version="0.3.1", commit="a" * 40, dirty="no", source="git"); b = dict(a, commit="b" * 40)
+            for sid, pv in (("01_inputs", a), ("02_map_unitigs", b)): json.dump(dict(finished="t", agentssembler=pv, settings={}), open(f"{w}/state/{sid}.done", "w"))
+            self.assertIsNone(cli.stage_provenance(w, "03_depth"))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out): cli.cmd_status(argparse.Namespace(work=w))
+            self.assertIn("0.3.1, commit aaaaaaaaaaaa", out.getvalue()); self.assertIn("2 different versions", out.getvalue())
     def test_read_formats(self):
         """init accepts FASTA or FASTQ reads, gzipped or not, and raw BAM/CRAM/SAM; raw_bams is read as well as raw_reads."""
         sys.path.insert(0, R); from agentssembler import cli

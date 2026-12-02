@@ -36,8 +36,7 @@ STAGE_DIR/projects/<p>/
 ├── jobs/                         job scripts you upload
 ├── logs/                         PBS output
 └── workdir/                      the only place anything you run can write
-    ├── tools/agentssembler/      the repo, uploaded by you (below)
-    ├── tools/agentssembler.commit
+    ├── tools/agentssembler/      the repo, uploaded by you (below), with its agentssembler.commit stamp
     ├── tools/juicer_tools.jar    optional, uploaded
     ├── agentssembler_workdir/    AS_WORK: the build
     ├── trial_<what>_workdir/     a D13 trial, if the user asks for one
@@ -59,17 +58,17 @@ Put the build in a subfolder of `workdir/`, so a trial can sit beside it.
    ssh hportalc run <p> 'mkdir -p tools diag/out'
    ```
 
-2. **Upload the code at a known commit.** Record the commit first, then upload without `.git`:
+2. **Upload the code at a known commit.** The copy goes up without `.git`, so stamp the commit into it first, with `yes` or `no` for uncommitted changes. The driver reads `agentssembler.commit` when it finds no git, and records the version and commit per stage (`state/versions.tsv`, `agentssembler status`). The file is ignored by git.
 
    ```bash
-   cd /home/<user>/github/agentssembler && git status --short && git rev-parse HEAD > /home/<user>/research/genomes/<p>/agentssembler.commit
+   cd /home/<user>/github/agentssembler && echo "$(git rev-parse HEAD) $(test -n "$(git status --porcelain --untracked-files=no)" && echo yes || echo no)" > agentssembler.commit
    ```
 
    ```bash
    rsync -a --exclude .git /home/<user>/github/agentssembler/ hportalc:projects/<p>/workdir/tools/agentssembler/
    ```
 
-   Upload the commit file to `tools/agentssembler.commit`, have every job echo it, and say in the build's `README.md` which commit ran. If `git status` shows uncommitted changes, say so too. Re-upload whenever the local repo changes, and note it in the README.
+   Re-stamp and re-upload whenever the local repo changes. Stages run after that record the new commit.
 
 3. **Write `config.yaml`** locally, with HPC paths throughout, and upload it to the workdir:
 
@@ -146,7 +145,7 @@ Stage 01's compleasm and stage 02's three mappings don't depend on each other. R
    set -euo pipefail
    P=/scratch/<user>/agent_work/projects/<p>
    cd "$P/workdir"
-   echo "[$(date -Is)] job ${PBS_JOBID:-local}; agentssembler $(cat tools/agentssembler.commit)"
+   echo "[$(date -Is)] job ${PBS_JOBID:-local}; agentssembler $(cat tools/agentssembler/agentssembler.commit)"
    python3 tools/agentssembler/bin/agentssembler run agentssembler_workdir
    python3 tools/agentssembler/bin/agentssembler status agentssembler_workdir
    ```

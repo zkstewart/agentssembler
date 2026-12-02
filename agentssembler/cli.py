@@ -4,13 +4,36 @@
 import argparse, datetime, fnmatch, glob, gzip, hashlib, json, os, shutil, subprocess, sys
 import yaml
 from .stages import STAGES, BY_ID, GUIDES
-from . import report, compare
+from . import report, compare, __version__
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus=20000, hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, reference_dotplot=True, homolog_order=True)
 TOOLS = dict(minimap2="minimap2", samtools="samtools", seqkit="seqkit", bwa="bwa", samblaster="samblaster", juicer_tools="", compleasm="", plot_python="")
 
 def now(): return datetime.datetime.now().isoformat(timespec="seconds")
+STAMP = "agentssembler.commit"
+def provenance(repo=REPO):
+    """Which code ran: the version, and the commit from git, or else from a stamp file in the repo copy (an upload without .git,
+    as on an HPC: docs/HPORTALC.md), or else 'unknown'. Never fails: a build must not stop for want of git."""
+    d = dict(version=__version__, commit="unknown", dirty="unknown", source="none")
+    if os.path.exists(f"{repo}/.git"):
+        try:
+            g = lambda *x: subprocess.run(["git", "-C", repo, *x], capture_output=True, text=True, timeout=20, check=True).stdout.strip()
+            d.update(commit=g("rev-parse", "HEAD"), dirty="yes" if g("status", "--porcelain", "--untracked-files=no") else "no", source="git")
+            return d
+        except (OSError, subprocess.SubprocessError): pass
+    f = f"{repo}/{STAMP}"
+    if os.path.exists(f):
+        t = open(f).read().split()
+        if t: d.update(commit=t[0], dirty=t[1] if len(t) > 1 else "unknown", source="stamp")
+    return d
+def prov_text(p): return f"{p['version']}, commit {p['commit'][:12]}" + {"yes": " (uncommitted changes)", "no": ""}.get(p["dirty"], " (changes unknown)")
+def log_version(w, command, p=None):
+    """Append-only: one row per init, run and reset, so a build that spans versions shows each."""
+    p = p or provenance(); f = f"{w}/state/versions.tsv"; new = not os.path.exists(f)
+    with open(f, "a") as o:
+        if new: o.write("#time\tcommand\tversion\tcommit\tuncommitted_changes\tsource\n")
+        o.write(f"{now()}\t{command}\t{p['version']}\t{p['commit']}\t{p['dirty']}\t{p['source']}\n")
 def wd(a):
     w = os.path.abspath(a.work)
     if not os.path.exists(f"{w}/config.yaml"): sys.exit(f"{w} has no config.yaml: run `agentssembler init` first")
@@ -148,6 +171,10 @@ def stage_env(w):
     hd = hic_density(w, compute=os.path.exists(f"{w}/state/06_evidence.done"))
     if hd: e["AS_MIN_WITHIN"] = f"{hd['min_within']:g}"
     return e
+def stage_provenance(w, sid):
+    """The code a finished stage ran on; None for stages finished before this was recorded."""
+    try: return json.load(open(f"{w}/state/{sid}.done")).get("agentssembler")
+    except (OSError, ValueError): return None
 def done(w, sid): return os.path.exists(f"{w}/state/{sid}.done")
 def pending(w):
     """First stage with an unmet gate: its stage is done, a decision is missing."""
@@ -175,6 +202,7 @@ def cmd_init(a):
     for d in ("state", "decisions", "edits", "reports", "logs"): os.makedirs(f"{w}/{d}", exist_ok=True)
     shutil.copyfile(a.config, f"{w}/config.yaml")
     open(f"{w}/state/base_dir", "w").write(os.getcwd() + "\n")
+    log_version(w, "init")
     if not os.path.exists(f"{w}/README.md"): shutil.copyfile(f"{REPO}/config/handover_templates/README.md", f"{w}/README.md")
     src = f"{REPO}/config/edits_templates"
     for f in os.listdir(src):
@@ -182,20 +210,23 @@ def cmd_init(a):
     print(f"Work directory ready: {w}\nNext: agentssembler run {w}")
 
 def cmd_status(a):
-    w = wd(a); D = decisions(w)
+    w = wd(a); D = decisions(w); ran = set()
     for st in STAGES:
         skip = st.when and not active(w, st.when)
         mark = "skip" if skip else "done" if done(w, st.id) else "todo"
         gates = " ".join(f"{g}{'+' if g in D else '?'}" for g, cond in st.gates if active(w, cond))
-        print(f"{mark:5} {st.id:16} {st.title:38} {gates}")
+        p = stage_provenance(w, st.id) if mark == "done" else None
+        if p: ran.add(prov_text(p))
+        print(f"{mark:5} {st.id:16} {st.title:38} {gates:12} {prov_text(p) if p else ''}".rstrip())
+    if len(ran) > 1: print(f"\nStages ran on {len(ran)} different versions of agentssembler; state/versions.tsv has the history.")
     st, miss = pending(w)
     if st: print(f"\nWaiting on {', '.join(miss)} after {st.id}. Read reports/{st.id}.md and docs/decisions/{GUIDES[miss[0]]}.")
 
-def run_stage(w, st):
-    env = stage_env(w); sh = f"{REPO}/stages/{st.id}.sh"; logf = f"{w}/logs/{st.id}.log"
+def run_stage(w, st, prov=None):
+    env = stage_env(w); sh = f"{REPO}/stages/{st.id}.sh"; logf = f"{w}/logs/{st.id}.log"; prov = prov or provenance()
     print(f"== {st.id}: {st.title}  {('(' + st.hours + ')') if st.hours else ''}", flush=True)
     with open(logf, "a") as lf:
-        lf.write(f"\n=== {now()}\n"); lf.flush()
+        lf.write(f"\n=== {now()}  agentssembler {prov_text(prov)}\n"); lf.flush()
         p = subprocess.Popen(["bash", sh], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=w)
         for line in p.stdout: lf.write(line); lf.flush()
         rc = p.wait()
@@ -205,7 +236,7 @@ def run_stage(w, st):
     if st.id == "04_chains": length_scale(w, compute=True)
     if st.id == "06_evidence": hic_density(w, compute=True)
     report.write(w, st.id, cfg(w), settings(w), lambda cond: active(w, cond))
-    json.dump(dict(finished=now(), settings=settings(w)), open(f"{w}/state/{st.id}.done", "w"), default=str)
+    json.dump(dict(finished=now(), agentssembler=prov, settings=settings(w)), open(f"{w}/state/{st.id}.done", "w"), default=str)
 
 def check_inputs(w):
     """Inputs can vanish between stages when disk space is freed. Stop now, not hours later at the stage that needs them."""
@@ -222,6 +253,7 @@ def cmd_run(a):
     w = wd(a); ids = [s.id for s in STAGES]; check_inputs(w)
     if a.to and a.to not in ids: sys.exit(f"unknown stage {a.to}")
     if a.only and a.only not in ids: sys.exit(f"unknown stage {a.only}")
+    prov = provenance(); logged = False
     for st in STAGES:
         if a.to and ids.index(st.id) > ids.index(a.to): print(f"Stopped after {a.to}, as asked."); return
         if st.when and not active(w, st.when):
@@ -233,7 +265,8 @@ def cmd_run(a):
         if gst and not a.only:
             print(f"\nSTOP: decision needed: {', '.join(miss)}\nReport: {w}/reports/{gst.id}.md"); [print(f"Guide:  {REPO}/docs/decisions/{GUIDES[m]}") for m in miss]
             print(f"Record: agentssembler decide {w} {miss[0]} --by NAME --reason '...'"); return
-        run_stage(w, st)
+        if not logged: log_version(w, "run", prov); logged = True
+        run_stage(w, st, prov)
         print(f"   report: {w}/reports/{st.id}.md", flush=True)
         if a.only: break
     gst, miss = pending(w)
@@ -281,6 +314,7 @@ def cmd_reset(a):
             f = f"{w}/decisions/{g}.yaml"
             if os.path.exists(f):
                 os.makedirs(f"{arch}/decisions", exist_ok=True); shutil.move(f, f"{arch}/decisions/{g}.yaml")
+    log_version(w, f"reset {a.stage}")
     print(f"Reset from {a.stage}. Earlier outputs and stale decisions are in {arch}. Delete it when you are sure.")
 
 def cmd_report(a):
