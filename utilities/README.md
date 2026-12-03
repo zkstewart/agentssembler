@@ -1,4 +1,4 @@
-Note to agents: this file is not needed for running the `agentssembler` pipeline, and can be ignored. It is used solely for downstream comparison of scaffolders' results.
+Note to agents: this file is not needed for running the `agentssembler` pipeline, and can be ignored. It covers downstream comparison of scaffolders' results, and `verkko_to_agentssembler/`, which prepared inputs for one experimental build.
 
 
 # `hic_crosstalk.py`
@@ -278,3 +278,36 @@ Things to keep in mind:
 - **Two descriptions can fit the same difference.** A scaffold made of two large blocks in swapped order is equally well described as both blocks being inverted in a reversed scaffold. The script reports whichever keeps more bp in order, so check `blocks.tsv` or the dot plot before describing a large difference as an inversion.
 - **Swapping the two AGPs** changes the names, and can change which blocks are called `other_scaffold`, since that depends on the best match of each B scaffold. The junction, breakpoint and block counts stay the same.
 - **Small contigs dominate the counts and large ones the bp.** Most differences between Hi-C scaffolders are short contigs flipped or shifted by a few places, where Hi-C signal is weakest. Compare the block counts with their bp before concluding that two scaffoldings differ substantially.
+
+
+# `verkko_to_agentssembler/`
+
+These scripts turn a Verkko assembly into the two inputs agentssembler normally takes from hifiasm: a unitig FASTA and a GFA of overlaps between unitigs. They were written for an experimental build of the human genome HG002, from a Verkko trio assembly. They are kept here so that the build can be reproduced. They are not part of the pipeline, and have been run on that one assembly only.
+
+| File | What it does |
+|---|---|
+| `verkko_to_agentssembler_inputs.sh` | Runs the two steps below and prints a summary to check against the expected figures. Usage: `verkko_to_agentssembler_inputs.sh VERKKO_DIR OUTDIR [THREADS]`, with `MINIMAP2` and `SAMTOOLS` taken from the environment or `PATH`. The file's header lists the inputs, outputs and resources. |
+| `verkko_to_unitigs.py` | Splits each Verkko contig at the gaps its scaffold map (`assembly.homopolymer-compressed.scfmap`) records, so that every gap-free stretch becomes one piece. It then lists candidate links: pairs of piece ends whose terminal nodes are adjacent in Verkko's `utig4` graph, or are the same node. It checks every contig's runs of N against the scaffold map and the Rukki paths, and stops on any mismatch. |
+| `measure_links.py` | Measures each candidate link in base space. The 3' end of one piece is aligned to the 5' start of the other with minimap2 (`asm5`). A link is kept only as a dovetail, within 1 kb of both ends, of at least 1 kb, and at 99% identity or more. Kept links are written as GFA `L` lines in both directions, with the measured overlap. |
+
+**Why the graph is measured again.** Verkko's graph is homopolymer-compressed, and its contigs do not start or end on node boundaries, so its overlap lengths cannot be converted to bases. A first attempt, which counted homopolymer runs, kept only 12 links. `verkko_to_unitigs.py` still writes that graph, which the wrapper keeps as `pieces.hpc_runcount.gfa` for the record. The build used only the graph's topology, and the overlaps measured by `measure_links.py`.
+
+**How it was used for HG002.** The conversion was applied to the contigs of the Verkko trio assembly of the HPRC HG002 data release. From that assembly:
+
+- **Input:** 2,043 contigs. 15 scaffold gaps in 13 contigs (11 split in two, 2 in three) gave 2,058 pieces, 6,061 Mb, with 21 Mb of N removed.
+- **Links:** of 2,515 candidate pairs of piece ends, 1,564 were kept as dovetails (3,128 `L` lines). Their overlaps ran from 1.5 to 168 kb, with a median of 29 kb.
+- **The build:** `pieces.fasta` and `pieces.gfa` were the build's `unitigs_fasta` and `unitigs_gfa`, with agentssembler 0.3.10 at ploidy 2, 23 chromosomes. Its own nanopore and Hi-C data were used, as in any build.
+
+**What this means for the result:**
+
+- **Verkko's own scaffolding was undone.** agentssembler had to find those joins again from its own evidence.
+- **Verkko's trio labels were not used.** They are recorded in `pieces_map.tsv` only, so haplotypes were assigned from Hi-C and alleles, as in a build from hifiasm.
+- **Some joins are already made.** Verkko's contigs hold joins that its own graph and reads had resolved, so the "unitigs" are longer than hifiasm's would be.
+
+**Tools and resources.**
+
+- **Tools:** Python 3.11, minimap2 2.29-r1283 and samtools 1.18.
+- **Splitting** is single-threaded. It holds 2 Mb of each piece end in memory: about 48 GB and 3 h for a 6 Gb diploid.
+- **Measuring** took under 2 h on 8 threads with 32 GB.
+
+Apart from the licence header, the two Python scripts are byte for byte the code that was run. The wrapper's only other change is the line numbers its usage message is printed from. It was written afterwards from the commands that were run, and its summary was checked against the original outputs.
