@@ -153,6 +153,27 @@ def copies_alarm(w, rel, when):
     return [f"{len(C)} chains are near-identical copies (interior blocks at de <= 0.002 over >= 80%) of another chain in the same group ({rel}): "
             + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}) in {r[3]}, {r[5]}" for r in C[:10]) + (" ..." if len(C) > 10 else "")
             + f". That is one haplotype's sequence twice. Unassign the shorter copy, or move it to the homolog where it is that haplotype's allele ({when})."]
+def grouping_log_alarms(w, want):
+    """Alarms from the numbers hic_group.log prints with hap_first (D05): a merge-score cliff above the target, a pair with almost no
+    allelic bp, a pair whose next best group holds a large share of its own allelic bp, and unpaired groups. HG002 (0.3.11) showed all four."""
+    f = f"{w}/10_groups/hic_group.log"; al = []
+    if not os.path.exists(f): return al
+    log = open(f).read()
+    m = re.search(r"# merge scores \(clusters before merge, score\): (.*)", log)
+    sc = [(int(k), float(v)) for k, v in (x.split(":") for x in m.group(1).split())] if m else []
+    drops = [(b[1] / a[1], b[0]) for a, b in zip(sc, sc[1:]) if a[1] > 0]
+    if drops:
+        r, k = min(drops)                                       # k groups remain before the weak merge: the count the data stop at
+        if r <= 0.4 and k > want:
+            al.append(f"The merge scores fall at {k} groups ({r:.2f} of the merge before), above the target of {want}: the last {k - want} merges were forced, and a forced merge joins two chromosomes. "
+                      "Look for a group with large allelic bp to two others, and for a chromosome in two clusters, such as one with no homolog (D05).")
+    for g in re.finditer(r"# pair (c\d+): ([\d.]+) \+ ([\d.]+) Mb, allelic ([\d.]+) Mb; next best for either ([\d.]+) Mb", log):
+        cid, x, y, own, nxt = g.group(1), *map(float, g.groups()[1:])
+        if own < 0.05 * min(x, y): al.append(f"Pair {cid} ({x} + {y} Mb) shares only {own} Mb of alleles: these groups are not homologs. A split chromosome, or one with no homolog (D05).")
+        elif nxt > 0.25 * own: al.append(f"Pair {cid} has {nxt} Mb of alleles with another group, against {own} Mb within the pair: a chain of another chromosome in one of these groups, or two chromosomes merged (D05; 17Q015 and 292 needed a group edit here).")
+    un = re.findall(r"# WARNING: unpaired group of ([\d.]+) Mb", log)
+    if un: al.append(f"{len(un)} unpaired groups ({', '.join(un)} Mb) in 10_groups/hic_group.log (D05).")
+    return al
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
@@ -160,6 +181,10 @@ def r_group(w, c, s):
     if len(gs) != want: al.append(f"{len(gs)} groups, {want} expected. See D05. Do not force the count.")
     sizes = [B[k] for k in gs]; out = [f"Groups: {len(gs)} of {want}; assigned {Mb(sum(sizes))}; unassigned {Mb(B['unassigned'])}; shared {Mb(B['shared'])}.", "Size by group: " + ", ".join(f"{k} {B[k] / 1e6:.1f}" for k in gs)]
     if sizes and max(sizes) > 1.4 * st.median(sizes): al.append("A group is more than 1.4 x the median size: look for satellite chains stacked on it (D06).")
+    al += grouping_log_alarms(w, want)
+    hz = [r for r in rows(f"{w}/10_groups/groups.hemizygous.tsv") if r[6] == "yes"]
+    if hz: al.append(f"{len(hz)} seeds scored as hemizygous-like, {Mb(sum(int(r[1]) for r in hz))} (10_groups/groups.hemizygous.tsv): " + ", ".join(f"{r[0]} ({int(r[1]) / 1e6:.1f} Mb, {float(r[3]):.1f} x density, allelic {float(r[5]):.2f})" for r in hz[:8])
+                     + ". Dense unique Hi-C with no allele partner: a chromosome with no homolog, such as X or Z outside the PAR in a heterogametic sample. Expect a group that pairs with nothing; later stages still treat it as one haplotype of a pair (D05).")
     T = collections.Counter(); tel = {r[0]: r[4] for r in rows(f"{w}/16_validate/telomeres.chains.tsv")}
     for r in rows(f"{w}/10_groups/groups.tsv"):
         if re.match(r"g\d+$", r[2]): T[r[2]] += tel.get(r[0], "--").count("T")

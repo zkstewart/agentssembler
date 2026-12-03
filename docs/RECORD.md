@@ -455,6 +455,10 @@ Stage 04 sets high-copy chains aside (`07_chains2/repeat_chains.txt`), and the c
 
 13Q010's h1 and h3 looked far less complete than any diploid, and 917 gene copies appeared lost from their chromosome's homolog set. In 784 of 843 two-copy genes the third copy lay on another chromosome, in blocks matching the translocations already called. Haplotype numbers are arbitrary across chromosomes, so "all h1 scaffolds" need not be one set. Choosing the numbering per chromosome that completes the most genes gave 99.32, 99.50 and 98.82%, from 91.84, 98.18 and 93.73%. This holds only if the translocations are real, and the sets are not shown to be parental genomes. `validate/complement_genes.py` reports it.
 
+### Hemizygous X and the Hi-C score (HG002)
+
+HG002 (human, XY, Verkko input, 0.3.11) was the first heterogametic sample. Grouping split X in two and merged chr17 with a chr22; both were fixed by hand at D05. The cause was the score, not the data: only 2.7% of Hi-C pairs were unique, because autosomal reads tie between near-identical homologs, while X reads have nothing to tie with. X's within-chain density was 25 x the median seed's, and average linkage divides by it. Three replacements were tried from the saved stage 06 outputs. Chain length alone kept X whole but merged X with Y and split a chr2. The geometric mean of length and within-chain depth, for every chain, fixed HG002 but misgrouped 12.5% of 292, 7.7% of Busk and 7.2% of 17Q015: in citrus, within-chain density varies some 300-fold between chains for other reasons, and the shipped score is right to correct for it. Scoring by length only the chains that look hemizygous (`hemizygous_density`) gave the hand-edited HG002 groups exactly and left all eight citrus builds unchanged (13Q010, 17Q015, 292 and its rebuild, WatsonsChoice, 14Q056, 17Q020, Busk and its rescue trial). The first version also called six collapsed shared chains on WatsonsChoice (5.1-5.9 x, no alleles); depth separates them, so shared and 2x chains are excluded.
+
 ## Automated labels that were wrong
 
 | Label | What happened |
