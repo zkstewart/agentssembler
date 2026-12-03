@@ -184,6 +184,17 @@ class T(unittest.TestCase):
             grp("--classDepth", f"{d}/cls", "--hap", "30")
             H = {l.split("\t")[0]: l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"}
             self.assertEqual((H["x1"], H["x2"]), ("yes", "collapsed"))
+            # a satellite chain aligned to x1 is not an allele (as for conflicts): with --repeat x1 is still called, without it not
+            open(f"{d}/fai", "a").write("s\t500000\t0\t0\t0\n"); open(f"{d}/rep", "w").write("#chain\tlength\trepeat\ns\t500000\t0.9\n")
+            open(f"{d}/al", "a").write("x1\ts\t300000\t300000\t0.01\t3\n")
+            hz = lambda: {l.split("\t")[0]: l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"}
+            grp("--repeat", f"{d}/rep"); self.assertEqual(hz()["x1"], "yes")
+            grp(); self.assertEqual(hz()["x1"], "no")
+            # a dense chain with its alleles is not called
+            open(f"{d}/al", "a").write("x2\ta1\t400000\t400000\t0.01\t3\n"); grp("--repeat", f"{d}/rep"); self.assertEqual(hz()["x2"], "no")
+            # ploidy 1: no chain has alleles, so the rule is off
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "7", "--ploidy", "1"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(set(hz().values()), {"off"})
             g, log = grp("--hemiDensity", "0"); self.assertNotEqual(g["x1"], g["x2"], log)
             self.assertEqual(set(l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"), {"off"})
     def test_grouping_log_alarms(self):
@@ -200,6 +211,15 @@ class T(unittest.TestCase):
             open(f"{d}/10_groups/hic_group.log", "w").write("# merge scores (clusters before merge, score): 22:17.1 21:16.9 20:16.6 19:9.3 18:6.6 17:6.5\n"
                                                            "# pair c0: 36.8 + 35.0 Mb, allelic 30.3 Mb; next best for either 0.3 Mb\n")
             self.assertEqual(report.grouping_log_alarms(d, 18), [])
+            # a steeper drop after the target must not hide the forced merge before it
+            open(f"{d}/10_groups/hic_group.log", "w").write("# merge scores (clusters before merge, score): 48:69.1 47:21.8 46:21.2 45:19.5 44:18.0 43:5.0\n")
+            al = report.grouping_log_alarms(d, 46); self.assertTrue(len(al) == 1 and "fall at 47 groups" in al[0] and "last merge was forced" in al[0], al)
+            # a cliff right at the target is the healthy case
+            open(f"{d}/10_groups/hic_group.log", "w").write("# merge scores (clusters before merge, score): 48:70.4 47:69.1 46:21.8 45:21.2\n")
+            self.assertEqual(report.grouping_log_alarms(d, 46), [])
+            # above ploidy 2: sets short of haplotypes
+            open(f"{d}/10_groups/hic_group.log", "w").write("# set c0: 30.0 + 29.0 Mb, allelic 20.0 Mb in its weakest pair; next best for any member 0.5 Mb; WARNING: 2 of 3 haplotypes\n")
+            al = report.grouping_log_alarms(d, 27); self.assertTrue(len(al) == 1 and "c0 (2 of 3)" in al[0], al)
     def test_shared_dosage(self):
         # Two chromosomes of four haplotypes. s is at 2x with Hi-C to a1 and a3; t is at 2x with graph links to a2 and a4; u is at 4x.
         with tempfile.TemporaryDirectory() as d:

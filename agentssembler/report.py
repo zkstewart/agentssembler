@@ -161,18 +161,24 @@ def grouping_log_alarms(w, want):
     log = open(f).read()
     m = re.search(r"# merge scores \(clusters before merge, score\): (.*)", log)
     sc = [(int(k), float(v)) for k, v in (x.split(":") for x in m.group(1).split())] if m else []
-    drops = [(b[1] / a[1], b[0]) for a, b in zip(sc, sc[1:]) if a[1] > 0]
+    # k groups remain before the weak merge: the count the data stop at. Only drops above the target count: a steeper one after it
+    # (the log prints three merges past the target) must not hide a forced merge
+    drops = [(b[1] / a[1], b[0]) for a, b in zip(sc, sc[1:]) if a[1] > 0 and b[0] > want]
     if drops:
-        r, k = min(drops)                                       # k groups remain before the weak merge: the count the data stop at
-        if r <= 0.4 and k > want:
-            al.append(f"The merge scores fall at {k} groups ({r:.2f} of the merge before), above the target of {want}: the last {k - want} merges were forced, and a forced merge joins two chromosomes. "
+        r, k = min(drops)
+        if r <= 0.4:
+            n = k - want
+            al.append(f"The merge scores fall at {k} groups ({r:.2f} of the merge before), above the target of {want}: the last {'merge was' if n == 1 else f'{n} merges were'} forced, and a forced merge joins two chromosomes. "
                       "Look for a group with large allelic bp to two others, and for a chromosome in two clusters, such as one with no homolog (D05).")
     for g in re.finditer(r"# pair (c\d+): ([\d.]+) \+ ([\d.]+) Mb, allelic ([\d.]+) Mb; next best for either ([\d.]+) Mb", log):
         cid, x, y, own, nxt = g.group(1), *map(float, g.groups()[1:])
         if own < 0.05 * min(x, y): al.append(f"Pair {cid} ({x} + {y} Mb) shares only {own} Mb of alleles: these groups are not homologs. A split chromosome, or one with no homolog (D05).")
-        elif nxt > 0.25 * own: al.append(f"Pair {cid} has {nxt} Mb of alleles with another group, against {own} Mb within the pair: a chain of another chromosome in one of these groups, or two chromosomes merged (D05; 17Q015 and 292 needed a group edit here).")
+        elif nxt > 0.25 * own: al.append(f"Pair {cid} has {nxt} Mb of alleles with another group, against {own} Mb within the pair: a chain of another chromosome in one of these groups, or two chromosomes merged (D05; 17Q015 and 292 needed a group edit here). "
+                                    "In an allopolyploid entered at ploidy 2, homeologs also align: if every pair shows this, read it against the homeolog divergence instead.")
     un = re.findall(r"# WARNING: unpaired group of ([\d.]+) Mb", log)
-    if un: al.append(f"{len(un)} unpaired groups ({', '.join(un)} Mb) in 10_groups/hic_group.log (D05).")
+    if un: al.append(f"{len(un)} unpaired group{'' if len(un) == 1 else 's'} ({', '.join(un)} Mb) in 10_groups/hic_group.log (D05).")
+    ps = re.findall(r"# set (c\d+): .*WARNING: (\d+) of (\d+) haplotypes", log)
+    if ps: al.append(f"{len(ps)} set{'' if len(ps) == 1 else 's'} with fewer haplotypes than ploidy in 10_groups/hic_group.log: " + ", ".join(f"{c} ({n} of {p})" for c, n, p in ps) + " (D05).")
     return al
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
@@ -183,8 +189,8 @@ def r_group(w, c, s):
     if sizes and max(sizes) > 1.4 * st.median(sizes): al.append("A group is more than 1.4 x the median size: look for satellite chains stacked on it (D06).")
     al += grouping_log_alarms(w, want)
     hz = [r for r in rows(f"{w}/10_groups/groups.hemizygous.tsv") if r[6] == "yes"]
-    if hz: al.append(f"{len(hz)} seeds scored as hemizygous-like, {Mb(sum(int(r[1]) for r in hz))} (10_groups/groups.hemizygous.tsv): " + ", ".join(f"{r[0]} ({int(r[1]) / 1e6:.1f} Mb, {float(r[3]):.1f} x density, allelic {float(r[5]):.2f})" for r in hz[:8])
-                     + ". Dense unique Hi-C with no allele partner: a chromosome with no homolog, such as X or Z outside the PAR in a heterogametic sample. Expect a group that pairs with nothing; later stages still treat it as one haplotype of a pair (D05).")
+    if hz: al.append(f"{len(hz)} seed{'' if len(hz) == 1 else 's'} scored as hemizygous-like, {Mb(sum(int(r[1]) for r in hz))} (10_groups/groups.hemizygous.tsv): " + ", ".join(f"{r[0]} ({int(r[1]) / 1e6:.1f} Mb, {float(r[3]):.1f} x Hi-C depth, allelic {float(r[5]):.2f})" for r in hz[:8]) + (" ..." if len(hz) > 8 else "")
+                     + ". Dense unique Hi-C with no allele partner: a chromosome with no homolog, such as X or Z outside the PAR in a heterogametic sample. Expect a group that pairs with nothing, or with the other sex chromosome over the PAR only; later stages still treat it as one haplotype of a pair (D05).")
     T = collections.Counter(); tel = {r[0]: r[4] for r in rows(f"{w}/16_validate/telomeres.chains.tsv")}
     for r in rows(f"{w}/10_groups/groups.tsv"):
         if re.match(r"g\d+$", r[2]): T[r[2]] += tel.get(r[0], "--").count("T")
