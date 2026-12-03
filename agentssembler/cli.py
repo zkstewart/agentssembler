@@ -7,7 +7,7 @@ from .stages import STAGES, BY_ID, GUIDES
 from . import report, compare, __version__
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus=20000, hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, reference_dotplot=True, homolog_order=True)
+DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus=20000, hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5)
 TOOLS = dict(minimap2="minimap2", samtools="samtools", seqkit="seqkit", bwa="bwa", samblaster="samblaster", juicer_tools="", compleasm="", plot_python="")
 
 def now(): return datetime.datetime.now().isoformat(timespec="seconds")
@@ -154,7 +154,7 @@ def stage_env(w):
         AS_READS_LINK=input_link(w, i["corrected_reads"], "ont_corrected_reads", dict(fasta=".fasta", fastq=".fastq"), "ont_corrected_reads.fasta"),
         AS_HIC_R1_LINK=input_link(w, i["hic_r1"], "hic_R1", dict(fasta=".fa", fastq=".fq"), "hic_R1.fq.gz"),
         AS_HIC_R2_LINK=input_link(w, i["hic_r2"], "hic_R2", dict(fasta=".fa", fastq=".fq"), "hic_R2.fq.gz"),
-        AS_COLLAPSED=str(s.get("collapsed", "false")).lower(), AS_UNLOC_PURGE=str(s.get("unloc_purge", 0.2)), AS_HAP_FIRST=str(s.get("hap_first", c["ploidy"] == 2)).lower(),
+        AS_COLLAPSED=str(s.get("collapsed", "false")).lower(), AS_UNLOC_PURGE=str(s.get("unloc_purge", 0.2)), AS_HAP_FIRST=str(s.get("hap_first", c["ploidy"] == 2)).lower(), AS_HEMI_DENSITY=str(float(s["hemizygous_density"] or 0)),   # false or null: off
         AS_LINEAGE=str(bus.get("lineage", "")), AS_BUSCO_LIB=abspath(bus.get("library")))
     for k, v in t.items(): e["AS_" + k.upper()] = str(v)
     if s.get("hap_depth"):

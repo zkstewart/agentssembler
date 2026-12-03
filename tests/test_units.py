@@ -161,6 +161,65 @@ class T(unittest.TestCase):
                 return sorted(sorted(n for n in N if ch[g[n]] == c) for c in set(ch.values())), r.stdout
             got, log = chroms(); self.assertEqual(got, [["a1", "a2", "a3"], ["b1", "b2", "b3"]], log); self.assertNotIn("WARNING", log)
             self.assertNotEqual(chroms("--deWeight", "0")[0], got)
+    def test_hemizygous_seeds(self):
+        # Two autosome pairs, X in two halves, and Y, at ploidy 2 (target 6 groups). X keeps nearly all its Hi-C (no homolog to tie
+        # with at MAPQ 0), so its within-chain depth is 25 x the autosomes'. Scored on that depth, the X halves link more weakly than
+        # two autosomes do, and the one merge joins two chromosomes (HG002, 0.3.11). Scored by length, the X halves merge.
+        with tempfile.TemporaryDirectory() as d:
+            N = ["a1", "a2", "b1", "b2", "x1", "x2", "y"]; dep = dict(a1=1000, a2=1000, b1=1000, b2=1000, x1=25000, x2=25000, y=2000)
+            open(f"{d}/fai", "w").write("".join(f"{n}\t2000000\t0\t0\t0\n" for n in N))
+            lk = [(n, ".", dep[n]) for n in N] + [("a1", "a2", 50), ("b1", "b2", 50), ("x1", "x2", 400)]
+            lk += [(x, y, 2) for i, x in enumerate(N) for y in N[i + 1:] if (x[0] != y[0])]
+            open(f"{d}/links", "w").write("".join(f"{x}\t{y}\t{n}\n" for x, y, n in lk))
+            open(f"{d}/al", "w").write("a1\ta2\t1500000\t1500000\t0.01\t3\nb1\tb2\t1500000\t1500000\t0.01\t3\n")
+            def grp(*extra):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", *extra); self.assertEqual(r.returncode, 0, r.stderr)
+                return {l.split("\t")[0]: l.rstrip().split("\t")[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}, r.stdout
+            g, log = grp(); self.assertEqual(g["x1"], g["x2"], log)
+            self.assertEqual(len({g[n] for n in ("a1", "a2", "b1", "b2")}), 4, log)
+            H = {l.split("\t")[0]: l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"}
+            self.assertEqual(sorted(k for k, v in H.items() if v == "yes"), ["x1", "x2"])     # y is dense (2 x) but not past the cut
+            # collapsed sequence (one copy for both haplotypes, 2x depth) passes the Hi-C and allele tests too, and is not called
+            open(f"{d}/cls", "w").write("#chain\tlength\tmedian_depth\n" + "".join(f"{n}\t2000000\t{60 if n == 'x2' else 30}\n" for n in N))
+            grp("--classDepth", f"{d}/cls", "--hap", "30")
+            H = {l.split("\t")[0]: l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"}
+            self.assertEqual((H["x1"], H["x2"]), ("yes", "collapsed"))
+            # a satellite chain aligned to x1 is not an allele (as for conflicts): with --repeat x1 is still called, without it not
+            open(f"{d}/fai", "a").write("s\t500000\t0\t0\t0\n"); open(f"{d}/rep", "w").write("#chain\tlength\trepeat\ns\t500000\t0.9\n")
+            open(f"{d}/al", "a").write("x1\ts\t300000\t300000\t0.01\t3\n")
+            hz = lambda: {l.split("\t")[0]: l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"}
+            grp("--repeat", f"{d}/rep"); self.assertEqual(hz()["x1"], "yes")
+            grp(); self.assertEqual(hz()["x1"], "no")
+            # a dense chain with its alleles is not called
+            open(f"{d}/al", "a").write("x2\ta1\t400000\t400000\t0.01\t3\n"); grp("--repeat", f"{d}/rep"); self.assertEqual(hz()["x2"], "no")
+            # ploidy 1: no chain has alleles, so the rule is off
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "7", "--ploidy", "1"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(set(hz().values()), {"off"})
+            g, log = grp("--hemiDensity", "0"); self.assertNotEqual(g["x1"], g["x2"], log)
+            self.assertEqual(set(l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"), {"off"})
+    def test_grouping_log_alarms(self):
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/10_groups")
+            bad = ("# merge scores (clusters before merge, score): 50:71.4 49:70.4 48:69.1 47:21.8 46:21.2 45:19.5\n"
+                   "# pair c15: 83.8 + 130.1 Mb, allelic 82.5 Mb; next best for either 43.9 Mb\n# pair c16: 80.8 + 78.9 Mb, allelic 76.4 Mb; next best for either 1.1 Mb\n"
+                   "# pair c21: 84.1 + 68.7 Mb, allelic 0.0 Mb; next best for either 0.1 Mb\n# WARNING: unpaired group of 62.4 Mb\n")
+            open(f"{d}/10_groups/hic_group.log", "w").write(bad); al = report.grouping_log_alarms(d, 46)
+            self.assertEqual(len(al), 4, al)
+            self.assertTrue(any("fall at 47 groups" in x for x in al) and any("c15" in x for x in al) and any("c21" in x for x in al), al)
+            # Busk: a soft drop above the target, and clean pairs, raise nothing (D05)
+            open(f"{d}/10_groups/hic_group.log", "w").write("# merge scores (clusters before merge, score): 22:17.1 21:16.9 20:16.6 19:9.3 18:6.6 17:6.5\n"
+                                                           "# pair c0: 36.8 + 35.0 Mb, allelic 30.3 Mb; next best for either 0.3 Mb\n")
+            self.assertEqual(report.grouping_log_alarms(d, 18), [])
+            # a steeper drop after the target must not hide the forced merge before it
+            open(f"{d}/10_groups/hic_group.log", "w").write("# merge scores (clusters before merge, score): 48:69.1 47:21.8 46:21.2 45:19.5 44:18.0 43:5.0\n")
+            al = report.grouping_log_alarms(d, 46); self.assertTrue(len(al) == 1 and "fall at 47 groups" in al[0] and "last merge was forced" in al[0], al)
+            # a cliff right at the target is the healthy case
+            open(f"{d}/10_groups/hic_group.log", "w").write("# merge scores (clusters before merge, score): 48:70.4 47:69.1 46:21.8 45:21.2\n")
+            self.assertEqual(report.grouping_log_alarms(d, 46), [])
+            # above ploidy 2: sets short of haplotypes
+            open(f"{d}/10_groups/hic_group.log", "w").write("# set c0: 30.0 + 29.0 Mb, allelic 20.0 Mb in its weakest pair; next best for any member 0.5 Mb; WARNING: 2 of 3 haplotypes\n")
+            al = report.grouping_log_alarms(d, 27); self.assertTrue(len(al) == 1 and "c0 (2 of 3)" in al[0], al)
     def test_shared_dosage(self):
         # Two chromosomes of four haplotypes. s is at 2x with Hi-C to a1 and a3; t is at 2x with graph links to a2 and a4; u is at 4x.
         with tempfile.TemporaryDirectory() as d:

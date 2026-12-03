@@ -34,8 +34,24 @@ counts its allelic bp times (1 - divergence)^--deWeight, so that homologs outran
 Use it when homologs are divergent: Hi-C between homologs can then be as weak as between chromosomes, so forcing the
 chromosome count first splits one chromosome by haplotype and merges two others. The merge scores around the target are
 printed: a cliff right after the target is independent support for it. Tested at ploidy 2 only.
+
+Hemizygous-like seeds (--hemiDensity, --hemiAllelic; ploidy 2 and up): a chain with no homolog, such as X or Z outside the
+PAR in a heterogametic sample, keeps nearly all its Hi-C reads, because none tie with a homolog at MAPQ 0. A pair is kept
+only when both ends map uniquely, so a chain's Hi-C depth (read ends on it, from links.tsv) grows with the square of its
+unique-mapping rate, and its links to another chain with the product of the two rates. Average linkage divides links by
+depth, so it scores such a chain's links too low by its rate's excess: on HG002 X's depth per Mb was 25 x the median and the
+two halves of X scored below a merge of two chromosomes. A seed whose depth per Mb is at least --hemiDensity times the median
+(length-weighted, over seeds neither shared nor at 1.5 x --hap or more), and whose allelic bp in alleles.pairs.tsv (satellite
+partners excluded, as for conflicts) is under --hemiAllelic of its length, gets the depth sqrt(depth x length x median): the
+geometric mean of its own and what a chain of its length would have at the median. That cancels the excess rate in every
+links-per-depth score. Placing short chains (step 3) divides by the square root of group depth, where the rate already
+cancels, so it uses the depth as measured. Collapsed sequence looks the same to Hi-C and alleles (one copy for both
+haplotypes, no partner), so shared chains, and with --classDepth chains at 1.5 x --hap or more, are never called: on one
+collapsed citrus build six such chains passed the density and allele tests. Every seed's figures go to
+out_prefix.hemizygous.tsv, with call yes, no, shared or collapsed (passed the Hi-C and allele tests, but one copy for both
+haplotypes), or off (--hemiDensity 0, or ploidy 1, where no chain has alleles).
 Usage: hic_group.py links.tsv alleles.pairs.tsv chains.fai out_prefix --chroms N --ploidy N [--stats chain_stats.tsv] [--shared shared.txt]
-         [--hapFirst] [--classDepth chain_class.tsv --hap H [--endLinks end_links.tsv]]
+         [--hapFirst] [--classDepth chain_class.tsv --hap H [--endLinks end_links.tsv]] [--hemiDensity 5 --hemiAllelic 0.1]
 '''
 import argparse, math, collections
 p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -48,6 +64,7 @@ p.add_argument("--maxRepeat",type=float,default=0.5)
 p.add_argument("--minLinks",type=int,default=10); p.add_argument("--ratio",type=float,default=2.0)
 p.add_argument("--deWeight",type=float,default=10,help="--hapFirst: allelic bp of a chain pair count times (1 - median divergence) to this power")
 p.add_argument("--classDepth",help="chain_class.tsv: median depth per chain, for the dosage of shared chains"); p.add_argument("--hap",type=float,help="haplotype depth, with --classDepth")
+p.add_argument("--hemiDensity",type=float,default=5.0,help="hemizygous-like seed: Hi-C depth per Mb at least this many times the median seed's (0: off)"); p.add_argument("--hemiAllelic",type=float,default=0.1,help="... and allelic bp under this fraction of its length")
 p.add_argument("--endLinks",help="end_links.tsv: graph links from a shared chain to a group's members rank that group first for its dosage"); p.add_argument("--minOverlap",type=int,default=5000)
 a=p.parse_args()
 if a.classDepth and not a.hap: p.error("--classDepth needs --hap")
@@ -77,6 +94,35 @@ if a.stats:
 shared=set(l.split()[0] for l in open(a.shared) if l.strip() and l[0]!="#") if a.shared else set()
 seeds=[c for c in L if L[c]>=a.seedLen and dep.get(c,0)>0 and c not in lowinfo]
 print(f"# {len(seeds)} seeds; low-information chains >= seedLen held back: {sum(1 for c in lowinfo if L[c]>=a.seedLen)}, {sum(L[c] for c in lowinfo if L[c]>=a.seedLen)/1e6:.1f} Mb")
+# Hemizygous-like seeds get the geometric mean of their depth and the median depth for their length (see above).
+# Run on HG002 (only its two X chains called, at 25 and 26 x) and eight citrus builds (none called, groups unchanged).
+dep0=dict(dep)                                                  # as measured, for placing short chains (step 3)
+if seeds:
+    md={l.split("\t")[0]:float(l.split("\t")[2]) for l in open(a.classDepth) if l[0]!="#"} if a.classDepth else {}
+    dx={c:md[c]/a.hap for c in seeds if c in md}
+    ref=[c for c in seeds if c not in shared and dx.get(c,0)<1.5] or seeds   # the median excludes one-copy-for-both chains
+    D=sorted((dep[c]/(L[c]/1e6),L[c]) for c in ref); half=sum(n for _,n in D)/2; acc=0
+    for H,n in D:
+        acc+=n
+        if acc>=half: break
+    alb=collections.Counter(); hemi=[]; on=a.hemiDensity>0 and a.ploidy>=2
+    for l in open(a.alleles):
+        if l[0]=="#": continue
+        r=l.split("\t")
+        if r[0] in sat or r[1] in sat: continue
+        if a.maxConflictDe is not None and len(r)>4 and r[4].strip()!="nan" and float(r[4])>a.maxConflictDe: continue
+        alb[r[0]]+=int(r[2]); alb[r[1]]+=int(r[3])
+    with open(a.out+".hemizygous.tsv","w") as o:
+        o.write("#chain\tlength\thic_ends_per_mb\tx_median\tallelic_bp\tallelic_frac\tcall\tdepth_x_hap\n")
+        for c in sorted(seeds,key=lambda c:-dep[c]/L[c]):
+            x=dep[c]/(L[c]/1e6)/H; f=min(alb[c]/L[c],1.0); d=dx.get(c)
+            # call: yes; shared or collapsed (passed the Hi-C and allele tests, but one copy for both haplotypes); no; off
+            call="off" if not on else "no" if not (x>=a.hemiDensity and f<a.hemiAllelic) else "shared" if c in shared else "collapsed" if d is not None and d>=1.5 else "yes"
+            if call=="yes": hemi.append(c)
+            o.write(f"{c}\t{L[c]}\t{dep[c]/(L[c]/1e6):.0f}\t{x:.2f}\t{alb[c]}\t{f:.3f}\t{call}\t{'.' if d is None else f'{d:.2f}'}\n")
+    for c in hemi: dep[c]=math.sqrt(dep[c]*max(L[c]/1e6*H,1.0))
+    print(f"# hemizygous-like seeds (Hi-C depth >= {a.hemiDensity:g} x the median {H:.0f} read ends/Mb, allelic < {a.hemiAllelic:g} of length): {len(hemi)}, {sum(L[c] for c in hemi)/1e6:.1f} Mb"
+          +("; depth rescaled: "+", ".join(hemi) if hemi else "")+("" if on else " (off at ploidy 1)" if a.hemiDensity>0 else " (off)"))
 def dsum(S): return max(sum(dep.get(x,0) for x in S),1)
 def avg(A,B): return sum(lk[x].get(y,0) for x in A for y in B)/(dsum(A)*dsum(B))  # average linkage: unbiased by size
 def clash(A,B): return any(conf[x]&B for x in A)
@@ -167,7 +213,7 @@ for c in sorted((c for c in L if c not in of and c not in shared),key=lambda c:-
     sc=[]
     for g,S in G.items():
         n=sum(lk[c].get(x,0) for x in S)
-        sc.append((n/math.sqrt(max(sum(dep.get(x,0) for x in S),1)),n,g,bool(conf[c]&S)))
+        sc.append((n/math.sqrt(max(sum(dep0.get(x,0) for x in S),1)),n,g,bool(conf[c]&S)))   # measured depth: the rate cancels here
     sc.sort(reverse=True)
     allowed=[x for x in sc if not x[3]]
     if allowed and allowed[0][1]>=a.minLinks and (len(allowed)<2 or allowed[0][0]>=a.ratio*max(allowed[1][0],1e-12)):

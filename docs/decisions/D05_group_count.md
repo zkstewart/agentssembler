@@ -12,6 +12,8 @@
 | Two chromosomes merged and another split | A point of thousands of pairs between two chains: organelle reads on nuclear insertions, with the organelle missing from the target | Stage 05 maps with decoys to prevent this ([RECORD](../RECORD.md#organelle-hi-c-on-nuclear-insertions-13q010)). Check `09_hic_map/decoys.txt` holds the organelle, and look for such a point in `pairs.tsv.gz` |
 | One chromosome split by haplotype and two others merged | Divergent homologs: Hi-C between them is as weak as between chromosomes | `hap_first: true` clusters directly to chromosomes x ploidy, then gathers the groups into chromosomes, `ploidy` at a time, by allele alignment weighted by identity. It is the default at ploidy 2. **Above ploidy 2 it is off by default and has not been run on real data:** set it in `settings` when chromosome-first grouping shows this signal |
 
+**Alarms in `reports/07_group.md`** (from 0.3.12), read from the numbers in `hic_group.log`: the merge scores falling (to 0.4 or less of the merge before) above the target, so that the last merges were forced; a pair with alleles over under 5% of its smaller group; a pair whose next best group holds more than a quarter of its own allelic bp; and unpaired groups. They read the `pair` lines, so apply with `hap_first` at ploidy 2; above it only `set` lines with fewer haplotypes than ploidy are reported. On the builds tried they fired on HG002 (all four), 17Q015 and 292, each of which needed a group edit, and on none of the six that did not. 17Q015's merge-score drop (0.42) was just above the cliff cut; its other alarms caught it.
+
 **Independent support to report:**
 
 - With `hap_first`, a cliff in merge scores right after the target (WatsonsChoice: 117.6 to 39.8 on the 0.3.10 rebuild, 114.8 to 38.9 on the first build). Groups pair clearly by allelic bp (7.4-30.7 Mb against at most 0.1 Mb for the next group).
@@ -31,6 +33,18 @@
 ## Genes in the groups, and the rescue preview
 
 `10_groups/genes_placed.txt` (with genes on the unitigs) counts genes short of a full set of copies in the groups, and those an unassigned chain carries. With `hic_allele_rescue` off, `10_groups/rescue_preview.txt` and the same file say what the rescue would place and how many short genes it would make whole. If that is many and D04 did not consider it, turn it on now: record D05 with `--set hic_allele_rescue=true` and `agentssembler reset WORK 07_group --keepDecision`. Stages 05-06 have already made its pairs.
+
+## A chromosome with no homolog (sex chromosomes)
+
+In a heterogametic sample (XY, ZW), X or Z outside the PAR has no homolog. Its Hi-C reads never tie with a homolog at MAPQ 0, so nearly all are kept, and its Hi-C depth per Mb can be tens of times the rest. Grouping divides links by that depth, so before 0.3.12 the pieces of X scored as unrelated. On HG002 the scores fell at 47 groups, above the target of 46; the forced merge joined chr17 with a chr22, and the two halves of X were then "paired" with each other on 0.0 Mb of alleles.
+
+Since 0.3.12 a seed at 5 x the median Hi-C depth per Mb or more, with alleles over under 10% of its length, at under 1.5 x haplotype depth and not shared, is scored with the geometric mean of its own depth and the median depth for its length (`hemizygous_density`, [SETTINGS](../SETTINGS.md)). That cancels its excess of unique reads in every score. `10_groups/groups.hemizygous.tsv` lists every seed's figures, and the stage 07 report names the chains called. On HG002 this called only the two X chains (26 and 25 x, depth 1.0 x) and gave the groups the D05 hand edits had made, with the merge scores falling right after the target (69.1 at 47 groups, then 21.8). Collapsed sequence also has dense Hi-C and no allele partner, which is why shared and 2x chains are never called: on WatsonsChoice six such chains passed the Hi-C and allele tests.
+
+**What is still yours to check:**
+- X (or Z) and Y (or W) usually each end up as an **unpaired group**: expected, and the report says so. When the PAR lies on seed chains of both, the two can instead be paired on a small allelic bp, which raises the low-allele pair alarm. Name them from the reference at the end, as for any chromosome. In an XY sample, the PAR is in both; a PAR chain has an allele on the other sex chromosome.
+- Later stages do not know these groups have no homolog. Homolog order and direction, inversion and SV calls between homologs, and "much shorter than its homolog" all have nothing valid to compare against for them: say so in the hand-over rather than acting on those outputs.
+- In an X0 sample the group target is one too many (see SETTINGS, Known limits): set `chromosomes` so that the target fits, and say so in the hand-over.
+- The density test has been run on one XY sample. In a more heterozygous species fewer autosomal reads tie, so X stands out less. If the report shows a chromosome-sized unpaired group, or a pair with almost no alleles, and no chain was called, look at `groups.hemizygous.tsv`: a chain just under the cut with no alleles and 1 x depth is the case, and `hemizygous_density` can be lowered with `reset 07_group`.
 
 ## A chromosome in three clusters
 
