@@ -850,10 +850,13 @@ def main():
         if filled:
             ncomp = sum(r["ocomps"] for r in filled)
             nbp = sum(r["obp"] for r in filled)
-            withc = sum(1 for r in filled if r["ocomps"] > 0)
+            withc = [r for r in filled if r["ocomps"] > 0]
             say(f"    where {other} makes the same join, it places {ncomp} extra "
-                f"components at {withc} of those {len(filled)} gaps")
-            say(f"    ({fmt_bp(nbp)} bp of sequence between the flanking markers in {other})")
+                f"components at {len(withc)} of those {len(filled)} gaps")
+            say(f"    ({fmt_bp(sum(r['obp'] for r in withc))} bp between the "
+                f"flanking markers in {other} at those {len(withc)} gaps;")
+            say(f"    {fmt_bp(nbp)} bp net over all {len(filled)}, "
+                f"overlapping flanks counted as negative)")
             d = sorted(r["size"] for r in filled if r["size"] != "NA")
             if d:
                 say(f"    size of the {len(d)} gaps that {other} joins without a gap, "
