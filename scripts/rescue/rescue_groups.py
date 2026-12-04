@@ -8,11 +8,20 @@ so far, so a block of chains can follow its anchored end inward.
 Haplotype, in this order: a group holding an allele of the chain is excluded (call allele). An allele is a block of >= --minConflict bp,
 or of >= --alleleFrac of the shorter chain when that is less: with the fixed floor alone, a chain under 50 kb could never be an allele,
 and two identical short copies could both land in one group (RECORD, 2026-12 rebuild: chain0563, 42 kb, de 0 to chain0421; chain0566, 30 kb,
-to chain0518; each pair went to one group, and a trial with the fraction split both across the homologs and changed nothing else); else unique Hi-C pairs to each group,
+to chain0518; each pair went to one group, and a trial with the fraction split both across the homologs and changed nothing else). A pair
+admitted only by the fraction is not an allele when end_links.tsv links the two chains: the block is then the graph overlap of path neighbours,
+which allele_table.py writes as a block once it covers --maxOverlapFrac of a chain (0.3.11 admitted 27 such pairs on one build, RECORD 2026-12); else unique Hi-C pairs to each group,
 >= --ratio times the other (call hic); else, with --endLinks, the one group the chain has graph links to (>= 5 kb overlap or >= 3 reads,
 as make_order_links.py; call graph: a tie-break only, since near-identical alleles can both link, which is why a link to every group
 decides nothing and a confident Hi-C call is never overruled); else the group with less sequence placed by this script so far (call
 arbitrary: the phase is not known, as with arbitrary arms at D15). Longer chains go first, so an allele pair is split between the groups.
+That holds within a round only: a shorter chain can pass the chromosome test a round before its longer allele, take a group by a weak
+call, and then exclude the longer one from it (RECORD, 2026-12, 0.3.11: chain0574, 30 kb, took g06 by a 12 kb link that it shares with
+its 78 kb allele chain0526, whose own 36 kb link to that group was then never read, leaving a gap and 24 kb of both alleles on one
+haplotype). So a chain whose own call, with its shorter rescued alleles set aside, is hic, bubble_arm or graph to a group one of them
+holds, displaces that allele, provided it has another group free of its alleles: the displaced chain is placed again at once, and its
+allele call sends it to the other group. Within a round the longer chain already goes first, so this acts only across rounds. Only this
+script's calls short of hic are displaced, a chain is displaced or displaces at most once, and each displacement is printed.
 Call allele_of_arbitrary: the excluding allele was itself placed arbitrarily by this script, so the call carries no phase evidence.
 A chain with an allele in every group of its chromosome is reported once (allele_in_every_group) and left unassigned.
 Two more calls leave a chain unassigned, tested before the haplotype, once its chromosome is known:
@@ -66,11 +75,16 @@ for g, c in chrom.items(): groups_of[c].append(g)
 rep = {}
 for l in open(a.repeat):
     if l[0] != "#": s = l.split("\t"); rep[s[0]] = float(s[2])
+linked = set()                                               # chain pairs with a graph end link of any length (end_links.tsv)
+if a.endLinks:
+    for l in open(a.endLinks):
+        if l[0] != "#": s = l.split("\t"); linked.add(frozenset((s[0][:-1], s[1][:-1])))
 allele = collections.defaultdict(set)
 for l in open(a.alleles):
     if l[0] == "#": continue
     s = l.split("\t"); x, y, bx, by = s[0], s[1], int(s[2]), int(s[3])
     if x in L and y in L and min(bx, by) >= min(a.minConflict, a.alleleFrac * min(L[x], L[y])) and min(bx, by) >= a.minConflictFrac * min(L[x], L[y]) and max(rep.get(x, 0), rep.get(y, 0)) <= a.maxRepeat:
+        if min(bx, by) < a.minConflict and frozenset((x, y)) in linked: continue   # the block is the graph overlap of path neighbours
         allele[x].add(y); allele[y].add(x)
 cand = {c for c, g in grp.items() if g == "unassigned" and rep.get(c, 0) <= a.maxRepeat}
 R = collections.defaultdict(collections.Counter)            # candidate -> other chain -> rescued links
@@ -168,7 +182,30 @@ def covered(c, g):
         x = max(x, e)
         if y > x: n += y - x; e = y
     return n / L[c]
+def pick(c, gs):   # the call among two or more open groups: unique Hi-C, then bubble arm, then the one linked group, else balance
+    u = sorted(((sum(m for o, m in U[c].items() if grp.get(o) == g), g) for g in gs), reverse=True)
+    gl = [g for g in gs if any(grp.get(x) == g and not taken(c, x) for x in GL[c])]
+    arm = bubble_arm(c) if a.dovetails else None
+    ag = [g for g in gs if arm and g != grp[arm]]
+    if u[0][0] >= a.minLinks and u[0][0] >= a.ratio * max(u[1][0], 1): return [u[0][1]], "hic"
+    if len(ag) == 1: return ag, "bubble_arm"
+    if len(gl) == 1: return gl, "graph"
+    return [min(gs, key=lambda g: (placed_bp[g], g))], "arbitrary"
+WEAK = ("bubble_arm", "graph", "arbitrary", "allele_of_arbitrary")   # calls of this script a longer allele may displace
+def displace(c, ch):   # rescued alleles of c that c displaces (see the docstring): [chain], or []
+    soft = [x for x in allele[c] if how.get(x) in WEAK and L[x] < L[c] and grp.get(x) in groups_of[ch] and x not in moved
+            and any(g != grp[x] and not any(grp.get(z) == g for z in allele[x] if z != c) for g in groups_of[ch])]
+    if not soft: return []
+    old = {x: grp[x] for x in soft}
+    for x in soft: grp[x] = "unassigned"
+    gs = [g for g in groups_of[ch] if not any(grp.get(x) == g for x in allele[c])]
+    g, call = pick(c, gs) if len(gs) > 1 else ([None], None)
+    ok = call in ("hic", "bubble_arm", "graph") and not (BL and all(covered(c, h) >= a.redundant for h in groups_of[ch])) and not copy_of(c)
+    grp.update(old)
+    hit = [x for x in soft if ok and grp[x] == g[0]]
+    return hit
 placed_bp = collections.Counter(); out = []; blocked = set(); how = {}   # how: chain -> call, for chains placed here
+moved = set()                                                 # chains in a displacement, either side: never displaced again, so it ends
 on = {}                                                       # chain -> chromosome for collapsed and redundant chains: no haplotype, but their
                                                               # chromosome call stands, so later rounds may still anchor on them
 for rnd in range(1, a.rounds + 1):
@@ -187,33 +224,33 @@ for rnd in range(1, a.rounds + 1):
         if not d or d[0][1] < a.minLinks: continue
         r = d[0][0] / d[1][0] if len(d) > 1 and d[1][0] > 0 else float("inf")
         if r < a.ratio: continue
-        new.append((c, d[0][2], d[0][1], r))
+        new.append((c, d[0][2], d[0][1], r, rnd))
     if not new: break
-    for c, ch, n, r in new:
+    while new:
+        c, ch, n, r, rc = new.pop(0)                         # rc: the round a chain first passed (kept when it is placed again)
+        hit = [] if c in HUB else displace(c, ch)
+        if hit:   # unplace them; c is placed below, then each of them again at once
+            back = [x for x in out if x[0] in hit]; out = [x for x in out if x[0] not in hit]; moved.update(hit + [c])
+            for x in back:
+                placed_bp[x[3]] -= x[1]; grp[x[0]] = "unassigned"; del how[x[0]]
+                print(f"# rescue: {c} ({L[c]} bp) displaces {x[0]} ({x[1]} bp, {x[4]} in {x[3]}, round {x[7]}), which is placed again")
+            new = [(x[0], x[2], x[5], x[6], x[7]) for x in back] + new
         if c in HUB:
-            out.append((c, L[c], ch, "unassigned", "collapsed", n, r, rnd)); blocked.add(c); on[c] = ch; continue
+            out.append((c, L[c], ch, "unassigned", "collapsed", n, r, rc)); blocked.add(c); on[c] = ch; continue
         if BL and all(covered(c, g) >= a.redundant for g in groups_of[ch]):
-            out.append((c, L[c], ch, "unassigned", "redundant", n, r, rnd)); blocked.add(c); on[c] = ch; continue
+            out.append((c, L[c], ch, "unassigned", "redundant", n, r, rc)); blocked.add(c); on[c] = ch; continue
         if copy_of(c):
-            out.append((c, L[c], ch, "unassigned", "copy", n, r, rnd)); blocked.add(c); on[c] = ch; continue
+            out.append((c, L[c], ch, "unassigned", "copy", n, r, rc)); blocked.add(c); on[c] = ch; continue
         gs = [g for g in groups_of[ch] if not any(grp.get(x) == g for x in allele[c])]
-        if not gs: out.append((c, L[c], ch, "unassigned", "allele_in_every_group", n, r, rnd)); blocked.add(c); continue
+        if not gs: out.append((c, L[c], ch, "unassigned", "allele_in_every_group", n, r, rc)); blocked.add(c); continue
         ex = [x for x in allele[c] if grp.get(x) in groups_of[ch] and grp.get(x) not in gs]
         call = None
         if len(gs) < len(groups_of[ch]):   # allele exclusion; not independent when every excluding allele was itself placed arbitrarily here
             call = "allele_of_arbitrary" if ex and all(how.get(x) in ("arbitrary", "allele_of_arbitrary") for x in ex) else "allele"
-        if len(gs) > 1:
-            u = sorted(((sum(m for o, m in U[c].items() if grp.get(o) == g), g) for g in gs), reverse=True)
-            gl = [g for g in gs if any(grp.get(x) == g and not taken(c, x) for x in GL[c])]
-            arm = bubble_arm(c) if a.dovetails else None
-            ag = [g for g in gs if arm and g != grp[arm]]
-            if u[0][0] >= a.minLinks and u[0][0] >= a.ratio * max(u[1][0], 1): gs, call = [u[0][1]], "hic"
-            elif len(ag) == 1: gs, call = ag, "bubble_arm"
-            elif len(gl) == 1: gs, call = gl, "graph"
-            else: gs, call = [min(gs, key=lambda g: (placed_bp[g], g))], "arbitrary"
+        if len(gs) > 1: gs, call = pick(c, gs)
         if a.dovetails and call in ("arbitrary", "allele_of_arbitrary") and all(any(grp.get(x) == g for x in GL[c]) for g in groups_of[ch]):
-            out.append((c, L[c], ch, "unassigned", "fork", n, r, rnd)); blocked.add(c); on[c] = ch; continue
-        grp[c] = gs[0]; placed_bp[gs[0]] += L[c]; how[c] = call; out.append((c, L[c], ch, gs[0], call, n, r, rnd))
+            out.append((c, L[c], ch, "unassigned", "fork", n, r, rc)); blocked.add(c); on[c] = ch; continue
+        grp[c] = gs[0]; placed_bp[gs[0]] += L[c]; how[c] = call; out.append((c, L[c], ch, gs[0], call, n, r, rc))
 if a.dovetails:   # graph calls again once every round is done: chains go longest first, so a shorter chain placed later in the other group
                  # can link to the same chain (in a trial, a chain whose start both haplotypes run into). A graph call that now
                  # links to every group of its chromosome is a fork. Shortest first, as below.

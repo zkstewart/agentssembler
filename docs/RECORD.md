@@ -459,6 +459,24 @@ Stage 04 sets high-copy chains aside (`07_chains2/repeat_chains.txt`), and the c
 
 HG002 (human, XY, Verkko input, 0.3.11) was the first heterogametic sample. Grouping split X in two and merged chr17 with a chr22; both were fixed by hand at D05. The cause was the score, not the data: only 2.7% of Hi-C pairs were unique, because autosomal reads tie between near-identical homologs, while X reads have nothing to tie with. X's within-chain density was 25 x the median seed's, and average linkage divides by it. Three replacements were tried from the saved stage 06 outputs. Chain length alone kept X whole but merged X with Y and split a chr2. The geometric mean of length and within-chain depth, for every chain, fixed HG002 but misgrouped 12.5% of 292, 7.7% of Busk and 7.2% of 17Q015: in citrus, within-chain density varies some 300-fold between chains for other reasons, and the shipped score is right to correct for it. Rescaling only the chains that look hemizygous (`hemizygous_density`) gave the hand-edited HG002 groups exactly and left all eight citrus builds unchanged (13Q010, 17Q015, 292 and its rebuild, WatsonsChoice, 14Q056, 17Q020, Busk and its rescue trial). The first version also called six collapsed shared chains on WatsonsChoice (5.1-5.9 x, no alleles); depth separates them, so shared and 2x chains are excluded. It scored called chains by length alone. A review (Gemini 4 Neon) pointed out that this over-corrects: a pair needs both ends unique, so depth grows with the square of a chain's unique-mapping rate and links with the product of two, and length scoring left X's links to other chromosomes about 5 x too high (HG002's first merge past the target scored 50.3 against 69.1 before it). The geometric mean of the chain's depth and the median depth for its length cancels the rate exactly: the same groups, with the scores falling to 21.8 right after the target.
 
+### The 0.3.11 allele fraction across rescue rounds (WatsonsChoice, 2026-12)
+
+0.3.11 let a chain under 50 kb be an allele when a block covers 0.8 of it (row 2 of the WatsonsChoice table above). In the WatsonsChoice build with 2x cores split out of unitigs (D13 proposal 4.4), it misphased one chr2 bubble.
+- **What happened:** chain0574 (30 kb, identical to part of chain0526, 78 kb) passed the chromosome test a round before chain0526. It took g06 by a 12 kb link that both chains share; its own deciding link, a 150 bp overlap to g09, is under the 5 kb threshold. chain0526 was then excluded from g06 as its allele, and its own 36 kb link to g06 was never read.
+- **Cost:** a no_span gap on chr2_h2, plus 24 kb of both alleles on that haplotype, one on each side of the gap. Hand-fixed there by two group edits.
+- **Under 0.3.10:** the same pair went into one group, as a duplicate, and was fixed by hand. So neither version handled this locus.
+- **Reviews:** two external reviews (Gemini 4 Neon and Carbon) checked the diagnosis.
+  - A first idea, running every chromosome round before any haplotype call, was dropped. It reorders every multi-round chromosome and breaks inward placement along a path.
+  - A ranking that let a graph call displace a longer arbitrary chain changed about 30 calls on these inputs, so it was narrowed to longer chains only.
+- **0.3.13 fix (`rescue_groups.py`), two parts:**
+  - **Displacement:** a chain whose own call (hic, bubble_arm or graph, with its shorter rescued alleles set aside) is to a group such an allele holds displaces it. The allele is placed again at once and goes to the other group. Within a round the longer chain already goes first, so this acts only across rounds.
+  - **Allele guard:** a pair admitted only by the fraction is no allele when end_links.tsv links the two chains. 0.3.11 admitted 41 new pairs on this build, and 27 of them were path neighbours whose overlap covers 0.8 of the shorter chain, so allele_table.py writes it as a block.
+- **On the build's stage 07 inputs:** 0.3.11 reproduces its rescue exactly, and 0.3.13 changes three calls:
+  - chain0526 to g06 (graph) and chain0574 to g09 (allele), the layout both 0.3.10 builds reached by hand;
+  - chain0323, a split piece inside its 49 kb overlap with chain0052, from allele to fork, as in 0.3.10.
+- **Not changed:** the link thresholds and stage 09. The 150 bp join is closed by read filling.
+- **Validation:** an unedited rebuild from stage 07 is under way. The work directory's `notes/0.3.11_rescue_bubble_phase.md` and the two reviews beside it have the evidence.
+
 ## Automated labels that were wrong
 
 | Label | What happened |
