@@ -989,6 +989,47 @@ class T(unittest.TestCase):
             r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--dovetails", f"{d}/dv.tsv", "--blocks", f"{d}/bl.tsv")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual({l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}["b"], ("g2", "bubble_arm"))
+    def test_rescue_longer_allele_displaces(self):
+        # WatsonsChoice chr2 (0.3.11): s (30 kb) is identical to part of l (78 kb), so they are alleles. s passes the chromosome test in round 1
+        # and takes g1 by a 12 kb link to a1; its 150 bp link to a2 is too short to count. l passes only in round 2 (its rescued links are to
+        # s), and its own 36 kb link is to a1. l displaces s: l goes to g1 (graph), and s, placed again, to g2 (allele)
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n")
+            open(f"{d}/al.tsv", "w").write("#h\nl\ts\t30000\t30000\t0.0\t1\n")
+            open(f"{d}/rep.tsv", "w").write("#h\na1\t2000000\t0.0\na2\t2000000\t0.0\nl\t78000\t0.0\ns\t30000\t0.0\n")
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o:
+                o.write("".join(f"s\t1\t{'a1' if i % 2 else 'a2'}\t1\n" for i in range(40)) + "".join("l\t1\ts\t1\n" for i in range(40)))
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t2000000\tg1\na2\t2000000\tg2\nl\t78000\tunassigned\ns\t30000\tunassigned\n")
+            open(f"{d}/el.tsv", "w").write("#h\na1+\ts+\t0\tNA\t12432\na1+\tl+\t0\tNA\t36136\na2-\ts+\t0\tNA\t150\n")
+            r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--endLinks", f"{d}/el.tsv")
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("l (78000 bp) displaces s", r.stdout)
+            C = {l.split("\t")[0]: (l.split("\t")[3], l.split("\t")[4], l.split("\t")[7].strip()) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            self.assertEqual(C["l"], ("g1", "graph", "2")); self.assertEqual(C["s"], ("g2", "allele", "1"))
+            # a longer chain with no call of its own (no link) displaces nothing: s keeps g1, and l goes to g2 by the allele rule
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t2000000\tg1\na2\t2000000\tg2\nl\t78000\tunassigned\ns\t30000\tunassigned\n")
+            open(f"{d}/el.tsv", "w").write("#h\na1+\ts+\t0\tNA\t12432\na2-\ts+\t0\tNA\t150\n")
+            r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--endLinks", f"{d}/el.tsv")
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertNotIn("displaces", r.stdout)
+            C = {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            self.assertEqual(C["s"], ("g1", "graph")); self.assertEqual(C["l"], ("g2", "allele"))
+    def test_rescue_linked_neighbours_not_alleles(self):
+        # x (40 kb) lies wholly inside its graph overlap with a2: a fraction-only "allele" that is really a path neighbour. With the end link,
+        # it is no allele, and x goes with a2 (graph). The same block without a link stays an allele, so x is excluded from g2
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n")
+            open(f"{d}/al.tsv", "w").write("#h\nx\ta2\t40000\t40000\t0.0\t1\n")
+            open(f"{d}/rep.tsv", "w").write("#h\na1\t2000000\t0.0\na2\t2000000\t0.0\nx\t40000\t0.0\n")
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("".join(f"x\t1\t{'a1' if i % 2 else 'a2'}\t1\n" for i in range(40)))
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            def call(links):
+                open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t2000000\tg1\na2\t2000000\tg2\nx\t40000\tunassigned\n")
+                open(f"{d}/el.tsv", "w").write("#h\n" + links)
+                r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--endLinks", f"{d}/el.tsv")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                return {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}["x"]
+            self.assertEqual(call("a2+\tx+\t0\tNA\t49306\n"), ("g2", "graph"))
+            self.assertEqual(call(""), ("g1", "allele"))
     def test_rescue_copy(self):
         # c is identical (de 0) over its whole length to part of a1, an allele by the table. Together they read 0.75x: one haplotype's
         # sequence twice, so c is left unassigned (call copy). At 1.8x together it is a homozygous stretch, and the allele call stands
