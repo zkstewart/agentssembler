@@ -62,6 +62,15 @@ Primary depth per unitig, and sequence-class depth adding near-identical copies.
 
 Hi-C to the final chains, keeping pairs at MAPQ >= 1 and NM < 3. **This is the only Hi-C mapping, and the driver runs it** (`bwa mem -5SP`, `samblaster`, then `scripts/hic_pairs.py`, which keeps pairs as HapHiC's `filter_bam` did): there is no earlier Hi-C step (`01_genes/` is compleasm on the unitigs). The target also holds every unitig stage 04 set aside as high-copy, named `decoy_*`, so that organelle reads do not land on nuclear insertions as if unique ([RECORD](RECORD.md), "Organelle Hi-C on nuclear insertions"); pairs touching a decoy are dropped. `reset 05_hic_chains --remap` is needed to redo the mapping, since `09_hic_map` is kept otherwise.
 
+**A large Hi-C library in chunks.** The mapping is one `bwa mem` pipe, so its time grows with the library: HG002's 441.7 M pairs would have taken about a day as one job. It was split and mapped in parallel instead, outside the driver ([HPC](HPC.md); jobs and times in [RESOURCES](RESOURCES.md), HG002):
+1. In `09_hic_map/`, write `targets.fasta` (the chains plus the `decoy_*` unitigs) and its bwa index with the stage script's own lines.
+2. Split R1 and R2 into the same number of chunks, keeping pairs in step (`seqkit split2 -p 8 -1 R1 -2 R2`).
+3. Map each chunk in its own job with the stage's `bwa mem -5SP` and convert to BAM **without sorting**, so that each pair's records stay together, as `samblaster` needs.
+4. In one job, stream the chunk BAMs through one `samblaster`, with the header from the first chunk only, then `samtools view -F 3340` to `HiC.bam`, and `hic_pairs.py` with the stage's arguments to `pairs.tsv.gz`; write `pairs.tsv.gz.target` with `target_sum chains.fasta` (from `stages/lib.sh`), as the stage does. One `samblaster` over all chunks marks duplicates across the whole library, as the single pipe does; one per chunk would miss duplicates in different chunks.
+5. Run the driver: it finds the outputs and their checksum, skips the mapping and writes the report.
+
+Say in the work directory's `README.md` that stage 05 was mapped in chunks.
+
 **Hi-C allele rescue, decided at D04.** Whatever the setting, this stage also keeps pairs with an allele-ambiguous end, and lists the Hi-C-blind chains that grouping will leave unassigned (`09_hic_map/rescue_signal.txt`, with their gene copies). At ploidy 2 only, deciding `hic_allele_rescue` here costs nothing (above it the driver refuses the setting); later it costs `reset 07_group` or more ([D04](decisions/D04_chimeric_chains.md)). If collapsed, the stage also lists collapsed hubs on the chains D04 will break (`10_groups/hub_cores.d04.tsv`), so their breaks go in with the chimera breaks.
 
 ## 06_evidence (about 40 min)

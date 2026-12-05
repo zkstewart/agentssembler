@@ -1,4 +1,4 @@
-Note to agents: this file is not needed for running the `agentssembler` pipeline, and can be ignored. It covers downstream comparison of scaffolders' results, and `verkko_to_agentssembler/`, which prepared inputs for one experimental build.
+Note to agents: this file is not needed for running the `agentssembler` pipeline, and can be ignored. It covers downstream comparison of scaffolders' results, and `verkko_to_agentssembler/`, which prepared the inputs for the HG002 build.
 
 
 # `hic_crosstalk.py`
@@ -282,7 +282,7 @@ Things to keep in mind:
 
 # `verkko_to_agentssembler/`
 
-These scripts turn a Verkko assembly into the two inputs agentssembler normally takes from hifiasm: a unitig FASTA and a GFA of overlaps between unitigs. They were written for an experimental build of the human genome HG002, from a Verkko trio assembly. They are kept here so that the build can be reproduced. They are not part of the pipeline, and have been run on that one assembly only.
+These scripts turn a Verkko assembly into the two inputs agentssembler normally takes from hifiasm: a unitig FASTA and a GFA of overlaps between unitigs. They were written for the build of the human genome HG002, from a Verkko trio assembly. They are kept here so that the build can be reproduced. They are not part of the pipeline, and have been run on that one assembly only.
 
 | File | What it does |
 |---|---|

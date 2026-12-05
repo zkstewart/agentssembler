@@ -1,0 +1,5 @@
+#scaffold	minMapq	reason
+chr6_h1	1	D11: chr6_h1:60764622 no_span with 8 low-MAPQ (<20) spanning reads; shared flank in a fully diploid target
+chr4_h2	1	D11: chr4_h2:191531546 no_span with 7 low-MAPQ spanning reads
+chr17_h2	1	D11: chr17_h2:43887738 no_span with 7 low-MAPQ spanning reads
+chr20_h2	1	D11: chr20_h2:64862337 no_span with 8 low-MAPQ spanning reads

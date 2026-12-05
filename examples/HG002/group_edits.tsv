@@ -1,0 +1,7 @@
+#chain	action	value	reason
+# D05, D06, D14. chain<TAB>action<TAB>value<TAB>reason. Actions: group gNN|with:chain, unassigned ., shared cN|with:chain (every haplotype), shared_in with:chain,with:chain (only the haplotypes holding those chains: above ploidy 2, or across a translocation), pair cN|with:chain (sets the chromosome of the chain's group after the edits)
+chain0036	group	with:chain0033	D05 X split in two: 166,077 Hi-C pairs to chain0033 (strongest pair of any), 20 kb allelic; one hemizygous X (male), not a homolog pair (c21 pair allelic 0.0 Mb)
+chain0072	group	with:chain0033	D05 PAR-like 1.5 Mb (allele of Y chain0040 at de 0.005); Hi-C 3,442 to chain0036 vs 103 to chain0040; stays with X
+chain0048	group	with:chain0036	D05 forced merge 47->46 put this 45.3 Mb chain with chain0032 (c15 next best 43.9 Mb): 44.2 Mb allele of chain0047 (30 blocks); Hi-C 1,599 to chain0047 vs 500 to chain0032; takes the group X vacates
+chain0066	group	with:chain0036	D05 follows chain0048: Hi-C 122 to chain0048 vs 12 to chain0032
+chain0048	pair	with:chain0047	D05 group of chain0048 is the second haplotype of chain0047's chromosome (unpaired 45.8 Mb group)
