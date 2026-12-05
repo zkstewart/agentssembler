@@ -19,7 +19,7 @@ Other documents name these genomes rather than count them.
 | Genome | Ploidy, chromosomes | Haplotype depth | `collapsed` | What it tested first | Decisions |
 |---|---|---|---|---|---|
 | 13Q010 | 3, 9 | 27x | false | The graph-first build; ploidy 3; organelle decoys; gene sets across translocations. Rebuilt 2026 with 0.3.7 as the regression test for ploidy above 2 | [`examples/13Q010`](../examples/README.md) |
-| WatsonsChoice | 2, 9 | 28x | true | `hap_first` grouping; read correction against raw reads; the raw-read join audit. Rebuilt 2026-12 with 0.3.10 and the Hi-C allele rescue on: where the rescue's noise comes from | [`examples/WatsonsChoice`](../examples/README.md) |
+| WatsonsChoice | 2, 9 | 28x | true | `hap_first` grouping; read correction against raw reads; the raw-read join audit. Rebuilt 2026-12 with 0.3.10 and the Hi-C allele rescue on: where the rescue's noise comes from. Adopted: the rebuild on unitigs split at 2x core edges (0.3.11), which found the 0.3.11 rescue bug fixed in 0.3.13 | [`examples/WatsonsChoice`](../examples/README.md) |
 | Busk | 2, 9 | 62x | true | The first run made by following the guides; connectors. Rebuilt 2026 with 0.3.7: the Hi-C allele rescue at 62x, identical end overlaps | [`examples/Busk`](../examples/README.md) |
 | GammaCitrus | 2, 9 | – | true | Tangles, TTT and lost-route forks | Kept outside the repository (confidential) |
 | irma | – | – | – | Hi-C density only ([SETTINGS](SETTINGS.md)) | – |
@@ -211,7 +211,7 @@ A diploid citrus, built with 0.3.10 (700e712) entirely on QUT aqua through hport
 - Telomeric ends 30 of 36; compleasm single-copy 98.86% and 99.07%.
 - The first build had 35 gaps and contig N50 20.43 Mb, with 47 tails against 7 here: the rescue placed as chains most of what were tails.
 - D18's three chr8 rejections reproduced.
-- **Not adopted:** D13 is open.
+- **Not adopted.** The user adopted a trial of D13 proposal 4.4 instead (2026-12-04): the same inputs with 11 unitigs split at the edges of 2x unique-read cores, stages 07 onward on 0.3.11. It has 53 gaps and contig N50 15.28 Mb, the same telomeres, and 17 gene copies short in 10 genes against 22 in 15 here ([examples](../examples/README.md)). The splitting script was trial code and is not in this repository.
 
 Rows 3-6 come from trials run after D13 on copies; the build itself was not changed. The work directory's `notes/D13_proposals.md` has the full evidence.
 
@@ -503,7 +503,7 @@ HG002 (human, XY, Verkko input, 0.3.10) was the first heterogametic sample. Grou
   - chain0526 to g06 (graph) and chain0574 to g09 (allele), the layout both 0.3.10 builds reached by hand;
   - chain0323, a split piece inside its 49 kb overlap with chain0052, from allele to fork, as in 0.3.10.
 - **Not changed:** the link thresholds and stage 09. The 150 bp join is closed by read filling.
-- **Validation:** an unedited rebuild from stage 07 is under way. The work directory's `notes/0.3.11_rescue_bubble_phase.md` and the two reviews beside it have the evidence.
+- **Validation:** a copy of the build without the two group edits and the curated link, rebuilt from stage 07 with 0.3.13 to D13. Its final AGP is the adopted one, component for component, but for one: on chr5_h2, chain0323 (44 kb) is unplaced and a 19.3 kb read fill takes the place of its unique part, the same length to 1 bp (11 clean q20 reads through, audit pass). Gaps, contig N50, telomeres, short genes and the D12 table are unchanged. Stage 09 ordered chain0574 beside chain0093 without the curated link, and read filling closed that join from the same 8 reads, so no stage 09 change is needed. The work directory's `notes/0.3.11_rescue_bubble_phase.md` and the two reviews beside it have the evidence.
 
 ## Automated labels that were wrong
 
