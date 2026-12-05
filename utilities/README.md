@@ -1,4 +1,4 @@
-Note to agents: this file is not needed for running the `agentssembler` pipeline, and can be ignored. It covers downstream comparison of scaffolders' results, and `verkko_to_agentssembler/`, which prepared inputs for one experimental build.
+Note to agents: this file is not needed for running the `agentssembler` pipeline, and can be ignored. It covers downstream comparison of scaffolders' results, and `verkko_to_agentssembler/`, which prepared the inputs for the HG002 build.
 
 
 # `hic_crosstalk.py`
@@ -282,7 +282,7 @@ Things to keep in mind:
 
 # `verkko_to_agentssembler/`
 
-These scripts turn a Verkko assembly into the two inputs agentssembler normally takes from hifiasm: a unitig FASTA and a GFA of overlaps between unitigs. They were written for an experimental build of the human genome HG002, from a Verkko trio assembly. They are kept here so that the build can be reproduced. They are not part of the pipeline, and have been run on that one assembly only.
+These scripts turn a Verkko assembly into the two inputs agentssembler normally takes from hifiasm: a unitig FASTA and a GFA of overlaps between unitigs. They were written for the build of the human genome HG002, from a Verkko trio assembly. They are kept here so that the build can be reproduced. They are not part of the pipeline, and have been run on that one assembly only.
 
 | File | What it does |
 |---|---|
@@ -292,7 +292,7 @@ These scripts turn a Verkko assembly into the two inputs agentssembler normally 
 
 **Why the graph is measured again.** Verkko's graph is homopolymer-compressed, and its contigs do not start or end on node boundaries, so its overlap lengths cannot be converted to bases. A first attempt, which counted homopolymer runs, kept only 12 links. `verkko_to_unitigs.py` still writes that graph, which the wrapper keeps as `pieces.hpc_runcount.gfa` for the record. The build used only the graph's topology, and the overlaps measured by `measure_links.py`.
 
-**How it was used for HG002.** The conversion was applied to the contigs of the Verkko trio assembly of the HPRC HG002 data release. From that assembly:
+**How it was used for HG002.** The conversion was applied to the contigs of a Verkko trio assembly of HG002 made by the T2T Consortium: the working assembly dated 12 August 2022 (`T2T/scratch/HG002/assemblies/graphs/20220812/` in the consortium's S3 bucket), an intermediate rather than a published release. From that assembly:
 
 - **Input:** 2,043 contigs. 15 scaffold gaps in 13 contigs (11 split in two, 2 in three) gave 2,058 pieces, 6,061 Mb, with 21 Mb of N removed.
 - **Links:** of 2,515 candidate pairs of piece ends, 1,564 were kept as dovetails (3,128 `L` lines). Their overlaps ran from 1.5 to 168 kb, with a median of 29 kb.

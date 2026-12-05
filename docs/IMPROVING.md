@@ -56,6 +56,12 @@ Small changes from the first build run through hportalc ([RECORD](RECORD.md#17q0
 - **`group_profile.py`:** partly done, after 14Q046. Shared chains are no longer a target. Group size counts only chains with pairs, and own density is measured against the rest of the group. A flag needs a group above the others' background. On 17Q015 that took `OTHER_CHROM` from 101 chains (561 Mb) to 3 near-ties (32 Mb); 13Q010 was unchanged. Still open: a target group whose density comes from one promiscuous satellite member (RECORD 17Q020 #3). Leaving members below `min_within` out of targets would cover it.
 - **Per-scaffold end telomere calls** in stage 12, printed beside the D11 "shorter homolog" alarms that ask to check them.
 
+## Tooling suggested by HG002
+
+Low priority; nothing changes results ([RECORD](RECORD.md#hg002-2026-12)).
+
+- **Stage 05 in chunks.** HG002's Hi-C was split and mapped as parallel jobs by hand ([PROCESS](PROCESS.md), stage 05). The stage could do this itself above a library size, or `agentssembler hpc-jobs` (above) could write the chunk and merge jobs.
+
 ## Waiting for a regression build
 
 **Agreed or built, but each changes results, so it needs a full build compared with the current code on the same sample.** The next new assembly will be that test, together with the `shared-pairs` branch. Run both builds from the same edits, compare with `agentssembler compare`, `utilities/agp_compare.py` and `utilities/hic_crosstalk.py compare`, and explain each difference at its site before adopting.

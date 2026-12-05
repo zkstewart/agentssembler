@@ -1,6 +1,6 @@
 # Worked examples
 
-Real hand decisions from 13Q010, WatsonsChoice, Busk and 17Q015, to show the form and the depth of reasoning expected. **Chain names apply to one run only: never copy these into another sample.**
+Real hand decisions from 13Q010, WatsonsChoice, Busk, 17Q015 and HG002, to show the form and the depth of reasoning expected. **Chain names apply to one run only: never copy these into another sample.**
 
 ## 13Q010 (triploid, 9 chromosomes, 27x per haplotype)
 
@@ -91,3 +91,21 @@ The first build with 0.3.9, adopted as rebuilt with 0.3.10: 18 scaffolds, 621.5 
 | D12 | 2 high and 4 medium haplotype-specific inversions; one (chr2_h2, 0.96 Mb) inside one homolog alignment, found only from the reference candidates. The chr2 block order resolved; the four homolog-set junctions undetermined for SVs | `17Q015/sv_calls.tsv` |
 | D13 | The user adopted the 0.3.10 rebuild as built. chain0062, a telomeric satellite at the bare chr2_h1 start, left unplaced: raw reads could not choose it | |
 | | Sites for the human review | `17Q015/curation_targets.tsv` |
+
+## HG002 (human, diploid, XY, 23 chromosomes, 22x per haplotype)
+
+Built with 0.3.10 on an HPC through hportalc, and adopted: 46 scaffolds (22 pairs, one X, one Y), 5,951.9 Mb placed, 30 gaps, 76 contigs, contig N50 134.0 Mb, telomere to telomere 41 of 46, compleasm (primates_odb12) single-copy 99.29% on h1 and 96.67% on h2 (h2 has no X). **The unitigs were Verkko contigs split at their gaps, not hifiasm unitigs**, and there were no raw reads. The build was blinded to the published HG002 assembly; the comparison made afterwards is in [RECORD](../docs/RECORD.md) ("HG002 (2026-12)").
+
+| Decision | Outcome | File |
+|---|---|---|
+| D01 | `hap_depth` 22 (one peak), `repeat_depth` 97, `collapsed` true | |
+| D03 | The join rule broke 40 of 91 joins, dovetails converted from Verkko's graph that no read spans; no further breaks | |
+| D04 | No chimeras. Hi-C allele rescue left off: only 2.7% of pairs unique, but just 8 chains (1.6 Mb) Hi-C-blind | |
+| D05, D06 | 46 groups is right for a male (22 pairs, X, Y), but grouping split X in two and merged chr17 with a chr22. Edits join X's halves and its PAR-like chain, move the chain the forced merge misplaced (chain0048, followed by chain0066) to the group X vacated, and pair it with its allele. X and Y each one unpaired group. The `hemizygous_density` rule (0.3.12) now reaches these groups by itself | `HG002/group_edits.tsv` |
+| D14 | Automatic calls kept, including chain0079 (885 kb), shared on both chr14 homologs | |
+| D07, D09, D10 | No tips attached; orders accepted; no hand links. No graph bridges: every gap between chains is one Verkko also left | |
+| D16, D17, D15 | chain0080 appended to chr1_h1: its missing telomeric end, 832 kb with 19 genes otherwise short. No tails, no arms, no homolog links | `HG002/order_edits.tsv` |
+| D11 | A `fill_retry` at MAPQ 1 on the four scaffolds whose gaps had 7-8 low-MAPQ spanning reads: chr20_h2 accepted (8 of 8 reads agree), the other three left open. No raw reads, so no D18 audit | `HG002/fill_retry.tsv` |
+| D12 | Haplotype-specific inversions: 3 medium (chr8 5.8 Mb, chr17, chr7), 6 low, 4 not supported, 2 undetermined on the chr14 short arm; differences from GRCh38 shared by both haplotypes reported, not corrected | `HG002/sv_calls.tsv` |
+| D13 | The user adopted the build as recommended: unlocalized scaffolds included, the riskier tips, tails and gap trims left out, the chr20_h2 retry kept | |
+| | Sites for the human review | `HG002/curation_targets.tsv` |

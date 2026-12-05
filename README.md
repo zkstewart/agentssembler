@@ -1,6 +1,6 @@
 # agentssembler
 
-`agentssembler` provides a stable set of tools and information for an AI agent to autonomously assemble a haplotype-phased genome. Its aim is to work on any organism regardless of ploidy or biological complexity, although this has currently only been tested on diploid and triploid citrus plants. The reuse of tested tools minimises the risk of mistakes being made by a lone agent "reinventing the wheel". And the decision making guides ensure those tools get used in a consistent and repeatable fashion.
+`agentssembler` provides a stable set of tools and information for an AI agent to autonomously assemble a haplotype-phased genome. Its aim is to work on any organism regardless of ploidy or biological complexity, although insufficient testing has been done to fully validate this claim; specifically, it has been shown to work on several diploid and one triploid citrus plant, as well as the human HG002 genome. Caveats aside, `agentssembler` provides well-tested tools that minimise the risk of mistakes being made by a lone agent "reinventing the wheel". And the decision making guides ensure those tools get used by an agent in a consistent and repeatable fashion.
 
 # Table of Contents
 - [Getting started (for humans)](#getting-started-for-humans)
@@ -8,7 +8,6 @@
 - [Background](#background)
   - [Why does `agentssembler` exist?](#why-does-agentssembler-exist)
   - [How is `agentssembler` implemented?](#how-is-agentssembler-implemented)
-  - [What is `agentssembler` not meant to be?](#what-is-agentssembler-not-meant-to-be)
 - [An agent's instructions for running `agentssembler`](#an-agents-instructions-for-running-agentssembler)
   - [Commands](#commands)
   - [Where things are](#where-things-are)
@@ -60,15 +59,22 @@ Within the directory at `<my working directory>` you will find files to be used 
 
 - `<location of hifiasm utg gfa and fasta>` contains the unitigs GFA as output by hifiasm, as well as a FASTA extracted from that GFA.
 - `<location of hi-c data>` contains the paired Hi-C reads.
-- `<location of nanopore data>` contains corrected nanopore reads in FASTA format <OPTIONAL: and raw reads (BAM, CRAM, SAM, FASTQ or FASTA)>.
-- `<location of reference genome>` which is a related reference genome.
+- `<location of nanopore data>` contains corrected nanopore reads in <FASTA or FASTQ> format <OPTIONAL: and raw reads (BAM, CRAM, SAM, FASTQ or FASTA)>.
+- `<location of reference genome>` is a related reference genome.
 
-The goal of this project is to assemble a genome of <my organism>. It is expected to be a <ploidy level> and have <number> chromosomes.
+The goal of this project is to assemble a genome of <my organism>. It is expected to be a <ploidy level> and have <number> chromosomes per haplotype.
 
 The `agentssembler` GitHub repository is located at `<cloned location>`. Contained within are Python scripts for performing various operations such as read alignment to the hifiasm unitigs. There is also an extensive amount of documentation detailing the process and pipeline to be followed; the `README.md` and `AGENTS.md` files are intended to be starting points for you to explore the repository and understand the intended methodology to be applied.
 
 After exploring the repository, please begin by initialising a directory at `<my intended work directory>` with a suitable config file and beginning the pipeline. As much as possible, I would like you to adhere to the layout and process described by `agentssembler`. Of course, any unexpected bugs or issues should be dealt with appropriately and according to your best judgement. Otherwise, the pipeline should be followed through to its completion. Each decision point in the pipeline will be an opportunity to evaluate whether a deviation from the standard `agentssembler` process could result in a better assembly outcome. You can make a note of these ideas, and raise them as suggestions at the end of the pipeline if applicable. Otherwise, the goal is to adhere to the established pipeline as much as possible and follow it through until the assembly output has been generated.
 ```
+
+This prompt can be changed as needed. For example:
+- The prompt assumes every chromosome has a homolog. If the sample has heteromorphic sex chromosomes you should mention this. For a human male you might say `It is expected to be a diploid and have 22 pairs of homologous chromosomes plus unpaired X and Y chromosomes`. In the config, this would still be written as `chromosomes: 23`; although X and Y are not a true homologous pair, the sequence grouping still needs a target of 46 (chromosomes × ploidy). Providing this information to an agent helps to contextualise results later since hemizygous chromosomes return flags that homologous pairs do not. Although only tested on one sample (human HG002), agentssembler should accommodate chromosomes without a homolog (`hemizygous_density` in the config yaml, on by default). X0 samples are not supported. See "Known limits" in `docs/SETTINGS.md`.
+- Corrected nanopore reads are expected. However, HiFi reads should be substitutable, in theory, and can be facilitated by modifying `read_preset` within the config yaml. This remains untested; the main consequence to expect is that their shorter length will make them less useful for scaffolding.
+- If only raw nanopore reads are available, these will need to be provided through `corrected_reads` in the config. If raw reads are in BAM format, they need to be converted to FASTA or FASTQ to be used in place of corrected reads. You should also set `read_preset` appropriately to be `map-ont` for older basecalls or the default `lr:hq` for recent high-accuracy reads (Q20 and up). The consequences of doing this are completely untested, so if you choose to do this, an agent should check stage outputs to make sure nothing is amiss.
+- Although the unitigs are expected to derive from hifiasm, you can in theory switch this for another assembler's output. For example, a Verkko assembly has been used successfully once (human HG002 assembly) after processing it with the scripts in `utilities/verkko_to_agentssembler/`. Note however that this was an experiment and you should consider `agentssembler` to be built first and foremost to handle hifiasm data.
+- Rather than run the processing steps locally, you can have an agent coordinate analysis on an HPC. The [hportalc](https://github.com/zkstewart/hportalc) system provides a blueprint for doing this while respecting login nodes and sandboxing the analysis directory to minimise the risk of accidental data loss.
 
 # Getting started (for agents)
 Before beginning an analysis, read [AGENTS.md](AGENTS.md), [docs/TRAPS.md](docs/TRAPS.md), [docs/decisions/README.md](docs/decisions/README.md) and "The whole run" in [docs/PROCESS.md](docs/PROCESS.md). Read the rest of `docs/` when the table below says to: each stage's section of PROCESS and each decision's guide when the run reaches them, and the reference documents when you need them. The development record (LESSONS, RECORD, IMPROVING, TESTING) is not needed to run an assembly.
@@ -98,6 +104,8 @@ agentssembler decide work/ D01 --by Claude --reason "Main peak 28x, second peak 
 agentssembler run work/
 ```
 
+Unless explicitly asked for by the user, you should assume the pipeline is being run on a local PC. If the user requests the analysis be run on an HPC, you should read [docs/HPORTALC.md](docs/HPORTALC.md). The `hportalc` system has been configured to work on the original software maintainer's environment and for a particular HPC system they have access to. If the environment you are operating within does not receive an `agent_gate: allowed commands` message response after trying `ssh hportalc help`, you should stop and ask the user whether they would like to have `hportalc` configured for their use, or if there is a different method which should be used to connect to the HPC system they use. Once the user has confirmed how to connect, [docs/HPC.md](docs/HPC.md) gives general guidance for other clusters which may be useful.
+
 # Background
 ## Why does `agentssembler` exist?
 Haplotype-phased genome assembly using Hi-C data is a process that typically requires a significant amount of manual intervention (e.g., using Juicebox) to produce the highest quality output. The need for manual intervention stems from the difficulty of crafting a software pipeline that can automatically adjust to *every possible data input*. The best pipelines make use of mathematical formulae and/or heuristic rules of thumb for assessing input data and determining numerical cut-offs to control **decisions** such as:
@@ -116,20 +124,11 @@ Assembly proceeds through stages, each involving the alternation between:
 - Data generation, then
 - AI review of stage output to weigh the evidence and determine appropriate numerical values to use in the next stage
 
-Review may involve viewing a histogram to identify peak depth, or a Hi-C contact map to identify haplotype 
-mosaicism. These and other processes are things that a human would normally perform, requiring time and expertise.
+Review may involve viewing a histogram to identify peak depth, or inspecting Hi-C contact data to identify haplotype mosaicism. These and other processes are things that a human would normally perform, requiring time and expertise.
 
 Moreover, it is rare that a genome is assembled perfectly in a single take. More often, some iteration is required. For example, a suitable numerical cut-off may be decided based on the best possible evidence, but the result may still *look wrong* despite everything working correctly. Iteration is then required to either: find a more suitable number, or find a different program or process better suited.
 
 AI agents are now capable of identifying results that *look wrong* despite all else being correct. That ability enables a new approach to genome assembly.
-
-## What is `agentssembler` *not* meant to be?
-
-`agentssembler` is a proof of concept to answer the question "can we replace human decision making in the manually-intensive work of genome assembly and curation?" Obtaining a high-quality and useable genome is a benefit of this, but it is not the main point.
-
-This software is *not* the result of painstaking coding effort; it is entirely vibe coded around a simple premise of *can an AI agent do this?* A human has written this README and, beyond that, everything has been prompted into existence.
-
-Thus, `agentssembler` is *not* meant to be a tool that is used for decades to come. It *will* be deprecated by the work of a more advanced agent; at the current rate of improvement this will, in all likelihood, happen very soon.
 
 # An agent's instructions for running `agentssembler`
 
