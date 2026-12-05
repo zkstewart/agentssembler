@@ -1,25 +1,21 @@
 #chain	action	value	reason
 # D05, D06, D14. chain<TAB>action<TAB>value<TAB>reason. Actions: group gNN|with:chain, unassigned ., shared cN|with:chain (every haplotype), shared_in with:chain,with:chain (only the haplotypes holding those chains: above ploidy 2, or across a translocation), pair cN|with:chain (sets the chromosome of the chain's group after the edits)
-chain0561	unassigned	.	D06/D07: third telomeric end in g14 (T- like chain0163, and chain0084 -T); 50 kb, repeat 0.77, depth 18.8x; 84 Hi-C pairs to g14 (3/Mb) against 22 to g18 (2/Mb); no graph or read end links. chain0163 (558 kb, 91/Mb to g14 vs 9 to g13) holds that end
-chain0021b	shared	with:chain0013	D14 (D04 hub core): interior 41.6 kb at 52.1x (q20 52.0) by hub_depth; Hi-C tied g11 65/Mb vs g12 61/Mb; freed by the D04 breaks of chain0021
-chain0250	shared	with:chain0061	D14: interior 102 kb at 49.0x; rescue fork (links to both c8 groups); Hi-C g17 10/Mb vs g18 9/Mb
-chain0300	shared	with:chain0016	D14: interior 19.8 kb at 52.0x; Hi-C g07 6/Mb vs g05 5/Mb (c3, tied)
-chain0308	shared	with:chain0026	D14: interior 55 kb at 61.2x; rescue fork; Hi-C g10 22/Mb vs g04 19/Mb; 2x core inside one unitig
-chain0310	shared	with:chain0032	D14: interior 19.7 kb at 67.5x; rescue fork; Hi-C g16 9/Mb vs g15 9/Mb
-chain0321	shared	with:chain0009	D14: interior 77.9 kb at 51.0x; rescue fork; Hi-C g01 43/Mb vs g02 31/Mb; 2x core inside one unitig
-chain0322	shared	with:chain0026	D14: interior 30.0 kb at 58.1x; rescue fork; Hi-C g10 13/Mb vs g04 11/Mb
-chain0347	shared	with:chain0009	D14: interior 36.5 kb at 58.5x; rescue fork; Hi-C g01 14/Mb vs g02 13/Mb
-chain0348	shared	with:chain0009	D14: interior 52.8 kb at 50.9x; rescue fork; Hi-C g01 11/Mb vs g02 10/Mb; 2x core inside one unitig
-chain0356	shared	with:chain0026	D14: interior 39.9 kb at 64.0x; rescue fork; Hi-C g04 13/Mb vs g10 13/Mb
-chain0359	shared	with:chain0012	D14: interior 47.2 kb at 53.8x; rescue fork; Hi-C g09 26/Mb vs g06 22/Mb; 2x core inside one unitig
-chain0375	shared	with:chain0009	D14: interior 41.6 kb at 52.8x; rescue fork; Hi-C g01 11/Mb vs g02 10/Mb
-chain0387	shared	with:chain0012	D14: interior 35.4 kb at 58.9x; rescue fork; Hi-C g06 14/Mb vs g09 16/Mb
-chain0424	shared	with:chain0009	D14: interior 16.8 kb at 55.5x; rescue fork; Hi-C g01 5/Mb vs g02 5/Mb (thin, 788 pairs)
-chain0441	shared	with:chain0011	D14: interior 16.6 kb at 50.1x; rescue fork; Hi-C g13 14/Mb vs g14 12/Mb
-chain0144	shared	with:chain0009	D09 (revises D06/D14): both haplotypes route through it. g01: chain0424.g01 -[chain0258]- chain0144 -[chain0511]- chain0321.g01 (bridges). g02: chain0424.g02 chain0281 | chain0534 chain0321.g02 were ordered adjacent across a Hi-C-weak junction (9 cross pairs), and chain0281 and chain0534 have direct graph overlaps (90 kb, 37 kb) to the two ends of chain0144. Interior 43.7x (1.56x) by hub_depth with 2x cores inside unitigs; 0 genes
-chain0488	group	with:chain0096	D09: chain0449 and chain0488 are the two arms of one bubble between shared chain0181 and shared chain0135 (each has graph overlaps to both: 0449 42 kb/7 kb, 0488 5.9 kb/33.7 kb). The rescue put both in g17 (0449 arbitrary, 0488 graph) and left g18 with an unlinked chain0181.g18|chain0135.g18 junction. Which arm goes to which haplotype is arbitrary
-chain0566	unassigned	.	D09: 30 kb, identical (de 0) over all its length to chain0518 in the same group g06; both join chain0091 and chain0463.g06. A duplicate copy; 14.5x
-chain0563	unassigned	.	D09: 42 kb, identical (de 0) over all its length to chain0421 in the same group g08 (rescue arbitrary for both); 17.2x. A duplicate copy
-chain0552	unassigned	.	D09: 57 kb, identical (de 0) over its whole length to shared chain0191 (already in g10 as chain0191.g10); rescued by graph; 16.1x. A duplicate copy
-chain0474	unassigned	.	D09: 91 kb at 14.7x (about 0.5x), aligns over 121 kb to shared chain0182 at de 0.009; rescue arbitrary; sits between chain0182.g15 and chain0190.g15, which have a direct graph link to each other. A near-copy of shared sequence
-chain0520	group	with:chain0009	D16 tangle check (LOST fork chain0214->chain0520): 77 kb at 19x carrying 1 gene short of a full set (12_shared/unplaced_genes.tsv). Its only link is a 30.4 kb overlap to the right end of shared chain0269, which in g02 is taken by chain0214 (44.2 kb) and in g01 is free (chain0269.g01+ next to chain0372 with no link). The other arm of that bubble, for g01. Replaces the D09 unplace row
+chain0568	unassigned	.	D06/D07: third telomeric end in g14; the primary build's chain0561 (same unitigs, 50 kb, repeat 0.77, Hi-C 3 vs 2 pairs/Mb, no graph or read end links). Unassigned as the surplus, as there
+chain0495	group	with:chain0097	D06: chain0455 and chain0495 are the two arms of one bubble between shared chain0183 and chain0136 (end links 5.9/33.7 kb); the rescue put both in g17 (arbitrary, graph). One arm to g18, as in the primary build (chain0488); which arm goes where is arbitrary
+chain0253	shared	c8	D14: hub_depth interior 102.5 kb at 49.0x (>= 15 kb at about 2x), rescue fork
+chain0302	shared	c3	D14: hub_depth interior 19.8 kb at 52.0x (>= 15 kb at about 2x)
+chain0312	shared	c7	D14: hub_depth interior 19.7 kb at 67.5x (>= 15 kb at about 2x), rescue fork
+chain0320	shared	c8	D14: hub_depth interior 62.0 kb at 62.9x (>= 15 kb at about 2x), rescue fork; new against the primary build (its chain0318 was not a candidate there); 2x core inside one unitig, listed in hub_cores.tsv
+chain0324	shared	c6	D14: hub_depth interior 30.0 kb at 58.1x (>= 15 kb at about 2x), rescue fork
+chain0349	shared	c0	D14: hub_depth interior 36.5 kb at 58.5x (>= 15 kb at about 2x), rescue fork
+chain0358	shared	c6	D14: hub_depth interior 39.9 kb at 64.0x (>= 15 kb at about 2x), rescue fork
+chain0378	shared	c0	D14: hub_depth interior 41.6 kb at 52.8x (>= 15 kb at about 2x), rescue fork
+chain0379	shared	c0	D14: hub_depth interior 55.4 kb at 49.7x (>= 15 kb at about 2x), rescue fork; new against the primary build; 2x interior over 55 kb
+chain0391	shared	c2	D14: hub_depth interior 35.4 kb at 58.9x (>= 15 kb at about 2x), rescue fork
+chain0429	shared	c0	D14: hub_depth interior 16.8 kb at 55.5x (>= 15 kb at about 2x), rescue fork
+chain0447	shared	c5	D14: hub_depth interior 16.6 kb at 50.1x (>= 15 kb at about 2x), rescue fork
+chain0020b	shared	c4	D14: hub_depth interior 41.6 kb at 52.1x (>= 15 kb at about 2x), D04 hub core
+chain0454	shared	c0	D13 review of the trial (chr5_h2, 731335at71240 lost from h2): utg000371l, 99 kb. 16_validate/depth.2x_chains.tsv flags it at about 2x over 100 kb when placed once (chr5_h1). The main build rescue called the same chain (chain0448) shared (links to g01 and g02, score ratio 4.37) and placed it on chr5_h1 and chr5_h2; here the rescue called it arbitrary into g02. Shared, as depth says
+chain0310	group	g10	D13 review of the 0.3.11 trial (901984at71240 lost from chr9_h2): utg000441lc, 52 kb, the 1x arm cut off the shared core chain0310b and left unassigned with the gene. The main build carries utg000441l through lc on chr9_h2 (6.14-6.26 Mb) before utg000539l; chr9_h1 continues lb with its own allele utg000243l (33 clean q20 reads at chr9_h1:6984182), so lc is the h2 (g10) arm. Placed beside its core by the curated link in edits/order_links.tsv
+chain0526	group	g06	D13 review of the 0.3.11 trial (chr2 bubble phase): utg000760l, 78 kb, one arm of the bubble between utg000062l/utg000088l and utg000761l. The 0.3.11 rescue called it allele -> g09 after chain0574 went to g06 on a graph tie-break; that layout puts utg000760l after utg000088l, which has no link to it, and leaves the no_span gap chr2_h2:35126979. Graph: chain0092+ (utg000062l) links to chain0526 by 36,136 bp. In g06 with chain0092, as in both 0.3.10 builds (gapless there).
+chain0574	group	g09	D13 review of the 0.3.11 trial (chr2 bubble phase): utg000532l, 30 kb, the other arm of the same bubble. The only link at the chain0093 (utg000088l) end is to chain0574 (150 bp overlap, under the 5 kb order threshold, so the rescue graph call missed it); chain0092 links to both arms. Both 0.3.10 builds place it after utg000088l on chr2_h2, joined by 21 clean q20 reads at identity 0.995 (the D18 audit of the main build). In g09 with chain0093; curated link in order_links.tsv.

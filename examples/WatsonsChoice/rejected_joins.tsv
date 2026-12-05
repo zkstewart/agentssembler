@@ -1,4 +1,4 @@
 #scaffold	left_unitig	right_unitig	reason
-chr8_h1	utg000792l	utg000096l	D18 array_depth: corrected reads_overlap fill inside a tandem array (depth_40kb 3504 vs hap 28); anchors say nothing about array length, reopen gap
-chr8_h2	utg000025l	utg000198l	D18 trim_has_no_copy_in_kept_flank: raw overlap trims 31677 bp of utg000198l; minimap2 asm20 best copy in utg000025l only 31332/32428 (96.6%, ~16 kb repeat period), id_join 0.887, 2 breaks; trim discards real sequence, reject
-chr8_h2	utg000345l	utg000070l	D18 array_depth,length_ratio_off,reads_break_here,low_identity_at_join: corrected fill in tandem array (depth 2884), 130 reads break, id_join 0.52; reopen gap
+chr8_h1	utg000792l	utg000096l	D18 array_depth: corrected reads_overlap fill inside a tandem array (depth_40kb 3517 vs hap ~28); anchors say nothing about array length, reopen gap. Same join and verdict as the main build
+chr8_h2	utg000025l	utg000198l	D18 trim_has_no_copy_in_kept_flank: raw overlap trims 31677 bp of utg000198l (trim identity 0.966, ~16 kb tandem repeat), id_join 0.887, 2 breaks; trim discards real sequence, reject. Same join and verdict as the main build
+chr8_h2	utg000345l	utg000070l	D18 array_depth,length_ratio_off,reads_break_here,low_identity_at_join: corrected fill in tandem array (depth 2877), 130 reads break, id_join 0.52; reopen gap. Same join and verdict as the main build

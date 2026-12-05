@@ -1,0 +1,13 @@
+# D04. Chains to break. Fields split by whitespace; anything after the two fields is ignored.
+# chain position reason
+chain0010	10832564	D04 hub (TRIAL 4.4): left edge of a 2x unique-read core (10.83-10.97 Mb, 52-65x vs 28x arms), freed by splitting utg000126l at 42000/182000; core to be shared at D14
+chain0010	10972564	D04 hub (TRIAL 4.4): right edge of the same core (40x at 10.97 Mb, 31x by 10.98 Mb)
+chain0020	5769129	D04 hub: left edge of the 2x core (same break as the main build's chain0021)
+chain0020	5843116	D04 hub: right edge of the same core (same break as the main build's chain0021)
+chain0180	263135	D04 hub (TRIAL 4.4): left edge of a 2x core (263-303 kb, 49-59x), from the split of utg000337l; main build chain0178
+chain0180	302571	D04 hub (TRIAL 4.4): right edge of that core / left edge of the next (303-436 kb, 48-67x; 39x dip at 310-320 kb)
+chain0180	436377	D04 hub (TRIAL 4.4): right edge of the second core (38x at 440 kb, 25x by 450 kb)
+chain0323	44000	D04 hub (TRIAL 4.4): left edge of a 2x core (44-112 kb, 48-65x), from the split of utg000496l; main build chain0321
+chain0323	112000	D04 hub (TRIAL 4.4): right edge of the same core (42x to 120 kb, 31x by 130 kb)
+chain0310	52218	D04 hub (TRIAL 4.4): left edge of a 2x core (52-107 kb, 50-70x), from a unitig split; main build chain0308
+chain0310	107218	D04 hub (TRIAL 4.4): right edge of the same core (37x at 110 kb, 28x by 120 kb)
