@@ -225,26 +225,72 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             for x in ("12_shared", "10_groups", "edits"): os.makedirs(f"{d}/{x}")
             def w(p, L): open(f"{d}/{p}", "w").write("#header\n" + "".join("\t".join(map(str, r)) + "\n" for r in L))
-            w("12_shared/order.raw.tsv", [("g1", i + 1, c, o) for i, (c, o) in enumerate([("a", "+"), ("b", "+"), ("c", "-"), ("d", "+"), ("e", "+")])]
-              + [("g2", 1, "f", "+"), ("g2", 2, "h", "+"), ("g1", ".", "z", ".")])
-            # run 1 terminal with an outward telomere (skipped), run 2 inner and rejected (alarm), run 3 small, run 4 positive; g2 edited
-            w("12_shared/order_runs.tsv", [("g1", 1, "a+", "a+", 1, 2000000, -5000.0, 0, "no", "no"), ("g1", 2, "b+", "c-", 2, 3000000, -9000.0, 0, "no", "no"),
-                                           ("g1", 3, "d+", "d+", 1, 500000, -9000.0, 0, "no", "no"), ("g1", 4, "e+", "e+", 1, 2000000, 500.0, 0, "no", "no"),
-                                           ("g2", 1, "f+", "f+", 1, 2000000, 100.0, 0, "no", "no"), ("g2", 2, "h+", "h+", 1, 2000000, -3000.0, 0, "no", "no")])
-            w("12_shared/telomeres.tsv", [("a", 0, 0, 0, "T-")])
-            w("10_groups/groups.rescued.tsv", [("b", 1, "c0", "g1", "weak"), ("q", 1, "c0", "unassigned", "none")])
+            def order(p, G): w(p, [(g, i + 1, c[:-1], c[-1], 1000000) for g, cs in G for i, c in enumerate(cs)] + [("g1", ".", "z", ".", 5)])
+            G = [("g1", ["a+", "b+", "c-", "d+", "e+"]), ("g2", ["f+", "h+"]), ("g3", ["p+", "q-"]), ("g4", ["s+", "t+", "u+"])]
+            order("12_shared/order.raw.tsv", G)
+            def run(g, k, a, b, bp, llr): return (g, k, a, b, 1, bp, llr, 0, "yes", "no")
+            w("12_shared/order_runs.tsv", [
+                run("g1", 1, "a+", "a+", 2000000, -5000.0),   # first run, telomere at its outer (left) end: skipped
+                run("g1", 2, "b+", "c-", 3000000, -9000.0),   # inner, rejected: alarm
+                run("g1", 3, "d+", "d+", 500000, -9000.0),    # under 1 Mb
+                run("g1", 4, "e+", "e+", 2000000, 500.0),     # positive
+                run("g2", 1, "f+", "f+", 2000000, 100.0), run("g2", 2, "h+", "h+", 2000000, -3000.0),   # flipped by an order edit: line
+                run("g3", 1, "p+", "p+", 2000000, -3000.0),   # first run, telomere facing inward: alarm
+                run("g3", 2, "q-", "q-", 2000000, -3000.0),   # last run, "-": its outer (right) end is the chain's start: skipped
+                run("g4", 1, "s+", "s+", 2000000, 100.0), run("g4", 2, "t+", "t+", 2000000, -3000.0), run("g4", 3, "u+", "u+", 2000000, 100.0)])
+            w("12_shared/telomeres.tsv", [("a", 0, 0, 0, "T-"), ("p", 0, 0, 0, "-T"), ("q", 0, 0, 0, "T-")])
+            w("10_groups/groups.rescued.tsv", [("b", 1, "c0", "g1", "hic"), ("c", 1, "c0", "g9", "allele"), ("d", 1, "c0", "g1", "allele")])
             w("12_shared/chain_stats.tsv", [("b", 1, 12.0)])
-            w("12_shared/order_links.tsv", [("a+", "c+"), ("a+", "b-"), ("c-", "z+")])
-            w("edits/order_edits.tsv", [(".", "order", "g2", "h+,f+", ".", "test")])
+            # b+|c+ holds the run together; a+ -> c+ is held by b+ inside the run; e- -> c- ends at the Hi-C gap c-|d-; z is unplaced
+            w("12_shared/order_links.tsv", [("b+", "c+"), ("a+", "c+"), ("e-", "c-"), ("c-", "z+")])
+            w("edits/order_edits.tsv", [(".", "order", "g2", "h-,f+", ".", "x"), (".", "order", "g4", "u+,t+,s+", ".", "y")])
+            order("12_shared/order.tsv", [("g1", G[0][1]), ("g2", ["h-", "f+"]), ("g3", G[2][1]), ("g4", ["u+", "t+", "s+"])])
             out, al = report.run_orientation_alarms(d)
-            self.assertEqual(len(al), 1, al)
-            self.assertIn("g1 run 2 (b+..c-, 3.0 Mb)", al[0]); self.assertIn("by 9,000", al[0]); self.assertIn("b (weak)", al[0])
-            self.assertIn("a+ -> c+ not honoured, c+ faces b+ (b: rescue call weak, 12.0 unique pairs/Mb)", al[0])
-            self.assertNotIn("b-", al[0].split("links across its ends")[1]); self.assertNotIn("z+", al[0])   # honoured, or outside the group
-            self.assertTrue(len(out) == 1 and "g2 run 2" in out[0] and "order edit" in out[0], out)
-            # with no telomere, the terminal run fires too; without the runs table, nothing
-            os.remove(f"{d}/12_shared/telomeres.tsv"); self.assertEqual(len(report.run_orientation_alarms(d)[1]), 2)
+            self.assertEqual(sorted(x.split(" (")[0] for x in al), ["Run orientation: g1 run 2", "Run orientation: g3 run 1", "Run orientation: g4 run 2"], al)
+            a1 = al[[i for i, x in enumerate(al) if "g1 run 2" in x][0]]
+            self.assertIn("(b+..c-, 3.0 Mb)", a1); self.assertIn("by 9,000", a1); self.assertIn("rescued chains in it: b (hic).", a1.replace(";", "."))
+            self.assertIn("a+ -> c+ not honoured, c+ faces b+ (b: rescue call hic, 12.0 unique pairs/Mb)", a1)
+            self.assertIn("e- -> c- not honoured, c- at a Hi-C-only gap", a1)
+            self.assertNotIn("d:", a1); self.assertNotIn("z+", a1); self.assertNotIn("c (allele)", a1)   # a call for another group is not this one
+            self.assertEqual([x.split(" (")[0] for x in out], ["Run orientation, g2 run 2"], out); self.assertIn("flips it against", out[0])
+            # g4's edit reverses the whole group, which leaves run 2 as it was against the rest: still an alarm (checked above)
+            # without order.tsv an edited group's run is a line; with no telomeres the terminal runs fire; without the runs table, nothing
+            os.remove(f"{d}/12_shared/order.tsv"); out, al = report.run_orientation_alarms(d)
+            self.assertEqual(len(out), 2, out); self.assertTrue(all("check that it addresses" in x for x in out))
+            os.remove(f"{d}/12_shared/telomeres.tsv"); self.assertEqual(len(report.run_orientation_alarms(d)[1]), 4)
             os.remove(f"{d}/12_shared/order_runs.tsv"); self.assertEqual(report.run_orientation_alarms(d), ([], []))
+    def test_run_contrib_matches_runs_table(self):
+        # scripts/review/run_contrib.py re-implements hic_order.py's run scoring: its total must equal order_runs.tsv, with subsampling
+        # (over 3,000 pairs for one chain pair) and a projected pairs file
+        with tempfile.TemporaryDirectory() as d:
+            S = f"{d}/12_shared"; os.makedirs(f"{S}/by_chrom")
+            L = {"a1": 1_000_000, "a2": 1_200_000, "a3": 900_000, "a4": 1_100_000}
+            open(f"{S}/chains.fasta.fai", "w").writelines(f"{c}\t{n}\n" for c, n in L.items())
+            open(f"{S}/by_chrom/c1.groups.tsv", "w").writelines(f"{c}\t{n}\tgA\n" for c, n in L.items())
+            open(f"{S}/order.raw.tsv", "w").write("#group\trank\tchain\torientation\ngA\t1\ta1\t+\ngA\t2\ta2\t+\ngA\t3\ta3\t+\ngA\t4\ta4\t+\n")
+            open(f"{S}/links", "w").write("a1+\ta2-\t1\na3+\ta4-\t1\n")
+            open(f"{S}/chain_stats.tsv", "w").write("#chain\tlength\twithin_per_mb\n" + "".join(f"{c}\t{n}\t{50 if c == 'a3' else 1000}\n" for c, n in L.items()))
+            g = np.random.default_rng(7)
+            with gzip.open(f"{S}/pairs.tsv.gz", "wt") as fh:
+                for c, n in L.items():
+                    for _ in range(400): u = int(g.integers(0, n)); fh.write(f"{c}\t{u}\t{c}\t{min(n - 1, u + int(g.exponential(50000)))}\n")
+                for _ in range(3500): fh.write(f"a2\t{int(g.integers(900_000, 1_200_000))}\ta3\t{int(g.integers(0, 300_000))}\n")
+                for _ in range(300): fh.write(f"a4\t{int(g.integers(0, 200_000))}\ta1\t{int(g.integers(800_000, 1_000_000))}\n")
+            with gzip.open(f"{S}/pairs.rescue_order.tsv.gz", "wt") as fh:
+                for _ in range(500): fh.write(f"a2\t{int(g.integers(1_000_000, 1_200_000))}\ta4\t{int(g.integers(0, 200_000))}\n")
+            P = f"{S}/pairs.tsv.gz,{S}/pairs.rescue_order.tsv.gz"
+            r = run("hic_order.py", f"{S}/by_chrom/c1.groups.tsv", P, f"{S}/chains.fasta.fai", "-", "--decayOut", f"{S}/by_chrom/decay.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            r = run("hic_order.py", f"{S}/by_chrom/c1.groups.tsv", P, f"{S}/chains.fasta.fai", f"{d}/o", "--decayIn", f"{S}/by_chrom/decay.tsv", "--orderIn", f"{S}/order.raw.tsv",
+                    "--endLinks", f"{S}/links", "--linkBonus", "20000", "--runsOut", f"{S}/order_runs.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            want = {l.split("\t")[1]: float(l.split("\t")[6]) for l in open(f"{S}/order_runs.tsv") if l[0] != "#"}
+            self.assertEqual(sorted(want), ["1", "2"])
+            r = run("review/run_contrib.py", d, "300", "gA:1", "gA:2"); self.assertEqual(r.returncode, 0, r.stderr)
+            got = {m.group(1): float(m.group(2)) for m in re.finditer(r"## gA run (\d+):.*; recomputed (-?[\d.]+)", r.stdout)}
+            self.assertEqual(sorted(got), ["1", "2"], r.stdout)
+            for k in want: self.assertAlmostEqual(got[k], want[k], delta=0.06, msg=r.stdout)
+            self.assertTrue(any(abs(v) > 1 for v in want.values()), want)
+            self.assertIn("projected/", r.stdout); self.assertIn("/low", r.stdout)
+            self.assertNotEqual(run("review/run_contrib.py", d, "300", "gA:9").returncode, 0)
     def test_shared_dosage(self):
         # Two chromosomes of four haplotypes. s is at 2x with Hi-C to a1 and a3; t is at 2x with graph links to a2 and a4; u is at 4x.
         with tempfile.TemporaryDirectory() as d:

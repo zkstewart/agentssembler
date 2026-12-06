@@ -9,7 +9,7 @@ measured (pairs.tsv.gz, unique) or projected (pairs.rescue_order.tsv.gz, allele-
 informative or low-information (either chain's within-chain density under min_within, from reports/06_evidence.md).
 delta = built - flipped: negative favours the flip. Rows are sorted most negative first.
 
-Read it with D09, "Runs Hi-C would flip": a value carried by unique pairs across informative chains is direct evidence; one carried by
+Read it with D09, "Runs Hi-C would flip": a negative value carried by measured (unique) pairs is direct evidence; one carried by
 projected pairs at a few rescued chains is a lead, and project_rescued.py keeps a pair only if it touches a rescued chain, so compare
 like with like (the same partners for every chain) before trusting a contrast between rescued and other chains.
 Usage: run_contrib.py WORK MIN_WITHIN group:run [group:run ...]'''
@@ -36,6 +36,8 @@ for l in open(f"{D}/order.raw.tsv"):
     r = l.rstrip("\n").split("\t")
     if l[0] != "#" and r[1] != ".": order[r[0]].append((r[2], r[3]))
 fl = {"+": "-", "-": "+"}
+bad = [t for t in targets if t.count(":") != 1 or tuple(t.split(":")) not in runs or t.split(":")[0] not in gfile]
+if bad: sys.exit(f"not a group:run in 12_shared/order_runs.tsv and by_chrom/c*.groups.tsv: {', '.join(bad)}")
 for gf in sorted({gfile[g] for g in want}):
     of = {}
     for l in open(gf):
@@ -84,7 +86,7 @@ for gf in sorted({gfile[g] for g in want}):
         for d, (i, j, fi), m in rows:
             key = (("measured", "projected")[fi], "low" if (i in low or j in low) else "informative"); by[key] += d; n[key] += m
         print("# by class: " + ", ".join(f"{c}/{x} {v:+,.1f} ({n[(c, x)]} pairs)" for (c, x), v in sorted(by.items())))
-        if rows and rows[0][0] < 0: print(f"# largest row: {rows[0][0]:+,.1f} = {rows[0][0] / tot:.0%} of the total" if tot else "")
+        if rows and rows[0][0] < 0 and tot < 0: print(f"# largest row: {rows[0][0]:+,.1f} = {rows[0][0] / tot:.0%} of the total")
         print("chain_in_run\tchain_outside\tclass\tlow_information\tpairs\tdelta_built_minus_flipped\tshare_of_total")
         for d, (i, j, fi), m in rows:
             ci, co = (i, j) if i in inside else (j, i)

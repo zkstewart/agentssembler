@@ -20,19 +20,12 @@ The user's decisions, so that nobody re-proposes them as next steps:
 | Homolog blocks from split alignments | Inversions inside one long homolog alignment found without a reference | Low |
 | Tails that leave a fork inside a chain, or pass through a unitig in no chain | Telomeric arms at bare scaffold ends | Medium |
 | A rescued chain placed by Hi-C alone holding a link end, checked by re-scoring without it | Runs locked backwards by a copy's graph link (14Q044 chr4) found before D13 | Low |
-| Run orientation values that keep the telomere bonus | Terminal runs checked too, not skipped | Low |
 
 ### A rescued chain placed by Hi-C alone holding a link end
 
 On 14Q044 chr4 (2026-12), chain0118, rescued into g14 by Hi-C alone (call `hic`, ratio 2.85 to the next group) and near-identical to chain0115 over 450 kb, held a bridge to chain0110's end; the search kept a 13 Mb run backwards around it. Moving it to g13 (and chain0115 to g14) let the unchanged search find the right g14 order. The run-orientation alarm (D09) now names such a chain, but nothing tests it.
 
 **Test:** for each run alarm whose unhonoured link is held by a rescued chain, re-run the group's search without that chain, and count orders fixed against orders changed where the alarm did not fire, on 14Q044, WatsonsChoice and 17Q015.
-
-### Run orientation values that keep the telomere bonus
-
-`run_llrs` in `hic_order.py` scores a run flipped in place with Hi-C alone, so a terminal run whose telomere would face inward after the flip reads as rejected (WatsonsChoice g08 run 2, −7,519). The alarm skips such runs. Scoring the flip under the full objective (telomere bonus and links) would check them too.
-
-**Test:** compute both values on the builds above; keep it only if a terminal run is found wrong that the skip hides.
 
 ### Reads under 5 kb, and local assembly at gaps
 
@@ -83,7 +76,6 @@ Low priority; nothing changes results ([RECORD](RECORD.md#hg002-2026-12)).
 | Change | Where | What to compare |
 |---|---|---|
 | **`shared-pairs` branch**: rescued pairs shared by two alleles go to one group by a stable hash, not always to the first | `make_shared_copies.py`, `project_rescued.py` (branch only) | Orders of shared and rescued chains; Hi-C gaps; `hic_score` |
-| **Run-orientation alarm** (branch `runs-orientation-alarm`): runs of 1 Mb or more with `hic_orientation_llr` below −2,000, terminal telomeric runs skipped | `report.py` | Alarms on 14Q044 (chr4 both haplotypes, chr9); none on WatsonsChoice (g08 run 2 skipped as telomeric) or 17Q015 Trial 4 (g16 run 3, an accepted proposal, reported); count on other builds, and whether each is right |
 | **Allele blocks clamped to a trimmed overlap**: today a block running into one is dropped | `allele_table.py` | Allele pairs, conflicts in grouping, groups |
 | **Ordering search**: the cost of `climb()`, how the link bonus scales, and when low-information chains join the backbone | `hic_order.py` | Orders (D09), orientation LLRs, time per chromosome |
 | **Read filling**: sturdier cut points, trimming with several components, faster all-vs-all, excision in collapsed builds | `readfill.py` | Gaps filled, fill audits (D11, D18), validation |
@@ -99,6 +91,7 @@ Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto
 ## Open questions
 
 - **A count-based Hi-C likelihood for ordering.** `hic_order.py` scores only the pairs present, so a shorter order always scores better whether or not the pair counts fit adjacency. On 17Q015 chr2 this made the wrong order look 722 and 220 better than the right one. An expected-count term (with a background) would remove the bias at its source; it changes every order, so it needs the regression builds of "Waiting for a regression build".
+- **Is the run-orientation alarm's threshold right?** The report alarms on runs of 1 Mb or more with `hic_orientation_llr` below −2,000 ([D09](decisions/D09_order.md), "Runs Hi-C would flip"). It was fitted to 14Q044, where it caught chr4 (both haplotypes) and chr9, and the values scale with pair depth: 14Q044 chr6_h1 g17 run 4, kept as built, is at −1,141. On WatsonsChoice and 17Q015 Trial 4 nothing alarms. A cut per Mb, or relative to the library's within-chain density, may travel better; count alarms, and whether each is right, on each new build.
 - **Is `--maxInformative 0.25` right?** Stage 3 never moves a run with 25% or more of its bp in unique informative chains. The value was chosen, not fitted: the runs it moved on 17Q015 have 0-10%, the synthetic inversions it must protect 100%, and 0.25 and 0.5 gave identical results on both genomes tested. A genome with a real blind-run case between those will set it.
 - **Why did chr2's 2x depth windows halve after the reorder?** In 17Q015 Trial 4, 2x windows fell from 62 to 27 on chr2 (33 to 16 on h1, 29 to 11 on h2), identical elsewhere, and shared sequence on chr2_h2 rose from 2.28 to 2.63 Mb. Not explained; possibly shared copies trimmed differently at the new adjacencies. If misorders raise 2x depth, depth could flag them.
 - **Are a gap locus's own reads rare, or do they go to a cleaner sibling copy?** See "Why reads stop at gaps" in [RECORD](RECORD.md).
