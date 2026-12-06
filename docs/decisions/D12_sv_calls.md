@@ -26,6 +26,8 @@ A breakpoint inside one unitig has read-level support from the assembler. At a H
 
 **An opposite direction between homologs with flat Hi-C and no reads is undetermined, not an inversion.** WatsonsChoice chr5 chains 0275 and 0350 (first build) are the example. On the 0.3.10 rebuild, the last 0.49 Mb of chr1_h2 is inverted against chr1_h1. It ends at an open scaffold end with 0 reads at the breakpoint and 0 Hi-C pairs in its outer flank (36 on h1): graded undetermined.
 
+**A block inverted the same way in both haplotypes** against the reference, with its junctions on Hi-C alone, is an order question before it is an SV: read the report's run-orientation alarm and D09 ("Runs Hi-C would flip"). The homologs agree with each other, so step 3 cannot see it.
+
 **After rebuilding an adopted build,** expect more than the gaps to change ([RECORD](../RECORD.md), "What rebuilding with connectors changed"):
 
 - A block between Hi-C-only gaps can change orientation once a graph join sets it. Re-test every SV call touching such a block; two WatsonsChoice calls were withdrawn this way.

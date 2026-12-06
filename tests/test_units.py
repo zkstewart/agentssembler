@@ -220,6 +220,31 @@ class T(unittest.TestCase):
             # above ploidy 2: sets short of haplotypes
             open(f"{d}/10_groups/hic_group.log", "w").write("# set c0: 30.0 + 29.0 Mb, allelic 20.0 Mb in its weakest pair; next best for any member 0.5 Mb; WARNING: 2 of 3 haplotypes\n")
             al = report.grouping_log_alarms(d, 27); self.assertTrue(len(al) == 1 and "c0 (2 of 3)" in al[0], al)
+    def test_run_orientation_alarms(self):
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            for x in ("12_shared", "10_groups", "edits"): os.makedirs(f"{d}/{x}")
+            def w(p, L): open(f"{d}/{p}", "w").write("#header\n" + "".join("\t".join(map(str, r)) + "\n" for r in L))
+            w("12_shared/order.raw.tsv", [("g1", i + 1, c, o) for i, (c, o) in enumerate([("a", "+"), ("b", "+"), ("c", "-"), ("d", "+"), ("e", "+")])]
+              + [("g2", 1, "f", "+"), ("g2", 2, "h", "+"), ("g1", ".", "z", ".")])
+            # run 1 terminal with an outward telomere (skipped), run 2 inner and rejected (alarm), run 3 small, run 4 positive; g2 edited
+            w("12_shared/order_runs.tsv", [("g1", 1, "a+", "a+", 1, 2000000, -5000.0, 0, "no", "no"), ("g1", 2, "b+", "c-", 2, 3000000, -9000.0, 0, "no", "no"),
+                                           ("g1", 3, "d+", "d+", 1, 500000, -9000.0, 0, "no", "no"), ("g1", 4, "e+", "e+", 1, 2000000, 500.0, 0, "no", "no"),
+                                           ("g2", 1, "f+", "f+", 1, 2000000, 100.0, 0, "no", "no"), ("g2", 2, "h+", "h+", 1, 2000000, -3000.0, 0, "no", "no")])
+            w("12_shared/telomeres.tsv", [("a", 0, 0, 0, "T-")])
+            w("10_groups/groups.rescued.tsv", [("b", 1, "c0", "g1", "weak"), ("q", 1, "c0", "unassigned", "none")])
+            w("12_shared/chain_stats.tsv", [("b", 1, 12.0)])
+            w("12_shared/order_links.tsv", [("a+", "c+"), ("a+", "b-"), ("c-", "z+")])
+            w("edits/order_edits.tsv", [(".", "order", "g2", "h+,f+", ".", "test")])
+            out, al = report.run_orientation_alarms(d)
+            self.assertEqual(len(al), 1, al)
+            self.assertIn("g1 run 2 (b+..c-, 3.0 Mb)", al[0]); self.assertIn("by 9,000", al[0]); self.assertIn("b (weak)", al[0])
+            self.assertIn("a+ -> c+ not honoured, c+ faces b+ (b: rescue call weak, 12.0 unique pairs/Mb)", al[0])
+            self.assertNotIn("b-", al[0].split("links across its ends")[1]); self.assertNotIn("z+", al[0])   # honoured, or outside the group
+            self.assertTrue(len(out) == 1 and "g2 run 2" in out[0] and "order edit" in out[0], out)
+            # with no telomere, the terminal run fires too; without the runs table, nothing
+            os.remove(f"{d}/12_shared/telomeres.tsv"); self.assertEqual(len(report.run_orientation_alarms(d)[1]), 2)
+            os.remove(f"{d}/12_shared/order_runs.tsv"); self.assertEqual(report.run_orientation_alarms(d), ([], []))
     def test_shared_dosage(self):
         # Two chromosomes of four haplotypes. s is at 2x with Hi-C to a1 and a3; t is at 2x with graph links to a2 and a4; u is at 4x.
         with tempfile.TemporaryDirectory() as d:

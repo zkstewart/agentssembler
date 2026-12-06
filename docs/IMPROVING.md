@@ -19,6 +19,20 @@ The user's decisions, so that nobody re-proposes them as next steps:
 | hifiasm's `r_utg` graph at gap ends | A few more closures | Low |
 | Homolog blocks from split alignments | Inversions inside one long homolog alignment found without a reference | Low |
 | Tails that leave a fork inside a chain, or pass through a unitig in no chain | Telomeric arms at bare scaffold ends | Medium |
+| A rescued chain placed by Hi-C alone holding a link end, checked by re-scoring without it | Runs locked backwards by a copy's graph link (14Q044 chr4) found before D13 | Low |
+| Run orientation values that keep the telomere bonus | Terminal runs checked too, not skipped | Low |
+
+### A rescued chain placed by Hi-C alone holding a link end
+
+On 14Q044 chr4 (2026-12), chain0118, rescued into g14 by Hi-C alone (call `hic`, ratio 2.85 to the next group) and near-identical to chain0115 over 450 kb, held a bridge to chain0110's end; the search kept a 13 Mb run backwards around it. Moving it to g13 (and chain0115 to g14) let the unchanged search find the right g14 order. The run-orientation alarm (D09) now names such a chain, but nothing tests it.
+
+**Test:** for each run alarm whose unhonoured link is held by a rescued chain, re-run the group's search without that chain, and count orders fixed against orders changed where the alarm did not fire, on 14Q044, WatsonsChoice and 17Q015.
+
+### Run orientation values that keep the telomere bonus
+
+`run_llrs` in `hic_order.py` scores a run flipped in place with Hi-C alone, so a terminal run whose telomere would face inward after the flip reads as rejected (WatsonsChoice g08 run 2, −7,519). The alarm skips such runs. Scoring the flip under the full objective (telomere bonus and links) would check them too.
+
+**Test:** compute both values on the builds above; keep it only if a terminal run is found wrong that the skip hides.
 
 ### Reads under 5 kb, and local assembly at gaps
 
@@ -69,6 +83,7 @@ Low priority; nothing changes results ([RECORD](RECORD.md#hg002-2026-12)).
 | Change | Where | What to compare |
 |---|---|---|
 | **`shared-pairs` branch**: rescued pairs shared by two alleles go to one group by a stable hash, not always to the first | `make_shared_copies.py`, `project_rescued.py` (branch only) | Orders of shared and rescued chains; Hi-C gaps; `hic_score` |
+| **Run-orientation alarm** (branch `runs-orientation-alarm`): runs of 1 Mb or more with `hic_orientation_llr` below −2,000, terminal telomeric runs skipped | `report.py` | Alarms on 14Q044 (chr4 both haplotypes, chr9); none on WatsonsChoice (g08 run 2 skipped as telomeric) or 17Q015 Trial 4 (g16 run 3, an accepted proposal, reported); count on other builds, and whether each is right |
 | **Allele blocks clamped to a trimmed overlap**: today a block running into one is dropped | `allele_table.py` | Allele pairs, conflicts in grouping, groups |
 | **Ordering search**: the cost of `climb()`, how the link bonus scales, and when low-information chains join the backbone | `hic_order.py` | Orders (D09), orientation LLRs, time per chromosome |
 | **Read filling**: sturdier cut points, trimming with several components, faster all-vs-all, excision in collapsed builds | `readfill.py` | Gaps filled, fill audits (D11, D18), validation |
