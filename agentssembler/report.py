@@ -279,6 +279,64 @@ def inward_telomeres(order, tel):
             if left == "T" and k > 0: out.append((g, ch + o, k))
             if right == "T" and k < len(v) - 1: out.append((g, ch + o, len(v) - 1 - k))
     return out
+RUN_MIN_BP, RUN_MAX_LLR = 1_000_000, -2000.0   # fitted to one citrus build (14Q044); the values scale with pair depth (D09)
+def run_orientation_alarms(w, minBp=RUN_MIN_BP, maxLLR=RUN_MAX_LLR):
+    """Runs whose hic_orientation_llr (12_shared/order_runs.tsv, for the search's order.raw.tsv) says Hi-C alone prefers them flipped in
+    place: a lead to check at D09 ("Runs Hi-C would flip"), not proof. Terminal runs with an outward telomere are skipped (the value leaves
+    out the telomere bonus); a run an order edit has flipped against the rest of its group is reported, not alarmed. Returns (lines, alarms)."""
+    R = [r for r in rows(f"{w}/12_shared/order_runs.tsv") if len(r) >= 8]
+    if not R: return [], []
+    def order(p):
+        O = collections.defaultdict(list)
+        for r in rows(p):
+            if len(r) >= 4 and r[1] != ".": O[r[0]].append((r[2], r[3], int(r[4]) if len(r) > 4 and r[4].isdigit() else 1))
+        return O
+    O, F = order(f"{w}/12_shared/order.raw.tsv"), order(f"{w}/12_shared/order.tsv")
+    T = {r[0]: r[4] for r in rows(f"{w}/12_shared/telomeres.tsv") if len(r) > 4}
+    call = {(r[0], r[3]): r[4] for r in rows(f"{w}/10_groups/groups.rescued.tsv") if len(r) > 4}   # a call holds only in the group it placed
+    dens = {r[0]: r[2] for r in rows(f"{w}/12_shared/chain_stats.tsv") if len(r) > 2}
+    edited = {r[2] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 5 and r[1] == "order"}
+    links = [(r[0], r[1]) for r in rows(f"{w}/12_shared/order_links.tsv") if len(r) > 1]
+    fl = {"+": "-", "-": "+"}
+    def telomeric(ch, o, side):   # is the left ("L") or right ("R") end of chain ch, as oriented, telomeric?
+        t = T.get(ch, "--")
+        if len(t) < 2: return False
+        return ((t[0], t[1]) if o == "+" else (t[1], t[0]))[0 if side == "L" else 1] == "T"
+    def flipped(g, inside):   # does order.tsv flip the run against the rest of the group (bp-weighted)? None if it splits the run
+        fo = {c: o for c, o, _ in F.get(g, [])}
+        def same(cs):
+            v = [(fo[c] == o, n) for c, o, n in cs if c in fo]
+            return None if not v else sum(n for x, n in v if x) * 2 > sum(n for _, n in v)
+        ins = {fo.get(c) == o for c, o, _ in O[g] if c in inside and c in fo}
+        if len(ins) != 1: return None
+        rest = same([x for x in O[g] if x[0] not in inside])
+        return rest is not None and rest != ins.pop()
+    out, al = [], []
+    for r in R:
+        g, first, lastc, bp, llr = r[0], r[2], r[3], int(r[5]), float(r[6])
+        if bp < minBp or llr >= maxLLR: continue
+        names = [c + o for c, o, _ in O.get(g, [])]
+        if first not in names or lastc not in names or names.index(first) > names.index(lastc): continue
+        ia, ib = names.index(first), names.index(lastc); run = O[g][ia:ib + 1]
+        if (ia == 0 and telomeric(*run[0][:2], "L")) or (ib == len(names) - 1 and telomeric(*run[-1][:2], "R")): continue
+        inside = {c for c, _, _ in run}; ingroup = {c for c, _, _ in O[g]}; faces = {}   # chain end -> the chain end it faces in the order
+        for (x, ox, _), (y, oy, _) in zip(O[g], O[g][1:]): faces[x + ox] = y + fl[oy]; faces[y + fl[oy]] = x + ox
+        cross = []
+        for e1, e2 in links:   # same-group links rewarded by the search, one end inside the run and one outside, not honoured
+            if (e1[:-1] in inside) == (e2[:-1] in inside) or not {e1[:-1], e2[:-1]} <= ingroup or faces.get(e1) == e2: continue
+            ein, eout = (e1, e2) if e1[:-1] in inside else (e2, e1); h = faces.get(ein)
+            if h and h[:-1] in inside:   # a graph link inside the run holds the end
+                c = h[:-1]; why = f" ({c}: rescue call {call[(c, g)]}, {dens.get(c, '?')} unique pairs/Mb)" if (c, g) in call else ""
+                cross.append(f"{eout} -> {ein} not honoured, {ein} faces {h}{why}")
+            else: cross.append(f"{eout} -> {ein} not honoured, {ein} at a Hi-C-only gap")
+        res = [f"{c} ({call[(c, g)]})" for c, _, _ in run if (c, g) in call]
+        what = (f"{g} run {r[1]} ({first}..{lastc}, {bp / 1e6:.1f} Mb): Hi-C alone prefers it flipped in place by {-llr:,.0f} (12_shared/order_runs.tsv)"
+                + (f"; allele-rescued chains in it: {', '.join(res)}" if res else "") + (f"; links across its ends: {'; '.join(cross)}" if cross else "") + ".")
+        fx = flipped(g, inside) if g in edited else False
+        if fx is not False: out.append(f"Run orientation, {what} An order edit for {g} " + ("flips it against the rest of the group." if fx else "splits it, or order.tsv is missing: check that it addresses this run."))
+        else: al.append(f"Run orientation: {what} Its junctions to the rest of the group rest on Hi-C alone. Split the value by pair class "
+                        "(scripts/review/run_contrib.py) and confirm it with evidence other than projected pairs before editing the order (D09, 'Runs Hi-C would flip').")
+    return out, al
 def r_order(w, c, s):
     out = []; al = []
     tel = f"{w}/12_shared/telomeres.tsv"
@@ -329,7 +387,8 @@ def r_order(w, c, s):
         if imp: al.append(f"Random restarts found better orders than the first search in {', '.join(imp)}: the search has local optima there, so the order may still be one. "
                           "Read those groups' orientation_llr and position_llr (by_chrom/cN.order.tsv) before trusting junctions with small values (D09).")
     o3, a3 = stage3_report(w)
-    return out + o3, al + a3
+    ro, ra = run_orientation_alarms(w)
+    return out + o3 + ro, al + a3 + ra
 def stage3_report(w):
     """stage 3 of hic_order.py (D09): proposals from the homologs where Hi-C is blind, and junctions a homolog contradicts"""
     out = []; al = []; st = f"{w}/12_shared/order_stage3.txt"
