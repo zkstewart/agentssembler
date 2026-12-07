@@ -32,7 +32,7 @@
 #   pieces.hpc_runcount.gfa           first, superseded attempt (HPC overlaps converted by homopolymer-run counting,
 #                                     which kept only 12 links); retained for the record, not used
 #
-# Expected for HG002 (Verkko trio assembly of the HPRC HG002 data release used here)
+# Expected for HG002 (the T2T Consortium's working Verkko trio assembly of 2022-08-12, used here)
 #   2,043 contigs; 15 scfmap gaps in 13 contigs (11 split in two, 2 in three) -> 2,058 pieces, 6,061 Mb (21 Mb of N removed)
 #   2,515 candidate piece-end pairs -> 1,564 kept dovetails (3,128 L lines), overlaps 1.5-168 kb, median 29 kb
 #
