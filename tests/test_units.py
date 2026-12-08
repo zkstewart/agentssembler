@@ -1467,15 +1467,71 @@ class T(unittest.TestCase):
                 S[wt] = float([l for l in open(f"{d}/s.tsv") if l[0] != "#"][0].split("\t")[5])
             self.assertAlmostEqual(S["0.5"], 0.5 * S["1"], delta=0.1); self.assertLess(S["1"], -100)
     def test_order_crosscheck(self):
-        # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (worse: no row)
+        # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (disagrees: no row, its junctions listed)
         with tempfile.TemporaryDirectory() as d:
             open(f"{d}/c.tsv", "w").write("#h\ng1\t2\t2\tyes\t1\t1\t.\t.\t.\t.\ng2\t2\t2\tyes\t1\t0\ta+/b-\t.\t.\t.\n")
             open(f"{d}/s.tsv", "w").write("#h\nraw\tg1\t2\t-100.0\t0.0\t-100.0\nedited\tg1\t2\t-50.0\t0.0\t-50.0\nraw\tg2\t2\t-10.0\t20000.0\t-20010.0\nedited\tg2\t2\t-90.0\t0.0\t-90.0\n")
             row = lambda g, k, c, o: f"{g}\t{k}\t{c}\t{o}\t1\t1\t0\t0\tno\n"
             open(f"{d}/x.tsv", "w").write("#h\n" + row("g1", 1, "b", "+") + row("g1", 2, "a", "-") + row("g1", ".", "z", "+") + row("g2", 1, "a", "+") + row("g2", 2, "b", "-"))
-            r = run("review/order_crosscheck.py", f"{d}/c.tsv", f"{d}/s.tsv", f"{d}/x.tsv", f"{d}/o"); self.assertEqual(r.returncode, 0, r.stderr)
-            V = {l.split("\t")[0]: l.split("\t")[1:3] for l in open(f"{d}/o.tsv") if l[0] != "#"}
-            self.assertEqual(V, {"g1": ["better", "50.0"], "g2": ["worse", "-80.0"]})
+            # the real order: g1 is the cross-check's read the other way (no junction changed); g2 has c between a and b
+            open(f"{d}/r.tsv", "w").write("#h\n" + row("g1", 1, "a", "+") + row("g1", 2, "b", "-") + row("g2", 1, "a", "+") + row("g2", 2, "c", "+") + row("g2", 3, "b", "-"))
+            r = run("review/order_crosscheck.py", f"{d}/c.tsv", f"{d}/s.tsv", f"{d}/x.tsv", f"{d}/o", f"{d}/r.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            V = {l.split("\t")[0]: l.rstrip("\n").split("\t")[1:3] + l.rstrip("\n").split("\t")[8:] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            self.assertEqual(V, {"g1": ["better", "50.0", "."], "g2": ["disagrees", "-80.0", "a+|c-,c+|b+"]})
             E = [l.split("\t") for l in open(f"{d}/o.edits.tsv") if l[0] != "#"]
             self.assertEqual([(e[1], e[2], e[3]) for e in E], [("order", "g1", "b+,a-")])
+    def test_refine_chroms_guard_and_noop(self):
+        # --refineChroms needs --hapFirst; with no suspect group (every group near the median, every chromosome paired) the groups are
+        # exactly those without it, and the log says nothing ran. The suspect line is printed either way, for the D05 alarm.
+        with tempfile.TemporaryDirectory() as d:
+            N = [f"{c}{i}" for c in "ab" for i in (1, 2)]
+            open(f"{d}/fai", "w").write("".join(f"{n}\t2000000\t0\t0\t0\n" for n in N))
+            open(f"{d}/links", "w").write("".join(f"{n}\t.\t1000\n" for n in N) + "a1\tb1\t1\n")
+            open(f"{d}/al", "w").write("a1\ta2\t1500000\t1500000\t0.01\t3\nb1\tb2\t1500000\t1500000\t0.01\t3\n")
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "2", "--ploidy", "2", "--refineChroms"); self.assertNotEqual(r.returncode, 0)
+            self.assertIn("--hapFirst", r.stderr)
+            out = {}
+            for x in ((), ("--refineChroms",)):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "2", "--ploidy", "2", "--hapFirst", *x); self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("# suspect groups (over 1.6 x the median 2.0 Mb, or unpaired): none", r.stdout); out[x] = open(f"{d}/o.tsv").read()
+            self.assertIn("# refine chroms: no suspect group", r.stdout)
+            self.assertEqual(out[()], out[("--refineChroms",)])
+    def test_refine_chroms_alarm(self):
+        # The 07 report names refine_chroms when hic_group.log has suspect groups and refinement did not run, and reports the run when it did
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/10_groups"); f = f"{d}/10_groups/hic_group.log"
+            sus = "# suspect groups (over 1.6 x the median 18.3 Mb, or unpaired): c0 74.0 Mb, c8 27.3 Mb; merge-score ratio at the target 1.02\n"
+            open(f, "w").write(sus + "# WARNING: unpaired group of 27.3 Mb\n")
+            al = report.grouping_log_alarms(d, 18)
+            self.assertTrue(any("refine_chroms=true" in x and "no merge-score cliff" in x for x in al), al)
+            open(f, "w").write("# suspect groups (over 1.6 x the median 30.0 Mb, or unpaired): none; merge-score ratio at the target 2.91\n")
+            self.assertEqual(report.grouping_log_alarms(d, 18), [])
+            open(f, "w").write(sus + "# WARNING: unpaired group of 27.3 Mb\n# WARNING (D05): 10 chromosome sets for 9 chromosomes after refinement; not merged: c6 11.8 Mb (smallest).\n"
+                               "# refine chroms: 16 moves, 7 haplotype-specific seeds changed chromosome (47.0 Mb); 6 chromosomes regrouped; 21 groups; suspect after: none\n")
+            al = report.grouping_log_alarms(d, 18)
+            self.assertTrue(any(x.startswith("Chromosome refinement ran") for x in al), al)
+            self.assertTrue(any("10 chromosome sets" in x for x in al), al)
+            self.assertFalse(any("unpaired group" in x or "refine_chroms=true" in x for x in al), al)
+    def test_crosscheck_alarm(self):
+        # A disagreeing junction that stage 3 also found contradicted by a homolog is an alarm; one with no other signal is a listed line
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/12_shared"); os.makedirs(f"{d}/edits"); open(f"{d}/edits/order_edits.tsv", "w").write("#h\n")
+            open(f"{d}/12_shared/order_crosscheck.tsv", "w").write("#h\ng14\tdisagrees\t-1884.8\t-1884.8\t13\t13\t.\t.\tx+|y-\ng15\tdisagrees\t-20.0\t-20.0\t3\t3\t.\t.\tp+|q+\n")
+            open(f"{d}/12_shared/order_junctions.tsv", "w").write("#h\ng14\tcurrent\tx+\ty-\thic\t1\t1\t39\t1\t1\tno\tyes\t0\t1\n")
+            out, al = report.r_order(d, {"chromosomes": 9, "ploidy": 2}, {})[:2]
+            self.assertTrue(any(x.startswith("In g14 the cross-check search disagrees") and "stage 3 found the homolog contradicting x+|y-" in x for x in al), al)
+            self.assertFalse(any("g15" in x for x in al), al)
+            self.assertTrue(any(x.startswith("- g15: the cross-check disagrees at p+|q+") for x in out), out)
+    def test_group_edit_with_moved(self):
+        # with: resolves on the input grouping. A row naming a chain that another row moves is listed in with_moved.tsv; one naming a chain
+        # that stays put is not. Here x is moved from g01 (c0) to g02 (c1), and s is made shared "with:x": it gets c0, where x no longer is.
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/in.tsv", "w").write("#chain\tlength\tgroup\nx\t100\tg01\ny\t100\tg02\nz\t100\tg03\ns\t100\tunassigned\nt\t100\tunassigned\n")
+            open(f"{d}/in.chroms.tsv", "w").write("g01\tc0\ng02\tc1\ng03\tc1\n")
+            open(f"{d}/e.tsv", "w").write("x\tgroup\twith:y\tmove\ns\tshared\twith:x\tshare\nt\tshared\twith:z\tshare\n")
+            r = run("apply_group_edits.py", f"{d}/in", f"{d}/e.tsv", f"{d}/out"); self.assertEqual(r.returncode, 0, r.stderr)
+            W = [l.rstrip("\n").split("\t") for l in open(f"{d}/out.with_moved.tsv") if l[0] != "#"]
+            self.assertEqual(W, [["s", "shared", "x", "c0", "c1"]]); self.assertIn("WARNING: s shared with:x", r.stderr)
 if __name__ == "__main__": unittest.main(verbosity=1)

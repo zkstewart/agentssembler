@@ -17,6 +17,12 @@ edits.tsv columns: chain, action, value, reason. Actions:
 A chain can be named utg:<unitig>, the chain holding that unitig in chains.agp, anywhere a chain name goes (TRAPS T16).
 In place of gNN or cN, with:<chain> means that chain's group or chromosome in the input grouping (except for pair, above). Prefer it:
 labels are numbered by size, so any change upstream can renumber them, and an old label would then silently point at another chromosome.
+But when other rows move the named chain, or a pair row changes its group's chromosome, the input value is not where that chain ends up:
+on a collapsed build (RECORD) a `shared with:` row gave two chains to the wrong chromosome, because the named chain had sat in a
+mixed group at stage 07 that the edits split.
+Each such row is written to out_prefix.with_moved.tsv (row, named chain, value used, where the named chain ends up) with a warning. It is
+a check, not an error: naming a chain to reach a group that another row then empties of it can be meant (the same build moved two chains
+into a group "freed when" its chain moved, and was flagged for it). If it was not meant, name a chain that stays put.
 With --alleles alleles.pairs.tsv, every chain a group row moves is checked against the other members of its new group: a member that is its
 allele by hic_group.py's conflict rule (>= --minConflict bp and >= --minConflictFrac of the shorter, chains over --maxRepeat in --repeat ignored)
 is written to out_prefix.edit_conflicts.tsv. Hi-C grouping never puts such a pair in one group, so an edit that does is overriding the alleles: on
@@ -45,11 +51,12 @@ base = {r[0]: r[2] for r in G}; chrom = {l.split("\t")[0]: l.rstrip("\n").split(
 D = {}; hdrD = "#chain\tlength\tchrom\tmedian_depth\tdosage\tgroups\tleft_out\thic_ratio\tcall"
 if os.path.exists(pre + ".dosage.tsv"):
     D = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(pre + ".dosage.tsv") if l[0] != "#" and l.strip()}
+WITH = []   # (chain, action, named chain, value used) for each with: in a group, shared or shared_in row
 def resolve(val, act, c):
     if not val.startswith("with:"): return val
     m = U(val[5:]); g = base.get(m)
     if g is None or not g.startswith("g"): sys.exit(f"edit for {c}: {m} is not in a group")
-    return g if act == "group" else chrom[g]
+    v = g if act == "group" else chrom[g]; WITH.append((c, act, m, v)); return v
 pairs = []; moved = []
 for l in open(ed):
     if l[0] == "#" or not l.strip(): continue
@@ -128,3 +135,13 @@ else:
     for k, v in sorted(n.items()): print(f"chromosome {k}: {v} non-empty group(s)", file=sys.stderr)
     with open(out + ".chroms.tsv", "w") as o:
         for g in order: o.write(f"{g}\t{chrom[g]}\n")
+# with:<chain> is resolved on the input grouping. When the named chain ends up elsewhere (moved by a row, or its group re-paired), say so.
+fin = {c: r[2] for c, r in Grow.items()}; bad = []
+for c, act, m, v in WITH:
+    gm = fin.get(m); now = gm if act in ("group", "shared_in") else (chrom.get(gm) if gm and gm.startswith("g") else Srow[m][2] if m in Srow else None)
+    if now != v: bad.append((c, act, m, v, now or "."))
+with open(out + ".with_moved.tsv", "w") as o:
+    o.write("#chain\taction\twith_chain\tvalue_used\twith_chain_now\n")
+    for r in bad:
+        o.write("\t".join(r) + "\n")
+        print(f"WARNING: {r[0]} {r[1]} with:{r[2]} used {r[3]}, {r[2]}'s {'group' if r[1] != 'shared' else 'chromosome'} at stage 07; after the edits {r[2]} is in {r[4]}. If that was not meant, name a chain that stays put", file=sys.stderr)

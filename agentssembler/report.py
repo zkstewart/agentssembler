@@ -175,7 +175,21 @@ def grouping_log_alarms(w, want):
         if own < 0.05 * min(x, y): al.append(f"Pair {cid} ({x} + {y} Mb) shares only {own} Mb of alleles: these groups are not homologs. A split chromosome, or one with no homolog (D05).")
         elif nxt > 0.25 * own: al.append(f"Pair {cid} has {nxt} Mb of alleles with another group, against {own} Mb within the pair: a chain of another chromosome in one of these groups, or two chromosomes merged (D05; 17Q015 and 292 needed a group edit here). "
                                     "In an allopolyploid entered at ploidy 2, homeologs also align: if every pair shows this, read it against the homeolog divergence instead.")
-    un = re.findall(r"# WARNING: unpaired group of ([\d.]+) Mb", log)
+    ref = re.search(r"# refine chroms: (.*)", log)
+    sus = re.search(r"# suspect groups \(over ([\d.]+) x the median ([\d.]+) Mb, or unpaired\): (.*); merge-score ratio at the target (\S+)", log)
+    if sus and sus.group(3) != "none" and not ref:
+        r = sus.group(4); flat = r != "n/a" and float(r) < 1.1
+        al.append(f"Suspect groups: {sus.group(3)} (over {sus.group(1)} x the median group of {sus.group(2)} Mb, or unpaired; 10_groups/hic_group.log)"
+                  + (f", and no merge-score cliff at the target (ratio {r}): the clustering stopped where it was told to, not where the data do" if flat else "") + ". "
+                  "In a collapsed sample with thin Hi-C, a haplotype's own chains are separated by shared stretches, and one early wrong merge can hold several chromosomes in one group. "
+                  "`refine_chroms` re-scores only these groups' chains against every other chromosome by observed/expected Hi-C, shared chains included, and regroups the chromosomes that change: "
+                  "record D05 with `--set refine_chroms=true` and `reset 07_group --keepDecision`, then read this report again. "
+                  "It fixed the grouping of 17Q015 and IrPhSD_3252 (chromosome purity 0.96 and 0.87 to 1.00) and cannot change a build with no suspect group (D05).")
+    if ref:
+        al.append(f"Chromosome refinement ran (refine_chroms): {ref.group(1)}. The pair lines and unpaired warnings above it in 10_groups/hic_group.log describe the groups before refinement. "
+                  "Check each regrouped chromosome's groups for allele pairing and size, and give a reason at D05 for any chain you move back (D05).")
+        for x in re.findall(r"# WARNING \(D05\): (.*)", log): al.append(x + " (10_groups/hic_group.log, D05)")
+    un = re.findall(r"# WARNING: unpaired group of ([\d.]+) Mb", log) if not ref else []
     if un: al.append(f"{len(un)} unpaired group{'' if len(un) == 1 else 's'} ({', '.join(un)} Mb) in 10_groups/hic_group.log (D05).")
     ps = re.findall(r"# set (c\d+): .*WARNING: (\d+) of (\d+) haplotypes", log)
     if ps: al.append(f"{len(ps)} set{'' if len(ps) == 1 else 's'} with fewer haplotypes than ploidy in 10_groups/hic_group.log: " + ", ".join(f"{c} ({n} of {p})" for c, n, p in ps) + " (D05).")
@@ -263,6 +277,10 @@ def r_bridges(w, c, s):
     ec = list(rows(f"{w}/10_groups/final.edit_conflicts.tsv"))
     if ec: al.append(f"{len(ec)} group edits put a chain in a group with its own allele (10_groups/final.edit_conflicts.tsv): " + ", ".join(f"{r[0]} with {r[2]} in {r[1]} ({int(r[3])/1e6:.2f} Mb)" for r in ec[:6])
                      + ". Hi-C grouping never does this. Unless the allele call is wrong, the edit moved the wrong chain: tile the alleles and follow the graph paths before keeping it (D05, 'A chromosome in three clusters').")
+    wm = list(rows(f"{w}/10_groups/final.with_moved.tsv"))
+    if wm: al.append(f"{len(wm)} group edit{'s' if len(wm) != 1 else ''} name a chain with `with:` that the edits then moved (10_groups/final.with_moved.tsv): "
+                     + ", ".join(f"{r[0]} {r[1]} with:{r[2]} went to {r[3]}, but {r[2]} is now in {r[4]}" for r in wm[:6])
+                     + ". `with:` means the named chain's group or chromosome at stage 07, before any edit. Check each row: if it meant where the named chain ends up, name a chain that stays put and `reset 08_bridges --keepDecision`; if it meant the stage 07 group (one another row empties), say so at D05 (D05, D14).")
     return [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."], al
 def inward_telomeres(order, tel):
     """(group, chain+orientation, chains beyond it) for each telomeric chain end that faces other chains of its group's order.
@@ -349,6 +367,9 @@ def r_order(w, c, s):
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
     XC = list(rows(f"{w}/12_shared/order_crosscheck.tsv"))
+    HJ = collections.defaultdict(dict)   # stage 3's homolog-contradicted junctions, keyed as order_crosscheck.py writes them
+    for r in rows(f"{w}/12_shared/order_junctions.tsv"):
+        if len(r) > 13 and r[1] == "current" and r[13] not in (".", "0"): HJ[r[0]][frozenset((r[2], r[3]))] = f"{r[13]} homolog{'s' if r[13] != '1' else ''}, Hi-C {'confirms' if r[11] == 'yes' else 'weak'}"
     if os.path.exists(f"{w}/12_shared/order_crosscheck.tsv"):
         out.append(f"Order cross-check (a second search with shared-shared pairs at half weight; 12_shared/order_crosscheck.tsv): {len(XC)} group{'s' if len(XC) != 1 else ''} ordered differently"
                    + (": " + ", ".join(f"{r[0]} {r[1]} ({float(r[2]):+,.0f})" if r[2] != "." else f"{r[0]} {r[1]}" for r in XC) if XC else "") + ".")
@@ -358,8 +379,22 @@ def r_order(w, c, s):
                 al.append(f"In {r[0]} the cross-check search found an order the real search's own objective prefers by {float(r[2]):,.0f} (Hi-C alone {float(r[3]):+,.0f}; links {r[4]} -> {r[5]}): "
                           "the real search stopped in a local optimum. Compare the two orders' junctions; accept by copying the group's row from "
                           "12_shared/order_crosscheck.edits.tsv into edits/order_edits.tsv and `reset 09_order --keepDecision`, or record at D09 why not.")
-            elif r[1] == "worse":
-                out.append(f"- {r[0]}: the cross-check's order scores {float(r[2]):,.0f} lower; the junctions where they differ rest on shared-shared pairs (links lost {r[6]}, gained {r[7]}).")
+            elif r[1] in ("disagrees", "worse"):   # "worse" in work directories from before 0.3.15
+                js = [j for j in (r[8].split(",") if len(r) > 8 else []) if j and j != "."]
+                why = []; hj = HJ.get(r[0], {})
+                hit = [j for j in js if frozenset(j.split("|")) in hj]
+                if hit: why.append("stage 3 found the homolog contradicting " + ", ".join(f"{j} ({hj[frozenset(j.split('|'))]})" for j in hit))
+                if float(r[3]) > 0: why.append(f"Hi-C alone prefers the cross-check's order by {float(r[3]):+,.0f}")
+                where = (f"at {', '.join(js)}" if js else f"(links lost {r[6]}, gained {r[7]})")
+                if why and r[0] not in acc:
+                    al.append(f"In {r[0]} the cross-check search disagrees with the real order {where}: the real order there rests on pairs between shared copies, which carry the other haplotype's Hi-C "
+                              f"(real objective {float(r[2]):+,.0f} for the cross-check's order, Hi-C alone {float(r[3]):+,.0f}); and {'; and '.join(why)}. "
+                              "Check each such junction against the homolog's order and the graph links there now, and record at D09 what you find. On IrPhSD_3252 and WatsonsChoice, "
+                              "3 of the 4 groups the cross-check disagreed on held a junction later changed by hand, two only at D12 (a run's orientation, an inversion call). "
+                              "The cross-check's own order is not the answer either: in one of the three it broke the right junction but put the run at the wrong end.")
+                else:
+                    out.append(f"- {r[0]}: the cross-check disagrees {where} (real objective {float(r[2]):+,.0f}, Hi-C alone {float(r[3]):+,.0f}); the real order there rests on shared-shared pairs"
+                               + (": an order edit replaces this group's order, so check it settles these junctions." if r[0] in acc else ", with no other signal at the same junction."))
     E = list(rows(f"{w}/12_shared/order_edit_check.tsv")); SC = collections.defaultdict(dict)
     for r in rows(f"{w}/12_shared/order_edit_check.scores.tsv"): SC[r[1]][r[0]] = (float(r[3]), float(r[5]))
     for r in E:
