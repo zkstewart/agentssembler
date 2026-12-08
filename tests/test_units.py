@@ -343,6 +343,34 @@ class T(unittest.TestCase):
                 for f in files: os.makedirs(os.path.dirname(f"{w}/{f}"), exist_ok=True); open(f"{w}/{f}", "w").close()
                 cli.cmd_reset(argparse.Namespace(work=w, stage=stage, remap=remap, keepDecision=False))
                 self.assertEqual({f for f in files if not os.path.exists(f"{w}/{f}")}, gone, (stage, remap))
+    def test_reset_covers_redirected_outputs(self):
+        """A file a stage writes by redirect into a work folder must match some stage's outputs or keep, or a reset leaves it for the
+        next run's report to read as new. 10_groups/group_copies.tsv was missed by `groups*`: on soybean soy123 (2026-12) the stage 07
+        report quoted 14 copies from a ploidy-2 run after the rebuild at ploidy 1, which never writes the table."""
+        sys.path.insert(0, R); from agentssembler.stages import STAGES
+        import fnmatch
+        pats = [p for st in STAGES for p in st.outputs + st.keep]
+        for f in sorted(glob.glob(f"{R}/stages/[0-9]*.sh")):
+            s = open(f).read(); D = re.search(r"^D=(\S+?);", s, re.M)
+            for m in re.finditer(r"(?<![2&])>>?\s*\"?([\w$./-]+)", s):
+                t = m.group(1).replace("$D", D.group(1)) if D else m.group(1)
+                if not re.match(r"\d\d_\w+/[^$]+$", t) or t.endswith((".tmp", ".part")): continue
+                self.assertTrue(any(fnmatch.fnmatch(t, p) or fnmatch.fnmatch(t, p + "/*") for p in pats), f"{os.path.basename(f)}: {t}")
+    def test_group_copies_not_stale(self):
+        """reset 07_group archives 10_groups/group_copies.tsv, and the reports quote the copies tables only at ploidy 2 or more,
+        where stages 07 and 08 write them."""
+        sys.path.insert(0, R); from agentssembler import cli, report as r
+        import argparse
+        tab = "#chain\tlength\trescue_call\tcopy_of\tcopy_length\tgroups\tcover\nchain0002\t120000\t.\tchain0001\t900000\tg01\t0.95\n"
+        with tempfile.TemporaryDirectory() as w:
+            for d in ("state", "decisions", "reports", "10_groups", "12_shared"): os.makedirs(f"{w}/{d}")
+            open(f"{w}/config.yaml", "w").write("sample: s\n")
+            for f in ("10_groups/group_copies.tsv", "12_shared/group_copies.tsv"): open(f"{w}/{f}", "w").write(tab)
+            for p, n in ((2, 1), (1, 0)):
+                self.assertEqual(sum("near-identical" in a for a in r.r_group(w, {"ploidy": p, "chromosomes": 1}, {})[1]), n, p)
+                self.assertEqual(sum("near-identical" in a for a in r.r_bridges(w, {"ploidy": p}, {})[1]), n, p)
+            cli.cmd_reset(argparse.Namespace(work=w, stage="07_group", remap=False, keepDecision=False))
+            self.assertFalse(os.path.exists(f"{w}/10_groups/group_copies.tsv"))
     def test_provenance_recorded(self):
         """The code version is found from git, else from a stamp file in a copy without .git (HPC upload), else 'unknown';
         reset and init append to state/versions.tsv, and status shows each finished stage's commit."""
