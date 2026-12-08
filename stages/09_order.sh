@@ -36,7 +36,7 @@ if [ ! -s $D/order.raw.tsv ]; then
     if [ -s $D/by_chrom/xcheck.orders.tsv ]; then
       python3 "$S/hic_order.py" $D/by_chrom/xcheck.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/xcheck.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv --scoreOrders $D/by_chrom/xcheck.orders.tsv
     else : > $D/by_chrom/xcheck.scores.tsv; fi
-    python3 "$S/review/order_crosscheck.py" $D/by_chrom/xcheck.tsv $D/by_chrom/xcheck.scores.tsv $D/order.xcheck.tsv $D/order_crosscheck
+    python3 "$S/review/order_crosscheck.py" $D/by_chrom/xcheck.tsv $D/by_chrom/xcheck.scores.tsv $D/order.xcheck.tsv $D/order_crosscheck $D/order.raw.tsv
   fi
 fi
 # Stage 3 (settings.homolog_order, ploidy >= 2): where Hi-C cannot see a junction between runs, or the runs themselves, the homologs'

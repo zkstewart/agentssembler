@@ -35,6 +35,15 @@ Use it when homologs are divergent: Hi-C between homologs can then be as weak as
 chromosome count first splits one chromosome by haplotype and merges two others. The merge scores around the target are
 printed: a cliff right after the target is independent support for it. Tested at ploidy 2 only.
 
+Chromosome refinement (--refineChroms, with --hapFirst; settings.refine_chroms): every haplotype-first run prints its suspect groups,
+those over --suspectSize times the median group bp and those of a chromosome with other than --ploidy groups, with the merge-score ratio
+at the target. With --refineChroms and any suspect group, each chromosome becomes the set of its groups' chains plus the shared seeds
+called to it by observed/expected Hi-C, and the chains of suspect groups are re-scored against every set as sum(links)/(depth x sum(depth)),
+leaving out their own group. A chain moves when another set scores --refineRatio times its own; chains go longest first, each move counts
+at once, and a chain stops after three moves. Changed chromosomes are re-clustered into --ploidy haplotypes under the allele constraint.
+Sets are never merged: more sets than --chroms is a D05 warning. A run with no suspect group is unchanged. It fixed two heavily collapsed
+builds with thin Hi-C and left five others unchanged; re-scoring every group (leave-one-out) moved a correct chromosome's chain on one.
+
 Hemizygous-like seeds (--hemiDensity, --hemiAllelic; ploidy 2 and up): a chain with no homolog, such as X or Z outside the
 PAR in a heterogametic sample, keeps nearly all its Hi-C reads, because none tie with a homolog at MAPQ 0. A pair is kept
 only when both ends map uniquely, so a chain's Hi-C depth (read ends on it, from links.tsv) grows with the square of its
@@ -51,7 +60,7 @@ collapsed citrus build six such chains passed the density and allele tests. Ever
 out_prefix.hemizygous.tsv, with call yes, no, shared or collapsed (passed the Hi-C and allele tests, but one copy for both
 haplotypes), or off (--hemiDensity 0, or ploidy 1, where no chain has alleles).
 Usage: hic_group.py links.tsv alleles.pairs.tsv chains.fai out_prefix --chroms N --ploidy N [--stats chain_stats.tsv] [--shared shared.txt]
-         [--hapFirst] [--classDepth chain_class.tsv --hap H [--endLinks end_links.tsv]] [--hemiDensity 5 --hemiAllelic 0.1]
+         [--hapFirst [--refineChroms]] [--classDepth chain_class.tsv --hap H [--endLinks end_links.tsv]] [--hemiDensity 5 --hemiAllelic 0.1]
 '''
 import argparse, math, collections
 p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -66,8 +75,11 @@ p.add_argument("--deWeight",type=float,default=10,help="--hapFirst: allelic bp o
 p.add_argument("--classDepth",help="chain_class.tsv: median depth per chain, for the dosage of shared chains"); p.add_argument("--hap",type=float,help="haplotype depth, with --classDepth")
 p.add_argument("--hemiDensity",type=float,default=5.0,help="hemizygous-like seed: Hi-C depth per Mb at least this many times the median seed's (0: off)"); p.add_argument("--hemiAllelic",type=float,default=0.1,help="... and allelic bp under this fraction of its length")
 p.add_argument("--endLinks",help="end_links.tsv: graph links from a shared chain to a group's members rank that group first for its dosage"); p.add_argument("--minOverlap",type=int,default=5000)
+p.add_argument("--refineChroms",action="store_true",help="--hapFirst: re-score the chains of suspect groups (oversized or unpaired) against each chromosome's other chains, shared ones included, by observed/expected Hi-C (see above)")
+p.add_argument("--suspectSize",type=float,default=1.6,help="a group over this many times the median group bp is suspect"); p.add_argument("--refineRatio",type=float,default=1.3,help="--refineChroms: a chain moves when another chromosome scores this many times its own"); p.add_argument("--refineRounds",type=int,default=10)
 a=p.parse_args()
 if a.classDepth and not a.hap: p.error("--classDepth needs --hap")
+if a.refineChroms and not a.hapFirst: p.error("--refineChroms needs --hapFirst")
 L={l.split("\t")[0]:int(l.split("\t")[1]) for l in open(a.fai)}
 lk=collections.defaultdict(dict); dep={}
 for l in open(a.links):
@@ -137,7 +149,7 @@ def agglomerate(items,k,constrained):
         if best is None or best[0]==0: print(f"# stopped at {len(C)} clusters (wanted {k})"); break
         C[best[1]]|=C.pop(best[2])
     return C
-G={}
+G={}; MS={}; unpaired=set()
 if a.hapFirst:
     target=a.chroms*a.ploidy; hs=[c for c in sorted(seeds,key=lambda c:-L[c]) if c not in shared]
     print(f"# haplotype-first: {len(hs)} seeds, {sum(L[c] for c in hs)/1e6:.1f} Mb, target {target} groups")
@@ -150,7 +162,7 @@ if a.hapFirst:
                 x=avg(C[g],C[h])
                 if (best is None or x>best[0]) and not clash(C[g],C[h]): best=(x,g,h)
         if best is None or best[0]==0: break
-        scores.append((len(C),best[0]*1e9))
+        scores.append((len(C),best[0]*1e9)); MS[len(C)]=best[0]
         C[best[1]]|=C.pop(best[2])
     print("# merge scores (clusters before merge, score):"," ".join(f"{k}:{v:.1f}" for k,v in scores if k<=target+4))
     if snap is None: snap={k:set(v) for k,v in C.items()}; print(f"# WARNING: clustering stopped at {len(C)} groups and never passed through {target}")
@@ -183,7 +195,7 @@ if a.hapFirst:
         print(f"# {word} c{cid}: {' + '.join(f'{sum(L[c] for c in snap[x])/1e6:.1f}' for x in M)} Mb, allelic {min(inside(M))/1e6:.1f} Mb{'' if len(M)==2 else ' in its weakest pair'}; next best for {'either' if len(M)==2 else 'any member'} {out/1e6:.1f} Mb"+("" if len(M)==a.ploidy else f"; WARNING: {len(M)} of {a.ploidy} haplotypes"))
         cid+=1
     for g in gl:
-        if g in S and g not in made: G[(cid,0)]=set(snap[g]); cid+=1; print(f"# WARNING: unpaired group of {sum(L[c] for c in snap[g])/1e6:.1f} Mb")
+        if g in S and g not in made: G[(cid,0)]=set(snap[g]); unpaired.add((cid,0)); cid+=1; print(f"# WARNING: unpaired group of {sum(L[c] for c in snap[g])/1e6:.1f} Mb")
 else:
     # Stage 1: chromosomes. Stage 2: haplotypes within each, never across an allelic conflict.
     chroms=agglomerate(seeds,a.chroms,False)
@@ -192,6 +204,73 @@ else:
         hs=sorted((c for c in S if c not in shared),key=lambda c:-L[c])
         print(f"# chromosome {cid}: {len(S)} seeds, {len(hs)} haplotype-specific, {sum(L[c] for c in S if c in shared)/1e6:.1f} Mb shared, {sum(L[c] for c in hs)/1e6:.1f} Mb specific")
         for j,H in enumerate(agglomerate(hs,a.ploidy,True).values()): G[(cid,j)]=set(H)
+def suspects(G,unpaired):
+    """Groups over --suspectSize x the median group bp, and groups of a chromosome with other than --ploidy haplotypes (unpaired)."""
+    gbp={g:sum(L[c] for c in S) for g,S in G.items()}; med=sorted(gbp.values())[len(gbp)//2] if gbp else 0
+    n=collections.Counter(g[0] for g in G)
+    return {g for g in G if gbp[g]>a.suspectSize*med}|{g for g in G if g in unpaired or n[g[0]]!=a.ploidy},gbp,med
+if a.hapFirst:
+    # The suspect check is printed on every haplotype-first run, so that the D05 alarm can say when --refineChroms would act.
+    T=a.chroms*a.ploidy; cliff=MS[T+1]/MS[T] if MS.get(T) and MS.get(T+1) else None
+    sus,gbp,med=suspects(G,unpaired)
+    print(f"# suspect groups (over {a.suspectSize:g} x the median {med/1e6:.1f} Mb, or unpaired): "+(", ".join(f"c{g[0]} {gbp[g]/1e6:.1f} Mb" for g in sorted(sus,key=lambda g:-gbp[g])) or "none")
+          +f"; merge-score ratio at the target {'n/a' if cliff is None else f'{cliff:.2f}'}")
+if a.refineChroms and sus:
+    # Chromosome refinement (settings.refine_chroms). In a heavily collapsed sample a haplotype's own chains are separated by shared
+    # stretches, Hi-C directly between them is close to background, and a wrong early merge in the clustering above (several chromosomes
+    # in one group) cannot be undone. Each chromosome is taken as the set of its groups' chains plus the shared seeds called to it. A chain
+    # of a suspect group is scored against every set as observed/expected Hi-C, sum(links)/(depth_c x sum(depth)), leaving out its own
+    # group: inside a mixed group a chromosome's chains link to each other and hold the group together. It moves when another set scores
+    # --refineRatio times its own. Chains are taken longest first and each move counts at once; a chain that has moved three times stops.
+    # Chromosomes that changed are re-clustered into --ploidy haplotypes under the allele constraint (step 2 above). Sets are never merged:
+    # when more sets than --chroms remain, the smallest are reported for D05. Leave-one-out on every group was tried and moved 4.1 Mb of a
+    # well-grouped build to the wrong chromosome; only suspect groups move here, so a build with none is untouched.
+    cof={c:g[0] for g,S in G.items() for c in S}; hg0={c:S for g,S in G.items() for c in S}
+    def sets():
+        M=collections.defaultdict(set)
+        for c,k in cof.items(): M[k].add(c)
+        return M
+    def oe(c,X):
+        X=[y for y in X if y!=c]; E=dep.get(c,0)*sum(dep.get(y,0) for y in X)
+        return sum(lk[c].get(y,0) for y in X)/E if E else 0.0
+    def place_shared(c,M):
+        r=sorted(((oe(c,M[k]),k) for k in M),reverse=True)
+        if r and r[0][0]>=a.refineRatio*max(r[1][0] if len(r)>1 else 0,1e-12): return r[0][1]
+    sh=[c for c in seeds if c in shared]
+    for c in sh:
+        k=place_shared(c,sets())
+        if k is not None: cof[c]=k
+    cof0=dict(cof); movable={c for g in sus for c in G[g]}; nmv=collections.Counter(); total=0
+    for rnd in range(a.refineRounds):
+        n=0; bp=0
+        for c in sorted(movable,key=lambda c:(-L[c],c)):
+            M=sets(); cur=cof[c]; ex=hg0[c]
+            own=oe(c,M[cur]-ex); best=max(((oe(c,M[k]-ex),k) for k in M if k!=cur),default=(0,None))
+            if best[1] is not None and best[0]>=a.refineRatio*max(own,1e-12):
+                cof[c]=best[1]; nmv[c]+=1; n+=1; bp+=L[c]
+                if nmv[c]>2: movable.discard(c)
+        M=sets()
+        for c in sh:
+            if c not in cof:
+                k=place_shared(c,M)
+                if k is not None: cof[c]=k; n+=1; bp+=L[c]
+        print(f"# refine round {rnd+1}: {n} moves, {bp/1e6:.1f} Mb"); total+=n
+        if not n: break
+    M=sets(); changed={cof0.get(c) for c in cof if cof0.get(c)!=cof[c]}|{cof[c] for c in cof if cof0.get(c)!=cof[c]}
+    moved=[c for c in cof if c in cof0 and cof0[c]!=cof[c] and c not in shared]
+    if len(M)>a.chroms:
+        print(f"# WARNING (D05): {len(M)} chromosome sets for {a.chroms} chromosomes after refinement; not merged: "
+              +", ".join(f"c{k} {sum(L[c] for c in S)/1e6:.1f} Mb" for k,S in sorted(M.items(),key=lambda kv:sum(L[c] for c in kv[1]))[:len(M)-a.chroms])
+              +" (smallest). Merge by hand from alleles or graph links, if they belong to another chromosome.")
+    G0=G; G={g:S for g,S in G0.items() if g[0] not in changed}
+    for k in sorted(k for k in M if k in changed):
+        hs=sorted((c for c in M[k] if c not in shared),key=lambda c:-L[c])
+        print(f"# refined chromosome c{k}: {sum(L[c] for c in M[k])/1e6:.1f} Mb, {sum(L[c] for c in M[k] if c in shared)/1e6:.1f} Mb shared")
+        for j,H in enumerate(agglomerate(hs,a.ploidy,True).values()): G[(k,j)]=set(H)
+    sus2,gbp2,med2=suspects(G,{g for g in unpaired if g[0] not in changed})   # a regrouped chromosome's pairing is its group count
+    print(f"# refine chroms: {total} moves, {len(moved)} haplotype-specific seeds changed chromosome ({sum(L[c] for c in moved)/1e6:.1f} Mb); "
+          f"{len(changed)} chromosomes regrouped; {len(G)} groups; suspect after: "+(", ".join(f"c{g[0]} {gbp2[g]/1e6:.1f} Mb" for g in sorted(sus2,key=lambda g:-gbp2[g])) or "none"))
+elif a.refineChroms: print("# refine chroms: no suspect group, nothing to refine")
 # Single-chain moves while same-haplotype links per depth improve. A chain may change chromosome, because
 # whole-chain linkage in step 1 can be diluted for a chain that only touches its neighbours at one end
 of={c:g for g,S in G.items() for c in S}

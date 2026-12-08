@@ -505,6 +505,31 @@ HG002 (human, XY, Verkko input, 0.3.10) was the first heterogametic sample. Grou
 - **Not changed:** the link thresholds and stage 09. The 150 bp join is closed by read filling.
 - **Validation:** a copy of the build without the two group edits and the curated link, rebuilt from stage 07 with 0.3.13 to D13. Its final AGP is the adopted one, component for component, but for one: on chr5_h2, chain0323 (44 kb) is unplaced and a 19.3 kb read fill takes the place of its unique part, the same length to 1 bp (11 clean q20 reads through, audit pass). Gaps, contig N50, telomeres, short genes and the D12 table are unchanged. Stage 09 ordered chain0574 beside chain0093 without the curated link, and read filling closed that join from the same 8 reads, so no stage 09 change is needed. The work directory's `notes/0.3.11_rescue_bubble_phase.md` and the two reviews beside it have the evidence.
 
+### Chromosome refinement for collapsed samples (IrPhSD_3252, 2026-12)
+
+IrPhSD_3252 (citrus, diploid, about 20% of chain sequence collapsed, 7.2 M unique Hi-C pairs against 17.4 M on 17Q020) grouped badly at stage 07.
+- **Signs:** no merge-score cliff (42.7 to 37.4 evenly from 22 clusters to 15; ratio at the target 1.02); one group of 68 Mb, about twice a citrus haplotype, holding chr4, chr9, chr1 and some chr2; two unpaired groups; chr3 in three groups. Chromosome purity against the adopted groups 0.869.
+- **Cause:** a haplotype's own chains are separated by shared stretches, and Hi-C directly between them is close to background. Most of a chromosome's signal sits on its shared chains, which haplotype-first clustering leaves out. One wrong early merge cannot be undone.
+- **Not the cause:** the score already normalises (`avg(A,B)` is links over the product of summed depths, O/E up to a constant). Depth from inter-chain ends only gave 0.860; including shared chains in the clustering (`hap_first` off) gave 0.725.
+- **By hand (D05, D06, D14):** each chain of a broken group was scored by O/E against the clean chromosome sets, with shared chains as members and its own group left out; allele blocks gave the haplotype. 66 group edits.
+- **Automated (`refine_chroms`, 0.3.15):** the same method, only for suspect groups. Results in [D05](decisions/D05_group_count.md). Tried and dropped: re-scoring every chain leaving only itself out (moved 4.1 Mb of 292 wrongly once moves were sequential; synchronous moves oscillated); leaving out the own group for every chain (17Q015 and 292 fell apart, since a well-grouped chain then rests on weak homolog Hi-C); merging leftover sets by graph links, normalised O/E or allelic bp (joined chr1 with chr4 here: set-level O/E between chromosomes is near background, and paralogs give 0.09-1.4 Mb of allelic bp between unrelated sets).
+- **Regression:** seven builds, against each build's adopted groups: IrPhSD_3252 0.869 to 0.998, 17Q015 0.959 to 1.000, and 292, WatsonsChoice, 14Q044 and 17Q020 identical (no suspect group). 13Q010 groups chromosome-first, where it does not apply.
+
+### The order cross-check's disagreements (IrPhSD_3252, WatsonsChoice, 2026-12)
+
+The stage 09 cross-check labelled 2 groups `worse` on IrPhSD_3252 and 2 on WatsonsChoice (trial44). For each, the junctions of the real order the cross-check broke were set against those later hand edits broke (only chains in all three orders counted):
+
+| Build | Group | Objective / Hi-C alone for the cross-check | Broken by cross-check / by edits / both | Later finding |
+|---|---|---|---|---|
+| IrPhSD_3252 | g14 (chr5_h2) | -1,885 / -1,885 | 2 / 1 / 1 | Run 3 likely misoriented (homolog order, 17 q20 read tails into h1's telomeric end, whole-block alignment to h1 on -), raised at D12; the flip was being tested in a rebuild when this was written. The cross-check reversed the run to that orientation but put it at the other end |
+| IrPhSD_3252 | g15 (chr2_h2) | -2,207 / -2,207 | 1 / 1 / 1 | Block chain0032..chain0092 misplaced, found at D09 from allele blocks |
+| WatsonsChoice | g02 | -442 / +566 | 3 / 3 / 3 | The cross-check's order was the corrected order exactly (54 of 54 junctions); found at D12 from an inversion test |
+| WatsonsChoice | g13 | -95 / +226 | 3 / 0 / 0 | Never examined |
+
+In all three real cases stage 3 had marked the same junction as contradicted by the homolog, in another file, and the report had shown the cross-check as an information line with no junction. The two score drops on IrPhSD_3252 equal a run's `hic_position_llr` in `order_runs.tsv` (1,884.8, 2,206.9): the cross-check moved that whole run. From 0.3.15 the verdict is `disagrees`, the junctions are listed, and the report raises an alarm when stage 3 contradicts a listed junction or Hi-C alone prefers the cross-check's order ([D09](decisions/D09_order.md)).
+
+**Shared-shared pairs at 1/ploidy as the default weight** was tested at the same time (`hic_order.py --sharedPairWeight 0.5` against 1, current code on the stage 09 inputs, junction agreement with the adopted orders): 17Q015 177 and 177 of 177; WatsonsChoice 531 and 531 of 541 (orientation 548 and 556 of 559); IrPhSD_3252 156 and 155 of 169; 292 221 and 211 of 223, with 19 more chains misoriented at 0.5 and no group better. Not adopted: the weight stays 1, and the disagreement between the two is the signal.
+
 ## Automated labels that were wrong
 
 | Label | What happened |

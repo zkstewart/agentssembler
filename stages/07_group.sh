@@ -5,6 +5,10 @@
 source "$AS_REPO/stages/lib.sh"
 ARGS=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --seedLen "$AS_SEED_LEN" --minWithin "$AS_MIN_WITHIN" --stats 10_groups/chain_stats.tsv --repeat 10_groups/chain_repeat.tsv --hemiDensity "${AS_HEMI_DENSITY:-5}")
 [ "$AS_HAP_FIRST" = "true" ] && ARGS+=(--hapFirst)
+# settings.refine_chroms (D05): re-score the chains of oversized or unpaired groups by observed/expected Hi-C against each chromosome
+if [ "${AS_REFINE_CHROMS:-false}" = "true" ]; then
+  if [ "$AS_HAP_FIRST" = "true" ]; then ARGS+=(--refineChroms); else echo "refine_chroms is set but hap_first is not: it applies to haplotype-first grouping only, so it is ignored" >&2; fi
+fi
 # depth keeps collapsed (2x) chains out of the hemizygous-like call; when collapsed it also sets shared chains' dosage
 [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ] && ARGS+=(--classDepth 11_ont_chains/chain_class.tsv --hap "$AS_HAP")
 if collapsed; then
