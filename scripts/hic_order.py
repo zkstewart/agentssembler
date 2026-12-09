@@ -23,7 +23,9 @@ Stage 2 counts their pairs but moves only blocks made entirely of low-informatio
 
 Search: greedy insertion of chains longest first (every position and orientation), then local moves
 (move any contiguous block to any position in either orientation, which includes reinserting one chain,
-flipping and reversing a segment) to convergence. This is repeated from random orders, because a
+flipping and reversing a segment) to convergence, or to a cap of max(--minRounds, --roundsPerChain x chains) accepted
+moves (each round accepts one); the log counts climbs the cap stopped. A climb from a random order needed up to 7.3
+rounds per chain on four past genomes, one from the greedy start up to 1.2. This is repeated from random orders, because a
 single block move can be blocked when two blocks must move together (e.g. both carry a telomere bonus);
 the best result over all starts is kept. Restarts stop after --patience in a row that do not beat the best (at most
 --starts): the search spends effort where restarts still find better orders, and a group whose restarts keep failing
@@ -100,6 +102,8 @@ def main():
     p.add_argument("--linkBonus", type=float, default=200.0)
     p.add_argument("--starts", type=int, default=40, help="most random restarts per group")
     p.add_argument("--patience", type=int, default=3, help="stop after this many restarts in a row that do not beat the best")
+    p.add_argument("--roundsPerChain", type=int, default=10, help="round cap per climb: this many accepted moves per chain ordered ...")
+    p.add_argument("--minRounds", type=int, default=200, help="... but never fewer than this (200, the fixed cap before 0.3.17)")
     p.add_argument("--stats", help="chain_stats.tsv")
     p.add_argument("--minWithin", type=float, default=700)
     p.add_argument("--telomeres", help="telomeres.py output for the chains")
@@ -294,10 +298,12 @@ def main():
         linked = { e[0] for k in bonus for e in k }
         use = cs if len(cs) == 1 else [ c for c in cs if (L[c] >= a.minLen and links_to(c, cs) >= a.minPairs) or c in linked or "T" in tel.get(c, "") ]
         rest = [ c for c in cs if c not in use ]
-        def climb(order, only_low=False):
+        capped = collections.Counter()
+        def climb(order, only_low=False, kind="greedy"):
             cur = total(order); improved = True; rounds = 0
             n = len(order)
-            while improved and rounds < 200:
+            cap = max(a.minRounds, a.roundsPerChain * n)
+            while improved and rounds < cap:
                 improved = False; rounds += 1
                 if K:   # one round of the loops below, in C
                     mv = K.scan(order, cur, stage2[0], only_low, lowinfo)
@@ -321,6 +327,7 @@ def main():
                             if improved: break
                         if improved: break
                     if improved: break
+            if improved: capped[kind] += 1   # the last round still moved: the cap, not convergence, ended this climb
             return cur, order, rounds
         order = []
         for c in use:
@@ -337,15 +344,17 @@ def main():
             rg = np.random.default_rng(zlib.crc32(g.encode()))
             for st in range(a.starts):
                 t = [ (use[i], "+-"[int(rg.integers(2))]) for i in rg.permutation(len(use)) ]
-                s, t, _ = climb(t); runs.append(canon(t))
+                s, t, _ = climb(t, kind="restart"); runs.append(canon(t))
                 if s > cur + 1e-6: cur, order = s, t; wins += 1; miss = 0
                 else: miss += 1
                 if miss >= a.patience: break
         if cur > greedy + 1e-6: print(f"# {g}: restarts improved the score by {cur - greedy:.1f}", file=sys.stderr)
         if runs: print(f"# {g}: restarts {len(runs)} of at most {a.starts} (patience {a.patience}), improved {wins}, reached the best order {sum(r == canon(order) for r in runs)}", file=sys.stderr)
         stage2[0] = True
-        cur, order, _ = climb(order, only_low=True)
+        cur, order, _ = climb(order, only_low=True, kind="stage 2")
         stage2[0] = False
+        if capped: print(f"# {g}: climbs stopped by the round cap (max({a.minRounds}, {a.roundsPerChain} x chains)): "
+                         + ", ".join(f"{k} {capped[k]}" for k in ("greedy", "restart", "stage 2") if capped[k]), file=sys.stderr)
         res[g] = {"order": order, "rest": rest, "cs": cs, "it": it}
         if KLOG and K: KLOG.write(f"{g}\t{len(use)}\t{it}\t" + "\t".join(map(str, K.stats())) + "\n"); KLOG.flush()
 

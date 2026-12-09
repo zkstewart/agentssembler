@@ -1532,9 +1532,14 @@ class T(unittest.TestCase):
             self.assertNotIn("kernel", py["order"][1])
             nocc = go("nocc", env=dict(os.environ, PATH="/nonexistent", CC=""))
             self.assertEqual(nocc["order"][0], py["order"][0]); self.assertIn("order kernel not used (no C compiler", nocc["order"][1])
+            # the round cap (0.3.17): one move per climb here stops climbs, and the log counts them; the default cap stops none
+            cap = go("cap", "--noKernel", "--minRounds", "1", "--roundsPerChain", "0")
+            self.assertIn("climbs stopped by the round cap (max(1, 0 x chains)): restart 3, stage 2 1", cap["order"][1])
+            self.assertNotIn("round cap", py["order"][1])
             if not order_kernel.compiler(): self.skipTest("no C compiler: only the Python path ran")
             for tag, x in (("c", ["--kernelDir", f"{d}/k"]), ("tiny", ["--kernelDir", f"{d}/k", "--memoGB", "1e-7"])):
                 self.assertEqual(go(tag, *x), py, tag)
+            self.assertEqual(go("capk", "--kernelDir", f"{d}/k", "--minRounds", "1", "--roundsPerChain", "0"), cap)
             self.assertEqual(len(glob.glob(f"{d}/k/order_kernel.*.so")), 1)
             r = run("hic_order.py", *base, f"{d}/x", *opt, "--kernelDir", f"{d}/k", "--memoGB", "1e-7", "--kernelLog", f"{d}/klog")
             self.assertEqual(r.returncode, 0, r.stderr)

@@ -4,7 +4,7 @@
 """Byte-identity of this checkout's scripts/hic_order.py against another revision's (default origin/main): order, log, every accepted
 climb move (hex score) and total() on random orders, which must all be identical. For changes meant to be exact, such as the C
 kernel (order_kernel.c). Both copies get the same test-only hooks, written into copies in OUT and never into the repository:
-HO_TRACE (each accepted move), HO_RANDTEST (random-order totals, both stages) and HO_MAXROUNDS (the climb's round cap, default 200).
+HO_TRACE (each accepted move), HO_RANDTEST (random-order totals, both stages) and HO_MAXROUNDS (the climb's round cap; unset, the script's own).
 
   synth OUT [--seeds 1 2 3]    made-up inputs built to hit the exactness traps: bin ties at 2500 mod 5000, names whose string order
                                differs from .fai order, one end linked to two others, telomeres at both ends and on a one-chain group,
@@ -43,7 +43,11 @@ def instrument(src):
         if n != 1: sys.exit(f"instrument: pattern found {n} times, expected 1:\n{old}")
         s = s.replace(old, new)
     sub("    rng = np.random.default_rng(1)\n", "    TRACE = open(os.environ['HO_TRACE'], 'w') if os.environ.get('HO_TRACE') else None\n    rng = np.random.default_rng(1)\n")
-    sub("            while improved and rounds < 200:\n", "            while improved and rounds < int(os.environ.get('HO_MAXROUNDS', '200')):\n")
+    if "rounds < 200:" in s:   # before 0.3.17: a fixed cap
+        sub("            while improved and rounds < 200:\n", "            while improved and rounds < int(os.environ.get('HO_MAXROUNDS', '200')):\n")
+    else:
+        sub("            cap = max(a.minRounds, a.roundsPerChain * n)\n",
+            "            cap = int(os.environ['HO_MAXROUNDS']) if os.environ.get('HO_MAXROUNDS') else max(a.minRounds, a.roundsPerChain * n)\n")
     sub("                                if s > cur + 1e-6: cur, order, improved = s, t, True; break\n",
         "                                if s > cur + 1e-6:\n                                    W_ = int(sg is rev)\n"
         f"                                    if TRACE: {TRACE}\n                                    cur, order, improved = s, t, True; break\n")
