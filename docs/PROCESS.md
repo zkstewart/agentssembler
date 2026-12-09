@@ -91,6 +91,8 @@ Applies group edits. If collapsed, writes one copy of each shared chain per hapl
 
 Orders each chromosome's groups in parallel. Hi-C sets the base score. The search climbs from a greedy order, then restarts from random orders until 3 in a row fail to improve (at most 40); time grows steeply with chains per group, so the patience rule keeps a group of 50 chains to minutes. Graph and read links, and telomeres, carry a bonus large enough to act as near-hard constraints, which follows from the evidence order. The reference check is an alarm, and `unhonoured.py` tests order without a reference.
 
+The search's scoring runs in a small C kernel (`order_kernel.c`), which the stage compiles once into `12_shared/by_chrom/`. It gives the same orders, logs and LLRs to the bit as the Python code, and is several times faster on groups of a few hundred chains. If no C compiler is found, the stage prints a warning and the search runs in Python with the same results. That is fine for citrus, but on human-sized groups it can take days (RECORD, "An exact C kernel for the ordering search"). Each process keeps at most 4 GB of memoised pair terms. A group of a few hundred chains still takes hours, because the climb tries every block at every position.
+
 ## 10_arms_tails, then D17, D15, D16
 
 Sets names, chooses arms at bridges (jointly if collapsed), builds once, then lists one-sided tails and tests them. Names are conventions: `<chrom>_h<k>`, with arbitrary haplotype numbers, and `flip` writes a scaffold in the reference's direction only. To set names yourself, copy `13_scaffold/names.tsv` to `edits/names.tsv`, change it, and `reset WORK 10_arms_tails`. **Nothing here changes layout except accepted tails.**

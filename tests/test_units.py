@@ -1494,6 +1494,52 @@ class T(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 S[wt] = float([l for l in open(f"{d}/s.tsv") if l[0] != "#"][0].split("\t")[5])
             self.assertAlmostEqual(S["0.5"], 0.5 * S["1"], delta=0.1); self.assertLess(S["1"], -100)
+    def test_order_kernel_identical(self):
+        # hic_order.py's C kernel (order_kernel.c) against its Python path: the same order, LLRs, log and --scoreOrders values, to the
+        # byte, with a memo bound small enough to be retired many times, and when no compiler is found (Python, with one log line).
+        # Lengths of 2500 mod 5000 put separations on the memo's half-to-even bin ties; one end links to two others; low-information
+        # chains exercise stage 2; shared copies (.g1/.g2) take --sharedPairWeight. tests/order_identity.py compares with another revision.
+        sys.path.insert(0, f"{R}/scripts"); import order_kernel
+        import random; rr = random.Random(5)
+        names = {"g1": [f"chain{k:04d}" for k in (7, 30, 200, 1000, 12, 3)] + ["s.g1", "t.g1"], "g2": ["chain0500", "chain0009", "s.g2", "t.g2"]}
+        L = {c: rr.randint(4, 80) * 5000 + rr.choice([2500, 0, 2499, 2501]) for g in names for c in names[g]}
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{L[c]}\t{g}\n" for g in names for c in names[g]))
+            open(f"{d}/f.fai", "w").write("".join(f"{c}\t{L[c]}\n" for c in rr.sample(sorted(L), len(L))))
+            with gzip.open(f"{d}/p.tsv.gz", "wt") as o:
+                for g in names:
+                    cs = names[g]
+                    for c in cs:
+                        for _ in range(40): u = rr.randint(0, L[c]); o.write(f"{c}\t{u}\t{c}\t{min(L[c], u + rr.randint(100, 90000))}\n")
+                    for i, x in enumerate(cs):
+                        for y in cs[i + 1:]:
+                            for _ in range(rr.choice([0, 3, 20, 60])): o.write(f"{x}\t{rr.randint(0, L[x])}\t{y}\t{rr.randint(0, L[y])}\n")
+            g1 = names["g1"]
+            open(f"{d}/l.tsv", "w").write(f"{g1[0]}+\t{g1[1]}-\n{g1[0]}+\t{g1[2]}+\n{g1[3]}-\t{g1[4]}+\n")
+            open(f"{d}/t.tsv", "w").write(f"#h\n{g1[5]}\t0\t0\t0\tT-\n{g1[6]}\t0\t0\t0\t-T\n")
+            open(f"{d}/s.tsv", "w").write("#chain\tlength\twithin\n" + "".join(f"{c}\t{L[c]}\t{rr.choice([50, 5000])}\n" for c in L))
+            open(f"{d}/o.tsv", "w").write(f"a\tg1\t{','.join(c + '+' for c in g1)}\nb\tg1\t{g1[2]}-,{g1[0]}+\nc\tg2\t\n")
+            base = [f"{d}/g.tsv", f"{d}/p.tsv.gz", f"{d}/f.fai"]
+            opt = ["--endLinks", f"{d}/l.tsv", "--linkBonus", "20000", "--telomeres", f"{d}/t.tsv", "--stats", f"{d}/s.tsv", "--minWithin", "123",
+                   "--minLen", "1000", "--minPairs", "1", "--sharedPairWeight", "0.5"]
+            def go(tag, *x, env=None):
+                o = {}
+                for k, more in (("order", []), ("scores", ["--scoreOrders", f"{d}/o.tsv"])):
+                    r = subprocess.run([sys.executable, f"{R}/scripts/hic_order.py", *base, f"{d}/{tag}.{k}", *opt, *more, *x], capture_output=True, text=True, env=env)
+                    self.assertEqual(r.returncode, 0, r.stderr); o[k] = (open(f"{d}/{tag}.{k}").read(), r.stderr)
+                return o
+            py = go("py", "--noKernel")
+            self.assertNotIn("kernel", py["order"][1])
+            nocc = go("nocc", env=dict(os.environ, PATH="/nonexistent", CC=""))
+            self.assertEqual(nocc["order"][0], py["order"][0]); self.assertIn("order kernel not used (no C compiler", nocc["order"][1])
+            if not order_kernel.compiler(): self.skipTest("no C compiler: only the Python path ran")
+            for tag, x in (("c", ["--kernelDir", f"{d}/k"]), ("tiny", ["--kernelDir", f"{d}/k", "--memoGB", "1e-7"])):
+                self.assertEqual(go(tag, *x), py, tag)
+            self.assertEqual(len(glob.glob(f"{d}/k/order_kernel.*.so")), 1)
+            r = run("hic_order.py", *base, f"{d}/x", *opt, "--kernelDir", f"{d}/k", "--memoGB", "1e-7", "--kernelLog", f"{d}/klog")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            K = {l.split("\t")[0]: [int(x) for x in l.split("\t")[3:]] for l in open(f"{d}/klog")}
+            self.assertEqual(sorted(K), ["g1", "g2"]); self.assertGreater(K["g2"][4], 0)   # memo generations were retired
     def test_order_crosscheck(self):
         # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (disagrees: no row, its junctions listed)
         with tempfile.TemporaryDirectory() as d:

@@ -47,6 +47,14 @@ to out as the search objective (stage 1: links, telomeres, Hi-C without low-info
 pair counted. Compare two orders only over the same chains. Pairs over --maxPairs are subsampled as in the search, so values match a
 search's own only when the groups file is the same.
 
+Speed: total() and each round of the local moves run in a C kernel (order_kernel.c, built by order_kernel.py; stage 09 builds it once
+per work directory, --kernelDir). It gives the same orders, logs and LLRs to the bit: the same candidates in the same order, the same
+sums in the same order, and every pair term from pair_score itself. It skips only moves that cannot change the result: the second of
+the two ways to write a swap of two adjacent blocks. Without a C compiler, or with --noKernel, the Python code runs, with identical
+results and several times slower on groups of a few hundred chains. Pair terms are memoised in at most --memoGB: on HG002 (groups of
+277-402 chains) an unbounded memo reached 33-100 GB per process. Past the bound, the oldest half is dropped and recomputed when needed,
+which changes only the time. --kernelLog writes per group: lookups, pair_score calls, memo entries and slots, memo generations retired.
+
 Usage: hic_order.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv [--endLinks links.tsv] [--decayIn decay.tsv]
        hic_order.py groups.tsv pairs.tsv.gz[,more] chains.fai - --decayOut decay.tsv
 '''
@@ -117,6 +125,10 @@ def main():
     p.add_argument("--proposalsOut", help="stage 3 proposals: per group, the order before and after, and the evidence at each junction it creates")
     p.add_argument("--sharedPairWeight", type=float, default=1.0, help="weight of pairs between two shared copies; see above")
     p.add_argument("--scoreOrders", help="score these orders (name, group, oriented chains) and stop; see above")
+    p.add_argument("--kernelDir", help="build the C kernel here once and reuse it (stage 09: 12_shared/by_chrom); default: a temporary build per run")
+    p.add_argument("--noKernel", action="store_true", help="score in Python (identical results, slower)")
+    p.add_argument("--memoGB", type=float, default=4.0, help="most memory for memoised pair terms; past it the oldest half is dropped (same results)")
+    p.add_argument("--kernelLog", help="per group: C kernel lookups, pair_score calls, memo entries, slots and generations retired")
     p.add_argument("--orderIn", help="an order.tsv to start stage 3 from, skipping the stage 1 and 2 search (tests)")
     p.add_argument("--depth2Max", type=int, default=8, help="groups with at most this many breakable blocks also try every pair of moves")
     p.add_argument("--maxInformative", type=float, default=0.25, help="stage 3 moves only runs with less than this fraction of their bp in "
@@ -171,6 +183,7 @@ def main():
             W[k] = len(arr) / a.maxPairs; arr = arr[rng.choice(len(arr), a.maxPairs, replace=False)]
         if k[0] in copy and k[1] in copy: W[k] *= a.sharedPairWeight
         A[k] = arr
+    P_len = {k: len(v) for k, v in P.items()}; P = None   # only the pair counts are needed from here (links_to): frees most memory
     bonus = collections.defaultdict(float)
     if a.endLinks:
         for l in open(a.endLinks):
@@ -200,11 +213,13 @@ def main():
         di = L[i] - xi if oi == "+" else xi     # distance from the read to i's end that faces j
         dj = xj if oj == "+" else L[j] - xj     # distance from j's end that faces i to the read
         return float(W[k] * logp(di + dj + between).sum())
-    cache = {}
+    cache = {}; cache_max = max(1000, int(a.memoGB * 1e9 / 250))   # about 250 bytes per entry in Python
     def ps(i, oi, j, oj, between):
         b = int(round(between / 5000.0))        # memoise on 5 kb of spacing: enough for this decay
         key = (i, oi, j, oj, b, stage2[0])
-        if key not in cache: cache[key] = pair_score(i, oi, j, oj, b * 5000.0)
+        if key not in cache:
+            if len(cache) >= cache_max: cache.clear()   # values are recomputed exactly: only time changes
+            cache[key] = pair_score(i, oi, j, oj, b * 5000.0)
         return cache[key]
     # partners with pairs, per stage: a chain pair without pairs scores exactly 0.0, so skipping it leaves every total
     # unchanged (same terms, same order of addition) and the search identical; with many chains most pairs are empty
@@ -212,7 +227,7 @@ def main():
     for i, j in A:
         NB[1][i].add(j); NB[1][j].add(i)
         if i not in lowinfo and j not in lowinfo: NB[0][i].add(j); NB[0][j].add(i)
-    def total(order):
+    def total_py(order):
         s = 0.0; pos = 0; st = []
         for c, o in order: st.append(pos); pos += L[c] + a.gap
         nb_stage = NB[1] if stage2[0] else NB[0]
@@ -227,8 +242,31 @@ def main():
                 e1 = (i, oi); e2 = (j, "-" if oj == "+" else "+")
                 s += bonus.get(frozenset((e1, e2)), 0.0)
         return s + tel_score(order)
+    # the C kernel (order_kernel.py): the same totals and climb, bit for bit; checked against total_py on each group before use
+    K = None; KLOG = open(a.kernelLog, "w") if a.kernelLog else None
+    if not a.noKernel:
+        import order_kernel
+        lib, why = order_kernel.load(a.kernelDir)
+        if lib:
+            try: K = order_kernel.Kernel(lib, L, a.gap, [gr[g] for g in sorted(gr)], A, NB, lowinfo, bonus, tel, a.telBonus, pair_score,
+                                         a.memoGB * 1e9)
+            except (ValueError, KeyError, MemoryError) as e: why = f"setup: {e}"
+        if K:
+            keep = stage2[0]
+            for g in sorted(gr):
+                cs_ = sorted(c for c in gr[g] if c in L)[:40]
+                t_ = [(c, "+-"[k % 2]) for k, c in enumerate(cs_)]
+                for st_ in (False, True):
+                    stage2[0] = st_
+                    for o_ in ([], t_[:1], t_, t_[::-1]):
+                        if K.total(o_, st_) != total_py(o_): why = f"self-check failed on {g}"; K = None; break
+                    if not K: break
+                if not K: break
+            stage2[0] = keep; cache.clear()
+        if not K: print(f"# order kernel not used ({why}): scoring in Python, same results, slower", file=sys.stderr)
+    total = (lambda order: K.total(order, stage2[0])) if K else total_py
     def links_to(c, cs):
-        return sum(len(P.get((c, x) if c < x else (x, c), ())) for x in cs if x != c)
+        return sum(P_len.get((c, x) if c < x else (x, c), 0) for x in cs if x != c)
     if a.scoreOrders:
         fl_ = {"+": "-", "-": "+"}
         with open(a.out, "w") as o:
@@ -261,6 +299,14 @@ def main():
             n = len(order)
             while improved and rounds < 200:
                 improved = False; rounds += 1
+                if K:   # one round of the loops below, in C
+                    mv = K.scan(order, cur, stage2[0], only_low, lowinfo)
+                    if mv:
+                        size, x, pos, w, s = mv
+                        seg = order[x:x + size]; base = order[:x] + order[x + size:]
+                        sg = [ (c, "-" if o == "+" else "+") for c, o in reversed(seg) ] if w else seg
+                        cur, order, improved = s, base[:pos] + sg + base[pos:], True
+                    continue
                 for size in range(1, n + 1):
                     for x in range(n - size + 1):
                         seg = order[x:x + size]; base = order[:x] + order[x + size:]
@@ -301,6 +347,7 @@ def main():
         cur, order, _ = climb(order, only_low=True)
         stage2[0] = False
         res[g] = {"order": order, "rest": rest, "cs": cs, "it": it}
+        if KLOG and K: KLOG.write(f"{g}\t{len(use)}\t{it}\t" + "\t".join(map(str, K.stats())) + "\n"); KLOG.flush()
 
     # Runs and Hi-C alone. Link and telomere bonuses are in total() and in the LLRs above, so a chain joined by graph links reads as
     # confident whatever Hi-C says. The units Hi-C decides are runs (chains joined by end links). hic() scores an order by Hi-C only, with
