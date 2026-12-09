@@ -37,6 +37,7 @@ fi
 # A chain held twice in one group (one haplotype's sequence twice): listed for D06 and D14, never changed here
 if [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ]; then
   python3 "$S/review/group_copies.py" 10_groups/groups.tsv 10_groups/alleles.blocks.tsv ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.shared.tsv ] && echo --shared 10_groups/groups.shared.tsv) > 10_groups/group_copies.tsv
+else rm -f 10_groups/group_copies.tsv   # a table from an earlier run at ploidy 2 is not this build's
 fi
 # Genes short of a copy in the groups, and how many the rescue places (D05); needs compleasm on the unitigs (stage 01)
 if has_genes && [ ! -s 10_groups/genes_placed.txt ]; then

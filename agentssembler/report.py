@@ -258,7 +258,8 @@ def r_group(w, c, s):
         for r in RS: k[r[4]].append(r[0])
         out.append("Rescue left unassigned (10_groups/groups.rescued.tsv): " + "; ".join(f"{x} {len(v)} ({', '.join(v[:10])}{' ...' if len(v) > 10 else ''})" for x, v in sorted(k.items()))
                    + ". collapsed: a breakable 2x unique-read core, both haplotypes, for D06 to break (10_groups/hub_cores.tsv). redundant: a near-copy of sequence every group already holds.")
-    al += copies_alarm(w, "10_groups/group_copies.tsv", "D06, D14")
+    # one haplotype per group at ploidy 1, so no copies to find; a table left from a ploidy-2 run is stale (soybean soy123, 2026-12)
+    if int(c["ploidy"]) >= 2: al += copies_alarm(w, "10_groups/group_copies.tsv", "D06, D14")
     for f, lab in ((f"{w}/10_groups/rescue_preview.txt", "Rescue preview (hic_allele_rescue off; what it would place, in 10_groups/rescue_preview/" + ("; diploids only, so not an option here" if int(c["ploidy"]) > 2 else "") + ")"), (f"{w}/10_groups/genes_placed.txt", "Genes in the groups")):
         if os.path.exists(f): out.append(f"{lab}: " + " ".join(open(f).read().split()))
     gp = f"{w}/10_groups/genes_placed.txt"
@@ -273,7 +274,7 @@ def r_bridges(w, c, s):
     B = list(rows(f"{w}/12_shared/graph.bridges.tsv")); y = sum(r[2] == "yes" for r in B); T = list(rows(f"{w}/12_shared/graph.tips.tsv"))
     al = []; cl = f"{w}/12_shared/copies.log"; wn = [l for l in open(cl) if l.startswith("# WARNING")] if os.path.exists(cl) else []
     if wn: al.append(f"{len(wn)} warnings in 12_shared/copies.log about the haplotypes given to shared chains, such as a graph link into a haplotype that was left out. Read them (D14).")
-    al += copies_alarm(w, "12_shared/group_copies.tsv", "a group edit and `reset 08_bridges`, or an unplace row at D09")
+    if int(c["ploidy"]) >= 2: al += copies_alarm(w, "12_shared/group_copies.tsv", "a group edit and `reset 08_bridges`, or an unplace row at D09")
     ec = list(rows(f"{w}/10_groups/final.edit_conflicts.tsv"))
     if ec: al.append(f"{len(ec)} group edits put a chain in a group with its own allele (10_groups/final.edit_conflicts.tsv): " + ", ".join(f"{r[0]} with {r[2]} in {r[1]} ({int(r[3])/1e6:.2f} Mb)" for r in ec[:6])
                      + ". Hi-C grouping never does this. Unless the allele call is wrong, the edit moved the wrong chain: tile the alleles and follow the graph paths before keeping it (D05, 'A chromosome in three clusters').")
