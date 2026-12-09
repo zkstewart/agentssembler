@@ -25,14 +25,20 @@ Search: greedy insertion of chains longest first (every position and orientation
 (move any contiguous block to any position in either orientation, which includes reinserting one chain,
 flipping and reversing a segment) to convergence, or to a cap of max(--minRounds, --roundsPerChain x chains) accepted
 moves (each round accepts one); the log counts climbs the cap stopped. A climb from a random order needed up to 7.3
-rounds per chain on four past genomes, one from the greedy start up to 1.2. This is repeated from random orders, because a
-single block move can be blocked when two blocks must move together (e.g. both carry a telomere bonus);
-the best result over all starts is kept. Restarts stop after --patience in a row that do not beat the best (at most
---starts): the search spends effort where restarts still find better orders, and a group whose restarts keep failing
-stops early (on 292, chr2 with 52 and 53 chains per group: 6 min instead of about 2 h, same order). Each group's restarts draw from a generator seeded by
-the group's name, so a group's result does not depend on the others. The log gives, per group, the restarts run, those
-that improved, and those that reached the best stage-1 order (in either direction): few reaching it means local optima, and an
-order to read with its LLRs. Chains shorter than --minLen or with
+rounds per chain on four past genomes, one from the greedy start up to 1.2.
+
+A single block move can be blocked when the steps between two good orders each lose a link or a telomere bonus. So once
+the climb converges it tries escapes, each followed by a new climb, until none improves (0.3.18): a telomeric chain
+(alone, or its run when it ends one) put at either end facing out, with the block it strands left in place or moved
+anywhere in either orientation; the double in-place reversal order[:i] + rev(order[i:j]) + rev(order[j:k]) + order[k:]
+at every chain boundary (the one 3-opt reconnection block moves lack); and climbs from the --kicks best-scoring orders
+that honour a link the order does not. They replace random restarts (--starts, now 0), which on six genomes beat the
+greedy start in 2 of 563 runs, took 95% of the search's moves, and at 400 chains cannot converge in affordable time;
+--starts 40 --noEscapes gives the search of 0.3.17. Each group's log line ("search:") gives what the escapes gained,
+the margin (how much the best single block move scores below the order: 0 means a tie, an orientation or position the
+objective cannot settle), and the links honoured and telomeric ends facing out. With --starts, restarts stop after
+--patience in a row that do not beat the best, draw from a generator seeded by the group's name, and are logged as before.
+--seedOrder starts the first climb from a given order (a continuation, or a test). Chains shorter than --minLen or with
 fewer than --minPairs links to the group are appended unordered as 'unplaced_in_group'.
 
 Output columns: group, rank, chain, orientation, length, links to group, orientation_llr, position_llr,
@@ -100,8 +106,12 @@ def main():
     p.add_argument("groups"); p.add_argument("pairs"); p.add_argument("fai"); p.add_argument("out")
     p.add_argument("--endLinks", help="end_a end_b weight, ends as chain+ / chain-")
     p.add_argument("--linkBonus", type=float, default=200.0)
-    p.add_argument("--starts", type=int, default=40, help="most random restarts per group")
+    p.add_argument("--starts", type=int, default=0, help="most random restarts per group (40 before 0.3.18; off: the escapes replace them)")
     p.add_argument("--patience", type=int, default=3, help="stop after this many restarts in a row that do not beat the best")
+    p.add_argument("--seedOrder", help="an order file (this script's output format): each group's first climb starts from its ordered "
+                   "chains there, the group's other chains inserted greedily after them")
+    p.add_argument("--noEscapes", dest="escapes", action="store_false", help="no escapes after the first climb (with --starts 40: the search of 0.3.17)")
+    p.add_argument("--kicks", type=int, default=4, help="climbs from this many link kicks (the best-scoring) per escape pass")
     p.add_argument("--roundsPerChain", type=int, default=10, help="round cap per climb: this many accepted moves per chain ordered ...")
     p.add_argument("--minRounds", type=int, default=200, help="... but never fewer than this (200, the fixed cap before 0.3.17)")
     p.add_argument("--stats", help="chain_stats.tsv")
@@ -283,7 +293,11 @@ def main():
                 stage2[0] = False; t1 = total(order); stage2[0] = True; t2 = total(order); stage2[0] = False
                 o.write(f"{name}\t{g}\t{len(order)}\t{t1:.1f}\t{pri:.1f}\t{t2 - pri:.1f}\n")
         return
-    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list)
+    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list); SO = collections.defaultdict(list)
+    if a.seedOrder:
+        for l in open(a.seedOrder):
+            r = l.rstrip("\n").split("\t")
+            if r[0][0] != "#" and r[1] != ".": SO[r[0]].append((r[2], r[3]))
     if a.orderIn:
         for l in open(a.orderIn):
             r = l.rstrip("\n").split("\t")
@@ -300,14 +314,17 @@ def main():
         rest = [ c for c in cs if c not in use ]
         capped = collections.Counter()
         def climb(order, only_low=False, kind="greedy"):
-            cur = total(order); improved = True; rounds = 0
+            """block moves to convergence: (score, order, rounds, margin), margin = how much the best candidate of the last
+            round (which found no move) scores below the order: the order's lead over every single block move, nan if capped"""
+            cur = total(order); improved = True; rounds = 0; best = -math.inf
             n = len(order)
             cap = max(a.minRounds, a.roundsPerChain * n)
             while improved and rounds < cap:
-                improved = False; rounds += 1
+                improved = False; rounds += 1; best = -math.inf
                 if K:   # one round of the loops below, in C
                     mv = K.scan(order, cur, stage2[0], only_low, lowinfo)
-                    if mv:
+                    if mv[0] is None: best = mv[1]
+                    else:
                         size, x, pos, w, s = mv
                         seg = order[x:x + size]; base = order[:x] + order[x + size:]
                         sg = [ (c, "-" if o == "+" else "+") for c, o in reversed(seg) ] if w else seg
@@ -316,7 +333,9 @@ def main():
                 for size in range(1, n + 1):
                     for x in range(n - size + 1):
                         seg = order[x:x + size]; base = order[:x] + order[x + size:]
-                        if only_low and any(c not in lowinfo for c, _ in seg): continue
+                        alllow = all(c in lowinfo for c, _ in seg)
+                        if only_low and not alllow: continue
+                        inmargin = size < n and (stage2[0] or not alllow)   # as ok_scan: not the same scaffold, not stage 1's free low blocks
                         rev = [ (c, "-" if o == "+" else "+") for c, o in reversed(seg) ]
                         for pos in range(len(base) + 1):
                             for sg in (seg, rev):
@@ -324,37 +343,143 @@ def main():
                                 if t == order: continue
                                 s = total(t)
                                 if s > cur + 1e-6: cur, order, improved = s, t, True; break
+                                if inmargin and s > best: best = s
                             if improved: break
                         if improved: break
                     if improved: break
             if improved: capped[kind] += 1   # the last round still moved: the cap, not convergence, ended this climb
-            return cur, order, rounds
-        order = []
+            return cur, order, rounds, (math.nan if improved else cur - best)
+        # Escapes (0.3.18), tried once a climb has converged, each followed by a new climb: moves the block-move neighbourhood
+        # cannot make in one step when the steps between lose a link or a telomere bonus. They replace random restarts.
+        fl1 = lambda o: "-" if o == "+" else "+"
+        rv = lambda seg: [ (c, fl1(o)) for c, o in reversed(seg) ]
+        def joined(x, y): return bonus.get(frozenset((x, (y[0], fl1(y[1])))), 0.0) > 0
+        def bounds(order):   # run starts (chains joined by honoured links), and len(order)
+            return [0] + [ m for m in range(1, len(order)) if not joined(order[m - 1], order[m]) ] + [len(order)]
+        def tel_out_left(c, o): call = tel.get(c, "--"); return (call[0] if o == "+" else call[1]) == "T"
+        def tel_left(order):
+            """telomeric chain (alone, or its run when it ends one) put at the left end facing out; the block it leaves behind
+            stays, or goes anywhere in either orientation"""
+            out = []; b = bounds(order)
+            for m, (c, o) in enumerate(order):
+                if "T" not in tel.get(c, "") or (m == 0 and tel_out_left(c, o)): continue
+                k = max(x for x in b if x <= m); e = min(x for x in b if x > m)
+                for u0, u1 in sorted({(m, m + 1)} | ({(k, e)} if m in (k, e - 1) else set())):
+                    U = order[u0:u1]
+                    for V in (U, rv(U)):
+                        if V[0][0] != c or not tel_out_left(*V[0]): continue
+                        S = order[:u0]; R = order[u1:]
+                        out.append(V + S + R)
+                        if S:
+                            for pos in range(len(R) + 1):
+                                for sg in (S, rv(S)): out.append(V + R[:pos] + sg + R[pos:])
+            return out
+        def esc_tel(order, cur):
+            best = None
+            for t in tel_left(order) + [ rv(t) for t in tel_left(rv(order)) ]:
+                if t == order: continue
+                s = total(t)
+                if s > cur + 1e-6 and (best is None or s > best[0]): best = (s, t)
+            return best
+        def esc_dbl(order, cur):   # at every chain boundary: the one 3-opt reconnection block moves lack
+            b = list(range(len(order) + 1))
+            if len(b) < 4: return None
+            if K:
+                r = K.dbl(order, cur, stage2[0], b)
+                if not r: return None
+                i, j, k, s = r; return s, order[:i] + rv(order[i:j]) + rv(order[j:k]) + order[k:]
+            for ai in range(len(b) - 2):
+                for bi in range(ai + 1, len(b) - 1):
+                    for ci in range(bi + 1, len(b)):
+                        i, j, k = b[ai], b[bi], b[ci]
+                        t = order[:i] + rv(order[i:j]) + rv(order[j:k]) + order[k:]; s = total(t)
+                        if s > cur + 1e-6: return s, t
+            return None
+        def kicked(order):
+            """orders that honour one link the order does not: one end's run (or the chain alone, when it is inside its run)
+            moved beside the other end"""
+            out = []; at = { c: m for m, (c, _) in enumerate(order) }; b = bounds(order)
+            def put(order, anchor, mover, mo, after):
+                m = at[mover]; k = max(x for x in b if x <= m); e = min(x for x in b if x > m)
+                U = order[k:e] if m in (k, e - 1) else [order[m]]
+                for V in (U, rv(U)):
+                    if (V[0] if after else V[-1]) != (mover, mo): continue
+                    if anchor in { c for c, _ in V }: return None
+                    base = [ x for x in order if x[0] not in { c for c, _ in V } ]
+                    ai = next(q for q, (c, _) in enumerate(base) if c == anchor)
+                    return base[:ai + 1] + V + base[ai + 1:] if after else base[:ai] + V + base[ai:]
+                return None
+            for key in sorted(bonus, key=lambda k: sorted(k)):
+                if bonus[key] <= 0 or len(key) != 2: continue
+                (x, ox), (y, oy) = sorted(key)
+                if x == y or x not in at or y not in at: continue
+                mx, my = at[x], at[y]
+                q = min(mx, my)
+                if abs(mx - my) == 1 and frozenset((order[q], (order[q + 1][0], fl1(order[q + 1][1])))) == key: continue   # honoured
+                # the link reads x(ox) then y(flip oy), or y(oy) then x(flip ox)
+                for anchor, mover in ((x, y), (y, x)):
+                    ao = order[at[anchor]][1]
+                    if anchor == x: mo, aft = (fl1(oy), True) if ao == ox else (oy, False)
+                    else: mo, aft = (fl1(ox), True) if ao == oy else (ox, False)
+                    t = put(order, anchor, mover, mo, aft)
+                    if t and t != order and t not in out: out.append(t)
+            return out
+        def polish(cur, order, margin, esc):
+            """escapes after convergence until none improves: the double reversal and telomere moves first, then climbs from
+            the --kicks best-scoring link kicks"""
+            while True:
+                while True:
+                    r = esc_tel(order, cur); kind = "telomere"
+                    if not r: r = esc_dbl(order, cur); kind = "double reversal"
+                    if not r: break
+                    esc[kind] += 1; cur, order, _, margin = climb(r[1], kind="escape")
+                K_ = sorted(((total(t), q, t) for q, t in enumerate(kicked(order))), key=lambda v: (-v[0], v[1]))[:a.kicks]
+                won = False
+                for _, _, t in K_:
+                    esc["kicks tried"] += 1
+                    s, t, _, m = climb(t, kind="kick")
+                    if s > cur + 1e-6: cur, order, margin, won = s, t, m, True; esc["link kick"] += 1; break
+                if not won: return cur, order, margin
+        order = [ x for x in SO.get(g, []) if x[0] in use ]   # --seedOrder: the first climb starts here
         for c in use:
+            if any(c == x for x, _ in order): continue
             best = None
             for pos in range(len(order) + 1):
                 for o in "+-":
                     t = order[:pos] + [(c, o)] + order[pos:]; s = total(t)
                     if best is None or s > best[0]: best = (s, t)
             order = best[1]
-        cur, order, it = climb(order)
-        greedy = cur; wins = 0; runs = []; miss = 0
+        cur, order, it, margin = climb(order)
+        greedy = cur; esc = collections.Counter()
+        if a.escapes and len(order) > 2: cur, order, margin = polish(cur, order, margin, esc)
+        first = cur; wins = 0; runs = []; miss = 0
         canon = lambda o: min(tuple(o), tuple((c, "-" if x == "+" else "+") for c, x in reversed(o)))   # an order and its reverse are one scaffold
         if len(order) > 2:
             rg = np.random.default_rng(zlib.crc32(g.encode()))
             for st in range(a.starts):
                 t = [ (use[i], "+-"[int(rg.integers(2))]) for i in rg.permutation(len(use)) ]
-                s, t, _ = climb(t, kind="restart"); runs.append(canon(t))
-                if s > cur + 1e-6: cur, order = s, t; wins += 1; miss = 0
+                s, t, _, m = climb(t, kind="restart"); runs.append(canon(t))
+                if s > cur + 1e-6: cur, order, margin = s, t, m; wins += 1; miss = 0
                 else: miss += 1
                 if miss >= a.patience: break
-        if cur > greedy + 1e-6: print(f"# {g}: restarts improved the score by {cur - greedy:.1f}", file=sys.stderr)
+        if cur > first + 1e-6: print(f"# {g}: restarts improved the score by {cur - first:.1f}", file=sys.stderr)
         if runs: print(f"# {g}: restarts {len(runs)} of at most {a.starts} (patience {a.patience}), improved {wins}, reached the best order {sum(r == canon(order) for r in runs)}", file=sys.stderr)
         stage2[0] = True
-        cur, order, _ = climb(order, only_low=True, kind="stage 2")
+        cur, order, _, _ = climb(order, only_low=True, kind="stage 2")
         stage2[0] = False
         if capped: print(f"# {g}: climbs stopped by the round cap (max({a.minRounds}, {a.roundsPerChain} x chains)): "
-                         + ", ".join(f"{k} {capped[k]}" for k in ("greedy", "restart", "stage 2") if capped[k]), file=sys.stderr)
+                         + ", ".join(f"{k} {capped[k]}" for k in ("greedy", "escape", "kick", "restart", "stage 2") if capped[k]), file=sys.stderr)
+        if len(order) > 1:   # how settled the first search is: no restart count, which means little on large groups
+            ids = { c for c, _ in order }
+            H = sum(1 for k in bonus if bonus[k] > 0 and len(k) == 2 and all(c in ids for c, _ in k))
+            h = sum(joined(x, y) for x, y in zip(order, order[1:]))
+            T = sum(1 for c in ids if "T" in tel.get(c, ""))
+            t_ = tel_out_left(*order[0]) + tel_out_left(*rv(order[-1:])[0])
+            ex = (f"escapes improved the first climb by {first - greedy:.1f} (telomere {esc['telomere']}, double reversal {esc['double reversal']}, "
+                  f"link kick {esc['link kick']} of {esc['kicks tried']} tried)" if a.escapes else "escapes off")
+            margin = 0.0 if abs(margin) < 0.05 else margin   # a tie within the acceptance threshold, without a -0.0
+            print(f"# {g}: search: {ex}; margin {margin:.1f} (the best single block move scores this much lower); "
+                  f"links honoured {h} of {H}; telomeric ends facing out {t_}, telomeric chains {T}", file=sys.stderr)
         res[g] = {"order": order, "rest": rest, "cs": cs, "it": it}
         if KLOG and K: KLOG.write(f"{g}\t{len(use)}\t{it}\t" + "\t".join(map(str, K.stats())) + "\n"); KLOG.flush()
 

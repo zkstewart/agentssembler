@@ -224,3 +224,34 @@ Reviewer: Gemini 4 Neon (high), through `agy` in plan mode, given `PLAN.md`, `hi
   - the WatsonsChoice c7 g16 restart win;
   - planted traps on synthetic data;
   - a full HG002 run from scratch.
+
+## Prototype 2: escapes instead of restarts (0.3.18, branch `hic-order-escapes`)
+
+Built from the review's top recommendation, with two changes:
+- the double reversal runs at every chain boundary, not only at run boundaries;
+- the bonus-free start and the seeded climb from the half-weight cross-check order are left for later.
+
+**What changed in `hic_order.py`:**
+- `--starts` defaults to 0.
+- Once the first climb converges, escapes are tried, each followed by a new climb, until none improves:
+  1. **Telomere move.** A telomeric chain, alone or with its run when it ends one, goes to either scaffold end facing out. The block it strands either stays where it is or goes anywhere, in either orientation. This is O(n) candidates per telomeric chain.
+  2. **Double in-place reversal.** `order[:i] + rev(order[i:j]) + rev(order[j:k]) + order[k:]` at every chain boundary, first improvement. It runs in C (`ok_dbl`), about n³/6 candidates.
+  3. **Link kicks.** Climbs from the `--kicks` (4) best-scoring orders that honour one link the order doesn't. The order honours it by moving one end's run beside the other end, or the chain alone when it is inside its run.
+- **Margin.** The climb's last round records the best candidate's score, so the margin costs nothing. Reversing the whole order is left out (it is the same scaffold), and in stage 1 so are blocks made only of low-information chains (they have no pairs there, so they tie). `ok_scan` returns it; ABI 3.
+- **Log line.** One `search:` line per group: the escapes' gain by kind, the margin, links honoured of those present, and telomeric ends facing out. `report.py` summarises it.
+- **Seeding.** `--seedOrder FILE` starts the first climb from a given order.
+- **Old search.** `--noEscapes` with `--starts 40` gives back the 0.3.17 search.
+
+**Checks:**
+- Unit tests pass. They include a planted trap: four chains, links only, one wrongly honoured link. Every single block move ties, the plain climb stays, and the double reversal reaches the three-link order, identically in C and in Python. The kernel/Python identity test now covers the escapes and margins.
+- `--starts 40 --noEscapes` gives the same orders and logs (apart from the new line) as 0.3.17 on all 54 chromosome runs: 13Q010, 17Q015, 292 and WatsonsChoice, at weights 1 and 0.5 where shared copies exist.
+- The default gives the same orders as 0.3.17 on all 54 runs, in 798 s against 2,306 s. No escape improved any order there, which fits restarts never having won on these builds.
+- Kernel and Python are byte-identical on two real 17Q015 chromosomes.
+
+**Margins** (WatsonsChoice, 18 groups):
+- 0.4 to 20,044.
+- 0.0 in three groups. These are ties a chain with no pairs in its group can make (it was kept for a link or a telomere).
+
+**Not yet tested:**
+- HG002 scale: the cost of a double-reversal pass and of the kick climbs at 400 chains, and whether the escapes find anything there.
+- The WatsonsChoice g17 case (+11,195 by the cross-check) and the c7 g16 restart win. Both come from builds not stored locally.

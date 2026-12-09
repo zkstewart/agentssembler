@@ -422,6 +422,17 @@ def r_order(w, c, s):
                    + (f": {', '.join(imp)}" if imp else "") + f". Groups no restart reached the best order: {len(none)}" + (f" ({', '.join(none[:12])})" if none else "") + ".")
         if imp: al.append(f"Random restarts found better orders than the first search in {', '.join(imp)}: the search has local optima there, so the order may still be one. "
                           "Read those groups' orientation_llr and position_llr (by_chrom/cN.order.tsv) before trusting junctions with small values (D09).")
+    # the search's own line per group (hic_order.py 0.3.18): escapes after the first climb, margin, links and telomeres
+    Q = []
+    for f in sorted(glob.glob(f"{w}/12_shared/by_chrom/c*.log")):
+        for l in open(f):
+            m = re.match(r"^# (\S+): search: escapes improved the first climb by ([-\d.]+) .*?; margin ([-\w.]+) ", l)
+            if m: Q.append((m.group(1), float(m.group(2)), m.group(3)))
+    if Q:
+        esc = [ f"{g} (+{d:,.0f})" for g, d, _ in Q if d > 0 ]
+        tie = [ g for g, _, mg in Q if mg in ("0.0", "-0.0") ]
+        out.append(f"Order search (12_shared/by_chrom/*.log): {len(Q)} groups; escapes improved the first climb in {len(esc)}" + (f": {', '.join(esc)}" if esc else "")
+                   + f". Groups whose best single block move ties the order (margin 0): {len(tie)}" + (f" ({', '.join(tie[:12])})" if tie else "") + ".")
     o3, a3 = stage3_report(w)
     ro, ra = run_orientation_alarms(w)
     return out + o3 + ro, al + a3 + ra

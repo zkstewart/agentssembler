@@ -15,11 +15,12 @@
  * and the old previous one is cleared. A value found only in the previous table is copied forward. Values are a pure function of
  * the key, so dropping one only costs a recomputation: the scores are unchanged.
  */
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define OK_ABI 2                  /* order_kernel.py checks this; change it whenever an exported signature changes */
+#define OK_ABI 3                  /* order_kernel.py checks this; change it whenever an exported signature changes */
 typedef double (*miss_cb_t)(int lo, int olo, int hi, int ohi, int64_t bin);
 
 static int N = 0;                 /* chains in the .fai, ids in sorted-name order */
@@ -172,15 +173,19 @@ double ok_total(int n, const int *ch, const int *ori, int stage, int *err) {
 }
 
 /* One round of climb(): returns 1 and the first accepted move, 0 if none, < 0 on error.
- * out[0..3] = size, x, pos, reversed; *sout = its score. low[m] = 1 if order[m] is a low-information chain. */
+ * out[0..3] = size, x, pos, reversed; *sout = its score, or with no move the best score of all the candidates
+ * that count for the margin (-inf if none): the climb's margin. Not counted: reversing the whole order (the same scaffold),
+ * and in stage 1 blocks made only of low-information chains (no pairs there, so their moves can tie; stage 2 places them). low[m] = 1 if order[m] is a low-information chain. */
 int ok_scan(int n, const int *ch, const int *ori, int stage, int only_low, const uint8_t *low, double cur, int *out, double *sout) {
     if (ensure(n)) return -2;
     int *tc = malloc((n + 1) * sizeof *tc), *to = malloc((n + 1) * sizeof *to);
     if (!tc || !to) { free(tc); free(to); return -2; }
-    int found = 0;
+    int found = 0; double best = -INFINITY;
     for (int size = 1; size <= n && !found; size++) {
         for (int x = 0; x + size <= n && !found; x++) {
-            if (only_low) { int bad = 0; for (int k = x; k < x + size; k++) if (!low[k]) { bad = 1; break; } if (bad) continue; }
+            int alllow = 1; for (int k = x; k < x + size; k++) if (!low[k]) { alllow = 0; break; }
+            if (only_low && !alllow) continue;
+            int inmargin = size < n && (stage || !alllow);   /* not the whole order (the same scaffold), not stage 1's free low-information blocks */
             int nb = n - size;                       /* len(base) */
             for (int pos = 0; pos <= nb && !found; pos++) {
                 for (int which = 0; which < 2 && !found; which++) {
@@ -197,10 +202,36 @@ int ok_scan(int n, const int *ch, const int *ori, int stage, int only_low, const
                     double s = total_(n, tc, to, stage, STBUF);
                     if (ERR) { free(tc); free(to); return -1; }
                     if (s > cur + 1e-6) { out[0] = size; out[1] = x; out[2] = pos; out[3] = which; *sout = s; found = 1; }
+                    else if (inmargin && s > best) best = s;
                 }
             }
         }
     }
+    free(tc); free(to);
+    if (!found) *sout = best;
+    return found;
+}
+
+/* The double in-place reversal (escape after convergence): order[:i] + rev(order[i:j]) + rev(order[j:k]) + order[k:] for
+ * bounds b[0..nb-1] (run starts and n), i < j < k taken from b in loop order. Returns 1 and the first that scores above
+ * cur + 1e-6 (out[0..2] = i, j, k; *sout its score), 0 if none, < 0 on error. */
+int ok_dbl(int n, const int *ch, const int *ori, int stage, int nb, const int *b, double cur, int *out, double *sout) {
+    if (ensure(n)) return -2;
+    int *tc = malloc((n + 1) * sizeof *tc), *to = malloc((n + 1) * sizeof *to);
+    if (!tc || !to) { free(tc); free(to); return -2; }
+    int found = 0;
+    for (int ai = 0; ai + 2 < nb && !found; ai++)
+        for (int bi = ai + 1; bi + 1 < nb && !found; bi++)
+            for (int ci = bi + 1; ci < nb && !found; ci++) {
+                int i = b[ai], j = b[bi], k = b[ci], q = 0;
+                for (int m = 0; m < i; m++) { tc[q] = ch[m]; to[q] = ori[m]; q++; }
+                for (int m = j - 1; m >= i; m--) { tc[q] = ch[m]; to[q] = ori[m] ^ 1; q++; }
+                for (int m = k - 1; m >= j; m--) { tc[q] = ch[m]; to[q] = ori[m] ^ 1; q++; }
+                for (int m = k; m < n; m++) { tc[q] = ch[m]; to[q] = ori[m]; q++; }
+                double s = total_(n, tc, to, stage, STBUF);
+                if (ERR) { free(tc); free(to); return -1; }
+                if (s > cur + 1e-6) { out[0] = i; out[1] = j; out[2] = k; *sout = s; found = 1; }
+            }
     free(tc); free(to);
     return found;
 }

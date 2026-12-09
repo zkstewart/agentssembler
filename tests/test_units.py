@@ -805,7 +805,7 @@ class T(unittest.TestCase):
             self.assertIn("Hi-C-blind", r.stdout); self.assertIn("ALARM", r.stdout)
             self.assertEqual([l.split("\t")[0] for l in open(f"{d}/out") if l.endswith("yes\n")], ["X"])
     def test_order_patience(self):
-        # four chains in a line, Hi-C decaying with distance: restarts stop after --patience failures, the order is found,
+        # four chains in a line, Hi-C decaying with distance: restarts (--starts, off by default since 0.3.18) stop after --patience failures, the order is found,
         # and a second run gives the same file
         import random; random.seed(3)
         with tempfile.TemporaryDirectory() as d:
@@ -818,13 +818,41 @@ class T(unittest.TestCase):
                     if y >= 4 * L: continue
                     o.write(f"{names[x // L]}\t{x % L}\t{names[y // L]}\t{y % L}\n")
             args = [f"{d}/groups", f"{d}/pairs.gz", f"{d}/fai"]
-            r = run("hic_order.py", *args, f"{d}/o1", "--minPairs", "1"); self.assertEqual(r.returncode, 0, r.stderr)
+            r = run("hic_order.py", *args, f"{d}/o1", "--minPairs", "1", "--starts", "40"); self.assertEqual(r.returncode, 0, r.stderr)
             m = re.search(r"g01: restarts (\d+) of at most 40 \(patience 3\), improved (\d+)", r.stderr); self.assertTrue(m, r.stderr)
             if m.group(2) == "0": self.assertEqual(m.group(1), "3", "no restart improved, so three failures stop the search")
             got = [l.split("\t")[2] for l in open(f"{d}/o1") if l[0] != "#"]
             self.assertIn(got, (names, names[::-1]))
-            run("hic_order.py", *args, f"{d}/o2", "--minPairs", "1")
+            run("hic_order.py", *args, f"{d}/o2", "--minPairs", "1", "--starts", "40")
             self.assertEqual(open(f"{d}/o1").read(), open(f"{d}/o2").read())
+    def test_order_escapes(self):
+        # a planted trap (0.3.18): four chains, no Hi-C between them, links only. a+b+c+d+ honours one link (b+c+); a+b-c-d+
+        # honours three, but every single block move ties at one, so the climb stops. The double in-place reversal finds it,
+        # the same in C and in Python; with --noEscapes the seeded order stays.
+        import random; random.seed(4)
+        with tempfile.TemporaryDirectory() as d:
+            L = 100000; names = ["a", "b", "c", "d"]; fl = {"+": "-", "-": "+"}
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{L}\n" for c in names))
+            open(f"{d}/groups", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{L}\tg01\n" for c in names))
+            with gzip.open(f"{d}/pairs.gz", "wt") as o:
+                for c in names:
+                    for _ in range(300): x = random.randrange(L - 50000); o.write(f"{c}\t{x}\t{c}\t{x + random.randrange(1, 50000)}\n")
+            # adjacency i(oi) then j(oj) is the end pair i+oi, j+flip(oj)
+            open(f"{d}/links", "w").write("".join(f"{i}{oi}\t{j}{fl[oj]}\n" for i, oi, j, oj in
+                                                  (("a", "+", "b", "-"), ("b", "-", "c", "-"), ("c", "-", "d", "+"), ("b", "+", "c", "+"))))
+            open(f"{d}/seed", "w").write("".join(f"g01\t{k}\t{c}\t+\n" for k, c in enumerate(names, 1)))
+            args = [f"{d}/groups", f"{d}/pairs.gz", f"{d}/fai"]
+            opt = ["--endLinks", f"{d}/links", "--linkBonus", "20000", "--minPairs", "0", "--seedOrder", f"{d}/seed"]
+            order = lambda f: ",".join(l.split("\t")[2] + l.split("\t")[3] for l in open(f) if l[0] != "#" and l.split("\t")[1] != ".")
+            r = run("hic_order.py", *args, f"{d}/plain", *opt, "--noEscapes", "--noKernel"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(order(f"{d}/plain"), ("a+,b+,c+,d+", "d-,c-,b-,a-")); self.assertIn("links honoured 1 of 4", r.stderr)
+            out = {}
+            for k in ("--noKernel", "--kernelDir"):
+                r = run("hic_order.py", *args, f"{d}/e{k}", *opt, *([k] if k == "--noKernel" else [k, f"{d}/k"])); self.assertEqual(r.returncode, 0, r.stderr)
+                out[k] = (order(f"{d}/e{k}"), r.stderr)
+            self.assertIn(out["--noKernel"][0], ("a+,b-,c-,d+", "d-,c+,b+,a-"))
+            self.assertIn("double reversal 1", out["--noKernel"][1]); self.assertIn("links honoured 3 of 4", out["--noKernel"][1])
+            self.assertEqual(out["--noKernel"], out["--kernelDir"])
     def test_kept_mappings_keep_target(self):
         # a kept .paf.gz must take its .target with it, or a reset --remap leaves a stale checksum that stops the next copied-in mapping
         sys.path.insert(0, R); from agentssembler.stages import STAGES
@@ -1534,7 +1562,7 @@ class T(unittest.TestCase):
             self.assertEqual(nocc["order"][0], py["order"][0]); self.assertIn("order kernel not used (no C compiler", nocc["order"][1])
             # the round cap (0.3.17): one move per climb here stops climbs, and the log counts them; the default cap stops none
             cap = go("cap", "--noKernel", "--minRounds", "1", "--roundsPerChain", "0")
-            self.assertIn("climbs stopped by the round cap (max(1, 0 x chains)): restart 3, stage 2 1", cap["order"][1])
+            self.assertIn("climbs stopped by the round cap (max(1, 0 x chains)): kick 1, stage 2 1", cap["order"][1])
             self.assertNotIn("round cap", py["order"][1])
             if not order_kernel.compiler(): self.skipTest("no C compiler: only the Python path ran")
             for tag, x in (("c", ["--kernelDir", f"{d}/k"]), ("tiny", ["--kernelDir", f"{d}/k", "--memoGB", "1e-7"])):

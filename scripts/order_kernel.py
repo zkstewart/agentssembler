@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "order_kernel.c")
 # -ffp-contract=off: no fused multiply-add, so every double operation rounds as Python's does; -fno-fast-math: no reassociation
 FLAGS = ["-O2", "-ffp-contract=off", "-fno-fast-math", "-shared", "-fPIC"]
-ABI = 2   # must equal OK_ABI in order_kernel.c
+ABI = 3   # must equal OK_ABI in order_kernel.c
 
 
 def compiler():
@@ -119,6 +119,8 @@ class Kernel:
         lib.ok_total.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.POINTER(c_.c_int)]
         lib.ok_scan.restype = c_.c_int
         lib.ok_scan.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.c_int, vp, c_.c_double, c_.POINTER(c_.c_int), c_.POINTER(c_.c_double)]
+        lib.ok_dbl.restype = c_.c_int
+        lib.ok_dbl.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.c_int, vp, c_.c_double, c_.POINTER(c_.c_int), c_.POINTER(c_.c_double)]
         lib.ok_stats.argtypes = [c_.POINTER(c_.c_uint64)]
         gn_ = np.array(gn or [0], dtype=np.int32); goff_ = np.array(goff or [0], dtype=np.int64)
         slots = 64      # per table; two tables of 16-byte slots
@@ -140,13 +142,23 @@ class Kernel:
         return v
 
     def scan(self, order, cur, stage2, only_low, lowinfo):
-        """the first move one round of climb() accepts, as (size, x, pos, reversed, score), or None"""
+        """the first move one round of climb() accepts, as (size, x, pos, reversed, score), or with none (None, best score of
+        all the candidates, -inf if there were none)"""
         n, ch, ori = self._arrays(order)
         low = (ctypes.c_uint8 * max(n, 1))(*[c in lowinfo for c, _ in order])
         out = (ctypes.c_int * 4)(); so = ctypes.c_double()
         r = self.lib.ok_scan(n, ch, ori, 1 if stage2 else 0, 1 if only_low else 0, low, cur, out, ctypes.byref(so))
         if r < 0: sys.exit(f"order_kernel: scan error {r} (memory)")
-        return (out[0], out[1], out[2], out[3], so.value) if r == 1 else None
+        return (out[0], out[1], out[2], out[3], so.value) if r == 1 else (None, so.value)
+
+    def dbl(self, order, cur, stage2, bounds):
+        """the first double in-place reversal at these bounds that scores above cur + 1e-6, as (i, j, k, score), or None"""
+        n, ch, ori = self._arrays(order)
+        b = (ctypes.c_int * max(len(bounds), 1))(*bounds)
+        out = (ctypes.c_int * 3)(); so = ctypes.c_double()
+        r = self.lib.ok_dbl(n, ch, ori, 1 if stage2 else 0, len(bounds), b, cur, out, ctypes.byref(so))
+        if r < 0: sys.exit(f"order_kernel: double reversal error {r} (memory)")
+        return (out[0], out[1], out[2], so.value) if r == 1 else None
 
     def stats(self):
         """lookups, misses (pair_score calls), memo entries held, memo slots, memo generations retired"""
