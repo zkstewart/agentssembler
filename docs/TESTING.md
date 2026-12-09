@@ -97,6 +97,8 @@ A bin must now also receive more than `--fold` times the median share of its con
 
 `tests/order_identity.py` compares this checkout's `hic_order.py` with another revision's (by default `origin/main`). Both copies get the same test-only hooks, in copies outside the repository: every accepted climb move with its score in hex, `total()` on random orders in both stages, and a round cap. The order, the log, the moves and the totals must all be byte-identical. `synth` mode uses made-up inputs built to hit the traps listed in its help. `shared` mode reruns a work directory's stored stage 09 inputs, read only.
 
+For a change that alters scores slightly on purpose, such as summing them as integers (0.3.20), add `--scores TOL`. Then each group's order passes if it is the same scaffold as the reference's, or scores at least as well under the new code (stage 1 objective, then stage 2 when stage 1 is within TOL). Other outputs pass when their numbers are within TOL, and logs and move traces are not compared. Each changed order is listed with both scores. Once such a change is in, byte identity against it is the test again.
+
 ```bash
 python3 tests/order_identity.py synth OUT --seeds 1 2 3 4 5
 python3 tests/order_identity.py shared OUT WORK1/12_shared WORK2/12_shared -j 3

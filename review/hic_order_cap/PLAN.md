@@ -290,3 +290,15 @@ Built from the review's top recommendation, with two changes:
 - **Four past genomes**, 36 chromosome runs at weight 1, with the cross-check first on the two collapsed builds: every group's order is the same scaffold as 0.3.17's, in 760 s in total. On the 22 runs with a cross-check, the seeded climb reached the same order 22 times, or a different order with exactly the same score 14 times. The search keeps its own order on a tie.
 
 **Not yet tested:** HG002 scale.
+
+## Prototype 4: integer scores, and whether delta scoring pays (0.3.20)
+
+**Delta scoring, measured before building it.** A block move changes the pair terms between the block and every other chain, and between the skipped-over segment and the chains outside the moved span. Everything else keeps its memo key and could be reused.
+- **Model** (`measure_delta.py`): over every candidate of one full scan, on 160 group-stage runs of five past builds, a full sum makes 1.9-2.0x as many pair lookups as a delta update. The ratio is the same at 5 and at 62 chains, and at pair densities 0.1 to 0.96, so it should hold at HG002's 400.
+- **Real climbs:** a counting copy of the kernel, over all 36 weight-1 runs of four past builds (7.4 million candidates), counted 3.14e9 lookups by full sums against 1.45e9 by delta: 2.17x, at most 2.34x on any run. Scans that stop early on small blocks gain a little more, but full confirming scans dominate.
+- So delta scoring would at best halve the scoring work, not the 3-10x first guessed. It is not built.
+
+**Integer scores.** Each pair term is rounded once to an integer in millionths (`pair_score`), bonuses likewise, and totals are integer sums divided once by 1e6. C and Python then agree in any order of addition, which any later change to how sums are formed (delta scoring included) can rely on. The memo's values stay 8 bytes, as int64.
+- **Synthetic inputs** (`order_identity.py synth`, 3 seeds and every setting): orders, logs and `--scoreOrders`/`--orderIn` outputs are the same as 0.3.19. Random-order totals changed by at most 1.4e-5.
+- **Past builds** (`order_identity.py shared --scores 0.001`, 81 runs of five builds, including the archived WatsonsChoice build): all 81 order files are byte-identical to 0.3.19. One log differs: WatsonsChoice (archived build) c4 g12 took 10 climb rounds instead of 11, the last move having gained less than the rounding.
+- Kernel against Python: `test_order_kernel_identical` passes, as does the whole suite.

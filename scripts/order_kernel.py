@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "order_kernel.c")
 # -ffp-contract=off: no fused multiply-add, so every double operation rounds as Python's does; -fno-fast-math: no reassociation
 FLAGS = ["-O2", "-ffp-contract=off", "-fno-fast-math", "-shared", "-fPIC"]
-ABI = 3   # must equal OK_ABI in order_kernel.c
+ABI = 4   # must equal OK_ABI in order_kernel.c
 
 
 def compiler():
@@ -64,6 +64,7 @@ class Kernel:
     string order, as pair_score's (i < j) is. A memo miss calls pair_score itself, so every pair term is the Python value."""
 
     def __init__(self, lib, L, gap, groups, A, NB, lowinfo, bonus, tel, telBonus, pair_score, memo_bytes):
+        """bonus, telBonus and pair_score's values: integers, in millionths"""
         import numpy as np
         c_ = ctypes
         self.lib = lib
@@ -97,14 +98,14 @@ class Kernel:
         for u in range(2 * n):
             for w, v in part[u]: bw.append(w); bv.append(v)
             bs[u + 1] = len(bw)
-        bw = np.array(bw or [0], dtype=np.int32); bv = np.array(bv or [0.0], dtype=np.float64)
+        bw = np.array(bw or [0], dtype=np.int32); bv = np.array(bv or [0], dtype=np.int64)   # millionths
         tl = np.zeros(2 * n, dtype=np.uint8); tr = np.zeros(2 * n, dtype=np.uint8)
         if tel:      # tel_score: the first chain's left end and the last chain's right end
             for c in names:
                 call = tel.get(c, "--"); k = 2 * ID[c]
                 tl[k] = call[0] == "T"; tl[k + 1] = call[1] == "T"
                 tr[k] = call[1] == "T"; tr[k + 1] = call[0] == "T"
-        CB = c_.CFUNCTYPE(c_.c_double, c_.c_int, c_.c_int, c_.c_int, c_.c_int, c_.c_int64)
+        CB = c_.CFUNCTYPE(c_.c_int64, c_.c_int, c_.c_int, c_.c_int, c_.c_int, c_.c_int64)
         def miss(lo, olo, hi, ohi, b):
             try: return pair_score(names[lo], "+-"[olo], names[hi], "+-"[ohi], b * 5000.0)
             except BaseException:
@@ -114,7 +115,7 @@ class Kernel:
         vp = c_.c_void_p
         lib.ok_setup.restype = c_.c_int
         lib.ok_setup.argtypes = [c_.c_int, vp, c_.c_int64, c_.c_int, vp, vp, vp, vp, vp, c_.c_int64, vp, vp, vp, vp, vp, vp, vp, vp,
-                                 c_.c_double, CB, c_.c_uint64]
+                                 c_.c_int64, CB, c_.c_uint64]
         lib.ok_total.restype = c_.c_double
         lib.ok_total.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.POINTER(c_.c_int)]
         lib.ok_scan.restype = c_.c_int
@@ -127,7 +128,7 @@ class Kernel:
         while slots * 2 * 2 * 16 <= memo_bytes: slots *= 2
         self.keep = (length, gid, loc, gn_, goff_, pt, low, bs, bw, bv, hasnb, tl, tr)
         if lib.ok_setup(n, P(length), int(gap), len(gn), P(gid), P(loc), P(gn_), P(goff_), P(pt), len(pt), P(low), P(bs), P(bw), P(bv),
-                        P(hasnb[0]), P(hasnb[1]), P(tl), P(tr), float(telBonus), self.cb, slots) != 0:
+                        P(hasnb[0]), P(hasnb[1]), P(tl), P(tr), int(telBonus), self.cb, slots) != 0:
             raise MemoryError("order_kernel: setup failed (memory)")
         self.keep = None   # ok_setup copied everything
 

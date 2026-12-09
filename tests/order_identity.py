@@ -15,6 +15,13 @@ HO_TRACE (each accepted move), HO_RANDTEST (random-order totals, both stages) an
                                weight 1, and at 0.5 too when the groups hold shared copies
 Options: --ref REV (git revision), -j N (processes at once), --minWithin (shared mode; any value tests identity), --maxRounds N.
 Exit 0 only when everything is identical.
+
+--scores TOL: for a change that alters scores slightly on purpose (0.3.20: scores summed as integers in millionths), compare by score
+instead of bytes. Each group's order passes if it is the same scaffold as the reference's (an order and its reverse are one), or
+if, scored by the new copy (--scoreOrders, same settings), it is better: stage 1 objective at least the reference order's minus TOL,
+and when the two are within TOL, stage 2 (with low-information chains) at least the reference's minus TOL. Every other file passes
+when it is the same but for numbers within TOL (random-order totals: TOL plus 5e-7 per pair term). Logs and move traces are not
+compared. Each changed group is listed with both scores.
 """
 import argparse, concurrent.futures as cf, glob, gzip, os, random, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,17 +52,20 @@ def instrument(src):
     sub("    rng = np.random.default_rng(1)\n", "    TRACE = open(os.environ['HO_TRACE'], 'w') if os.environ.get('HO_TRACE') else None\n    rng = np.random.default_rng(1)\n")
     if "rounds < 200:" in s:   # before 0.3.17: a fixed cap
         sub("            while improved and rounds < 200:\n", "            while improved and rounds < int(os.environ.get('HO_MAXROUNDS', '200')):\n")
-    else:
+    elif "a.roundsPerChain * n)\n" in s:   # 0.3.17, 0.3.18
         sub("            cap = max(a.minRounds, a.roundsPerChain * n)\n",
             "            cap = int(os.environ['HO_MAXROUNDS']) if os.environ.get('HO_MAXROUNDS') else max(a.minRounds, a.roundsPerChain * n)\n")
+    else:   # 0.3.19: stage 2 counts its low-information chains
+        old = "            cap = max(a.minRounds, a.roundsPerChain * (n if movable is None else movable))"
+        sub(old, "            cap = int(os.environ['HO_MAXROUNDS']) if os.environ.get('HO_MAXROUNDS') else" + old.split("cap =")[1])
     sub("                                if s > cur + 1e-6: cur, order, improved = s, t, True; break\n",
         "                                if s > cur + 1e-6:\n                                    W_ = int(sg is rev)\n"
         f"                                    if TRACE: {TRACE}\n                                    cur, order, improved = s, t, True; break\n")
     if "K.scan(" in s:
         sub("                        cur, order, improved = s, base[:pos] + sg + base[pos:], True\n",
             f"                        W_ = w\n                        if TRACE: {TRACE}\n                        cur, order, improved = s, base[:pos] + sg + base[pos:], True\n")
-    sub("    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list)\n",
-        RAND + "    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list)\n")
+    k = "    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list)"
+    s = s.replace(k, RAND + k, 1) if s.count(k) == 1 else sub(k, "")   # sub() reports the missing pattern
     return s
 
 
@@ -132,10 +142,70 @@ def pair(ref, new, d, tag, args, new_only=(), rand=True, maxr=None):
     diff = [f"exit {outs}"] if outs["ref"] or outs["new"] else []
     for f in sorted(glob.glob(f"{d}/{tag}.ref.*")):
         g = f.replace(f"{tag}.ref.", f"{tag}.new.")
-        if not os.path.exists(g) or open(f, "rb").read() != open(g, "rb").read(): diff.append(os.path.basename(f).split(".ref.")[1])
+        if not os.path.exists(g): diff.append(os.path.basename(f).split(".ref.")[1]); continue
+        if open(f, "rb").read() == open(g, "rb").read(): continue
+        kind = os.path.basename(f).split(".ref.")[1]
+        if TOL is not None:
+            if kind in ("log", "trace"): continue
+            if kind == "out" and "--scoreOrders" not in args and "--orderIn" not in args:
+                why = by_score(new, d, tag, args, new_only, f, g)
+                if why: diff.append(why)
+                continue
+            if near(f, g, kind == "rand"): continue
+        diff.append(kind)
     if "kernel not used" in open(f"{d}/{tag}.new.log").read() and "--noKernel" not in new_only: diff.append("kernel_not_used")
     moves = sum(1 for _ in open(f"{d}/{tag}.new.trace")) if os.path.exists(f"{d}/{tag}.new.trace") else 0
     return diff, moves
+
+
+TOL = None   # --scores
+
+
+def near(f, g, rand):
+    """the same tokens, numbers within TOL (random-order totals, hex: TOL plus 5e-7 per term, at most the pairs of 40 chains)"""
+    A, B = open(f).read().split(), open(g).read().split()
+    if len(A) != len(B): return False
+    for x, y in zip(A, B):
+        if x == y: continue
+        try: u, v = (float.fromhex(x), float.fromhex(y)) if rand else (float(x), float(y))
+        except ValueError: return False
+        if abs(u - v) > TOL + (5e-7 * 40 * 39 / 2 if rand else 0): return False
+    return True
+
+
+def by_score(new, d, tag, args, new_only, f, g):
+    """None if every group's order is the same scaffold or scores at least as well (see --scores); else a description"""
+    def rd(p):
+        o = {}
+        for l in open(p):
+            r = l.rstrip("\n").split("\t")
+            if l[0] != "#" and r[1] != ".": o.setdefault(r[0], []).append(r[2] + r[3])
+        return o
+    fl = lambda x: x[:-1] + ("-" if x[-1] == "+" else "+")
+    a, b = rd(f), rd(g)
+    if set(a) != set(b): return "out: groups differ"
+    ch = [ k for k in sorted(a) if a[k] != b[k] and a[k] != [fl(x) for x in reversed(b[k])] ]
+    if not ch: return None
+    with open(f"{d}/{tag}.changed.tsv", "w") as o:
+        for k in ch: o.write(f"ref\t{k}\t{','.join(a[k])}\nnew\t{k}\t{','.join(b[k])}\n")
+    sa = [ x for x in args if "{k}" not in x ]   # the run's settings, without its output
+    r = subprocess.run([sys.executable, new, *sa[:3], f"{tag}.changed.scores", *sa[3:], *[x for x in new_only if x != "--noKernel"],
+                        "--scoreOrders", f"{tag}.changed.tsv"], cwd=d, capture_output=True, text=True)
+    if r.returncode: return f"out: scoring failed: {r.stderr.strip()[-200:]}"
+    S = {}
+    for l in open(f"{d}/{tag}.changed.scores"):
+        if l[0] == "#": continue
+        n, k, _, t1, pri, h = l.rstrip("\n").split("\t"); S[(n, k)] = (float(t1), float(pri) + float(h))
+    bad = []
+    for k in ch:
+        (r1, r2), (n1, n2) = S[("ref", k)], S[("new", k)]
+        ok = n1 > r1 + TOL or (abs(n1 - r1) <= TOL and n2 >= r2 - TOL)
+        CHANGED.append(f"{d}\t{k}\tstage 1 {n1 - r1:+.3f}\tstage 2 {n2 - r2:+.3f}\t{'ok' if ok else 'WORSE'}")
+        if not ok: bad.append(k)
+    return f"out: worse in {' '.join(bad)}" if bad else None
+
+
+CHANGED = []
 
 
 def synth_jobs(out, seeds, ref, new):
@@ -200,8 +270,9 @@ def main():
     p.add_argument("mode", choices=["synth", "shared"]); p.add_argument("out"); p.add_argument("dirs", nargs="*")
     p.add_argument("--ref", default="origin/main"); p.add_argument("-j", type=int, default=2)
     p.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3]); p.add_argument("--minWithin", type=float, default=123)
-    p.add_argument("--maxRounds", type=int)
+    p.add_argument("--maxRounds", type=int); p.add_argument("--scores", type=float, metavar="TOL")
     a = p.parse_args()
+    global TOL; TOL = a.scores
     os.makedirs(a.out, exist_ok=True); out = os.path.abspath(a.out)
     ref, new = setup(out, a.ref)
     sys.path.insert(0, os.path.dirname(new)); import order_kernel
@@ -211,8 +282,10 @@ def main():
     with cf.ThreadPoolExecutor(a.j) as ex:
         for fut in [ex.submit(f, x) for f, x in jobs]:
             for label, diff, mv in fut.result():
-                print(f"{label}\t{'identical' if not diff else 'DIFF ' + ','.join(diff)}\t{mv} moves", flush=True); bad += bool(diff)
-    print(f"{len(jobs)} jobs, {'all identical' if not bad else f'{bad} not identical'}")
+                print(f"{label}\t{('identical' if TOL is None else 'ok') if not diff else 'DIFF ' + ','.join(diff)}\t{mv} moves", flush=True); bad += bool(diff)
+    for l in CHANGED: print("changed order\t" + l)
+    what = "identical" if TOL is None else f"the same or better by score (tolerance {TOL})"
+    print(f"{len(jobs)} jobs, {f'all {what}' if not bad else f'{bad} not {what}'}")
     sys.exit(1 if bad else 0)
 
 

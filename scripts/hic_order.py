@@ -59,8 +59,9 @@ pair counted. Compare two orders only over the same chains. Pairs over --maxPair
 search's own only when the groups file is the same.
 
 Speed: total() and each round of the local moves run in a C kernel (order_kernel.c, built by order_kernel.py; stage 09 builds it once
-per work directory, --kernelDir). It gives the same orders, logs and LLRs to the bit: the same candidates in the same order, the same
-sums in the same order, and every pair term from pair_score itself. It skips only moves that cannot change the result: the second of
+per work directory, --kernelDir). It gives the same orders, logs and LLRs to the bit: the same candidates in the same order, and
+every pair term from pair_score itself. Scores are summed as integers in millionths (each pair term rounded once, by at most 5e-7),
+so any order of addition gives the same total. It skips only moves that cannot change the result: the second of
 the two ways to write a swap of two adjacent blocks. Without a C compiler, or with --noKernel, the Python code runs, with identical
 results and several times slower on groups of a few hundred chains. Pair terms are memoised in at most --memoGB: on HG002 (groups of
 277-402 chains) an unbounded memo reached 33-100 GB per process. Past the bound, the oldest half is dropped and recomputed when needed,
@@ -225,14 +226,19 @@ def main():
     lowinfo = set(); stage2 = [False]
     if a.stats:
         lowinfo = { l.split("\t")[0] for l in open(a.stats) if l[0] != "#" and l.strip() and float(l.split("\t")[2]) < a.minWithin }
+    # Scores are summed as integers in millionths (Q): integer sums are exact in any order, so the C kernel and Python agree
+    # exactly however they add the terms. Each term is rounded once, by at most 5e-7.
+    Q = 1e6
+    def q(v): return int(round(v * Q))
+    bonus_q = { k: q(v) for k, v in bonus.items() }; tel_q = q(a.telBonus)
     def pair_score(i, oi, j, oj, between):
-        '''i before j in the scaffold, orientations oi/oj, `between` bp between them'''
+        '''i before j in the scaffold, orientations oi/oj, `between` bp between them: an integer, in millionths'''
         k = (i, j) if i < j else (j, i)
-        if k not in A or (not stage2[0] and (i in lowinfo or j in lowinfo)): return 0.0
+        if k not in A or (not stage2[0] and (i in lowinfo or j in lowinfo)): return 0
         arr = A[k]; xi, xj = (arr[:, 0], arr[:, 1]) if i < j else (arr[:, 1], arr[:, 0])
         di = L[i] - xi if oi == "+" else xi     # distance from the read to i's end that faces j
         dj = xj if oj == "+" else L[j] - xj     # distance from j's end that faces i to the read
-        return float(W[k] * logp(di + dj + between).sum())
+        return q(float(W[k] * logp(di + dj + between).sum()))
     cache = {}; cache_max = max(1000, int(a.memoGB * 1e9 / 250))   # about 250 bytes per entry in Python
     def ps(i, oi, j, oj, between):
         b = int(round(between / 5000.0))        # memoise on 5 kb of spacing: enough for this decay
@@ -248,7 +254,7 @@ def main():
         NB[1][i].add(j); NB[1][j].add(i)
         if i not in lowinfo and j not in lowinfo: NB[0][i].add(j); NB[0][j].add(i)
     def total_py(order):
-        s = 0.0; pos = 0; st = []
+        s = 0; pos = 0; st = []
         for c, o in order: st.append(pos); pos += L[c] + a.gap
         nb_stage = NB[1] if stage2[0] else NB[0]
         for m in range(len(order)):
@@ -260,15 +266,21 @@ def main():
             if m + 1 < len(order):
                 i, oi = order[m]; j, oj = order[m + 1]
                 e1 = (i, oi); e2 = (j, "-" if oj == "+" else "+")
-                s += bonus.get(frozenset((e1, e2)), 0.0)
-        return s + tel_score(order)
+                s += bonus_q.get(frozenset((e1, e2)), 0)
+        t = 0
+        if order and tel:
+            c, o = order[0]; call = tel.get(c, "--")
+            if (call[0] if o == "+" else call[1]) == "T": t += tel_q
+            c, o = order[-1]; call = tel.get(c, "--")
+            if (call[1] if o == "+" else call[0]) == "T": t += tel_q
+        return (s + t) / Q
     # the C kernel (order_kernel.py): the same totals and climb, bit for bit; checked against total_py on each group before use
     K = None; KLOG = open(a.kernelLog, "w") if a.kernelLog else None
     if not a.noKernel:
         import order_kernel
         lib, why = order_kernel.load(a.kernelDir)
         if lib:
-            try: K = order_kernel.Kernel(lib, L, a.gap, [gr[g] for g in sorted(gr)], A, NB, lowinfo, bonus, tel, a.telBonus, pair_score,
+            try: K = order_kernel.Kernel(lib, L, a.gap, [gr[g] for g in sorted(gr)], A, NB, lowinfo, bonus_q, tel, tel_q, pair_score,
                                          a.memoGB * 1e9)
             except (ValueError, KeyError, MemoryError) as e: why = f"setup: {e}"
         if K:

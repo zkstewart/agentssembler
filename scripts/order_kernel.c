@@ -5,10 +5,11 @@
  * Built by order_kernel.py with: cc -O2 -ffp-contract=off -fno-fast-math -shared -fPIC
  *
  * Identity with the Python code rests on:
- *  - the same terms added in the same order with scalar double +=, then s + (telomere sum) in one addition;
+ *  - every score an integer in millionths (pair terms rounded once, by pair_score; bonuses likewise), summed in int64: integer
+ *    sums are exact, so the order of addition does not matter; the total is then (s + t) / 1e6 in one division, as in Python;
  *  - integer separations (bp), and the memo bin round(between / 5000.0) done in integers, half to even as Python rounds;
  *  - every pair score computed by hic_order.py's own pair_score (numpy) through a callback, memoised here by (pair, orientations,
- *    bin); a pair seen from its other end (j before i, both flipped) gives the same double, so both share one entry;
+ *    bin); a pair seen from its other end (j before i, both flipped) gives the same value, so both share one entry;
  *  - the same candidate order and acceptance test (s > cur + 1e-6) in scan(), skipping only the identity move and, outside
  *    only_low, the second of the two ways to write a swap of two adjacent blocks (each such swap is reached once either way).
  * The memo is bounded: two tables, the current one and the previous one. When the current one is full it becomes the previous one,
@@ -20,8 +21,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define OK_ABI 3                  /* order_kernel.py checks this; change it whenever an exported signature changes */
-typedef double (*miss_cb_t)(int lo, int olo, int hi, int ohi, int64_t bin);
+#define OK_ABI 4                  /* order_kernel.py checks this; change it whenever an exported signature changes */
+typedef int64_t (*miss_cb_t)(int lo, int olo, int hi, int ohi, int64_t bin);
 
 static int N = 0;                 /* chains in the .fai, ids in sorted-name order */
 static int64_t *LEN = NULL;       /* length per chain id */
@@ -33,13 +34,13 @@ static int32_t *PT = NULL;        /* pair index (row of A in hic_order.py) or -1
 static uint8_t *LOW = NULL;       /* low-information chain: no pairs in stage 1 */
 static uint8_t *HASNB[2] = {NULL, NULL};  /* [stage][i]: chain i has a partner with pairs in that stage (NB[stage][i]) */
 static int64_t *BS = NULL;        /* end-link bonuses, by oriented end u = 2i + o: partners BW[BS[u]..BS[u+1]), values BV */
-static int32_t *BW = NULL; static double *BV = NULL;
+static int32_t *BW = NULL; static int64_t *BV = NULL;   /* scores in millionths */
 static uint8_t *TELL = NULL, *TELR = NULL;   /* [2i+o]: the left (right) end of oriented chain i is telomeric */
-static double TELBONUS = 0.0;
+static int64_t TELBONUS = 0;
 static miss_cb_t CB = NULL;
 
-/* ---- memo: open addressing, key -> double, two generations ---- */
-typedef struct { uint64_t *k; double *v; uint64_t cap, n; } tab_t;
+/* ---- memo: open addressing, key -> score (int64, millionths), two generations ---- */
+typedef struct { uint64_t *k; int64_t *v; uint64_t cap, n; } tab_t;
 static tab_t CUR = {0}, OLD = {0};
 static uint64_t MAXCAP = 0, NLOOK = 0, NMISS = 0, NROT = 0;
 #define EMPTY UINT64_MAX
@@ -49,19 +50,19 @@ static inline uint64_t mix(uint64_t x) {
     x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL; return x ^ (x >> 31);
 }
 static int talloc(tab_t *t, uint64_t cap) {
-    uint64_t *k = malloc(cap * sizeof *k); double *v = malloc(cap * sizeof *v);
+    uint64_t *k = malloc(cap * sizeof *k); int64_t *v = malloc(cap * sizeof *v);
     if (!k || !v) { free(k); free(v); return -1; }
     for (uint64_t i = 0; i < cap; i++) k[i] = EMPTY;
     t->k = k; t->v = v; t->cap = cap; t->n = 0; return 0;
 }
 static void tfree(tab_t *t) { free(t->k); free(t->v); t->k = NULL; t->v = NULL; t->cap = t->n = 0; }
-static void tput_nogrow(tab_t *t, uint64_t key, double val) {
+static void tput_nogrow(tab_t *t, uint64_t key, int64_t val) {
     uint64_t m = t->cap - 1, i = mix(key) & m;
     while (t->k[i] != EMPTY && t->k[i] != key) i = (i + 1) & m;
     if (t->k[i] == EMPTY) { t->k[i] = key; t->n++; }
     t->v[i] = val;
 }
-static inline int tget(const tab_t *t, uint64_t key, double *val) {
+static inline int tget(const tab_t *t, uint64_t key, int64_t *val) {
     if (!t->n) return 0;
     uint64_t m = t->cap - 1, i = mix(key) & m;
     while (t->k[i] != EMPTY) { if (t->k[i] == key) { *val = t->v[i]; return 1; } i = (i + 1) & m; }
@@ -80,7 +81,7 @@ static int room(void) {
     else { for (uint64_t i = 0; i < t.cap; i++) t.k[i] = EMPTY; t.n = 0; }
     CUR = t; NROT++; return 0;
 }
-static int hput(uint64_t key, double val) { if (room()) return -1; tput_nogrow(&CUR, key, val); return 0; }
+static int hput(uint64_t key, int64_t val) { if (room()) return -1; tput_nogrow(&CUR, key, val); return 0; }
 
 /* round(between / 5000.0) as Python rounds it, half to even, with floor division so negative separations (a negative --gap) agree */
 static inline int64_t bin5k(int64_t between) {
@@ -91,12 +92,12 @@ static inline int64_t bin5k(int64_t between) {
 
 static int ERR = 0;
 /* the score of chain i (orientation oi) before chain j (oj), `between` bp apart, as hic_order.py's ps() returns it */
-static inline double ps(int i, int oi, int j, int oj, int32_t p, int64_t between) {
+static inline int64_t ps(int i, int oi, int j, int oj, int32_t p, int64_t between) {
     int lo, olo, hi, ohi;
     if (i < j) { lo = i; olo = oi; hi = j; ohi = oj; } else { lo = j; olo = oj ^ 1; hi = i; ohi = oi ^ 1; }
     int64_t b = bin5k(between);
     uint64_t key = (((uint64_t)p * 4 + (uint64_t)(olo * 2 + ohi)) << 32) | (uint64_t)(uint32_t)(int32_t)b;
-    double v; NLOOK++;
+    int64_t v; NLOOK++;
     if (tget(&CUR, key, &v)) return v;
     if (tget(&OLD, key, &v)) { if (hput(key, v)) ERR = 1; return v; }
     NMISS++;
@@ -109,7 +110,7 @@ int ok_abi(void) { return OK_ABI; }
 
 int ok_setup(int n, const int64_t *len, int64_t gap, int ng, const int32_t *gid, const int32_t *loc, const int32_t *gn,
              const int64_t *goff, const int32_t *pt, int64_t ptlen, const uint8_t *low, const int64_t *bs, const int32_t *bw,
-             const double *bv, const uint8_t *hasnb0, const uint8_t *hasnb1, const uint8_t *tell, const uint8_t *telr, double telbonus,
+             const int64_t *bv, const uint8_t *hasnb0, const uint8_t *hasnb1, const uint8_t *tell, const uint8_t *telr, int64_t telbonus,
              miss_cb_t cb, uint64_t maxcap) {
     N = n; GAP = gap; TELBONUS = telbonus; CB = cb;
     int64_t nb = bs[2 * (int64_t)n];
@@ -130,7 +131,7 @@ int ok_setup(int n, const int64_t *len, int64_t gap, int ng, const int32_t *gid,
 
 /* total(): ch[m] chain ids, ori[m] 0 for '+', 1 for '-'; stage 0 is the first search (low-information chains have no pairs) */
 static double total_(int n, const int *ch, const int *ori, int stage, int64_t *st) {
-    double s = 0.0; int64_t pos = 0;
+    int64_t s = 0, pos = 0;
     for (int m = 0; m < n; m++) { st[m] = pos; pos += LEN[ch[m]] + GAP; }
     const uint8_t *H = HASNB[stage];
     for (int m = 0; m < n; m++) {
@@ -147,17 +148,17 @@ static double total_(int n, const int *ch, const int *ori, int stage, int64_t *s
         }
         if (m + 1 < n) {
             /* bonus.get(frozenset(((i, oi), (j, flip(oj)))), 0.0) */
-            int u = 2 * i + oi, w = 2 * ch[m + 1] + (ori[m + 1] ^ 1); double b = 0.0;
+            int u = 2 * i + oi, w = 2 * ch[m + 1] + (ori[m + 1] ^ 1); int64_t b = 0;
             for (int64_t k = BS[u]; k < BS[u + 1]; k++) if (BW[k] == w) { b = BV[k]; break; }
             s += b;
         }
     }
-    double t = 0.0;
+    int64_t t = 0;
     if (n > 0) {
         if (TELL[2 * ch[0] + ori[0]]) t += TELBONUS;
         if (TELR[2 * ch[n - 1] + ori[n - 1]]) t += TELBONUS;
     }
-    return s + t;
+    return (double)(s + t) / 1e6;   /* as Python's (s + t) / 1e6: the integer to the nearest double, then one division */
 }
 
 static int64_t *STBUF = NULL; static int STCAP = 0;
