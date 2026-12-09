@@ -65,12 +65,13 @@ so any order of addition gives the same total. It skips only moves that cannot c
 the two ways to write a swap of two adjacent blocks. Without a C compiler, or with --noKernel, the Python code runs, with identical
 results and several times slower on groups of a few hundred chains. Pair terms are memoised in at most --memoGB: on HG002 (groups of
 277-402 chains) an unbounded memo reached 33-100 GB per process. Past the bound, the oldest half is dropped and recomputed when needed,
-which changes only the time. --kernelLog writes per group: lookups, pair_score calls, memo entries and slots, memo generations retired.
+which changes only the time. --kernelLog writes per group: lookups, pair_score calls, memo entries and slots, memo generations retired, and the seconds spent on
+greedy insertion, the first climb, the escapes, the --seedFrom climb, restarts and stage 2.
 
 Usage: hic_order.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv [--endLinks links.tsv] [--decayIn decay.tsv]
        hic_order.py groups.tsv pairs.tsv.gz[,more] chains.fai - --decayOut decay.tsv
 '''
-import gzip, math, argparse, collections, os, sys, zlib
+import gzip, math, argparse, collections, os, sys, time, zlib
 import numpy as np
 
 EDGES = np.logspace(2, 9, 141)
@@ -148,7 +149,8 @@ def main():
     p.add_argument("--kernelDir", help="build the C kernel here once and reuse it (stage 09: 12_shared/by_chrom); default: a temporary build per run")
     p.add_argument("--noKernel", action="store_true", help="score in Python (identical results, slower)")
     p.add_argument("--memoGB", type=float, default=4.0, help="most memory for memoised pair terms; past it the oldest half is dropped (same results)")
-    p.add_argument("--kernelLog", help="per group: C kernel lookups, pair_score calls, memo entries, slots and generations retired")
+    p.add_argument("--kernelLog", help="per group: C kernel lookups, pair_score calls, memo entries, slots and generations retired, "
+                   "then seconds spent on: greedy insertion, first climb, escapes, --seedFrom climb, restarts, stage 2")
     p.add_argument("--orderIn", help="an order.tsv to start stage 3 from, skipping the stage 1 and 2 search (tests)")
     p.add_argument("--depth2Max", type=int, default=8, help="groups with at most this many breakable blocks also try every pair of moves")
     p.add_argument("--maxInformative", type=float, default=0.25, help="stage 3 moves only runs with less than this fraction of their bp in "
@@ -471,11 +473,13 @@ def main():
                         if best is None or s > best[0]: best = (s, t)
                 order = best[1]
             return order
+        tm = [time.monotonic()]   # --kernelLog: seconds per phase
         order = start(SO.get(g, []))   # --seedOrder: the first climb starts there; without it, greedy insertion
-        cur, order, it, margin = climb(order)
+        tm.append(time.monotonic())
+        cur, order, it, margin = climb(order); tm.append(time.monotonic())
         greedy = cur; esc = collections.Counter()
         if a.escapes and len(order) > 2: cur, order, margin = polish(cur, order, margin, esc)
-        escaped = cur
+        escaped = cur; tm.append(time.monotonic())
         canon = lambda o: min(tuple(o), tuple((c, "-" if x == "+" else "+") for c, x in reversed(o)))   # an order and its reverse are one scaffold
         seeded = None
         if SF.get(g) and len(order) > 1:   # --seedFrom (stage 09: the half-weight cross-check's order), climbed under this objective
@@ -486,7 +490,7 @@ def main():
                 if a.escapes and len(t) > 2: s, t, m = polish(s, t, m, collections.Counter())
                 if s > cur + 1e-6: seeded = f"+{s - cur:.1f}"; cur, order, margin = s, t, m
                 else: seeded = "the same order" if canon(t) == canon(order) else f"a different order, no better ({s - cur:+.1f})"
-        first = cur; wins = 0; runs = []; miss = 0
+        first = cur; wins = 0; runs = []; miss = 0; tm.append(time.monotonic())
         if len(order) > 2:
             rg = np.random.default_rng(zlib.crc32(g.encode()))
             for st in range(a.starts):
@@ -497,10 +501,10 @@ def main():
                 if miss >= a.patience: break
         if cur > first + 1e-6: print(f"# {g}: restarts improved the score by {cur - first:.1f}", file=sys.stderr)
         if runs: print(f"# {g}: restarts {len(runs)} of at most {a.starts} (patience {a.patience}), improved {wins}, reached the best order {sum(r == canon(order) for r in runs)}", file=sys.stderr)
-        stage2[0] = True
+        tm.append(time.monotonic()); stage2[0] = True
         nlow = sum(c in lowinfo for c, _ in order)
         if nlow: cur, order, _, _ = climb(order, only_low=True, kind="stage 2", movable=nlow)   # none: nothing stage 2 may move
-        stage2[0] = False
+        stage2[0] = False; tm.append(time.monotonic())
         if capped: print(f"# {g}: climbs stopped by the round cap (max({a.minRounds}, {a.roundsPerChain} x chains)): "
                          + ", ".join(f"{k} {capped[k]}" for k in ("greedy", "escape", "kick", "seeded", "restart", "stage 2") if capped[k]), file=sys.stderr)
         if len(order) > 1:   # how settled the first search is: no restart count, which means little on large groups
@@ -515,7 +519,8 @@ def main():
             print(f"# {g}: search: {ex}; margin {margin:.1f} (the best single block move scores this much lower); "
                   f"links honoured {h} of {H}; telomeric ends facing out {t_}, telomeric chains {T}", file=sys.stderr)
         res[g] = {"order": order, "rest": rest, "cs": cs, "it": it}
-        if KLOG and K: KLOG.write(f"{g}\t{len(use)}\t{it}\t" + "\t".join(map(str, K.stats())) + "\n"); KLOG.flush()
+        if KLOG and K: KLOG.write(f"{g}\t{len(use)}\t{it}\t" + "\t".join(map(str, K.stats())) + "\t"
+                                  + "\t".join(f"{y - x:.1f}" for x, y in zip(tm, tm[1:])) + "\n"); KLOG.flush()
 
     # Runs and Hi-C alone. Link and telomere bonuses are in total() and in the LLRs above, so a chain joined by graph links reads as
     # confident whatever Hi-C says. The units Hi-C decides are runs (chains joined by end links). hic() scores an order by Hi-C only, with

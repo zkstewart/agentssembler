@@ -1577,7 +1577,7 @@ class T(unittest.TestCase):
             self.assertEqual(len(glob.glob(f"{d}/k/order_kernel.*.so")), 1)
             r = run("hic_order.py", *base, f"{d}/x", *opt, "--kernelDir", f"{d}/k", "--memoGB", "1e-7", "--kernelLog", f"{d}/klog")
             self.assertEqual(r.returncode, 0, r.stderr)
-            K = {l.split("\t")[0]: [int(x) for x in l.split("\t")[3:]] for l in open(f"{d}/klog")}
+            K = {l.split("\t")[0]: [int(x) for x in l.split("\t")[3:8]] for l in open(f"{d}/klog")}   # then seconds per phase
             self.assertEqual(sorted(K), ["g1", "g2"]); self.assertGreater(K["g2"][4], 0)   # memo generations were retired
     def test_order_crosscheck(self):
         # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (disagrees: no row, its junctions listed)
