@@ -267,3 +267,26 @@ Built from the review's top recommendation, with two changes:
 
 **Not yet tested:**
 - HG002 scale: the cost of a double-reversal pass and of the kick climbs at 400 chains, and whether the escapes find anything there.
+
+## Prototype 3: the seeded climb and the stage 2 cap (0.3.19)
+
+**What changed:**
+- **`--seedFrom FILE`.** After the escapes, the search also climbs from each group's order in FILE, with escapes, under the real objective, and keeps that order if it scores higher. The `search:` line reports the result.
+- **Stage 09 on collapsed builds** now runs the half-weight cross-check first, then the real search with `--seedFrom` set to the cross-check's order, one chromosome at a time. Before, the two ran side by side. The cross-check's `better` verdict should no longer occur.
+- **Stage 2's round cap** counts only its low-information chains, and a group without any skips stage 2 (it could move nothing).
+- **Smaller fixes from the review:** `--minRounds`, `--roundsPerChain` and `--kicks` are validated, and the capped-climb comment is corrected.
+
+**Checks:**
+- Unit tests pass. A new one checks that `--seedFrom` with escapes off reaches the planted trap's three-link order (+40,000), and with escapes on reports "the same order".
+- The stage 09 block was run with a stub `hic_order.py`:
+  - on a collapsed build, the cross-check runs first and then the main search with `--seedFrom`;
+  - on resume, only the missing main search runs;
+  - on a non-collapsed build, there is neither.
+- **WatsonsChoice `agentssembler_workdir`**, cross-check then seeded main:
+  - g16: the seeded climb gains +1,224.5 and reaches the 0.3.17 restart order (the same scaffold, written in the other direction);
+  - g17: it keeps the escapes' +11,179.9.
+
+  So both known cases are now covered. c7 and c8 took 56 s and 201 s, against 88 s and 274 s for 0.3.17's search alone.
+- **Four past genomes**, 36 chromosome runs at weight 1, with the cross-check first on the two collapsed builds: every group's order is the same scaffold as 0.3.17's, in 760 s in total. On the 22 runs with a cross-check, the seeded climb reached the same order 22 times, or a different order with exactly the same score 14 times. The search keeps its own order on a tie.
+
+**Not yet tested:** HG002 scale.

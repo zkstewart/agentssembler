@@ -4,7 +4,8 @@
 '''Stage 09 cross-check of the order search (D09). Collapsed builds run a second search beside the real one, with pairs between two shared
 copies at half weight (hic_order.py --sharedPairWeight 0.5). Its orders are never used as they stand. Both orders of each group where they
 differ are scored under the real objective (weight 1; review/order_edit_check.py, then hic_order.py --scoreOrders), and:
-  better  the second order scores higher under the real objective: the real search stopped in a local optimum and missed it. A ready-made
+  better  the second order scores higher under the real objective: the real search stopped in a local optimum and missed it. Since 0.3.18
+          stage 09 gives the real search this order to climb from (--seedFrom), so this should not happen; when it does, report it. A ready-made
           `order` row goes to prefix.edits.tsv, for D09 to accept or not, as with stage 3 proposals.
   disagrees  it scores lower under the real objective. That objective counts pairs between shared copies at full weight, and those pairs carry
           the other haplotype's Hi-C, so a disagreement made by them nearly always scores lower: the verdict says where the order rests on

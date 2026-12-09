@@ -853,6 +853,12 @@ class T(unittest.TestCase):
             self.assertIn(out["--noKernel"][0], ("a+,b-,c-,d+", "d-,c+,b+,a-"))
             self.assertIn("double reversal 1", out["--noKernel"][1]); self.assertIn("links honoured 3 of 4", out["--noKernel"][1])
             self.assertEqual(out["--noKernel"], out["--kernelDir"])
+            # --seedFrom (stage 09 passes the half-weight cross-check's order): with escapes off, the climb from the three-link order wins
+            open(f"{d}/better", "w").write("".join(f"g01\t{k}\t{c}\t{o}\n" for k, (c, o) in enumerate(zip(names, "+--+"), 1)))
+            r = run("hic_order.py", *args, f"{d}/sf", *opt, "--noEscapes", "--seedFrom", f"{d}/better"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(order(f"{d}/sf"), ("a+,b-,c-,d+", "d-,c+,b+,a-")); self.assertIn("climb from --seedFrom: +40000.0", r.stderr)
+            r = run("hic_order.py", *args, f"{d}/sf2", *opt, "--seedFrom", f"{d}/better"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("climb from --seedFrom: the same order", r.stderr)
     def test_kept_mappings_keep_target(self):
         # a kept .paf.gz must take its .target with it, or a reset --remap leaves a stale checksum that stops the next copied-in mapping
         sys.path.insert(0, R); from agentssembler.stages import STAGES

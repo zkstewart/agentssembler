@@ -38,7 +38,10 @@ greedy start in 2 of 563 runs, took 95% of the search's moves, and at 400 chains
 the margin (how much the best single block move scores below the order: 0 means a tie, an orientation or position the
 objective cannot settle), and the links honoured and telomeric ends facing out. With --starts, restarts stop after
 --patience in a row that do not beat the best, draw from a generator seeded by the group's name, and are logged as before.
---seedOrder starts the first climb from a given order (a continuation, or a test). Chains shorter than --minLen or with
+--seedOrder starts the first climb from a given order (a continuation, or a test). --seedFrom also climbs, after the
+escapes, from a given order and keeps it if it scores higher: stage 09 passes the half-weight cross-check search's order,
+which on a past build reached the two better orders the first search had missed. Stage 2's round cap counts only its
+low-information chains, and a group without any skips stage 2. Chains shorter than --minLen or with
 fewer than --minPairs links to the group are appended unordered as 'unplaced_in_group'.
 
 Output columns: group, rank, chain, orientation, length, links to group, orientation_llr, position_llr,
@@ -110,6 +113,8 @@ def main():
     p.add_argument("--patience", type=int, default=3, help="stop after this many restarts in a row that do not beat the best")
     p.add_argument("--seedOrder", help="an order file (this script's output format): each group's first climb starts from its ordered "
                    "chains there, the group's other chains inserted greedily after them")
+    p.add_argument("--seedFrom", help="an order file: after the first search and its escapes, also climb from each group's order there "
+                   "(with escapes) and keep it if it scores higher (stage 09: the half-weight cross-check's order)")
     p.add_argument("--noEscapes", dest="escapes", action="store_false", help="no escapes after the first climb (with --starts 40: the search of 0.3.17)")
     p.add_argument("--kicks", type=int, default=4, help="climbs from this many link kicks (the best-scoring) per escape pass")
     p.add_argument("--roundsPerChain", type=int, default=10, help="round cap per climb: this many accepted moves per chain ordered ...")
@@ -150,6 +155,7 @@ def main():
     p.add_argument("--homWindow", type=int, default=300000, help="bp at a run end lifted to the homolog, walking into the run past short chains")
     p.add_argument("--homMaxDist", type=int, default=1000000, help="two run ends support a junction when they lift this close in one homolog run")
     a = p.parse_args()
+    if a.minRounds < 1 or a.roundsPerChain < 0 or a.kicks < 0: p.error("--minRounds must be at least 1, --roundsPerChain and --kicks at least 0")
     L = { l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai) }
     gr = collections.defaultdict(list); of = {}
     for l in open(a.groups):
@@ -293,11 +299,12 @@ def main():
                 stage2[0] = False; t1 = total(order); stage2[0] = True; t2 = total(order); stage2[0] = False
                 o.write(f"{name}\t{g}\t{len(order)}\t{t1:.1f}\t{pri:.1f}\t{t2 - pri:.1f}\n")
         return
-    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list); SO = collections.defaultdict(list)
-    if a.seedOrder:
-        for l in open(a.seedOrder):
+    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list); SO = collections.defaultdict(list); SF = collections.defaultdict(list)
+    for f, D_ in ((a.seedOrder, SO), (a.seedFrom, SF)):
+        if not f: continue
+        for l in open(f):
             r = l.rstrip("\n").split("\t")
-            if r[0][0] != "#" and r[1] != ".": SO[r[0]].append((r[2], r[3]))
+            if r[0][0] != "#" and r[1] != ".": D_[r[0]].append((r[2], r[3]))
     if a.orderIn:
         for l in open(a.orderIn):
             r = l.rstrip("\n").split("\t")
@@ -313,12 +320,12 @@ def main():
         use = cs if len(cs) == 1 else [ c for c in cs if (L[c] >= a.minLen and links_to(c, cs) >= a.minPairs) or c in linked or "T" in tel.get(c, "") ]
         rest = [ c for c in cs if c not in use ]
         capped = collections.Counter()
-        def climb(order, only_low=False, kind="greedy"):
+        def climb(order, only_low=False, kind="greedy", movable=None):
             """block moves to convergence: (score, order, rounds, margin), margin = how much the best candidate of the last
             round (which found no move) scores below the order: the order's lead over every single block move, nan if capped"""
             cur = total(order); improved = True; rounds = 0; best = -math.inf
             n = len(order)
-            cap = max(a.minRounds, a.roundsPerChain * n)
+            cap = max(a.minRounds, a.roundsPerChain * (n if movable is None else movable))   # stage 2: its low-information chains
             while improved and rounds < cap:
                 improved = False; rounds += 1; best = -math.inf
                 if K:   # one round of the loops below, in C
@@ -347,7 +354,7 @@ def main():
                             if improved: break
                         if improved: break
                     if improved: break
-            if improved: capped[kind] += 1   # the last round still moved: the cap, not convergence, ended this climb
+            if improved: capped[kind] += 1   # reached the cap without a confirming round that found no move
             return cur, order, rounds, (math.nan if improved else cur - best)
         # Escapes (0.3.18), tried once a climb has converged, each followed by a new climb: moves the block-move neighbourhood
         # cannot make in one step when the steps between lose a link or a telomere bonus. They replace random restarts.
@@ -440,20 +447,34 @@ def main():
                     s, t, _, m = climb(t, kind="kick")
                     if s > cur + 1e-6: cur, order, margin, won = s, t, m, True; esc["link kick"] += 1; break
                 if not won: return cur, order, margin
-        order = [ x for x in SO.get(g, []) if x[0] in use ]   # --seedOrder: the first climb starts here
-        for c in use:
-            if any(c == x for x, _ in order): continue
-            best = None
-            for pos in range(len(order) + 1):
-                for o in "+-":
-                    t = order[:pos] + [(c, o)] + order[pos:]; s = total(t)
-                    if best is None or s > best[0]: best = (s, t)
-            order = best[1]
+        def start(seed):
+            """a seed's chains that this group orders, in the seed's order, then the others inserted greedily longest first"""
+            order = [ x for x in seed if x[0] in use ]; have = { c for c, _ in order }
+            for c in use:
+                if c in have: continue
+                best = None
+                for pos in range(len(order) + 1):
+                    for o in "+-":
+                        t = order[:pos] + [(c, o)] + order[pos:]; s = total(t)
+                        if best is None or s > best[0]: best = (s, t)
+                order = best[1]
+            return order
+        order = start(SO.get(g, []))   # --seedOrder: the first climb starts there; without it, greedy insertion
         cur, order, it, margin = climb(order)
         greedy = cur; esc = collections.Counter()
         if a.escapes and len(order) > 2: cur, order, margin = polish(cur, order, margin, esc)
-        first = cur; wins = 0; runs = []; miss = 0
+        escaped = cur
         canon = lambda o: min(tuple(o), tuple((c, "-" if x == "+" else "+") for c, x in reversed(o)))   # an order and its reverse are one scaffold
+        seeded = None
+        if SF.get(g) and len(order) > 1:   # --seedFrom (stage 09: the half-weight cross-check's order), climbed under this objective
+            t = start(SF[g])
+            if canon(t) == canon(order): seeded = "the same order"
+            else:
+                s, t, _, m = climb(t, kind="seeded")
+                if a.escapes and len(t) > 2: s, t, m = polish(s, t, m, collections.Counter())
+                if s > cur + 1e-6: seeded = f"+{s - cur:.1f}"; cur, order, margin = s, t, m
+                else: seeded = "the same order" if canon(t) == canon(order) else f"a different order, no better ({s - cur:+.1f})"
+        first = cur; wins = 0; runs = []; miss = 0
         if len(order) > 2:
             rg = np.random.default_rng(zlib.crc32(g.encode()))
             for st in range(a.starts):
@@ -465,18 +486,19 @@ def main():
         if cur > first + 1e-6: print(f"# {g}: restarts improved the score by {cur - first:.1f}", file=sys.stderr)
         if runs: print(f"# {g}: restarts {len(runs)} of at most {a.starts} (patience {a.patience}), improved {wins}, reached the best order {sum(r == canon(order) for r in runs)}", file=sys.stderr)
         stage2[0] = True
-        cur, order, _, _ = climb(order, only_low=True, kind="stage 2")
+        nlow = sum(c in lowinfo for c, _ in order)
+        if nlow: cur, order, _, _ = climb(order, only_low=True, kind="stage 2", movable=nlow)   # none: nothing stage 2 may move
         stage2[0] = False
         if capped: print(f"# {g}: climbs stopped by the round cap (max({a.minRounds}, {a.roundsPerChain} x chains)): "
-                         + ", ".join(f"{k} {capped[k]}" for k in ("greedy", "escape", "kick", "restart", "stage 2") if capped[k]), file=sys.stderr)
+                         + ", ".join(f"{k} {capped[k]}" for k in ("greedy", "escape", "kick", "seeded", "restart", "stage 2") if capped[k]), file=sys.stderr)
         if len(order) > 1:   # how settled the first search is: no restart count, which means little on large groups
             ids = { c for c, _ in order }
             H = sum(1 for k in bonus if bonus[k] > 0 and len(k) == 2 and all(c in ids for c, _ in k))
             h = sum(joined(x, y) for x, y in zip(order, order[1:]))
             T = sum(1 for c in ids if "T" in tel.get(c, ""))
             t_ = tel_out_left(*order[0]) + tel_out_left(*rv(order[-1:])[0])
-            ex = (f"escapes improved the first climb by {first - greedy:.1f} (telomere {esc['telomere']}, double reversal {esc['double reversal']}, "
-                  f"link kick {esc['link kick']} of {esc['kicks tried']} tried)" if a.escapes else "escapes off")
+            ex = (f"escapes improved the first climb by {escaped - greedy:.1f} (telomere {esc['telomere']}, double reversal {esc['double reversal']}, "
+                  f"link kick {esc['link kick']} of {esc['kicks tried']} tried)" if a.escapes else "escapes off") + (f"; climb from --seedFrom: {seeded}" if seeded else "")
             margin = 0.0 if abs(margin) < 0.05 else margin   # a tie within the acceptance threshold, without a -0.0
             print(f"# {g}: search: {ex}; margin {margin:.1f} (the best single block move scores this much lower); "
                   f"links honoured {h} of {H}; telomeric ends facing out {t_}, telomeric chains {T}", file=sys.stderr)

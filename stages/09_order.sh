@@ -16,20 +16,26 @@ PAIRS=$D/pairs.tsv.gz; [ -s $D/pairs.rescue_order.tsv.gz ] && PAIRS+=",$D/pairs.
 if [ ! -s $D/order.raw.tsv ]; then
   # the decay model comes from pairs within chains, the same for every chromosome: build it once
   step $D/by_chrom/decay.tsv python3 "$S/hic_order.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai - --decayOut $D/by_chrom/decay.tsv
-  # Cross-check (collapsed builds with shared copies): a second search per chromosome with shared-shared pairs at half weight, run beside
-  # the real one. Never the order: review/order_crosscheck.py scores both under the real objective and lists where they differ (D09).
+  # Cross-check (collapsed builds with shared copies): a second search per chromosome with shared-shared pairs at half weight, run first.
+  # The real search then also climbs from its order under the real objective (--seedFrom) and keeps it if it scores higher: on a
+  # past build that order escaped the real search's local optima in two groups. review/order_crosscheck.py still scores both under
+  # the real objective and lists where they differ (D09).
   XC=""; collapsed && grep -q '^chain[^[:space:]]*\.' $D/groups.tsv && XC=1
+  OPT=(--endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD)
   pids=()
   for c in $(cut -f2 $CH | sort -u); do
     if [ ! -s $D/by_chrom/$c.order.tsv ] || { [ -n "$XC" ] && [ ! -s $D/by_chrom/$c.xcheck.order.tsv ]; }; then awk -v c="$c" 'NR==FNR{if($2==c)k[$1]=1;next} /^#/{print;next} ($3 in k)' $CH $D/groups.tsv > $D/by_chrom/$c.groups.tsv; fi
-    if [ -n "$XC" ] && [ ! -s $D/by_chrom/$c.xcheck.order.tsv ]; then
-      while [ "$(jobs -rp | wc -l)" -ge "$AS_THREADS" ]; do wait -n || true; done
-      python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.xcheck.order.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --sharedPairWeight 0.5 > $D/by_chrom/$c.xcheck.log 2>&1 &
-      pids+=($!)
-    fi
-    if [ -s $D/by_chrom/$c.order.tsv ]; then continue; fi
+    if [ -s $D/by_chrom/$c.order.tsv ] && { [ -z "$XC" ] || [ -s $D/by_chrom/$c.xcheck.order.tsv ]; }; then continue; fi
     while [ "$(jobs -rp | wc -l)" -ge "$AS_THREADS" ]; do wait -n || true; done   # at most AS_THREADS jobs; each pid's status is checked below
-    python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.order.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD > $D/by_chrom/$c.log 2>&1 &
+    (
+      if [ -n "$XC" ] && [ ! -s $D/by_chrom/$c.xcheck.order.tsv ]; then
+        python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.xcheck.order.tsv "${OPT[@]}" --sharedPairWeight 0.5 > $D/by_chrom/$c.xcheck.log 2>&1 || exit 1
+      fi
+      if [ ! -s $D/by_chrom/$c.order.tsv ]; then
+        SEED=(); [ -n "$XC" ] && SEED=(--seedFrom $D/by_chrom/$c.xcheck.order.tsv)
+        python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.order.tsv "${OPT[@]}" ${SEED[@]+"${SEED[@]}"} > $D/by_chrom/$c.log 2>&1
+      fi
+    ) &
     pids+=($!)
   done
   for p in "${pids[@]:-}"; do [ -n "$p" ] && wait "$p"; done
