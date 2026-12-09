@@ -252,6 +252,18 @@ Built from the review's top recommendation, with two changes:
 - 0.4 to 20,044.
 - 0.0 in three groups. These are ties a chain with no pairs in its group can make (it was kept for a link or a telomere).
 
+**The two WatsonsChoice cases** (2026-12-09). These come from the archived `agentssembler_workdir` build (2026-12-02), with stage 09 inputs extracted from its tarball; `--minWithin` was 123. 0.3.17 reproduces the stored orders of c7 and c8, including the restart win in g16. Scored under the real objective (stage 1, `--scoreOrders`):
+
+| Group | 0.3.17 (restarts) | 0.3.18 (escapes) | Half-weight search |
+|---|---|---|---|
+| g15, g18 | same | same | same |
+| g17 (61 chains) | −8,039,375.5 | **−8,028,195.6**: +11,179.9, two more links honoured, from a link kick (the climb from it gained 9,872.8 over the first climb) | the 0.3.18 order exactly |
+| g16 (39 chains) | **−2,698,380.4** | −2,699,712.4 (−1,332.0) | the 0.3.17 order exactly |
+
+- **g17:** the escapes found the known missed optimum, which three restarts had not.
+- **g16:** they didn't. The two final orders differ by an 8-chain block reversed in place, and five of the eight chains are low-information. A plain climb started from 0.3.18's final order doesn't make that reversal, because stage 1 and stage 2 place those chains differently. In 0.3.17 the restart's order was already better in stage 1 (+1,224.5): a different stage 1 basin, which none of the escapes reaches.
+- **The half-weight search** found the better order in both groups. Its order, climbed again under the real objective (the review's option E2, possible now with `--seedOrder`), would have covered both cases. That makes E2 the next escape to add.
+- **Run time:** c7 took 33 s against 88 s, and c8 109 s against 274 s.
+
 **Not yet tested:**
 - HG002 scale: the cost of a double-reversal pass and of the kick climbs at 400 chains, and whether the escapes find anything there.
-- The WatsonsChoice g17 case (+11,195 by the cross-check) and the c7 g16 restart win. Both come from builds not stored locally.
