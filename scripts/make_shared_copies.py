@@ -15,7 +15,8 @@ A copy is named <chain>.<group>. Every per-chain input for ordering and scaffold
             shared-unassigned link: from every copy, so bridges can be found from each haplotype
   stats, telomeres, repeat: each copy repeats the chain's row
 
-A shared chain with no Hi-C assignment takes its chromosome from graph links (>= --minOverlap) to assigned shared chains or
+A shared chain with no Hi-C assignment takes its chromosome from graph links (>= --minOverlap, or a unitig cut in --cutLinks:
+a 2x core cut out of its unitig at D04 takes the chromosome of the arms it was cut from) to assigned shared chains or
 group members, if they agree. Otherwise it stays as a single unassigned chain.
 
 Dosage: a chain listed in groups_prefix.dosage.tsv (hic_group.py, or a shared_in edit) is copied only into the groups named there,
@@ -28,7 +29,7 @@ Usage: make_shared_copies.py groups_prefix chains.agp chains.fai pairs.tsv.gz en
 import argparse, collections, gzip, os
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "prefix agp fai pairs links stats telomeres out".split(): p.add_argument(x)
-p.add_argument("--minOverlap", type=int, default=5000)
+p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--cutLinks", help="cut_links.py output")
 a = p.parse_args(); os.makedirs(a.out, exist_ok=True)
 L = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai)}
 gr = {}
@@ -50,6 +51,10 @@ LK = []
 for l in open(a.links):
     if l[0] == "#": continue
     r = l.rstrip("\n").split("\t"); LK.append(r)
+CUT = set()                                     # chain ends that meet at a unitig cut (cut_links.py)
+if a.cutLinks:
+    for l in open(a.cutLinks):
+        if l[0] != "#" and l.strip(): CUT.add(frozenset(l.split("\t")[:2]))
 # graph-assign the rest, repeating because neighbours can be assigned in turn
 def chrom_of(c):
     if c in shared: return shared[c]
@@ -59,7 +64,7 @@ while changed:
     changed = False
     votes = collections.defaultdict(collections.Counter)
     for x, y, rd, q, ov in LK:
-        if int(ov) < a.minOverlap: continue
+        if int(ov) < a.minOverlap and frozenset((x, y)) not in CUT: continue
         u, v = x[:-1], y[:-1]
         for s, t in ((u, v), (v, u)):
             if s in sh_all and s not in shared and chrom_of(t): votes[s][chrom_of(t)] += 1

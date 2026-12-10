@@ -11,34 +11,35 @@ if has_rows edits/names.tsv; then
   cp edits/names.tsv $T/names.tsv
 elif [ ! -s $T/names.tsv ]; then
   A=(--groups "$GRP" --chroms 10_groups/final.chroms.tsv --out $T/names.tsv --order "$O")
-  has_ref && A+=(--agp 12_broken/chains.agp --paf 03_unitig_align/unitigs_vs_ref.paf.gz)
+  has_ref && A+=(--agp 12_broken/chains.agp --paf "$UREF")
   python3 "$S/auto_names.py" "${A[@]}"
 fi
 step $T/repeat_chains.fasta python3 "$S/extract_repeat_chains.py" 07_chains2/repeat_chains.txt 06_chains/chains.fasta $T/repeat_chains.fasta
 if collapsed; then
-  step $D/choices.tsv python3 "$S/assign_arms2.py" --order "$O" --bridges $D/graph.bridges.tsv --ranked $T/bridges/choices.tsv --groups "$GRP" --links 12_broken/links.tsv --agp 12_broken/chains.agp --gfa 00_inputs/unitigs.gfa --paf 11_ont_chains/ont_vs_chains.paf.gz --out $D/choices.tsv --report $D/arm_report.tsv --depth $D/arm_depth.tsv --unused $D/arm_usage.tsv --twoX "$AS_TWO_X" --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --minAllele "$AS_MIN_ALLELE" --maxPair "$AS_MAX_PAIR"
+  step $D/choices.tsv python3 "$S/assign_arms2.py" --order "$O" --bridges $D/graph.bridges.tsv --ranked $T/bridges/choices.tsv --groups "$GRP" --links 12_broken/links.tsv --agp 12_broken/chains.agp --gfa "$UGFA" --paf 11_ont_chains/ont_vs_chains.paf.gz --out $D/choices.tsv --report $D/arm_report.tsv --depth $D/arm_depth.tsv --unused $D/arm_usage.tsv --twoX "$AS_TWO_X" --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --minAllele "$AS_MIN_ALLELE" --maxPair "$AS_MAX_PAIR"
 else
   [ -s $D/choices.tsv ] || cp $T/bridges/choices.tsv $D/choices.tsv
 fi
-BA=(--order "$O" --agp $D/chains.agp --links $D/end_links.tsv --choices $D/choices.tsv --stats $D/chain_stats.tsv --names $T/names.tsv --telomeres $D/telomeres.tsv --unitigs 00_inputs/unitigs.fasta --extraUnplaced $T/repeat_chains.fasta --minWithin "$AS_MIN_WITHIN")
+BA=(--order "$O" --agp $D/chains.agp --links $D/end_links.tsv --choices $D/choices.tsv --stats $D/chain_stats.tsv --names $T/names.tsv --telomeres $D/telomeres.tsv --unitigs "$UFA" --extraUnplaced $T/repeat_chains.fasta --minWithin "$AS_MIN_WITHIN")
 [ "${AS_ORDER_METHOD:-search}" = "count" ] && BA+=(--minConf 20)   # its confidences are on their own scale (D09)
 [ -s 12_broken/connector_chains.tsv ] && BA+=(--connectors 12_broken/connector_chains.tsv)
 grep -q $'\toverlap:' $D/order_links.tsv 2>/dev/null && BA+=(--curated $D/order_links.tsv)   # hand-made overlap joins (D10)
 has_rows $D/order_homolog_junctions.tsv && BA+=(--homologJunctions $D/order_homolog_junctions.tsv)   # gaps placed by an accepted stage 3 proposal (D09)
+if [ -s 12_broken/cut_links.tsv ]; then BA+=(--cutLinks 12_broken/cut_links.tsv); fi
 printf '%s\n' "${BA[@]}" > $D/build_args.txt
 step $D/pre/$AS_SAMPLE.junctions.tsv python3 "$S/build_scaffolds.py" "${BA[@]}" --out $D/pre/$AS_SAMPLE
 # Hi-C gaps a swap of two chains between homologs would close, on the pre-build: a swap is a group edit and `reset 08_bridges`, cheapest now (D16, D13)
 RS=(); [ -s 10_groups/groups.rescued.tsv ] && RS=(--rescued 10_groups/groups.rescued.tsv)
 # Homologs written in opposite directions, on the pre-build: listed in edits/flip.txt at D16, stage 12 applies the flip before it maps reads (D12)
-step $D/homolog_direction.tsv python3 "$S/review/homolog_direction.py" $D/pre/$AS_SAMPLE.agp 03_unitig_align/unitigs_self.paf.gz $D/homolog_direction.tsv
+step $D/homolog_direction.tsv python3 "$S/review/homolog_direction.py" $D/pre/$AS_SAMPLE.agp "$USELF" $D/homolog_direction.tsv
 step $D/rescue_swaps.tsv python3 "$S/review/rescue_swaps.py" $D/pre/$AS_SAMPLE.junctions.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/rescue_swaps.tsv "${RS[@]}"
-step $D/tails.tsv python3 "$S/make_tails.py" --order "$O" --junctions $D/pre/$AS_SAMPLE.junctions.tsv --placement $D/pre/$AS_SAMPLE.placement.tsv --links $D/end_links.tsv --groups "$GRP" --chroms 10_groups/final.chroms.tsv --choices $D/choices.tsv --telomeres $D/telomeres.tsv --hic 12_broken/links.tsv --class 11_ont_chains/chain_class.tsv --agp 12_broken/chains.agp --gfa 00_inputs/unitigs.gfa --paf 11_ont_chains/ont_vs_chains.paf.gz --exclude 12_broken/connector_chains.tsv --out $D/tails.tsv --report $D/tail_report.tsv --twoX "$AS_TWO_X" --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --maxDepth "$AS_MAX_DEPTH"
+step $D/tails.tsv python3 "$S/make_tails.py" --order "$O" --junctions $D/pre/$AS_SAMPLE.junctions.tsv --placement $D/pre/$AS_SAMPLE.placement.tsv --links $D/end_links.tsv --groups "$GRP" --chroms 10_groups/final.chroms.tsv --choices $D/choices.tsv --telomeres $D/telomeres.tsv --hic 12_broken/links.tsv --class 11_ont_chains/chain_class.tsv --agp 12_broken/chains.agp --gfa "$UGFA" --paf 11_ont_chains/ont_vs_chains.paf.gz --exclude 12_broken/connector_chains.tsv --out $D/tails.tsv --report $D/tail_report.tsv --twoX "$AS_TWO_X" --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --maxDepth "$AS_MAX_DEPTH"
 # Genes on each tail (D16): what a tail would add, from compleasm on the unitigs (stage 01)
 if has_genes && [ -s $D/tails.tsv ] && [ ! -s $D/tail_genes.tsv ]; then python3 "$S/review/tail_genes.py" --genes "$GENES" --agp 12_broken/chains.agp --placement $D/pre/$AS_SAMPLE.placement.tsv --tails $D/tails.tsv --ploidy "$AS_PLOIDY" --out $D/tail_genes.tsv > $D/tail_genes.txt; fi
 [ -s $D/pre/target.fasta ] || cat $D/pre/$AS_SAMPLE.fasta $D/pre/$AS_SAMPLE.unplaced.fasta > $D/pre/target.fasta
 # D16 tangle check: placed or tail chains running through a 2x fork whose other exit reaches an unplaced 1x chain (a lost haplotype route).
 if collapsed && [ ! -s $D/chain_forks.tsv ]; then
-  python3 "$S/review/chain_forks.py" 12_broken/chains.agp 00_inputs/unitigs.gfa 04_copynumber/copy_number.tsv 10_groups/final.tsv 10_groups/final.chroms.tsv --hap "$AS_HAP" --windows 11_ont_chains/depth.windows.tsv --placement $D/pre/$AS_SAMPLE.placement.tsv --chainClass 11_ont_chains/chain_class.tsv --oneLo "$AS_ONE_LO" --oneHi "$AS_SHARED_LO" --tails $D/tails.tsv > $D/chain_forks.tsv.tmp && mv $D/chain_forks.tsv.tmp $D/chain_forks.tsv
+  python3 "$S/review/chain_forks.py" 12_broken/chains.agp "$UGFA" "$UCN" 10_groups/final.tsv 10_groups/final.chroms.tsv --hap "$AS_HAP" --windows 11_ont_chains/depth.windows.tsv --placement $D/pre/$AS_SAMPLE.placement.tsv --chainClass 11_ont_chains/chain_class.tsv --oneLo "$AS_ONE_LO" --oneHi "$AS_SHARED_LO" --tails $D/tails.tsv > $D/chain_forks.tsv.tmp && mv $D/chain_forks.tsv.tmp $D/chain_forks.tsv
 fi
 # settings.raw_phase_early: do raw reads phase the arbitrary arms (D15)? The stage 13 test, run on the pre-build so that D15 can use it:
 # raw reads >= 5 kb mapped to each haplotype's pre-build (shared sequence masked), then deleted. Costs a raw mapping (about 2.5 h on 292).

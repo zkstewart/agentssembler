@@ -63,7 +63,9 @@ def cat_rule(name, made, target, parts, archive=False):
 
 def r_candidate():
     t = "17_raw_reads/fill/candidate.fasta"
-    def needs(c, path): return [c.p("17_raw_reads/fill/candidate.agp"), c.w + "/00_inputs/unitigs.fasta", c.p("14_readfill/fills.fasta"), c.p("17_raw_reads/fill/fills.fasta")]
+    def needs(c, path):   # the AGP names unitig pieces when D04 cut unitigs (12_broken/unitigs/, split_unitigs.py)
+        u = c.w + "/12_broken/unitigs/unitigs.fasta"
+        return [c.p("17_raw_reads/fill/candidate.agp"), u if os.path.exists(u) else c.w + "/00_inputs/unitigs.fasta", c.p("14_readfill/fills.fasta"), c.p("17_raw_reads/fill/fills.fasta")]
     def build(c, path, out):
         n = needs(c, path); sh(f"python3 {q(S)}/agp_to_fasta.py {q(n[0])} {q(','.join(n[1:]))} {q(out)}", c.e)
     return dict(name="candidate", made="stage 13 (agp_to_fasta.py); stage 14 reads candidate.agp, not this", kind="exact", archive=False,

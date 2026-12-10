@@ -5,7 +5,7 @@
 # from the homologs where Hi-C is blind. Reference check is an alarm. Writes into 12_shared. Stops for D09, D10.
 source "$AS_REPO/stages/lib.sh"
 D=12_shared
-step $D/order_links.base.tsv python3 "$S/make_order_links.py" $D/groups.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/order_links.base.tsv
+step $D/order_links.base.tsv python3 "$S/make_order_links.py" $D/groups.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/order_links.base.tsv $CL
 { cat $D/order_links.base.tsv; if has_rows edits/order_links.tsv; then python3 "$S/resolve_utg.py" 12_broken/chains.agp edits/order_links.tsv --keep 3; fi; } > $D/order_links.tsv
 mkdir -p $D/by_chrom; CH=10_groups/final.chroms.tsv
 # hic_order.py's C scoring kernel, built once here (by_chrom/order_kernel.TAG.so, TAG from the source): same orders and logs, several
@@ -90,7 +90,7 @@ if has_rows edits/order_edits.tsv; then
     python3 "$S/hic_order.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/order_edit_check.orders.tsv
   fi
 else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv $D/order_edit_check.*; fi
-has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp 03_unitig_align/unitigs_vs_ref.paf.gz > $D/eval_order.txt || true
+has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp "$UREF" > $D/eval_order.txt || true
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"
 WT=(); rm -f $D/overlap_joins.edits.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
 python3 "$S/review/written_twice.py" $D/order.tsv $D/order_links.tsv $D/end_links.tsv $D/chains.fasta.fai "${WT[@]}" > $D/written_twice.tsv || echo "written_twice.py failed"

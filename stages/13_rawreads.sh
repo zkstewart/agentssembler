@@ -71,7 +71,7 @@ else
   cp $A/fill/fill.agp $A/fill/candidate.agp; cp $A/fill/fill.fills.fasta $A/fill/fills.fasta
   REPORTS+=(--report raw=$A/fill/fill.report.tsv,$A/fill/in.fasta --report corrected=$R/$AS_SAMPLE.graph.report.tsv,$T/$AS_SAMPLE.graph.fasta)
 fi
-agp2fa $A/fill/candidate.agp 00_inputs/unitigs.fasta,$R/fills.fasta,$A/fill/fills.fasta $A/fill/candidate.fasta
+agp2fa $A/fill/candidate.agp "$UFA",$R/fills.fasta,$A/fill/fills.fasta $A/fill/candidate.fasta
 cat $A/fill/candidate.fasta $F/$AS_SAMPLE.final.unplaced.fasta > $A/fill/audit.fasta
 if collapsed; then
   python3 "$S/mask_shared.py" $A/fill/candidate.agp $A/fill/audit.fasta $A/fill/audit

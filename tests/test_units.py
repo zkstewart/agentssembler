@@ -1129,9 +1129,10 @@ class T(unittest.TestCase):
     def test_hub_cores(self):
         # Each chain: 300 kb, 1x arms (unique 20x) around a 2x core of unique reads at 100-200 kb, except C (an allele bubble: 1x, MAPQ 0)
         # and D (classed shared). The core's unitigs are those at least half inside the run; breaks go at their outer boundaries.
-        #   A: unitigs 0-150, 150-300 kb: neither is half inside the core, so it lies inside unitigs and is not breakable
+        #   A: unitigs 0-150, 150-300 kb: neither is half inside the core, so it lies inside unitigs: inside breaks at the run's edges
         #   E: unitigs 0-100, 100-200, 200-300 kb: the middle one is the core; breakable at 100000 and 200000
-        #   F: unitigs 0-60, 60-200, 200-300 kb: the core unitig carries 40 kb of 1x arm (core_2x_frac 0.71): not breakable
+        #   F: unitigs 0-60, 60-200, 200-300 kb: the core unitig carries 40 kb of 1x arm (core_2x_frac 0.71 at its boundary), so its
+        #      left edge is cut inside the unitig at the run's edge instead
         with tempfile.TemporaryDirectory() as d:
             U = {"A": [150, 300], "C": [300], "D": [300], "E": [100, 200, 300], "F": [60, 200, 300]}
             with open(f"{d}/w.tsv", "w") as o:
@@ -1150,9 +1151,9 @@ class T(unittest.TestCase):
             self.assertEqual(o.returncode, 0, o.stderr)
             F = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(f"{d}/o.tsv") if l[0] != "#"}
             self.assertEqual(sorted(F), ["A", "E", "F"])
-            self.assertEqual(F["A"][4:7] + F["A"][10:], ["100000", "200000", "100", ".", ".", "inside/inside", "1.00", "no"])
+            self.assertEqual(F["A"][4:7] + F["A"][10:], ["100000", "200000", "100", "100000", "200000", "inside/inside", "1.00", "yes"])
             self.assertEqual(F["E"][10:], ["100000", "200000", "unitig/unitig", "1.00", "yes"])
-            self.assertEqual(F["F"][10:], ["60000", "200000", "unitig/unitig", "0.71", "no"])
+            self.assertEqual(F["F"][10:], ["100000", "200000", "inside/unitig", "1.00", "yes"])
             # before D04: class from the windows ("-"), positions lifted onto chains that D03 split (E broken at 50 kb into E and Eb)
             open(f"{d}/l.agp", "w").write("E\t1\t50000\t1\tW\tEu0\t1\t50000\t+\nEb\t1\t50000\t1\tW\tEu0\t50001\t100000\t+\n"
                                        "Eb\t50001\t150000\t2\tW\tEu1\t1\t100000\t+\nEb\t150001\t250000\t3\tW\tEu2\t1\t100000\t+\n")
@@ -2525,4 +2526,78 @@ class CountModel(unittest.TestCase):
             o = subprocess.run([sys.executable, f"{R}/scripts/review/compare_models.py", d, f"{d}/out"], capture_output=True, text=True); self.assertNotEqual(o.returncode, 0); self.assertIn("outside WORK", o.stderr)
 
 
+    def test_split_unitigs_inside_breaks(self):
+        # u1 (40 bp) holds a 2x core at 15-30 in chain c (forward) and chain d (reversed); u2 follows u1 in c with a 5 bp overlap.
+        # Inside breaks c 15 and d 10 cut u1 into u1a 0-15, u1b 15-30, u1c 30-40; c 40 is a junction already.
+        import random; random.seed(3); G = {u: "".join(random.choice("ACGT") for _ in range(n)) for u, n in (("u1", 40), ("u2", 30))}
+        rc = lambda x: x[::-1].translate(str.maketrans("ACGT", "TGCA"))
+        def seqs(agp, U):
+            S = {}
+            for l in open(agp):
+                if l[0] == "#": continue
+                t = l.rstrip("\n").split("\t"); x = U[t[5]][int(t[6]) - 1:int(t[7])]; S[t[0]] = S.get(t[0], "") + (x if t[8] == "+" else rc(x))
+            return S
+        def fasta(f):
+            X = {}; n = None
+            for l in open(f):
+                if l[0] == ">": n = l[1:].strip(); X[n] = ""
+                else: X[n] += l.strip()
+            return X
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/u.fa", "w").write("".join(f">{u}\n{x}\n" for u, x in G.items()))
+            open(f"{d}/u.fa.fai", "w").write("".join(f"{u}\t{len(x)}\n" for u, x in G.items()))
+            open(f"{d}/u.gfa", "w").write("S\tu1\t*\tLN:i:40\nS\tu2\t*\tLN:i:30\nL\tu1\t+\tu2\t+\t5M\nL\tu2\t-\tu1\t-\t5M\n")
+            open(f"{d}/c.agp", "w").write("c\t1\t40\t1\tW\tu1\t1\t40\t+\nc\t41\t65\t2\tW\tu2\t6\t30\t+\nd\t1\t40\t1\tW\tu1\t1\t40\t-\n")
+            open(f"{d}/b", "w").write("c 15 inside D04 hub\nc 40 D04 junction\nd\t10\tinside\n")
+            with gzip.open(f"{d}/s.paf.gz", "wt") as o:   # u2 forward on u1 10-40; u2 reversed on u1 0-30 with an insertion and a deletion
+                o.write("u2\t30\t0\t30\t+\tu1\t40\t10\t40\t30\t30\t60\ttp:A:P\tde:f:0.0\tNM:i:0\tcg:Z:30M\n")
+                o.write("u2\t30\t0\t30\t-\tu1\t40\t0\t30\t28\t32\t60\ttp:A:P\tde:f:0.0\tcg:Z:10M2I8M2D10M\n")
+            open(f"{d}/cn.tsv", "w").write("#h\nu1\t40\t50\t40\t5\t50\t1\t0\tnormal\tkeep\nu2\t30\t25\t25\t0\t25\t1\t0\tnormal\tkeep\n")
+            open(f"{d}/du.tsv", "w").write("#h\nu1\t40\t50\t40\t5\t1\t2\nu2\t30\t25\t25\t0\t1\t2\n")
+            open(f"{d}/w.tsv", "w").write("#h\n" + "".join(f"u1\t{x}\t{x + 10}\t{50 if x in (10, 20) else 25}\t20\t1\n" for x in (0, 10, 20, 30)))
+            r = run("split_unitigs.py", f"{d}/b", f"{d}/c.agp", f"{d}/u.fa", f"{d}/u.gfa", f"{d}/s.paf.gz", f"{d}/cn.tsv", f"{d}/du.tsv", f"{d}/w.tsv",
+                    f"{d}/out", f"{d}/cuts.tsv", f"{d}/s.agp", f"{d}/sb.txt", "--hap", "25")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual([l.split("\t")[:4] for l in open(f"{d}/cuts.tsv") if l[0] != "#"],
+                             [["u1", "u1a", "0", "15"], ["u1", "u1b", "15", "30"], ["u1", "u1c", "30", "40"]])
+            P = fasta(f"{d}/out/unitigs.fasta")
+            self.assertEqual(seqs(f"{d}/c.agp", G), seqs(f"{d}/s.agp", P))                 # the same chains, from the pieces
+            self.assertEqual(open(f"{d}/sb.txt").read(), "c\t15\nc 40 D04 junction\nd\t10\n")
+            gfa = open(f"{d}/out/unitigs.gfa").read()
+            for x in ("L\tu1a\t+\tu1b\t+\t0M", "L\tu1c\t-\tu1b\t-\t0M", "L\tu1c\t+\tu2\t+\t5M", "L\tu2\t-\tu1c\t-\t5M"): self.assertIn(x, gfa)
+            paf = [l.rstrip("\n").split("\t") for l in gzip.open(f"{d}/out/unitigs_self.paf.gz", "rt")]
+            self.assertEqual([x[:11] for x in paf], [
+                ["u2", "30", "0", "5", "+", "u1a", "15", "10", "15", "5", "5"], ["u2", "30", "5", "20", "+", "u1b", "15", "0", "15", "15", "15"],
+                ["u2", "30", "20", "30", "+", "u1c", "10", "0", "10", "10", "10"],
+                ["u2", "30", "13", "30", "-", "u1a", "15", "0", "15", "15", "17"], ["u2", "30", "0", "13", "-", "u1b", "15", "0", "15", "13", "15"]])
+            self.assertEqual([x[-1] for x in paf[3:]], ["cg:Z:10M2I5M", "cg:Z:3M2D10M"])
+            cn = {l.split("\t")[0]: l.split("\t") for l in open(f"{d}/out/copy_number.tsv") if l[0] != "#"}
+            self.assertEqual([cn[u][6] for u in ("u1a", "u1b", "u1c", "u2")], ["1", "2", "1", "1"])   # the core piece reads 2x
+            # break_chain.py runs unchanged on the pieces; the core's arms join it across the cuts with no overlap
+            with gzip.open(f"{d}/p.gz", "wt") as o: o.write("c\t5\tc\t20\n")
+            r = run("break_chain.py", f"{d}/sb.txt", f"{d}/s.agp", f"{d}/p.gz", f"{d}/bo", f"{d}/out/unitigs.fasta"); self.assertEqual(r.returncode, 0, r.stderr)
+            B = seqs(f"{d}/bo/chains.agp", P)
+            self.assertEqual((B["c"], B["cb"]), (G["u1"][:15], G["u1"][15:30] + G["u1"][30:40]))
+            self.assertEqual((B["d"], B["db"]), (rc(G["u1"][30:40]), rc(G["u1"][:30])))
+            r = run("cut_links.py", f"{d}/bo/chains.agp", f"{d}/cuts.tsv", f"{d}/cl.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(sorted(tuple(l.split("\t")[:2]) for l in open(f"{d}/cl.tsv") if l[0] != "#"), [("c+", "cb-"), ("db-", "d+")])
+            # order links: cb is shared, with a copy in each group; the cut links c to its copy in c's group only
+            open(f"{d}/g.tsv", "w").write("c\t15\tg1\ncb.g1\t25\tg1\ncb.g2\t25\tg2\ncc\t30\tg1\n"); open(f"{d}/e.tsv", "w").write("#h\n"); open(f"{d}/br.tsv", "w").write("#h\n")
+            r = run("make_order_links.py", f"{d}/g.tsv", f"{d}/e.tsv", f"{d}/br.tsv", f"{d}/ol.tsv", "--cutLinks", f"{d}/cl.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(f"{d}/ol.tsv").read(), "c+\tcb.g1-\tdirect\n")
+            # the build joins c and cb.g1 across the cut with nothing trimmed and no gap, though no read or graph overlap links them
+            open(f"{d}/o.tsv", "w").write("#h\ng1\t1\tc\t+\t.\t.\t.\t0\ng1\t2\tcb.g1\t+\t.\t.\t.\t0\n")
+            open(f"{d}/l.tsv", "w").write("#h\nc+\tcb.g1-\t0\tNA\t0\n"); open(f"{d}/ch.tsv", "w").write("#h\n")
+            open(f"{d}/st.tsv", "w").write("c\t15\t1000\ncb.g1\t25\t1000\n"); open(f"{d}/n.tsv", "w").write("g1\tchr1\tkeep\n")
+            agp = f"{d}/bo/chains.agp"; open(f"{d}/cp.agp", "w").write(open(agp).read().replace("cb\t", "cb.g1\t"))
+            args = ["--order", f"{d}/o.tsv", "--agp", f"{d}/cp.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv", "--stats", f"{d}/st.tsv",
+                    "--names", f"{d}/n.tsv", "--unitigs", f"{d}/out/unitigs.fasta", "--out", f"{d}/sc"]
+            for extra, want in (([], G["u1"][:15] + "N" * 100 + G["u1"][15:40]), (["--cutLinks", f"{d}/cl.tsv"], G["u1"][:40])):
+                o = run("build_scaffolds.py", *args, *extra); self.assertEqual(o.returncode, 0, o.stderr)
+                self.assertEqual(open(f"{d}/sc.fasta").read().split("\n")[1], want)
+            # masking for read mapping: the core on both haplotypes, an arm on one: only the core is masked, not the whole unitig
+            open(f"{d}/m.agp", "w").write("s_h1\t1\t15\t1\tW\tu1a\t1\t15\t+\ns_h1\t16\t30\t2\tW\tu1b\t1\t15\t+\ns_h2\t1\t15\t1\tW\tu1b\t1\t15\t+\n")
+            open(f"{d}/m.fa", "w").write(f">s_h1\n{G['u1'][:30]}\n>s_h2\n{G['u1'][15:30]}\n")
+            r = run("mask_shared.py", f"{d}/m.agp", f"{d}/m.fa", f"{d}/mk"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(f"{d}/mk.h2.fasta").read().split("\n")[1], G["u1"][:15] + "N" * 15)
 if __name__ == "__main__": unittest.main(verbosity=1)

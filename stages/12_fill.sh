@@ -45,7 +45,7 @@ else
   [ -s $R/$AS_SAMPLE.graph.agp ] || python3 "$S/readfill.py" --agp $AGP --fasta $T/$AS_SAMPLE.graph.fasta --paf $R/ont_vs_target.paf.gz --reads $READS --out $R/$AS_SAMPLE.graph "${RF[@]}" --threads "$AS_THREADS" --target $T/target.fasta > $R/fill.log 2>&1
   cp $R/$AS_SAMPLE.graph.agp $F/$AS_SAMPLE.final.agp; cp $R/$AS_SAMPLE.graph.fills.fasta $R/fills.fasta
 fi
-agp2fa $F/$AS_SAMPLE.final.agp 00_inputs/unitigs.fasta,$R/fills.fasta $F/$AS_SAMPLE.final.fasta
+agp2fa $F/$AS_SAMPLE.final.agp "$UFA",$R/fills.fasta $F/$AS_SAMPLE.final.fasta
 # D-names trap: a stale direction flag leaves a scaffold reversed against its homolog; list it in edits/flip.txt
 if has_rows edits/flip.txt; then python3 "$S/flip_scaffold.py" $F/$AS_SAMPLE.final.agp $F/$AS_SAMPLE.final.fasta $F/flip.agp $F/flip.fasta $(grep -v '^#' edits/flip.txt | cut -f1); mv $F/flip.agp $F/$AS_SAMPLE.final.agp; mv $F/flip.fasta $F/$AS_SAMPLE.final.fasta; "$AS_SAMTOOLS" faidx $F/$AS_SAMPLE.final.fasta; fi
 cp $T/$AS_SAMPLE.graph.unplaced.fasta $F/$AS_SAMPLE.final.unplaced.fasta; "$AS_SAMTOOLS" faidx $F/$AS_SAMPLE.final.unplaced.fasta

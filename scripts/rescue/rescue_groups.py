@@ -27,8 +27,9 @@ A chain with an allele in every group of its chromosome is reported once (allele
 Two more calls leave a chain unassigned, tested before the haplotype, once its chromosome is known:
   collapsed  with --hubCores: a breakable row in review/hub_cores.py's table (a 2x unique-read core with a unitig boundary at each inner edge).
              The chain holds both haplotypes there, so no haplotype call can be right: its unique Hi-C splits evenly and it fell to arbitrary
-             (292: chain0115, chain0119). It needs a D06 break and a shared core, not a haplotype. A core inside one unitig cannot be broken
-             off, so that chain is placed as before, on one haplotype, and stage 07's report lists it for D14.
+             (292: chain0115, chain0119). It needs a D06 break and a shared core, not a haplotype. A core inside one unitig is broken off by
+             cutting the unitig (an inside break, split_unitigs.py); a core that is not breakable stays placed as before, on one
+             haplotype, and stage 07's report lists it for D14.
   redundant  with --blocks: allele blocks of any length (alleles.blocks.tsv), merged, cover >= --redundant of the chain in every group of the
              chromosome: a near-copy of sequence both haplotypes already hold. The allele rule counts only alleles of >= --minConflict bp, so a short
              chain whose copies are each under that passed it (292: chain0288, 83 kb, covered 0.79 and 0.65 by blocks of 30-83 kb, dropped
