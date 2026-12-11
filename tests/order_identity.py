@@ -9,7 +9,7 @@ HO_TRACE (each accepted move), HO_RANDTEST (random-order totals, both stages) an
   synth OUT [--seeds 1 2 3]    made-up inputs built to hit the exactness traps: bin ties at 2500 mod 5000, names whose string order
                                differs from .fai order, one end linked to two others, telomeres at both ends and on a one-chain group,
                                an empty group, low-information chains, shared copies; settings: link bonus, --maxPairs subsampling,
-                               --gap (also negative), --sharedPairWeight 0.5, a memo bound small enough to be retired often,
+                               --gap (also negative), --sharedPairWeight 0.5, a score-table bound small enough to be emptied often,
                                --noKernel, --scoreOrders and --orderIn with --runsOut/--junctionsOut
   shared OUT DIR...            stored stage 09 inputs (a work directory's 12_shared, read only): every by_chrom/cN.groups.tsv, at
                                weight 1, and at 0.5 too when the groups hold shared copies
@@ -21,7 +21,8 @@ instead of bytes. Each group's order passes if it is the same scaffold as the re
 if, scored by the new copy (--scoreOrders, same settings), it is better: stage 1 objective at least the reference order's minus TOL,
 and when the two are within TOL, stage 2 (with low-information chains) at least the reference's minus TOL. Every other file passes
 when it is the same but for numbers within TOL (random-order totals: TOL plus 5e-7 per pair term). Logs and move traces are not
-compared. Each changed group is listed with both scores.
+compared. Each changed group is listed with both scores. --totals TOL2: the tolerance for those other files alone (default TOL), for a
+change to the score itself (0.3.21: score tables), where totals differ but the orders should not.
 """
 import argparse, concurrent.futures as cf, glob, gzip, os, random, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -158,7 +159,7 @@ def pair(ref, new, d, tag, args, new_only=(), rand=True, maxr=None):
     return diff, moves
 
 
-TOL = None   # --scores
+TOL = TOTALS = None   # --scores, --totals
 
 
 def near(f, g, rand):
@@ -169,7 +170,7 @@ def near(f, g, rand):
         if x == y: continue
         try: u, v = (float.fromhex(x), float.fromhex(y)) if rand else (float(x), float(y))
         except ValueError: return False
-        if abs(u - v) > TOL + (5e-7 * 40 * 39 / 2 if rand else 0): return False
+        if abs(u - v) > TOTALS + (5e-7 * 40 * 39 / 2 if rand else 0): return False
     return True
 
 
@@ -214,9 +215,9 @@ def synth_jobs(out, seeds, ref, new):
     io = ["--endLinks", "order_links.tsv", "--telomeres", "telomeres.tsv", "--stats", "chain_stats.tsv", "--decayIn", "decay.tsv"]
     V = [("a", "--minWithin 123 --linkBonus 20000", ""), ("b", "--minWithin 700 --linkBonus 200 --maxPairs 40", ""),
          ("c", "--minWithin 123 --linkBonus 20000 --maxPairs 25 --gap 17500", ""),
-         ("d", "--minWithin 123 --linkBonus 20000 --sharedPairWeight 0.5", "--memoGB 0.00002"),
+         ("d", "--minWithin 123 --linkBonus 20000 --sharedPairWeight 0.5", "--memoGB 0.006"),
          ("e", "--minWithin 123 --linkBonus 20000 --gap -7500", ""), ("f", "--minWithin 123 --linkBonus 20000 --sharedPairWeight 0.5", "--noKernel"),
-         ("g", "--minWithin 123 --linkBonus 20000 --patience 1 --starts 2", "--memoGB 0.00002")]
+         ("g", "--minWithin 123 --linkBonus 20000 --patience 1 --starts 2", "--memoGB 0.006")]
     def one(seed):
         d = os.path.join(out, f"s{seed}"); synth(d, seed); res = []
         subprocess.run([sys.executable, ref, *base, "-", "--decayOut", "decay.tsv"], cwd=d, check=True, capture_output=True)
@@ -270,9 +271,9 @@ def main():
     p.add_argument("mode", choices=["synth", "shared"]); p.add_argument("out"); p.add_argument("dirs", nargs="*")
     p.add_argument("--ref", default="origin/main"); p.add_argument("-j", type=int, default=2)
     p.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3]); p.add_argument("--minWithin", type=float, default=123)
-    p.add_argument("--maxRounds", type=int); p.add_argument("--scores", type=float, metavar="TOL")
+    p.add_argument("--maxRounds", type=int); p.add_argument("--scores", type=float, metavar="TOL"); p.add_argument("--totals", type=float, metavar="TOL2")
     a = p.parse_args()
-    global TOL; TOL = a.scores
+    global TOL, TOTALS; TOL = a.scores; TOTALS = a.scores if a.totals is None else a.totals
     os.makedirs(a.out, exist_ok=True); out = os.path.abspath(a.out)
     ref, new = setup(out, a.ref)
     sys.path.insert(0, os.path.dirname(new)); import order_kernel

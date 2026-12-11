@@ -59,14 +59,20 @@ pair counted. Compare two orders only over the same chains. Pairs over --maxPair
 search's own only when the groups file is the same.
 
 Speed: total() and each round of the local moves run in a C kernel (order_kernel.c, built by order_kernel.py; stage 09 builds it once
-per work directory, --kernelDir). It gives the same orders, logs and LLRs to the bit: the same candidates in the same order, and
-every pair term from pair_score itself. Scores are summed as integers in millionths (each pair term rounded once, by at most 5e-7),
-so any order of addition gives the same total. It skips only moves that cannot change the result: the second of
+per work directory, --kernelDir). It gives the same orders, logs and LLRs as the Python code, to the bit: the same candidates in the
+same order, and the same pair terms. Scores are summed as integers in millionths, so any order of addition gives the same total.
+It skips only moves that cannot change the result: the second of
 the two ways to write a swap of two adjacent blocks. Without a C compiler, or with --noKernel, the Python code runs, with identical
-results and several times slower on groups of a few hundred chains. Pair terms are memoised in at most --memoGB: on HG002 (groups of
-277-402 chains) an unbounded memo reached 33-100 GB per process. Past the bound, the oldest half is dropped and recomputed when needed,
-which changes only the time. --kernelLog writes per group: lookups, pair_score calls, memo entries and slots, memo generations retired, and the seconds spent on
-greedy insertion, the first climb, the escapes, the --seedFrom climb, restarts and stage 2.
+results and many times slower on groups of a few hundred chains.
+
+Score tables (0.3.21): each chain pair's score in each relative orientation is worked out once at fixed separations (knots: every 2 kb
+to 131 kb, then 64 per doubling) and interpolated between them in integers, about as close to the exact score as the 5 kb bins used before.
+A search then costs one array read per pair term. Before, pair terms were memoised per 5 kb of separation; on HG002's groups of 200
+chains that memo never held enough, and recomputing them took most of the time. The tables of one group are freed before the next;
+past --memoGB they are all dropped and refilled when needed, which changes only the time (a lot of it: raise --memoGB for a group of more
+than about 600 chains; 400 need at most 1.7 GB). --kernelLog writes per group: lookups,
+tables filled, tables held, bytes they take, times emptied (the first two and the last count from the start of the run), and the seconds
+spent on greedy insertion, the first climb, the escapes, the --seedFrom climb, restarts and stage 2.
 
 Usage: hic_order.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv [--endLinks links.tsv] [--decayIn decay.tsv]
        hic_order.py groups.tsv pairs.tsv.gz[,more] chains.fai - --decayOut decay.tsv
@@ -75,6 +81,20 @@ import gzip, math, argparse, collections, os, sys, time, zlib
 import numpy as np
 
 EDGES = np.logspace(2, 9, 141)
+
+# Score tables: a pair's score at separation `between` bp is interpolated between knots. With x = between + TOFF (so the small negative
+# separations a negative --gap gives are covered), knots lie every 2^TSTEP bp up to x = 2 TOFF, then 2^TBITS per doubling. order_kernel.c
+# has the same constants and arithmetic.
+TSTEP, TBITS = 11, 6
+TOFF = 1 << (TSTEP + TBITS)
+def knot_index(x):
+    """x >= 0 -> (k, r, sh): x is r / 2^sh of the way from knot k to knot k + 1"""
+    sh = x.bit_length() - 1 - TBITS if x >= TOFF else TSTEP
+    return ((sh - TSTEP) << TBITS) + (x >> sh), x & ((1 << sh) - 1), sh
+def knot_sep(k):
+    """the separation, in bp, of knot k"""
+    b = max((k >> TBITS) - 1, 0)
+    return ((k - (b << TBITS)) << (TSTEP + b)) - TOFF
 def decay_hist(pairs_within):
     """Counts of within-chain pair distances in the decay model's log bins."""
     d = np.asarray(pairs_within, dtype=float); d = d[d > 0]
@@ -148,8 +168,8 @@ def main():
     p.add_argument("--scoreOrders", help="score these orders (name, group, oriented chains) and stop; see above")
     p.add_argument("--kernelDir", help="build the C kernel here once and reuse it (stage 09: 12_shared/by_chrom); default: a temporary build per run")
     p.add_argument("--noKernel", action="store_true", help="score in Python (identical results, slower)")
-    p.add_argument("--memoGB", type=float, default=4.0, help="most memory for memoised pair terms; past it the oldest half is dropped (same results)")
-    p.add_argument("--kernelLog", help="per group: C kernel lookups, pair_score calls, memo entries, slots and generations retired, "
+    p.add_argument("--memoGB", type=float, default=4.0, help="most memory for pair score tables; past it they are dropped and refilled as needed (same results)")
+    p.add_argument("--kernelLog", help="per group: C kernel lookups, score tables filled, held, their bytes, times emptied, "
                    "then seconds spent on: greedy insertion, first climb, escapes, --seedFrom climb, restarts, stage 2")
     p.add_argument("--orderIn", help="an order.tsv to start stage 3 from, skipping the stage 1 and 2 search (tests)")
     p.add_argument("--depth2Max", type=int, default=8, help="groups with at most this many breakable blocks also try every pair of moves")
@@ -229,26 +249,32 @@ def main():
     if a.stats:
         lowinfo = { l.split("\t")[0] for l in open(a.stats) if l[0] != "#" and l.strip() and float(l.split("\t")[2]) < a.minWithin }
     # Scores are summed as integers in millionths (Q): integer sums are exact in any order, so the C kernel and Python agree
-    # exactly however they add the terms. Each term is rounded once, by at most 5e-7.
+    # exactly however they add the terms. Pair terms are rounded to millionths in their tables.
     Q = 1e6
     def q(v): return int(round(v * Q))
     bonus_q = { k: q(v) for k, v in bonus.items() }; tel_q = q(a.telBonus)
-    def pair_score(i, oi, j, oj, between):
-        '''i before j in the scaffold, orientations oi/oj, `between` bp between them: an integer, in millionths'''
-        k = (i, j) if i < j else (j, i)
-        if k not in A or (not stage2[0] and (i in lowinfo or j in lowinfo)): return 0
-        arr = A[k]; xi, xj = (arr[:, 0], arr[:, 1]) if i < j else (arr[:, 1], arr[:, 0])
+    span = max([sum(L[c] + a.gap for c in cs if c in L) for cs in gr.values()] or [0])
+    XMAX = TOFF + max(2 * span, 1 << 20)   # separations past it (only --scoreOrders orders with other groups' chains) count as this far
+    KN = knot_index(XMAX)[0] + 2; knots = np.array([knot_sep(k) for k in range(KN)], dtype=float)
+    def pair_row(i, oi, j, oj):
+        '''chain i before chain j (i < j) in the scaffold, orientations oi/oj: the score at every knot, as integers in millionths'''
+        arr = A[(i, j)]; xi, xj = arr[:, 0], arr[:, 1]
         di = L[i] - xi if oi == "+" else xi     # distance from the read to i's end that faces j
         dj = xj if oj == "+" else L[j] - xj     # distance from j's end that faces i to the read
-        return q(float(W[k] * logp(di + dj + between).sum()))
-    cache = {}; cache_max = max(1000, int(a.memoGB * 1e9 / 250))   # about 250 bytes per entry in Python
+        d = di + dj; s = np.zeros(KN)
+        for m in range(0, len(d), 500): s += logp(d[m:m + 500, None] + knots).sum(axis=0)
+        return np.rint(W[(i, j)] * s * Q).astype(np.int64)
+    cache = {}; cache_max = max(1, int(a.memoGB * 1e9 / (8 * KN)))
     def ps(i, oi, j, oj, between):
-        b = int(round(between / 5000.0))        # memoise on 5 kb of spacing: enough for this decay
-        key = (i, oi, j, oj, b, stage2[0])
-        if key not in cache:
-            if len(cache) >= cache_max: cache.clear()   # values are recomputed exactly: only time changes
-            cache[key] = pair_score(i, oi, j, oj, b * 5000.0)
-        return cache[key]
+        '''i before j, `between` bp between them: an integer, in millionths. Only for pairs in NB, below'''
+        key = (i, oi, j, oj) if i < j else (j, "-" if oj == "+" else "+", i, "-" if oi == "+" else "+")   # the same pair read from its other end
+        t = cache.get(key)
+        if t is None:
+            if len(cache) >= cache_max: cache.clear()   # recomputed exactly: only time changes
+            t = cache[key] = pair_row(*key)
+        k, r, sh = knot_index(min(max(between + TOFF, 0), XMAX))
+        u, v = int(t[k]), int(t[k + 1])
+        return u + (((v - u) * r) >> sh)
     # partners with pairs, per stage: a chain pair without pairs scores exactly 0.0, so skipping it leaves every total
     # unchanged (same terms, same order of addition) and the search identical; with many chains most pairs are empty
     NB = [collections.defaultdict(set), collections.defaultdict(set)]
@@ -282,8 +308,7 @@ def main():
         import order_kernel
         lib, why = order_kernel.load(a.kernelDir)
         if lib:
-            try: K = order_kernel.Kernel(lib, L, a.gap, [gr[g] for g in sorted(gr)], A, NB, lowinfo, bonus_q, tel, tel_q, pair_score,
-                                         a.memoGB * 1e9)
+            try: K = order_kernel.Kernel(lib, L, a.gap, [gr[g] for g in sorted(gr)], A, NB, lowinfo, bonus_q, tel, tel_q, pair_row, KN, XMAX, cache_max)
             except (ValueError, KeyError, MemoryError) as e: why = f"setup: {e}"
         if K:
             keep = stage2[0]
@@ -296,7 +321,7 @@ def main():
                         if K.total(o_, st_) != total_py(o_): why = f"self-check failed on {g}"; K = None; break
                     if not K: break
                 if not K: break
-            stage2[0] = keep; cache.clear()
+            stage2[0] = keep; cache.clear()   # the check's tables: the kernel has its own copies
         if not K: print(f"# order kernel not used ({why}): scoring in Python, same results, slower", file=sys.stderr)
     total = (lambda order: K.total(order, stage2[0])) if K else total_py
     def links_to(c, cs):
@@ -473,6 +498,7 @@ def main():
                         if best is None or s > best[0]: best = (s, t)
                 order = best[1]
             return order
+        if K: K.drop()   # the last group's score tables
         tm = [time.monotonic()]   # --kernelLog: seconds per phase
         order = start(SO.get(g, []))   # --seedOrder: the first climb starts there; without it, greedy insertion
         tm.append(time.monotonic())
@@ -838,6 +864,7 @@ def main():
     out.write("#group\trank\tchain\torientation\tlength\tlinks\torientation_llr\tposition_llr\tend_link\n")
     stage2[0] = True
     for g in sorted(res):
+        if K: K.drop()
         order = final[g]; rest = res[g]["rest"]; cs = res[g]["cs"]; cur = total(order); n = len(order)
         for r, (c, o) in enumerate(order):
             flip = order[:r] + [(c, "-" if o == "+" else "+")] + order[r + 1:]

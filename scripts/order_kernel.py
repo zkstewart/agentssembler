@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "order_kernel.c")
 # -ffp-contract=off: no fused multiply-add, so every double operation rounds as Python's does; -fno-fast-math: no reassociation
 FLAGS = ["-O2", "-ffp-contract=off", "-fno-fast-math", "-shared", "-fPIC"]
-ABI = 4   # must equal OK_ABI in order_kernel.c
+ABI = 5   # must equal OK_ABI in order_kernel.c
 
 
 def compiler():
@@ -61,10 +61,11 @@ def load(d=None):
 
 class Kernel:
     """hic_order.py's total() and one round of climb()'s scan for the chains of one input. ids follow sorted names, so id order is
-    string order, as pair_score's (i < j) is. A memo miss calls pair_score itself, so every pair term is the Python value."""
+    string order, as pair_row's (i < j) is. Every score table is filled by pair_row itself, so every pair term is the Python value."""
 
-    def __init__(self, lib, L, gap, groups, A, NB, lowinfo, bonus, tel, telBonus, pair_score, memo_bytes):
-        """bonus, telBonus and pair_score's values: integers, in millionths"""
+    def __init__(self, lib, L, gap, groups, A, NB, lowinfo, bonus, tel, telBonus, pair_row, kn, xmax, max_tables):
+        """bonus, telBonus and pair_row's values: integers, in millionths. pair_row(i, oi, j, oj), i < j: kn scores; separations are clamped to
+        xmax (both as hic_order.py's ps() uses them); at most max_tables are held"""
         import numpy as np
         c_ = ctypes
         self.lib = lib
@@ -78,7 +79,6 @@ class Kernel:
             for k, c in enumerate(cs): gid[ID[c]] = g; loc[ID[c]] = k
             gn.append(len(cs)); goff.append(off); off += len(cs) * len(cs)
         pt = np.full(max(off, 1), -1, dtype=np.int32)
-        if len(A) * 4 >= 2 ** 32 - 1: raise ValueError("too many chain pairs for the memo key")
         for p, (i, j) in enumerate(A):
             ii, jj = ID[i], ID[j]; g = gid[ii]
             if g < 0 or gid[jj] != g: raise ValueError(f"pair {i} {j} is not within one group")
@@ -105,30 +105,32 @@ class Kernel:
                 call = tel.get(c, "--"); k = 2 * ID[c]
                 tl[k] = call[0] == "T"; tl[k + 1] = call[1] == "T"
                 tr[k] = call[1] == "T"; tr[k + 1] = call[0] == "T"
-        CB = c_.CFUNCTYPE(c_.c_int64, c_.c_int, c_.c_int, c_.c_int, c_.c_int, c_.c_int64)
-        def miss(lo, olo, hi, ohi, b):
-            try: return pair_score(names[lo], "+-"[olo], names[hi], "+-"[ohi], b * 5000.0)
+        CB = c_.CFUNCTYPE(c_.c_int, c_.c_int, c_.c_int, c_.c_int, c_.c_int, c_.c_void_p)
+        def fill(lo, olo, hi, ohi, table):
+            try:
+                t = pair_row(names[lo], "+-"[olo], names[hi], "+-"[ohi])
+                if t.dtype != np.int64 or t.shape != (kn,): raise ValueError(f"pair_row gave {t.dtype} {t.shape}")
+                c_.memmove(table, t.ctypes.data, t.nbytes); return 0
             except BaseException:
                 import traceback; traceback.print_exc(); sys.stderr.flush(); os._exit(70)   # an exception cannot cross C
-        self.cb = CB(miss)
+        self.cb = CB(fill)
         P = lambda x: x.ctypes.data_as(c_.c_void_p)
         vp = c_.c_void_p
         lib.ok_setup.restype = c_.c_int
         lib.ok_setup.argtypes = [c_.c_int, vp, c_.c_int64, c_.c_int, vp, vp, vp, vp, vp, c_.c_int64, vp, vp, vp, vp, vp, vp, vp, vp,
-                                 c_.c_int64, CB, c_.c_uint64]
+                                 c_.c_int64, CB, c_.c_int, c_.c_int64, c_.c_int64]
         lib.ok_total.restype = c_.c_double
         lib.ok_total.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.POINTER(c_.c_int)]
         lib.ok_scan.restype = c_.c_int
         lib.ok_scan.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.c_int, vp, c_.c_double, c_.POINTER(c_.c_int), c_.POINTER(c_.c_double)]
         lib.ok_dbl.restype = c_.c_int
         lib.ok_dbl.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.c_int, vp, c_.c_double, c_.POINTER(c_.c_int), c_.POINTER(c_.c_double)]
+        lib.ok_drop.restype = None; lib.ok_stats.restype = None
         lib.ok_stats.argtypes = [c_.POINTER(c_.c_uint64)]
         gn_ = np.array(gn or [0], dtype=np.int32); goff_ = np.array(goff or [0], dtype=np.int64)
-        slots = 64      # per table; two tables of 16-byte slots
-        while slots * 2 * 2 * 16 <= memo_bytes: slots *= 2
         self.keep = (length, gid, loc, gn_, goff_, pt, low, bs, bw, bv, hasnb, tl, tr)
         if lib.ok_setup(n, P(length), int(gap), len(gn), P(gid), P(loc), P(gn_), P(goff_), P(pt), len(pt), P(low), P(bs), P(bw), P(bv),
-                        P(hasnb[0]), P(hasnb[1]), P(tl), P(tr), int(telBonus), self.cb, slots) != 0:
+                        P(hasnb[0]), P(hasnb[1]), P(tl), P(tr), int(telBonus), self.cb, kn, xmax, max_tables) != 0:
             raise MemoryError("order_kernel: setup failed (memory)")
         self.keep = None   # ok_setup copied everything
 
@@ -161,8 +163,12 @@ class Kernel:
         if r < 0: sys.exit(f"order_kernel: double reversal error {r} (memory)")
         return (out[0], out[1], out[2], so.value) if r == 1 else None
 
+    def drop(self):
+        """free the score tables (before the next group: its pairs are others)"""
+        self.lib.ok_drop()
+
     def stats(self):
-        """lookups, misses (pair_score calls), memo entries held, memo slots, memo generations retired"""
+        """lookups, score tables filled (pair_row calls), tables held, bytes they take, times emptied at the bound"""
         o = (ctypes.c_uint64 * 5)(); self.lib.ok_stats(o); return list(o)
 
 

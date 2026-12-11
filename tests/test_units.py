@@ -1530,8 +1530,8 @@ class T(unittest.TestCase):
             self.assertAlmostEqual(S["0.5"], 0.5 * S["1"], delta=0.1); self.assertLess(S["1"], -100)
     def test_order_kernel_identical(self):
         # hic_order.py's C kernel (order_kernel.c) against its Python path: the same order, LLRs, log and --scoreOrders values, to the
-        # byte, with a memo bound small enough to be retired many times, and when no compiler is found (Python, with one log line).
-        # Lengths of 2500 mod 5000 put separations on the memo's half-to-even bin ties; one end links to two others; low-information
+        # byte, with a score-table bound small enough to be emptied many times, and when no compiler is found (Python, with one log line).
+        # One end links to two others; low-information
         # chains exercise stage 2; shared copies (.g1/.g2) take --sharedPairWeight. tests/order_identity.py compares with another revision.
         sys.path.insert(0, f"{R}/scripts"); import order_kernel
         import random; rr = random.Random(5)
@@ -1578,7 +1578,12 @@ class T(unittest.TestCase):
             r = run("hic_order.py", *base, f"{d}/x", *opt, "--kernelDir", f"{d}/k", "--memoGB", "1e-7", "--kernelLog", f"{d}/klog")
             self.assertEqual(r.returncode, 0, r.stderr)
             K = {l.split("\t")[0]: [int(x) for x in l.split("\t")[3:8]] for l in open(f"{d}/klog")}   # then seconds per phase
-            self.assertEqual(sorted(K), ["g1", "g2"]); self.assertGreater(K["g2"][4], 0)   # memo generations were retired
+            self.assertEqual(sorted(K), ["g1", "g2"]); self.assertGreater(K["g2"][4], 0)   # the tables were emptied at the bound
+            sys.path.insert(0, f"{R}/scripts"); import hic_order as ho   # knots: increasing, and knot_index inverts knot_sep
+            ks = [ho.knot_sep(k) for k in range(900)]; self.assertEqual(ks, sorted(set(ks))); self.assertEqual(ks[0], -ho.TOFF)
+            for k in range(899):
+                self.assertEqual(ho.knot_index(ks[k] + ho.TOFF)[:2], (k, 0))
+                k2, r_, sh = ho.knot_index(ks[k + 1] + ho.TOFF - 1); self.assertEqual((k2, r_), (k, (1 << sh) - 1)); self.assertEqual(ks[k + 1] - ks[k], 1 << sh)
     def test_order_crosscheck(self):
         # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (disagrees: no row, its junctions listed)
         with tempfile.TemporaryDirectory() as d:
