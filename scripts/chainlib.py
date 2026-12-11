@@ -50,15 +50,19 @@ def read_windows(path):
         s = l.split("\t"); W[s[0]].append((int(s[1]), int(s[2]), float(s[3]), float(s[4])))
     for v in W.values(): v.sort()
     return W
-def core_runs(wins, lo, minRun):
+def core_runs(wins, lo, minRun, gap=2, dip=0.85):
     '''Runs of adjacent windows whose unique-read depth (MAPQ >= 20 reads) is >= lo, at least minRun bp long:
     the core of a collapsed hub, where both haplotypes' reads land and all of them are unique. -> [(start, end, median unique, median total)].
+    Up to gap windows in a row inside a run may dip to dip x lo (1.31 x haploid, still nearer 2x than 1x): one such window cut 292's chain0012 hub into
+    three cores with breaks between them. A dip never starts or ends a run.
     Total depth alone misses these: the hub's arms read 1x with reads that are MAPQ 0, which pulls the chain's median below the shared class.'''
-    runs, cur = [], None
+    runs, cur, low = [], None, []
     for a, b, t, u in wins:
-        if u >= lo and cur and a == cur[1]: cur[1] = b; cur[2].append(u); cur[3].append(t)
+        if cur and a != (low[-1][1] if low else cur[1]): cur, low = None, []
+        if u >= lo and cur: cur[1] = b; cur[2] += [w[2] for w in low] + [u]; cur[3] += [w[3] for w in low] + [t]; low = []
         elif u >= lo: cur = [a, b, [u], [t]]; runs.append(cur)
-        else: cur = None
+        elif cur and len(low) < gap and u >= dip * lo: low.append((a, b, u, t))
+        else: cur, low = None, []
     med = lambda v: sorted(v)[len(v) // 2]
     return [(a, b, med(us), med(ts)) for a, b, us, ts in runs if b - a >= minRun]
 def first_undecided(tops, decided):

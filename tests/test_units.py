@@ -1176,6 +1176,15 @@ class T(unittest.TestCase):
                 self.assertEqual(o.returncode, 0, o.stderr)
                 F = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(f"{d}/o.tsv") if l[0] != "#"}
                 self.assertEqual(F[want[0]][4:6] + F[want[0]][10:], want[1])
+    def test_core_runs_dips(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+        from chainlib import core_runs
+        W = lambda v: [(i * 10000, (i + 1) * 10000, x, x) for i, x in enumerate(v)]
+        go = lambda v: [r[:2] for r in core_runs(W(v), 129, 50000)]
+        self.assertEqual(go([80, 150, 150, 115, 120, 150, 150, 120, 80]), [(10000, 70000)])     # two dipped windows are bridged; a dip at the end is not part of the run
+        self.assertEqual(go([150, 150, 115, 115, 115, 150, 150]), [])                          # three are not
+        self.assertEqual(go([150] * 5 + [90] + [150] * 5), [(0, 50000), (60000, 110000)])      # 90x is 1x sequence, not a dip
+        self.assertEqual([r[:2] for r in core_runs(W([150, 150, 150])[:2] + [(40000, 70000, 150, 150)], 129, 50000)], [])  # windows not adjacent
     def test_hub_cores_overlap_arms(self):
         # One-unitig hubs, 300 kb, 2x unique core at 100-200 kb; the left arm reads 60x total, 5x unique, the right arm as given.
         #   S: two unitigs overlap each end up to the core: the whole chain is the hub, nothing to cut; shared

@@ -2,7 +2,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''Collapsed hubs found by read depth alone, without groups. A chain classed specific by its median depth (chain_class.py) that holds a run
-of >= --minRun bp where unique-read depth (MAPQ >= 20) is >= --sharedLo: both haplotypes' reads land on the core, and the arms around it, which
+of >= --minRun bp where unique-read depth (MAPQ >= 20) is >= --sharedLo (a dip of one or two windows does not end it): both haplotypes' reads land on the core, and the arms around it, which
 read 1x with reads that are mostly MAPQ 0, pull the chain's median down. chain_forks.py finds a hub only when its other exit reaches a homolog's
 chain, which depends on the groups, so with the Hi-C allele rescue on, hubs surfaced one round of breaks at a time (292). This test does not.
 break_left and break_right are D04 breaks (1-based last base of the left part, for edits/chain_breaks.txt): the unitig boundary nearest each end
