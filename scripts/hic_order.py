@@ -23,14 +23,25 @@ Stage 2 counts their pairs but moves only blocks made entirely of low-informatio
 
 Search: greedy insertion of chains longest first (every position and orientation), then local moves
 (move any contiguous block to any position in either orientation, which includes reinserting one chain,
-flipping and reversing a segment) to convergence. This is repeated from random orders, because a
-single block move can be blocked when two blocks must move together (e.g. both carry a telomere bonus);
-the best result over all starts is kept. Restarts stop after --patience in a row that do not beat the best (at most
---starts): the search spends effort where restarts still find better orders, and a group whose restarts keep failing
-stops early (on 292, chr2 with 52 and 53 chains per group: 6 min instead of about 2 h, same order). Each group's restarts draw from a generator seeded by
-the group's name, so a group's result does not depend on the others. The log gives, per group, the restarts run, those
-that improved, and those that reached the best stage-1 order (in either direction): few reaching it means local optima, and an
-order to read with its LLRs. Chains shorter than --minLen or with
+flipping and reversing a segment) to convergence, or to a cap of max(--minRounds, --roundsPerChain x chains) accepted
+moves (each round accepts one); the log counts climbs the cap stopped. A climb from a random order needed up to 7.3
+rounds per chain on four past genomes, one from the greedy start up to 1.2.
+
+A single block move can be blocked when the steps between two good orders each lose a link or a telomere bonus. So once
+the climb converges it tries escapes, each followed by a new climb, until none improves (0.3.18): a telomeric chain
+(alone, or its run when it ends one) put at either end facing out, with the block it strands left in place or moved
+anywhere in either orientation; the double in-place reversal order[:i] + rev(order[i:j]) + rev(order[j:k]) + order[k:]
+at every chain boundary (the one 3-opt reconnection block moves lack); and climbs from the --kicks best-scoring orders
+that honour a link the order does not. They replace random restarts (--starts, now 0), which on six genomes beat the
+greedy start in 2 of 563 runs, took 95% of the search's moves, and at 400 chains cannot converge in affordable time;
+--starts 40 --noEscapes gives the search of 0.3.17. Each group's log line ("search:") gives what the escapes gained,
+the margin (how much the best single block move scores below the order: 0 means a tie, an orientation or position the
+objective cannot settle), and the links honoured and telomeric ends facing out. With --starts, restarts stop after
+--patience in a row that do not beat the best, draw from a generator seeded by the group's name, and are logged as before.
+--seedOrder starts the first climb from a given order (a continuation, or a test). --seedFrom also climbs, after the
+escapes, from a given order and keeps it if it scores higher: stage 09 passes the half-weight cross-check search's order,
+which on a past build reached the two better orders the first search had missed. Stage 2's round cap counts only its
+low-information chains, and a group without any skips stage 2. Chains shorter than --minLen or with
 fewer than --minPairs links to the group are appended unordered as 'unplaced_in_group'.
 
 Output columns: group, rank, chain, orientation, length, links to group, orientation_llr, position_llr,
@@ -47,13 +58,48 @@ to out as the search objective (stage 1: links, telomeres, Hi-C without low-info
 pair counted. Compare two orders only over the same chains. Pairs over --maxPairs are subsampled as in the search, so values match a
 search's own only when the groups file is the same.
 
+Speed: total() and each round of the local moves run in a C kernel (order_kernel.c, built by order_kernel.py; stage 09 builds it once
+per work directory, --kernelDir). It gives the same orders, logs and LLRs as the Python code, to the bit: the same candidates in the
+same order, and the same pair terms. Scores are summed as integers in millionths, so any order of addition gives the same total.
+It skips only moves that cannot change the result: the second of
+the two ways to write a swap of two adjacent blocks. Without a C compiler, or with --noKernel, the Python code runs, with identical
+results and many times slower on groups of a few hundred chains.
+
+Score tables (0.3.21): each chain pair's score in each relative orientation is worked out once at fixed separations (knots: every 2 kb
+to 131 kb, then 64 per doubling) and interpolated between them in integers, about as close to the exact score as the 5 kb bins used before.
+A pair term then costs one array read. Before, pair terms were memoised per 5 kb of separation; on HG002's groups of 200
+chains that memo never held enough, and recomputing them took most of the time. The tables of one group are freed before the next;
+past --memoGB they are all dropped and refilled when needed, which changes only the time (a lot of it: raise --memoGB for a group of more
+than about 600 chains; 400 need at most 1.7 GB). --kernelLog writes per group: lookups,
+tables filled, tables held, bytes they take, times emptied (the first two and the last count from the start of the run), and the seconds
+spent on greedy insertion, the first climb, the escapes, the --seedFrom climb, restarts and stage 2.
+
+Move scoring (0.3.22): the kernel scores a candidate from the pairs the move changes, with sums carried from each block size to the
+next, so a candidate costs about n pair terms instead of n^2 / 2 (n chains): some 40 times fewer for 100 chains, 150 for 400. Integer
+scores make this exact: the same moves are accepted in the same order, and each accepted move's score is checked against a full sum.
+Greedy insertion, the double reversal and the final LLRs are done the same way.
+
 Usage: hic_order.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv [--endLinks links.tsv] [--decayIn decay.tsv]
        hic_order.py groups.tsv pairs.tsv.gz[,more] chains.fai - --decayOut decay.tsv
 '''
-import gzip, math, argparse, collections, os, sys, zlib
+import gzip, math, argparse, collections, os, sys, time, zlib
 import numpy as np
 
 EDGES = np.logspace(2, 9, 141)
+
+# Score tables: a pair's score at separation `between` bp is interpolated between knots. With x = between + TOFF (so the small negative
+# separations a negative --gap gives are covered), knots lie every 2^TSTEP bp up to x = 2 TOFF, then 2^TBITS per doubling. order_kernel.c
+# has the same constants and arithmetic.
+TSTEP, TBITS = 11, 6
+TOFF = 1 << (TSTEP + TBITS)
+def knot_index(x):
+    """x >= 0 -> (k, r, sh): x is r / 2^sh of the way from knot k to knot k + 1"""
+    sh = x.bit_length() - 1 - TBITS if x >= TOFF else TSTEP
+    return ((sh - TSTEP) << TBITS) + (x >> sh), x & ((1 << sh) - 1), sh
+def knot_sep(k):
+    """the separation, in bp, of knot k"""
+    b = max((k >> TBITS) - 1, 0)
+    return ((k - (b << TBITS)) << (TSTEP + b)) - TOFF
 def decay_hist(pairs_within):
     """Counts of within-chain pair distances in the decay model's log bins."""
     d = np.asarray(pairs_within, dtype=float); d = d[d > 0]
@@ -90,8 +136,16 @@ def main():
     p.add_argument("groups"); p.add_argument("pairs"); p.add_argument("fai"); p.add_argument("out")
     p.add_argument("--endLinks", help="end_a end_b weight, ends as chain+ / chain-")
     p.add_argument("--linkBonus", type=float, default=200.0)
-    p.add_argument("--starts", type=int, default=40, help="most random restarts per group")
+    p.add_argument("--starts", type=int, default=0, help="most random restarts per group (40 before 0.3.18; off: the escapes replace them)")
     p.add_argument("--patience", type=int, default=3, help="stop after this many restarts in a row that do not beat the best")
+    p.add_argument("--seedOrder", help="an order file (this script's output format): each group's first climb starts from its ordered "
+                   "chains there, the group's other chains inserted greedily after them")
+    p.add_argument("--seedFrom", help="an order file: after the first search and its escapes, also climb from each group's order there "
+                   "(with escapes) and keep it if it scores higher (stage 09: the half-weight cross-check's order)")
+    p.add_argument("--noEscapes", dest="escapes", action="store_false", help="no escapes after the first climb (with --starts 40: the search of 0.3.17)")
+    p.add_argument("--kicks", type=int, default=4, help="climbs from this many link kicks (the best-scoring) per escape pass")
+    p.add_argument("--roundsPerChain", type=int, default=10, help="round cap per climb: this many accepted moves per chain ordered ...")
+    p.add_argument("--minRounds", type=int, default=200, help="... but never fewer than this (200, the fixed cap before 0.3.17)")
     p.add_argument("--stats", help="chain_stats.tsv")
     p.add_argument("--minWithin", type=float, default=700)
     p.add_argument("--telomeres", help="telomeres.py output for the chains")
@@ -117,6 +171,11 @@ def main():
     p.add_argument("--proposalsOut", help="stage 3 proposals: per group, the order before and after, and the evidence at each junction it creates")
     p.add_argument("--sharedPairWeight", type=float, default=1.0, help="weight of pairs between two shared copies; see above")
     p.add_argument("--scoreOrders", help="score these orders (name, group, oriented chains) and stop; see above")
+    p.add_argument("--kernelDir", help="build the C kernel here once and reuse it (stage 09: 12_shared/by_chrom); default: a temporary build per run")
+    p.add_argument("--noKernel", action="store_true", help="score in Python (identical results, slower)")
+    p.add_argument("--memoGB", type=float, default=4.0, help="most memory for pair score tables; past it they are dropped and refilled as needed (same results)")
+    p.add_argument("--kernelLog", help="per group: C kernel lookups, score tables filled, held, their bytes, times emptied, "
+                   "then seconds spent on: greedy insertion, first climb, escapes, --seedFrom climb, restarts, stage 2")
     p.add_argument("--orderIn", help="an order.tsv to start stage 3 from, skipping the stage 1 and 2 search (tests)")
     p.add_argument("--depth2Max", type=int, default=8, help="groups with at most this many breakable blocks also try every pair of moves")
     p.add_argument("--maxInformative", type=float, default=0.25, help="stage 3 moves only runs with less than this fraction of their bp in "
@@ -124,6 +183,7 @@ def main():
     p.add_argument("--homWindow", type=int, default=300000, help="bp at a run end lifted to the homolog, walking into the run past short chains")
     p.add_argument("--homMaxDist", type=int, default=1000000, help="two run ends support a junction when they lift this close in one homolog run")
     a = p.parse_args()
+    if a.minRounds < 1 or a.roundsPerChain < 0 or a.kicks < 0: p.error("--minRounds must be at least 1, --roundsPerChain and --kicks at least 0")
     L = { l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai) }
     gr = collections.defaultdict(list); of = {}
     for l in open(a.groups):
@@ -171,6 +231,7 @@ def main():
             W[k] = len(arr) / a.maxPairs; arr = arr[rng.choice(len(arr), a.maxPairs, replace=False)]
         if k[0] in copy and k[1] in copy: W[k] *= a.sharedPairWeight
         A[k] = arr
+    P_len = {k: len(v) for k, v in P.items()}; P = None   # only the pair counts are needed from here (links_to): frees most memory
     bonus = collections.defaultdict(float)
     if a.endLinks:
         for l in open(a.endLinks):
@@ -192,28 +253,41 @@ def main():
     lowinfo = set(); stage2 = [False]
     if a.stats:
         lowinfo = { l.split("\t")[0] for l in open(a.stats) if l[0] != "#" and l.strip() and float(l.split("\t")[2]) < a.minWithin }
-    def pair_score(i, oi, j, oj, between):
-        '''i before j in the scaffold, orientations oi/oj, `between` bp between them'''
-        k = (i, j) if i < j else (j, i)
-        if k not in A or (not stage2[0] and (i in lowinfo or j in lowinfo)): return 0.0
-        arr = A[k]; xi, xj = (arr[:, 0], arr[:, 1]) if i < j else (arr[:, 1], arr[:, 0])
+    # Scores are summed as integers in millionths (Q): integer sums are exact in any order, so the C kernel and Python agree
+    # exactly however they add the terms. Pair terms are rounded to millionths in their tables.
+    Q = 1e6
+    def q(v): return int(round(v * Q))
+    bonus_q = { k: q(v) for k, v in bonus.items() }; tel_q = q(a.telBonus)
+    span = max([sum(L[c] + a.gap for c in cs if c in L) for cs in gr.values()] or [0])
+    XMAX = TOFF + max(2 * span, 1 << 20)   # separations past it (only --scoreOrders orders with other groups' chains) count as this far
+    KN = knot_index(XMAX)[0] + 2; knots = np.array([knot_sep(k) for k in range(KN)], dtype=float)
+    def pair_row(i, oi, j, oj):
+        '''chain i before chain j (i < j) in the scaffold, orientations oi/oj: the score at every knot, as integers in millionths'''
+        arr = A[(i, j)]; xi, xj = arr[:, 0], arr[:, 1]
         di = L[i] - xi if oi == "+" else xi     # distance from the read to i's end that faces j
         dj = xj if oj == "+" else L[j] - xj     # distance from j's end that faces i to the read
-        return float(W[k] * logp(di + dj + between).sum())
-    cache = {}
+        d = di + dj; s = np.zeros(KN)
+        for m in range(0, len(d), 500): s += logp(d[m:m + 500, None] + knots).sum(axis=0)
+        return np.rint(W[(i, j)] * s * Q).astype(np.int64)
+    cache = {}; cache_max = max(1, int(a.memoGB * 1e9 / (8 * KN)))
     def ps(i, oi, j, oj, between):
-        b = int(round(between / 5000.0))        # memoise on 5 kb of spacing: enough for this decay
-        key = (i, oi, j, oj, b, stage2[0])
-        if key not in cache: cache[key] = pair_score(i, oi, j, oj, b * 5000.0)
-        return cache[key]
+        '''i before j, `between` bp between them: an integer, in millionths. Only for pairs in NB, below'''
+        key = (i, oi, j, oj) if i < j else (j, "-" if oj == "+" else "+", i, "-" if oi == "+" else "+")   # the same pair read from its other end
+        t = cache.get(key)
+        if t is None:
+            if len(cache) >= cache_max: cache.clear()   # recomputed exactly: only time changes
+            t = cache[key] = pair_row(*key)
+        k, r, sh = knot_index(min(max(between + TOFF, 0), XMAX))
+        u, v = int(t[k]), int(t[k + 1])
+        return u + (((v - u) * r) >> sh)
     # partners with pairs, per stage: a chain pair without pairs scores exactly 0.0, so skipping it leaves every total
     # unchanged (same terms, same order of addition) and the search identical; with many chains most pairs are empty
     NB = [collections.defaultdict(set), collections.defaultdict(set)]
     for i, j in A:
         NB[1][i].add(j); NB[1][j].add(i)
         if i not in lowinfo and j not in lowinfo: NB[0][i].add(j); NB[0][j].add(i)
-    def total(order):
-        s = 0.0; pos = 0; st = []
+    def total_py(order):
+        s = 0; pos = 0; st = []
         for c, o in order: st.append(pos); pos += L[c] + a.gap
         nb_stage = NB[1] if stage2[0] else NB[0]
         for m in range(len(order)):
@@ -225,10 +299,40 @@ def main():
             if m + 1 < len(order):
                 i, oi = order[m]; j, oj = order[m + 1]
                 e1 = (i, oi); e2 = (j, "-" if oj == "+" else "+")
-                s += bonus.get(frozenset((e1, e2)), 0.0)
-        return s + tel_score(order)
+                s += bonus_q.get(frozenset((e1, e2)), 0)
+        t = 0
+        if order and tel:
+            c, o = order[0]; call = tel.get(c, "--")
+            if (call[0] if o == "+" else call[1]) == "T": t += tel_q
+            c, o = order[-1]; call = tel.get(c, "--")
+            if (call[1] if o == "+" else call[0]) == "T": t += tel_q
+        return (s + t) / Q
+    # the C kernel (order_kernel.py): the same totals and climb, bit for bit; checked against total_py on each group before use
+    K = None; KLOG = open(a.kernelLog, "w") if a.kernelLog else None
+    if not a.noKernel:
+        import order_kernel
+        lib, why = order_kernel.load(a.kernelDir)
+        if lib:
+            try: K = order_kernel.Kernel(lib, L, a.gap, [gr[g] for g in sorted(gr)], A, NB, lowinfo, bonus_q, tel, tel_q,
+                                         lambda *k: cache[k] if k in cache else pair_row(*k), KN, XMAX, cache_max)
+            except (ValueError, KeyError, MemoryError) as e: why = f"setup: {e}"
+        if K:
+            keep = stage2[0]
+            for g in sorted(gr):
+                cs_ = sorted(c for c in gr[g] if c in L)[:40]
+                t_ = [(c, "+-"[k % 2]) for k, c in enumerate(cs_)]
+                for st_ in (False, True):
+                    stage2[0] = st_
+                    for o_ in ([], t_[:1], t_, t_[::-1]):
+                        t1_ = total_py(o_)   # first: the kernel then takes this check's tables from the cache
+                        if K.total(o_, st_) != t1_: why = f"self-check failed on {g}"; K = None; break
+                    if not K: break
+                if not K: break
+            stage2[0] = keep; cache.clear()   # the check's tables: the kernel has its own copies
+        if not K: print(f"# order kernel not used ({why}): scoring in Python, same results, slower", file=sys.stderr)
+    total = (lambda order: K.total(order, stage2[0])) if K else total_py
     def links_to(c, cs):
-        return sum(len(P.get((c, x) if c < x else (x, c), ())) for x in cs if x != c)
+        return sum(P_len.get((c, x) if c < x else (x, c), 0) for x in cs if x != c)
     if a.scoreOrders:
         fl_ = {"+": "-", "-": "+"}
         with open(a.out, "w") as o:
@@ -241,7 +345,12 @@ def main():
                 stage2[0] = False; t1 = total(order); stage2[0] = True; t2 = total(order); stage2[0] = False
                 o.write(f"{name}\t{g}\t{len(order)}\t{t1:.1f}\t{pri:.1f}\t{t2 - pri:.1f}\n")
         return
-    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list)
+    res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list); SO = collections.defaultdict(list); SF = collections.defaultdict(list)
+    for f, D_ in ((a.seedOrder, SO), (a.seedFrom, SF)):
+        if not f: continue
+        for l in open(f):
+            r = l.rstrip("\n").split("\t")
+            if r[0][0] != "#" and r[1] != ".": D_[r[0]].append((r[2], r[3]))
     if a.orderIn:
         for l in open(a.orderIn):
             r = l.rstrip("\n").split("\t")
@@ -256,15 +365,30 @@ def main():
         linked = { e[0] for k in bonus for e in k }
         use = cs if len(cs) == 1 else [ c for c in cs if (L[c] >= a.minLen and links_to(c, cs) >= a.minPairs) or c in linked or "T" in tel.get(c, "") ]
         rest = [ c for c in cs if c not in use ]
-        def climb(order, only_low=False):
-            cur = total(order); improved = True; rounds = 0
+        capped = collections.Counter()
+        def climb(order, only_low=False, kind="greedy", movable=None):
+            """block moves to convergence: (score, order, rounds, margin), margin = how much the best candidate of the last
+            round (which found no move) scores below the order: the order's lead over every single block move, nan if capped"""
+            cur = total(order); improved = True; rounds = 0; best = -math.inf
             n = len(order)
-            while improved and rounds < 200:
-                improved = False; rounds += 1
+            cap = max(a.minRounds, a.roundsPerChain * (n if movable is None else movable))   # stage 2: its low-information chains
+            while improved and rounds < cap:
+                improved = False; rounds += 1; best = -math.inf
+                if K:   # one round of the loops below, in C
+                    mv = K.scan(order, cur, stage2[0], only_low, lowinfo)
+                    if mv[0] is None: best = mv[1]
+                    else:
+                        size, x, pos, w, s = mv
+                        seg = order[x:x + size]; base = order[:x] + order[x + size:]
+                        sg = [ (c, "-" if o == "+" else "+") for c, o in reversed(seg) ] if w else seg
+                        cur, order, improved = s, base[:pos] + sg + base[pos:], True
+                    continue
                 for size in range(1, n + 1):
                     for x in range(n - size + 1):
                         seg = order[x:x + size]; base = order[:x] + order[x + size:]
-                        if only_low and any(c not in lowinfo for c, _ in seg): continue
+                        alllow = all(c in lowinfo for c, _ in seg)
+                        if only_low and not alllow: continue
+                        inmargin = size < n and (stage2[0] or not alllow)   # as ok_scan: not the same scaffold, not stage 1's free low blocks
                         rev = [ (c, "-" if o == "+" else "+") for c, o in reversed(seg) ]
                         for pos in range(len(base) + 1):
                             for sg in (seg, rev):
@@ -272,35 +396,166 @@ def main():
                                 if t == order: continue
                                 s = total(t)
                                 if s > cur + 1e-6: cur, order, improved = s, t, True; break
+                                if inmargin and s > best: best = s
                             if improved: break
                         if improved: break
                     if improved: break
-            return cur, order, rounds
-        order = []
-        for c in use:
+            if improved: capped[kind] += 1   # reached the cap without a confirming round that found no move
+            return cur, order, rounds, (math.nan if improved else cur - best)
+        # Escapes (0.3.18), tried once a climb has converged, each followed by a new climb: moves the block-move neighbourhood
+        # cannot make in one step when the steps between lose a link or a telomere bonus. They replace random restarts.
+        fl1 = lambda o: "-" if o == "+" else "+"
+        rv = lambda seg: [ (c, fl1(o)) for c, o in reversed(seg) ]
+        def joined(x, y): return bonus.get(frozenset((x, (y[0], fl1(y[1])))), 0.0) > 0
+        def bounds(order):   # run starts (chains joined by honoured links), and len(order)
+            return [0] + [ m for m in range(1, len(order)) if not joined(order[m - 1], order[m]) ] + [len(order)]
+        def tel_out_left(c, o): call = tel.get(c, "--"); return (call[0] if o == "+" else call[1]) == "T"
+        def tel_left(order):
+            """telomeric chain (alone, or its run when it ends one) put at the left end facing out; the block it leaves behind
+            stays, or goes anywhere in either orientation"""
+            out = []; b = bounds(order)
+            for m, (c, o) in enumerate(order):
+                if "T" not in tel.get(c, "") or (m == 0 and tel_out_left(c, o)): continue
+                k = max(x for x in b if x <= m); e = min(x for x in b if x > m)
+                for u0, u1 in sorted({(m, m + 1)} | ({(k, e)} if m in (k, e - 1) else set())):
+                    U = order[u0:u1]
+                    for V in (U, rv(U)):
+                        if V[0][0] != c or not tel_out_left(*V[0]): continue
+                        S = order[:u0]; R = order[u1:]
+                        out.append(V + S + R)
+                        if S:
+                            for pos in range(len(R) + 1):
+                                for sg in (S, rv(S)): out.append(V + R[:pos] + sg + R[pos:])
+            return out
+        def esc_tel(order, cur):
             best = None
-            for pos in range(len(order) + 1):
-                for o in "+-":
-                    t = order[:pos] + [(c, o)] + order[pos:]; s = total(t)
-                    if best is None or s > best[0]: best = (s, t)
-            order = best[1]
-        cur, order, it = climb(order)
-        greedy = cur; wins = 0; runs = []; miss = 0
+            for t in tel_left(order) + [ rv(t) for t in tel_left(rv(order)) ]:
+                if t == order: continue
+                s = total(t)
+                if s > cur + 1e-6 and (best is None or s > best[0]): best = (s, t)
+            return best
+        def esc_dbl(order, cur):   # at every chain boundary: the one 3-opt reconnection block moves lack
+            b = list(range(len(order) + 1))
+            if len(b) < 4: return None
+            if K:
+                r = K.dbl(order, cur, stage2[0], b)
+                if not r: return None
+                i, j, k, s = r; return s, order[:i] + rv(order[i:j]) + rv(order[j:k]) + order[k:]
+            for ai in range(len(b) - 2):
+                for bi in range(ai + 1, len(b) - 1):
+                    for ci in range(bi + 1, len(b)):
+                        i, j, k = b[ai], b[bi], b[ci]
+                        t = order[:i] + rv(order[i:j]) + rv(order[j:k]) + order[k:]; s = total(t)
+                        if s > cur + 1e-6: return s, t
+            return None
+        def kicked(order):
+            """orders that honour one link the order does not: one end's run (or the chain alone, when it is inside its run)
+            moved beside the other end"""
+            out = []; at = { c: m for m, (c, _) in enumerate(order) }; b = bounds(order)
+            def put(order, anchor, mover, mo, after):
+                m = at[mover]; k = max(x for x in b if x <= m); e = min(x for x in b if x > m)
+                U = order[k:e] if m in (k, e - 1) else [order[m]]
+                for V in (U, rv(U)):
+                    if (V[0] if after else V[-1]) != (mover, mo): continue
+                    if anchor in { c for c, _ in V }: return None
+                    base = [ x for x in order if x[0] not in { c for c, _ in V } ]
+                    ai = next(q for q, (c, _) in enumerate(base) if c == anchor)
+                    return base[:ai + 1] + V + base[ai + 1:] if after else base[:ai] + V + base[ai:]
+                return None
+            for key in sorted(bonus, key=lambda k: sorted(k)):
+                if bonus[key] <= 0 or len(key) != 2: continue
+                (x, ox), (y, oy) = sorted(key)
+                if x == y or x not in at or y not in at: continue
+                mx, my = at[x], at[y]
+                q = min(mx, my)
+                if abs(mx - my) == 1 and frozenset((order[q], (order[q + 1][0], fl1(order[q + 1][1])))) == key: continue   # honoured
+                # the link reads x(ox) then y(flip oy), or y(oy) then x(flip ox)
+                for anchor, mover in ((x, y), (y, x)):
+                    ao = order[at[anchor]][1]
+                    if anchor == x: mo, aft = (fl1(oy), True) if ao == ox else (oy, False)
+                    else: mo, aft = (fl1(ox), True) if ao == oy else (ox, False)
+                    t = put(order, anchor, mover, mo, aft)
+                    if t and t != order and t not in out: out.append(t)
+            return out
+        def polish(cur, order, margin, esc):
+            """escapes after convergence until none improves: the double reversal and telomere moves first, then climbs from
+            the --kicks best-scoring link kicks"""
+            while True:
+                while True:
+                    r = esc_tel(order, cur); kind = "telomere"
+                    if not r: r = esc_dbl(order, cur); kind = "double reversal"
+                    if not r: break
+                    esc[kind] += 1; cur, order, _, margin = climb(r[1], kind="escape")
+                K_ = sorted(((total(t), q, t) for q, t in enumerate(kicked(order))), key=lambda v: (-v[0], v[1]))[:a.kicks]
+                won = False
+                for _, _, t in K_:
+                    esc["kicks tried"] += 1
+                    s, t, _, m = climb(t, kind="kick")
+                    if s > cur + 1e-6: cur, order, margin, won = s, t, m, True; esc["link kick"] += 1; break
+                if not won: return cur, order, margin
+        def start(seed):
+            """a seed's chains that this group orders, in the seed's order, then the others inserted greedily longest first"""
+            order = [ x for x in seed if x[0] in use ]; have = { c for c, _ in order }
+            for c in use:
+                if c in have: continue
+                if K:   # the loops below, in C
+                    pos, o, _ = K.insert(order, c, stage2[0]); order = order[:pos] + [(c, o)] + order[pos:]; continue
+                best = None
+                for pos in range(len(order) + 1):
+                    for o in "+-":
+                        t = order[:pos] + [(c, o)] + order[pos:]; s = total(t)
+                        if best is None or s > best[0]: best = (s, t)
+                order = best[1]
+            return order
+        if K: K.drop()   # the last group's score tables
+        tm = [time.monotonic()]   # --kernelLog: seconds per phase
+        order = start(SO.get(g, []))   # --seedOrder: the first climb starts there; without it, greedy insertion
+        tm.append(time.monotonic())
+        cur, order, it, margin = climb(order); tm.append(time.monotonic())
+        greedy = cur; esc = collections.Counter()
+        if a.escapes and len(order) > 2: cur, order, margin = polish(cur, order, margin, esc)
+        escaped = cur; tm.append(time.monotonic())
         canon = lambda o: min(tuple(o), tuple((c, "-" if x == "+" else "+") for c, x in reversed(o)))   # an order and its reverse are one scaffold
+        seeded = None
+        if SF.get(g) and len(order) > 1:   # --seedFrom (stage 09: the half-weight cross-check's order), climbed under this objective
+            t = start(SF[g])
+            if canon(t) == canon(order): seeded = "the same order"
+            else:
+                s, t, _, m = climb(t, kind="seeded")
+                if a.escapes and len(t) > 2: s, t, m = polish(s, t, m, collections.Counter())
+                if s > cur + 1e-6: seeded = f"+{s - cur:.1f}"; cur, order, margin = s, t, m
+                else: seeded = "the same order" if canon(t) == canon(order) else f"a different order, no better ({s - cur:+.1f})"
+        first = cur; wins = 0; runs = []; miss = 0; tm.append(time.monotonic())
         if len(order) > 2:
             rg = np.random.default_rng(zlib.crc32(g.encode()))
             for st in range(a.starts):
                 t = [ (use[i], "+-"[int(rg.integers(2))]) for i in rg.permutation(len(use)) ]
-                s, t, _ = climb(t); runs.append(canon(t))
-                if s > cur + 1e-6: cur, order = s, t; wins += 1; miss = 0
+                s, t, _, m = climb(t, kind="restart"); runs.append(canon(t))
+                if s > cur + 1e-6: cur, order, margin = s, t, m; wins += 1; miss = 0
                 else: miss += 1
                 if miss >= a.patience: break
-        if cur > greedy + 1e-6: print(f"# {g}: restarts improved the score by {cur - greedy:.1f}", file=sys.stderr)
+        if cur > first + 1e-6: print(f"# {g}: restarts improved the score by {cur - first:.1f}", file=sys.stderr)
         if runs: print(f"# {g}: restarts {len(runs)} of at most {a.starts} (patience {a.patience}), improved {wins}, reached the best order {sum(r == canon(order) for r in runs)}", file=sys.stderr)
-        stage2[0] = True
-        cur, order, _ = climb(order, only_low=True)
-        stage2[0] = False
+        tm.append(time.monotonic()); stage2[0] = True
+        nlow = sum(c in lowinfo for c, _ in order)
+        if nlow: cur, order, _, _ = climb(order, only_low=True, kind="stage 2", movable=nlow)   # none: nothing stage 2 may move
+        stage2[0] = False; tm.append(time.monotonic())
+        if capped: print(f"# {g}: climbs stopped by the round cap (max({a.minRounds}, {a.roundsPerChain} x chains)): "
+                         + ", ".join(f"{k} {capped[k]}" for k in ("greedy", "escape", "kick", "seeded", "restart", "stage 2") if capped[k]), file=sys.stderr)
+        if len(order) > 1:   # how settled the first search is: no restart count, which means little on large groups
+            ids = { c for c, _ in order }
+            H = sum(1 for k in bonus if bonus[k] > 0 and len(k) == 2 and all(c in ids for c, _ in k))
+            h = sum(joined(x, y) for x, y in zip(order, order[1:]))
+            T = sum(1 for c in ids if "T" in tel.get(c, ""))
+            t_ = tel_out_left(*order[0]) + tel_out_left(*rv(order[-1:])[0])
+            ex = (f"escapes improved the first climb by {escaped - greedy:.1f} (telomere {esc['telomere']}, double reversal {esc['double reversal']}, "
+                  f"link kick {esc['link kick']} of {esc['kicks tried']} tried)" if a.escapes else "escapes off") + (f"; climb from --seedFrom: {seeded}" if seeded else "")
+            margin = 0.0 if abs(margin) < 0.05 else margin   # a tie within the acceptance threshold, without a -0.0
+            print(f"# {g}: search: {ex}; margin {margin:.1f} (the best single block move scores this much lower); "
+                  f"links honoured {h} of {H}; telomeric ends facing out {t_}, telomeric chains {T}", file=sys.stderr)
         res[g] = {"order": order, "rest": rest, "cs": cs, "it": it}
+        if KLOG and K: KLOG.write(f"{g}\t{len(use)}\t{it}\t" + "\t".join(map(str, K.stats())) + "\t"
+                                  + "\t".join(f"{y - x:.1f}" for x, y in zip(tm, tm[1:])) + "\n"); KLOG.flush()
 
     # Runs and Hi-C alone. Link and telomere bonuses are in total() and in the LLRs above, so a chain joined by graph links reads as
     # confident whatever Hi-C says. The units Hi-C decides are runs (chains joined by end links). hic() scores an order by Hi-C only, with
@@ -618,13 +873,16 @@ def main():
     out.write("#group\trank\tchain\torientation\tlength\tlinks\torientation_llr\tposition_llr\tend_link\n")
     stage2[0] = True
     for g in sorted(res):
+        if K and len(res) > 1: K.drop()   # one group: its tables from the search still serve
         order = final[g]; rest = res[g]["rest"]; cs = res[g]["cs"]; cur = total(order); n = len(order)
+        alt = K.llr(order, stage2[0]) if K else None
         for r, (c, o) in enumerate(order):
-            flip = order[:r] + [(c, "-" if o == "+" else "+")] + order[r + 1:]
-            ollr = cur - total(flip)
-            base_ = order[:r] + order[r + 1:]
-            pl = [ total(base_[:q] + [(c, o2)] + base_[q:]) for q in range(n) if q != r for o2 in "+-" ]
-            pllr = cur - max(pl) if pl else float("inf")
+            if alt: pbest, fscore = alt[r]
+            else:
+                fscore = total(order[:r] + [(c, "-" if o == "+" else "+")] + order[r + 1:])
+                base_ = order[:r] + order[r + 1:]
+                pbest = max((total(base_[:q] + [(c, o2)] + base_[q:]) for q in range(n) if q != r for o2 in "+-"), default=float("-inf"))
+            ollr = cur - fscore; pllr = cur - pbest
             el = "."
             if r:
                 pc_, po = order[r - 1]

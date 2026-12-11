@@ -93,6 +93,34 @@ A bin must now also receive more than `--fold` times the median share of its con
 
 **What this does not show:** the simulated genome has no repeats, and its Hi-C library is clean. Real data may behave worse, which is why the real-assembly route exists. It has not been run.
 
+## Exact speed-ups of `hic_order.py`
+
+`tests/order_identity.py` compares this checkout's `hic_order.py` with another revision's (by default `origin/main`). Both copies get the same test-only hooks, in copies outside the repository: every accepted climb move with its score in hex, `total()` on random orders in both stages, and a round cap. The order, the log, the moves and the totals must all be byte-identical (or as below). `synth` mode uses made-up inputs built to hit the traps listed in its help. `shared` mode reruns a work directory's stored stage 09 inputs, read only.
+
+For a change that alters scores slightly on purpose, such as summing them as integers (0.3.20), add `--scores TOL`. Then each group's order passes if it is the same scaffold as the reference's, or scores at least as well under the new code (stage 1 objective, then stage 2 when stage 1 is within TOL). Other outputs pass when their numbers are within TOL, and logs and move traces are not compared. Each changed order is listed with both scores. Once such a change is in, byte identity against it is the test again. A change to the score itself (0.3.21's tables) also needs `--totals TOL2`, a looser tolerance for totals and scores alone.
+
+```bash
+python3 tests/order_identity.py synth OUT --seeds 1 2 3 4 5
+python3 tests/order_identity.py shared OUT WORK1/12_shared WORK2/12_shared -j 3
+```
+
+**0.3.16, the C kernel (`order_kernel.c`), against 0.3.15's unchanged script:**
+
+| Inputs | Runs | Identical | What they cover |
+|---|---|---|---|
+| Synthetic, seeds 1-5 | 50 | 50 | 7 settings each: link bonus 200 and 20,000, `--maxPairs` 25 and 40, `--gap` 17,500 and −7,500, `--sharedPairWeight` 0.5, a memo bound small enough to be retired again and again, `--noKernel`, few restarts; plus `--scoreOrders` at weights 1 and 0.5, and `--orderIn` with `--runsOut` and `--junctionsOut` |
+| Stored stage 09 inputs: 13Q010, 17Q015 and its Trial 4, 292 rebuild, WatsonsChoice trial44 (every chromosome; weight 0.5 too where there are shared copies) | 81 | 81 | 24,353 accepted moves, and 400 random totals per run. 6,894 s for the unchanged script against 1,202 s, three runs at a time; up to 15 x on the largest chromosomes (292 c6: 907 s against 61 s) |
+
+**0.3.21, score tables, against 0.3.20** (`--scores 0.001 --totals 1000`): all 30 synthetic checks passed with the same scaffolds, and so did 80 of the 81 stored runs. The other, WatsonsChoice (archived build) c5 g13 in the half-weight cross-check search, gave an order scoring 5.5 higher on the stage 1 objective, so it passed the rule, and 319.2 lower once low-information pairs count. The runs do not exercise `--seedFrom`.
+
+**0.3.22, moves scored by the pairs they change, against 0.3.21:** byte-identical on all 30 synthetic checks and all 81 stored runs. The kernel's scan, double reversal, LLRs and insertion also matched full rescoring on about 228,000 random comparisons up to 22 chains (`test_order_kernel_moves` is a small version). 41 deliberate errors were made in the move sums: the test catches all but one, which changes no result (it offers a swap that has already been refused in its other form). A first version of the test missed four: its scores all pointed one way, so a candidate scored too low was never noticed.
+
+**Mutants.** Eight deliberate errors were made in the kernel, and all eight were caught. Five were caught by `test_order_kernel_identical`, which checks the kernel against its own Python path in seconds: rounding ties up, an unmirrored memo key, the wrong link-bonus end, accepting a move that does not improve, and stage 1 counting low-information pairs. The other three were caught only by `order_identity.py synth`:
+- adding the telomere terms one at a time, and skipping one candidate too many, were caught by the hex traces;
+- summing pairs in reverse order failed the kernel's own check against `total_py`, so the run fell back to Python and said so in its log.
+
+A ninth mutant, a retired memo table left uncleared, makes the run hang, and it was stopped.
+
 ## What the regressions do not show
 
 - **Seeded mappings.** Mappings were copied from saved runs, so `map_paf` was exercised on only a few mappings. On 13Q010, `06_chains` was also seeded, because the saved run predates a `build_chains.py` fix (567 chains against 568).

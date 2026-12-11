@@ -3,7 +3,7 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''What a run's hic_orientation_llr (12_shared/order_runs.tsv) is made of, for the 09 report's run-orientation alarm (D09).
 Recomputes hic_order.py's hic() for the search's order (order.raw.tsv) and for that order with the run flipped in place, with the
-stage 09 inputs (pairs.tsv.gz and pairs.rescue_order.tsv.gz, by_chrom/decay.tsv, the 20 kb gap, the 5 kb spacing memo and the same
+stage 09 inputs (pairs.tsv.gz and pairs.rescue_order.tsv.gz, by_chrom/decay.tsv, the 20 kb gap, its score tables' interpolation and the same
 subsampling generator), so the total matches the table. Then splits the difference by chain pair and by pair class:
 measured (pairs.tsv.gz, unique) or projected (pairs.rescue_order.tsv.gz, allele-ambiguous ends moved by project_rescued.py), and
 informative or low-information (either chain's within-chain density under min_within, from reports/06_evidence.md).
@@ -66,7 +66,8 @@ for gf in sorted({gfile[g] for g in want}):
             xa, xb = (arr[:, 0], arr[:, 1]) if a == i else (arr[:, 1], arr[:, 0])
             da = L[a] - xa if pos[a][1] == "+" else xa
             db = xb if pos[b][1] == "+" else L[b] - xb
-            lp = Wt[(i, j)] * logp(da + db + round((pos[b][0] - pos[a][0] - L[a]) / 5000.0) * 5000.0)
+            k, r, sh = ho.knot_index(max(pos[b][0] - pos[a][0] - L[a] + ho.TOFF, 0)); f = r / (1 << sh)   # as hic_order.py's ps()
+            lp = Wt[(i, j)] * ((1 - f) * logp(da + db + ho.knot_sep(k)) + f * logp(da + db + ho.knot_sep(k + 1)))
             for fi in (0, 1):
                 m = arr[:, 2] == fi
                 if m.any(): res[(i, j, fi)] = (float(lp[m].sum()), int(m.sum() * Wt[(i, j)] + 0.5))

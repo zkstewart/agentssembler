@@ -1,0 +1,475 @@
+build	chrom	group	climb	chains	low_info_chains	rounds	stopped_by_200_cap
+13Q010_agentssembler_workdir	c0	g21	greedy	5	1	1	0
+13Q010_agentssembler_workdir	c0	g21	restart	5	1	7	0
+13Q010_agentssembler_workdir	c0	g21	restart	5	1	7	0
+13Q010_agentssembler_workdir	c0	g21	restart	5	1	8	0
+13Q010_agentssembler_workdir	c0	g21	stage 2	5	1	1	0
+13Q010_agentssembler_workdir	c0	g22	greedy	5	0	1	0
+13Q010_agentssembler_workdir	c0	g22	restart	5	0	8	0
+13Q010_agentssembler_workdir	c0	g22	restart	5	0	6	0
+13Q010_agentssembler_workdir	c0	g22	restart	5	0	12	0
+13Q010_agentssembler_workdir	c0	g22	stage 2	5	0	1	0
+13Q010_agentssembler_workdir	c0	g23	greedy	1	0	1	0
+13Q010_agentssembler_workdir	c0	g23	stage 2	1	0	1	0
+13Q010_agentssembler_workdir	c1	g07	greedy	5	0	1	0
+13Q010_agentssembler_workdir	c1	g07	restart	5	0	4	0
+13Q010_agentssembler_workdir	c1	g07	restart	5	0	4	0
+13Q010_agentssembler_workdir	c1	g07	restart	5	0	5	0
+13Q010_agentssembler_workdir	c1	g07	stage 2	5	0	1	0
+13Q010_agentssembler_workdir	c1	g10	greedy	10	1	6	0
+13Q010_agentssembler_workdir	c1	g10	restart	10	1	25	0
+13Q010_agentssembler_workdir	c1	g10	restart	10	1	31	0
+13Q010_agentssembler_workdir	c1	g10	restart	10	1	26	0
+13Q010_agentssembler_workdir	c1	g10	stage 2	10	1	1	0
+13Q010_agentssembler_workdir	c1	g16	greedy	7	1	1	0
+13Q010_agentssembler_workdir	c1	g16	restart	7	1	14	0
+13Q010_agentssembler_workdir	c1	g16	restart	7	1	11	0
+13Q010_agentssembler_workdir	c1	g16	restart	7	1	6	0
+13Q010_agentssembler_workdir	c1	g16	stage 2	7	1	1	0
+13Q010_agentssembler_workdir	c10	g24	greedy	7	1	2	0
+13Q010_agentssembler_workdir	c10	g24	restart	7	1	18	0
+13Q010_agentssembler_workdir	c10	g24	restart	7	1	14	0
+13Q010_agentssembler_workdir	c10	g24	restart	7	1	17	0
+13Q010_agentssembler_workdir	c10	g24	stage 2	7	1	2	0
+13Q010_agentssembler_workdir	c10	g25	greedy	5	0	1	0
+13Q010_agentssembler_workdir	c10	g25	restart	5	0	9	0
+13Q010_agentssembler_workdir	c10	g25	restart	5	0	9	0
+13Q010_agentssembler_workdir	c10	g25	restart	5	0	11	0
+13Q010_agentssembler_workdir	c10	g25	stage 2	5	0	1	0
+13Q010_agentssembler_workdir	c10	g26	greedy	3	0	1	0
+13Q010_agentssembler_workdir	c10	g26	restart	3	0	3	0
+13Q010_agentssembler_workdir	c10	g26	restart	3	0	1	0
+13Q010_agentssembler_workdir	c10	g26	restart	3	0	4	0
+13Q010_agentssembler_workdir	c10	g26	stage 2	3	0	1	0
+13Q010_agentssembler_workdir	c2	g01	greedy	8	0	1	0
+13Q010_agentssembler_workdir	c2	g01	restart	8	0	26	0
+13Q010_agentssembler_workdir	c2	g01	restart	8	0	23	0
+13Q010_agentssembler_workdir	c2	g01	restart	8	0	22	0
+13Q010_agentssembler_workdir	c2	g01	stage 2	8	0	1	0
+13Q010_agentssembler_workdir	c2	g03	greedy	9	1	6	0
+13Q010_agentssembler_workdir	c2	g03	restart	9	1	20	0
+13Q010_agentssembler_workdir	c2	g03	restart	9	1	18	0
+13Q010_agentssembler_workdir	c2	g03	restart	9	1	23	0
+13Q010_agentssembler_workdir	c2	g03	stage 2	9	1	1	0
+13Q010_agentssembler_workdir	c2	g05	greedy	8	0	1	0
+13Q010_agentssembler_workdir	c2	g05	restart	8	0	21	0
+13Q010_agentssembler_workdir	c2	g05	restart	8	0	11	0
+13Q010_agentssembler_workdir	c2	g05	restart	8	0	22	0
+13Q010_agentssembler_workdir	c2	g05	stage 2	8	0	1	0
+13Q010_agentssembler_workdir	c3	g12	greedy	7	3	1	0
+13Q010_agentssembler_workdir	c3	g12	restart	7	3	3	0
+13Q010_agentssembler_workdir	c3	g12	restart	7	3	12	0
+13Q010_agentssembler_workdir	c3	g12	restart	7	3	12	0
+13Q010_agentssembler_workdir	c3	g12	stage 2	7	3	5	0
+13Q010_agentssembler_workdir	c3	g14	greedy	5	0	1	0
+13Q010_agentssembler_workdir	c3	g14	restart	5	0	8	0
+13Q010_agentssembler_workdir	c3	g14	restart	5	0	7	0
+13Q010_agentssembler_workdir	c3	g14	restart	5	0	7	0
+13Q010_agentssembler_workdir	c3	g14	stage 2	5	0	1	0
+13Q010_agentssembler_workdir	c3	g20	greedy	2	0	1	0
+13Q010_agentssembler_workdir	c3	g20	stage 2	2	0	1	0
+13Q010_agentssembler_workdir	c4	g02	greedy	12	5	6	0
+13Q010_agentssembler_workdir	c4	g02	restart	12	5	30	0
+13Q010_agentssembler_workdir	c4	g02	restart	12	5	30	0
+13Q010_agentssembler_workdir	c4	g02	restart	12	5	29	0
+13Q010_agentssembler_workdir	c4	g02	stage 2	12	5	1	0
+13Q010_agentssembler_workdir	c4	g08	greedy	6	1	1	0
+13Q010_agentssembler_workdir	c4	g08	restart	6	1	13	0
+13Q010_agentssembler_workdir	c4	g08	restart	6	1	17	0
+13Q010_agentssembler_workdir	c4	g08	restart	6	1	8	0
+13Q010_agentssembler_workdir	c4	g08	stage 2	6	1	1	0
+13Q010_agentssembler_workdir	c4	g15	greedy	6	2	4	0
+13Q010_agentssembler_workdir	c4	g15	restart	6	2	6	0
+13Q010_agentssembler_workdir	c4	g15	restart	6	2	5	0
+13Q010_agentssembler_workdir	c4	g15	restart	6	2	8	0
+13Q010_agentssembler_workdir	c4	g15	stage 2	6	2	1	0
+13Q010_agentssembler_workdir	c5	g04	greedy	8	0	1	0
+13Q010_agentssembler_workdir	c5	g04	restart	8	0	22	0
+13Q010_agentssembler_workdir	c5	g04	restart	8	0	20	0
+13Q010_agentssembler_workdir	c5	g04	restart	8	0	15	0
+13Q010_agentssembler_workdir	c5	g04	stage 2	8	0	1	0
+13Q010_agentssembler_workdir	c5	g17	greedy	5	0	1	0
+13Q010_agentssembler_workdir	c5	g17	restart	5	0	12	0
+13Q010_agentssembler_workdir	c5	g17	restart	5	0	7	0
+13Q010_agentssembler_workdir	c5	g17	restart	5	0	5	0
+13Q010_agentssembler_workdir	c5	g17	stage 2	5	0	1	0
+13Q010_agentssembler_workdir	c5	g18	greedy	4	0	1	0
+13Q010_agentssembler_workdir	c5	g18	restart	4	0	5	0
+13Q010_agentssembler_workdir	c5	g18	restart	4	0	5	0
+13Q010_agentssembler_workdir	c5	g18	restart	4	0	5	0
+13Q010_agentssembler_workdir	c5	g18	stage 2	4	0	1	0
+13Q010_agentssembler_workdir	c7	g09	greedy	12	3	3	0
+13Q010_agentssembler_workdir	c7	g09	restart	12	3	26	0
+13Q010_agentssembler_workdir	c7	g09	restart	12	3	40	0
+13Q010_agentssembler_workdir	c7	g09	restart	12	3	31	0
+13Q010_agentssembler_workdir	c7	g09	stage 2	12	3	1	0
+13Q010_agentssembler_workdir	c7	g13	greedy	6	0	2	0
+13Q010_agentssembler_workdir	c7	g13	restart	6	0	10	0
+13Q010_agentssembler_workdir	c7	g13	restart	6	0	11	0
+13Q010_agentssembler_workdir	c7	g13	restart	6	0	13	0
+13Q010_agentssembler_workdir	c7	g13	stage 2	6	0	1	0
+13Q010_agentssembler_workdir	c7	g19	greedy	3	0	1	0
+13Q010_agentssembler_workdir	c7	g19	restart	3	0	3	0
+13Q010_agentssembler_workdir	c7	g19	restart	3	0	4	0
+13Q010_agentssembler_workdir	c7	g19	restart	3	0	4	0
+13Q010_agentssembler_workdir	c7	g19	stage 2	3	0	1	0
+13Q010_agentssembler_workdir	c8	g06	greedy	5	0	1	0
+13Q010_agentssembler_workdir	c8	g06	restart	5	0	17	0
+13Q010_agentssembler_workdir	c8	g06	restart	5	0	9	0
+13Q010_agentssembler_workdir	c8	g06	restart	5	0	6	0
+13Q010_agentssembler_workdir	c8	g06	stage 2	5	0	1	0
+13Q010_agentssembler_workdir	c8	g11	greedy	9	0	3	0
+13Q010_agentssembler_workdir	c8	g11	restart	9	0	26	0
+13Q010_agentssembler_workdir	c8	g11	restart	9	0	25	0
+13Q010_agentssembler_workdir	c8	g11	restart	9	0	20	0
+13Q010_agentssembler_workdir	c8	g11	stage 2	9	0	1	0
+13Q010_agentssembler_workdir	c8	g27	greedy	4	0	1	0
+13Q010_agentssembler_workdir	c8	g27	restart	4	0	5	0
+13Q010_agentssembler_workdir	c8	g27	restart	4	0	5	0
+13Q010_agentssembler_workdir	c8	g27	restart	4	0	6	0
+13Q010_agentssembler_workdir	c8	g27	stage 2	4	0	1	0
+17Q015_agentssembler_workdir	c0	g02	greedy	5	0	1	0
+17Q015_agentssembler_workdir	c0	g02	restart	5	0	9	0
+17Q015_agentssembler_workdir	c0	g02	restart	5	0	10	0
+17Q015_agentssembler_workdir	c0	g02	restart	5	0	14	0
+17Q015_agentssembler_workdir	c0	g02	stage 2	5	0	1	0
+17Q015_agentssembler_workdir	c0	g03	greedy	1	0	1	0
+17Q015_agentssembler_workdir	c0	g03	stage 2	1	0	1	0
+17Q015_agentssembler_workdir	c1	g01	greedy	7	3	4	0
+17Q015_agentssembler_workdir	c1	g01	restart	7	3	5	0
+17Q015_agentssembler_workdir	c1	g01	restart	7	3	11	0
+17Q015_agentssembler_workdir	c1	g01	restart	7	3	11	0
+17Q015_agentssembler_workdir	c1	g01	stage 2	7	3	1	0
+17Q015_agentssembler_workdir	c1	g13	greedy	7	3	1	0
+17Q015_agentssembler_workdir	c1	g13	restart	7	3	10	0
+17Q015_agentssembler_workdir	c1	g13	restart	7	3	6	0
+17Q015_agentssembler_workdir	c1	g13	restart	7	3	16	0
+17Q015_agentssembler_workdir	c1	g13	stage 2	7	3	1	0
+17Q015_agentssembler_workdir	c2	g04	greedy	5	1	1	0
+17Q015_agentssembler_workdir	c2	g04	restart	5	1	11	0
+17Q015_agentssembler_workdir	c2	g04	restart	5	1	6	0
+17Q015_agentssembler_workdir	c2	g04	restart	5	1	9	0
+17Q015_agentssembler_workdir	c2	g04	stage 2	5	1	2	0
+17Q015_agentssembler_workdir	c2	g10	greedy	3	0	1	0
+17Q015_agentssembler_workdir	c2	g10	restart	3	0	5	0
+17Q015_agentssembler_workdir	c2	g10	restart	3	0	4	0
+17Q015_agentssembler_workdir	c2	g10	restart	3	0	6	0
+17Q015_agentssembler_workdir	c2	g10	stage 2	3	0	1	0
+17Q015_agentssembler_workdir	c3	g06	greedy	18	8	11	0
+17Q015_agentssembler_workdir	c3	g06	restart	18	8	59	0
+17Q015_agentssembler_workdir	c3	g06	restart	18	8	49	0
+17Q015_agentssembler_workdir	c3	g06	restart	18	8	63	0
+17Q015_agentssembler_workdir	c3	g06	stage 2	18	8	2	0
+17Q015_agentssembler_workdir	c3	g11	greedy	15	6	1	0
+17Q015_agentssembler_workdir	c3	g11	restart	15	6	34	0
+17Q015_agentssembler_workdir	c3	g11	restart	15	6	33	0
+17Q015_agentssembler_workdir	c3	g11	restart	15	6	46	0
+17Q015_agentssembler_workdir	c3	g11	stage 2	15	6	1	0
+17Q015_agentssembler_workdir	c4	g12	greedy	34	21	27	0
+17Q015_agentssembler_workdir	c4	g12	restart	34	21	118	0
+17Q015_agentssembler_workdir	c4	g12	restart	34	21	103	0
+17Q015_agentssembler_workdir	c4	g12	restart	34	21	97	0
+17Q015_agentssembler_workdir	c4	g12	stage 2	34	21	1	0
+17Q015_agentssembler_workdir	c4	g16	greedy	32	20	26	0
+17Q015_agentssembler_workdir	c4	g16	restart	32	20	100	0
+17Q015_agentssembler_workdir	c4	g16	restart	32	20	127	0
+17Q015_agentssembler_workdir	c4	g16	restart	32	20	134	0
+17Q015_agentssembler_workdir	c4	g16	stage 2	32	20	6	0
+17Q015_agentssembler_workdir	c5	g07	greedy	7	3	3	0
+17Q015_agentssembler_workdir	c5	g07	restart	7	3	15	0
+17Q015_agentssembler_workdir	c5	g07	restart	7	3	17	0
+17Q015_agentssembler_workdir	c5	g07	restart	7	3	12	0
+17Q015_agentssembler_workdir	c5	g07	stage 2	7	3	3	0
+17Q015_agentssembler_workdir	c5	g09	greedy	6	3	2	0
+17Q015_agentssembler_workdir	c5	g09	restart	6	3	12	0
+17Q015_agentssembler_workdir	c5	g09	restart	6	3	10	0
+17Q015_agentssembler_workdir	c5	g09	restart	6	3	4	0
+17Q015_agentssembler_workdir	c5	g09	stage 2	6	3	1	0
+17Q015_agentssembler_workdir	c6	g05	greedy	9	6	1	0
+17Q015_agentssembler_workdir	c6	g05	restart	9	6	15	0
+17Q015_agentssembler_workdir	c6	g05	restart	9	6	9	0
+17Q015_agentssembler_workdir	c6	g05	restart	9	6	17	0
+17Q015_agentssembler_workdir	c6	g05	stage 2	9	6	5	0
+17Q015_agentssembler_workdir	c6	g08	greedy	7	5	1	0
+17Q015_agentssembler_workdir	c6	g08	restart	7	5	8	0
+17Q015_agentssembler_workdir	c6	g08	restart	7	5	9	0
+17Q015_agentssembler_workdir	c6	g08	restart	7	5	6	0
+17Q015_agentssembler_workdir	c6	g08	stage 2	7	5	4	0
+17Q015_agentssembler_workdir	c7	g14	greedy	13	5	13	0
+17Q015_agentssembler_workdir	c7	g14	restart	13	5	30	0
+17Q015_agentssembler_workdir	c7	g14	restart	13	5	35	0
+17Q015_agentssembler_workdir	c7	g14	restart	13	5	41	0
+17Q015_agentssembler_workdir	c7	g14	stage 2	13	5	5	0
+17Q015_agentssembler_workdir	c7	g18	greedy	17	6	6	0
+17Q015_agentssembler_workdir	c7	g18	restart	17	6	55	0
+17Q015_agentssembler_workdir	c7	g18	restart	17	6	38	0
+17Q015_agentssembler_workdir	c7	g18	restart	17	6	63	0
+17Q015_agentssembler_workdir	c7	g18	stage 2	17	6	4	0
+17Q015_agentssembler_workdir	c8	g15	greedy	7	2	6	0
+17Q015_agentssembler_workdir	c8	g15	restart	7	2	14	0
+17Q015_agentssembler_workdir	c8	g15	restart	7	2	16	0
+17Q015_agentssembler_workdir	c8	g15	restart	7	2	12	0
+17Q015_agentssembler_workdir	c8	g15	stage 2	7	2	2	0
+17Q015_agentssembler_workdir	c8	g17	greedy	2	0	1	0
+17Q015_agentssembler_workdir	c8	g17	stage 2	2	0	1	0
+17Q015_trial4_workdir	c0	g02	greedy	5	0	1	0
+17Q015_trial4_workdir	c0	g02	restart	5	0	9	0
+17Q015_trial4_workdir	c0	g02	restart	5	0	10	0
+17Q015_trial4_workdir	c0	g02	restart	5	0	14	0
+17Q015_trial4_workdir	c0	g02	stage 2	5	0	1	0
+17Q015_trial4_workdir	c0	g03	greedy	1	0	1	0
+17Q015_trial4_workdir	c0	g03	stage 2	1	0	1	0
+17Q015_trial4_workdir	c1	g01	greedy	7	3	4	0
+17Q015_trial4_workdir	c1	g01	restart	7	3	5	0
+17Q015_trial4_workdir	c1	g01	restart	7	3	11	0
+17Q015_trial4_workdir	c1	g01	restart	7	3	11	0
+17Q015_trial4_workdir	c1	g01	stage 2	7	3	1	0
+17Q015_trial4_workdir	c1	g13	greedy	7	3	1	0
+17Q015_trial4_workdir	c1	g13	restart	7	3	10	0
+17Q015_trial4_workdir	c1	g13	restart	7	3	6	0
+17Q015_trial4_workdir	c1	g13	restart	7	3	16	0
+17Q015_trial4_workdir	c1	g13	stage 2	7	3	1	0
+17Q015_trial4_workdir	c2	g04	greedy	5	1	1	0
+17Q015_trial4_workdir	c2	g04	restart	5	1	11	0
+17Q015_trial4_workdir	c2	g04	restart	5	1	6	0
+17Q015_trial4_workdir	c2	g04	restart	5	1	9	0
+17Q015_trial4_workdir	c2	g04	stage 2	5	1	2	0
+17Q015_trial4_workdir	c2	g10	greedy	3	0	1	0
+17Q015_trial4_workdir	c2	g10	restart	3	0	5	0
+17Q015_trial4_workdir	c2	g10	restart	3	0	4	0
+17Q015_trial4_workdir	c2	g10	restart	3	0	6	0
+17Q015_trial4_workdir	c2	g10	stage 2	3	0	1	0
+17Q015_trial4_workdir	c3	g06	greedy	18	8	11	0
+17Q015_trial4_workdir	c3	g06	restart	18	8	59	0
+17Q015_trial4_workdir	c3	g06	restart	18	8	49	0
+17Q015_trial4_workdir	c3	g06	restart	18	8	63	0
+17Q015_trial4_workdir	c3	g06	stage 2	18	8	2	0
+17Q015_trial4_workdir	c3	g11	greedy	15	6	1	0
+17Q015_trial4_workdir	c3	g11	restart	15	6	34	0
+17Q015_trial4_workdir	c3	g11	restart	15	6	33	0
+17Q015_trial4_workdir	c3	g11	restart	15	6	46	0
+17Q015_trial4_workdir	c3	g11	stage 2	15	6	1	0
+17Q015_trial4_workdir	c4	g12	greedy	34	21	27	0
+17Q015_trial4_workdir	c4	g12	restart	34	21	118	0
+17Q015_trial4_workdir	c4	g12	restart	34	21	103	0
+17Q015_trial4_workdir	c4	g12	restart	34	21	97	0
+17Q015_trial4_workdir	c4	g12	stage 2	34	21	1	0
+17Q015_trial4_workdir	c4	g16	greedy	32	20	26	0
+17Q015_trial4_workdir	c4	g16	restart	32	20	100	0
+17Q015_trial4_workdir	c4	g16	restart	32	20	127	0
+17Q015_trial4_workdir	c4	g16	restart	32	20	134	0
+17Q015_trial4_workdir	c4	g16	stage 2	32	20	6	0
+17Q015_trial4_workdir	c5	g07	greedy	7	3	3	0
+17Q015_trial4_workdir	c5	g07	restart	7	3	15	0
+17Q015_trial4_workdir	c5	g07	restart	7	3	17	0
+17Q015_trial4_workdir	c5	g07	restart	7	3	12	0
+17Q015_trial4_workdir	c5	g07	stage 2	7	3	3	0
+17Q015_trial4_workdir	c5	g09	greedy	6	3	2	0
+17Q015_trial4_workdir	c5	g09	restart	6	3	12	0
+17Q015_trial4_workdir	c5	g09	restart	6	3	10	0
+17Q015_trial4_workdir	c5	g09	restart	6	3	4	0
+17Q015_trial4_workdir	c5	g09	stage 2	6	3	1	0
+17Q015_trial4_workdir	c6	g05	greedy	9	6	1	0
+17Q015_trial4_workdir	c6	g05	restart	9	6	15	0
+17Q015_trial4_workdir	c6	g05	restart	9	6	9	0
+17Q015_trial4_workdir	c6	g05	restart	9	6	17	0
+17Q015_trial4_workdir	c6	g05	stage 2	9	6	5	0
+17Q015_trial4_workdir	c6	g08	greedy	7	5	1	0
+17Q015_trial4_workdir	c6	g08	restart	7	5	8	0
+17Q015_trial4_workdir	c6	g08	restart	7	5	9	0
+17Q015_trial4_workdir	c6	g08	restart	7	5	6	0
+17Q015_trial4_workdir	c6	g08	stage 2	7	5	4	0
+17Q015_trial4_workdir	c7	g14	greedy	13	5	13	0
+17Q015_trial4_workdir	c7	g14	restart	13	5	30	0
+17Q015_trial4_workdir	c7	g14	restart	13	5	35	0
+17Q015_trial4_workdir	c7	g14	restart	13	5	41	0
+17Q015_trial4_workdir	c7	g14	stage 2	13	5	5	0
+17Q015_trial4_workdir	c7	g18	greedy	17	6	6	0
+17Q015_trial4_workdir	c7	g18	restart	17	6	55	0
+17Q015_trial4_workdir	c7	g18	restart	17	6	38	0
+17Q015_trial4_workdir	c7	g18	restart	17	6	63	0
+17Q015_trial4_workdir	c7	g18	stage 2	17	6	4	0
+17Q015_trial4_workdir	c8	g15	greedy	7	2	6	0
+17Q015_trial4_workdir	c8	g15	restart	7	2	14	0
+17Q015_trial4_workdir	c8	g15	restart	7	2	16	0
+17Q015_trial4_workdir	c8	g15	restart	7	2	12	0
+17Q015_trial4_workdir	c8	g15	stage 2	7	2	2	0
+17Q015_trial4_workdir	c8	g17	greedy	2	0	1	0
+17Q015_trial4_workdir	c8	g17	stage 2	2	0	1	0
+292_agentssembler_rebuild	c0	g01	greedy	13	7	9	0
+292_agentssembler_rebuild	c0	g01	restart	13	7	34	0
+292_agentssembler_rebuild	c0	g01	restart	13	7	30	0
+292_agentssembler_rebuild	c0	g01	restart	13	7	40	0
+292_agentssembler_rebuild	c0	g01	stage 2	13	7	1	0
+292_agentssembler_rebuild	c0	g02	greedy	7	2	2	0
+292_agentssembler_rebuild	c0	g02	restart	7	2	14	0
+292_agentssembler_rebuild	c0	g02	restart	7	2	11	0
+292_agentssembler_rebuild	c0	g02	restart	7	2	11	0
+292_agentssembler_rebuild	c0	g02	stage 2	7	2	2	0
+292_agentssembler_rebuild	c1	g08	greedy	12	3	9	0
+292_agentssembler_rebuild	c1	g08	restart	12	3	41	0
+292_agentssembler_rebuild	c1	g08	restart	12	3	31	0
+292_agentssembler_rebuild	c1	g08	restart	12	3	20	0
+292_agentssembler_rebuild	c1	g08	stage 2	12	3	1	0
+292_agentssembler_rebuild	c1	g15	greedy	6	0	1	0
+292_agentssembler_rebuild	c1	g15	restart	6	0	11	0
+292_agentssembler_rebuild	c1	g15	restart	6	0	14	0
+292_agentssembler_rebuild	c1	g15	restart	6	0	13	0
+292_agentssembler_rebuild	c1	g15	stage 2	6	0	1	0
+292_agentssembler_rebuild	c2	g05	greedy	18	8	8	0
+292_agentssembler_rebuild	c2	g05	restart	18	8	50	0
+292_agentssembler_rebuild	c2	g05	restart	18	8	45	0
+292_agentssembler_rebuild	c2	g05	restart	18	8	47	0
+292_agentssembler_rebuild	c2	g05	stage 2	18	8	1	0
+292_agentssembler_rebuild	c2	g13	greedy	18	7	21	0
+292_agentssembler_rebuild	c2	g13	restart	18	7	42	0
+292_agentssembler_rebuild	c2	g13	restart	18	7	52	0
+292_agentssembler_rebuild	c2	g13	restart	18	7	56	0
+292_agentssembler_rebuild	c2	g13	stage 2	18	7	1	0
+292_agentssembler_rebuild	c3	g12	greedy	8	1	2	0
+292_agentssembler_rebuild	c3	g12	restart	8	1	13	0
+292_agentssembler_rebuild	c3	g12	restart	8	1	16	0
+292_agentssembler_rebuild	c3	g12	restart	8	1	16	0
+292_agentssembler_rebuild	c3	g12	stage 2	8	1	1	0
+292_agentssembler_rebuild	c3	g14	greedy	7	1	3	0
+292_agentssembler_rebuild	c3	g14	restart	7	1	11	0
+292_agentssembler_rebuild	c3	g14	restart	7	1	14	0
+292_agentssembler_rebuild	c3	g14	restart	7	1	10	0
+292_agentssembler_rebuild	c3	g14	stage 2	7	1	1	0
+292_agentssembler_rebuild	c4	g06	greedy	10	1	3	0
+292_agentssembler_rebuild	c4	g06	restart	10	1	18	0
+292_agentssembler_rebuild	c4	g06	restart	10	1	26	0
+292_agentssembler_rebuild	c4	g06	restart	10	1	21	0
+292_agentssembler_rebuild	c4	g06	stage 2	10	1	1	0
+292_agentssembler_rebuild	c4	g10	greedy	12	2	1	0
+292_agentssembler_rebuild	c4	g10	restart	12	2	39	0
+292_agentssembler_rebuild	c4	g10	restart	12	2	28	0
+292_agentssembler_rebuild	c4	g10	restart	12	2	22	0
+292_agentssembler_rebuild	c4	g10	stage 2	12	2	2	0
+292_agentssembler_rebuild	c5	g11	greedy	3	0	1	0
+292_agentssembler_rebuild	c5	g11	restart	3	0	4	0
+292_agentssembler_rebuild	c5	g11	restart	3	0	5	0
+292_agentssembler_rebuild	c5	g11	restart	3	0	5	0
+292_agentssembler_rebuild	c5	g11	stage 2	3	0	1	0
+292_agentssembler_rebuild	c5	g16	greedy	1	0	1	0
+292_agentssembler_rebuild	c5	g16	stage 2	1	0	1	0
+292_agentssembler_rebuild	c6	g17	greedy	55	35	65	0
+292_agentssembler_rebuild	c6	g17	restart	55	35	209	1
+292_agentssembler_rebuild	c6	g17	restart	55	35	183	0
+292_agentssembler_rebuild	c6	g17	restart	55	35	199	0
+292_agentssembler_rebuild	c6	g17	stage 2	55	35	21	0
+292_agentssembler_rebuild	c6	g18	greedy	56	33	48	0
+292_agentssembler_rebuild	c6	g18	restart	56	33	354	1
+292_agentssembler_rebuild	c6	g18	restart	56	33	253	1
+292_agentssembler_rebuild	c6	g18	restart	56	33	244	1
+292_agentssembler_rebuild	c6	g18	stage 2	56	33	16	0
+292_agentssembler_rebuild	c7	g04	greedy	3	0	1	0
+292_agentssembler_rebuild	c7	g04	restart	3	0	4	0
+292_agentssembler_rebuild	c7	g04	restart	3	0	5	0
+292_agentssembler_rebuild	c7	g04	restart	3	0	4	0
+292_agentssembler_rebuild	c7	g04	stage 2	3	0	1	0
+292_agentssembler_rebuild	c7	g07	greedy	3	1	1	0
+292_agentssembler_rebuild	c7	g07	restart	3	1	3	0
+292_agentssembler_rebuild	c7	g07	restart	3	1	4	0
+292_agentssembler_rebuild	c7	g07	restart	3	1	2	0
+292_agentssembler_rebuild	c7	g07	stage 2	3	1	1	0
+292_agentssembler_rebuild	c8	g03	greedy	7	3	2	0
+292_agentssembler_rebuild	c8	g03	restart	7	3	7	0
+292_agentssembler_rebuild	c8	g03	restart	7	3	10	0
+292_agentssembler_rebuild	c8	g03	restart	7	3	18	0
+292_agentssembler_rebuild	c8	g03	stage 2	7	3	5	0
+292_agentssembler_rebuild	c8	g09	greedy	8	3	1	0
+292_agentssembler_rebuild	c8	g09	restart	8	3	11	0
+292_agentssembler_rebuild	c8	g09	restart	8	3	9	0
+292_agentssembler_rebuild	c8	g09	restart	8	3	19	0
+292_agentssembler_rebuild	c8	g09	stage 2	8	3	1	0
+WatsonsChoice_agentssembler_trial44	c0	g01	greedy	60	19	44	0
+WatsonsChoice_agentssembler_trial44	c0	g01	restart	60	19	287	1
+WatsonsChoice_agentssembler_trial44	c0	g01	restart	60	19	315	1
+WatsonsChoice_agentssembler_trial44	c0	g01	restart	60	19	288	1
+WatsonsChoice_agentssembler_trial44	c0	g01	stage 2	60	19	18	0
+WatsonsChoice_agentssembler_trial44	c0	g02	greedy	55	18	29	0
+WatsonsChoice_agentssembler_trial44	c0	g02	restart	55	18	268	1
+WatsonsChoice_agentssembler_trial44	c0	g02	restart	55	18	401	1
+WatsonsChoice_agentssembler_trial44	c0	g02	restart	55	18	255	1
+WatsonsChoice_agentssembler_trial44	c0	g02	stage 2	55	18	7	0
+WatsonsChoice_agentssembler_trial44	c1	g03	greedy	10	4	1	0
+WatsonsChoice_agentssembler_trial44	c1	g03	restart	10	4	19	0
+WatsonsChoice_agentssembler_trial44	c1	g03	restart	10	4	20	0
+WatsonsChoice_agentssembler_trial44	c1	g03	restart	10	4	22	0
+WatsonsChoice_agentssembler_trial44	c1	g03	stage 2	10	4	1	0
+WatsonsChoice_agentssembler_trial44	c1	g08	greedy	8	3	1	0
+WatsonsChoice_agentssembler_trial44	c1	g08	restart	8	3	13	0
+WatsonsChoice_agentssembler_trial44	c1	g08	restart	8	3	16	0
+WatsonsChoice_agentssembler_trial44	c1	g08	restart	8	3	13	0
+WatsonsChoice_agentssembler_trial44	c1	g08	stage 2	8	3	1	0
+WatsonsChoice_agentssembler_trial44	c2	g06	greedy	14	2	3	0
+WatsonsChoice_agentssembler_trial44	c2	g06	restart	14	2	46	0
+WatsonsChoice_agentssembler_trial44	c2	g06	restart	14	2	46	0
+WatsonsChoice_agentssembler_trial44	c2	g06	restart	14	2	30	0
+WatsonsChoice_agentssembler_trial44	c2	g06	stage 2	14	2	1	0
+WatsonsChoice_agentssembler_trial44	c2	g09	greedy	13	2	3	0
+WatsonsChoice_agentssembler_trial44	c2	g09	restart	13	2	23	0
+WatsonsChoice_agentssembler_trial44	c2	g09	restart	13	2	32	0
+WatsonsChoice_agentssembler_trial44	c2	g09	restart	13	2	26	0
+WatsonsChoice_agentssembler_trial44	c2	g09	stage 2	13	2	1	0
+WatsonsChoice_agentssembler_trial44	c3	g05	greedy	20	4	7	0
+WatsonsChoice_agentssembler_trial44	c3	g05	restart	20	4	98	0
+WatsonsChoice_agentssembler_trial44	c3	g05	restart	20	4	95	0
+WatsonsChoice_agentssembler_trial44	c3	g05	restart	20	4	71	0
+WatsonsChoice_agentssembler_trial44	c3	g05	stage 2	20	4	1	0
+WatsonsChoice_agentssembler_trial44	c3	g07	greedy	19	2	6	0
+WatsonsChoice_agentssembler_trial44	c3	g07	restart	19	2	63	0
+WatsonsChoice_agentssembler_trial44	c3	g07	restart	19	2	62	0
+WatsonsChoice_agentssembler_trial44	c3	g07	restart	19	2	82	0
+WatsonsChoice_agentssembler_trial44	c3	g07	stage 2	19	2	1	0
+WatsonsChoice_agentssembler_trial44	c4	g11	greedy	23	7	4	0
+WatsonsChoice_agentssembler_trial44	c4	g11	restart	23	7	81	0
+WatsonsChoice_agentssembler_trial44	c4	g11	restart	23	7	81	0
+WatsonsChoice_agentssembler_trial44	c4	g11	restart	23	7	82	0
+WatsonsChoice_agentssembler_trial44	c4	g11	stage 2	23	7	1	0
+WatsonsChoice_agentssembler_trial44	c4	g12	greedy	25	10	16	0
+WatsonsChoice_agentssembler_trial44	c4	g12	restart	25	10	81	0
+WatsonsChoice_agentssembler_trial44	c4	g12	restart	25	10	73	0
+WatsonsChoice_agentssembler_trial44	c4	g12	restart	25	10	88	0
+WatsonsChoice_agentssembler_trial44	c4	g12	stage 2	25	10	6	0
+WatsonsChoice_agentssembler_trial44	c5	g13	greedy	18	5	3	0
+WatsonsChoice_agentssembler_trial44	c5	g13	restart	18	5	43	0
+WatsonsChoice_agentssembler_trial44	c5	g13	restart	18	5	54	0
+WatsonsChoice_agentssembler_trial44	c5	g13	restart	18	5	59	0
+WatsonsChoice_agentssembler_trial44	c5	g13	stage 2	18	5	1	0
+WatsonsChoice_agentssembler_trial44	c5	g14	greedy	19	5	9	0
+WatsonsChoice_agentssembler_trial44	c5	g14	restart	19	5	79	0
+WatsonsChoice_agentssembler_trial44	c5	g14	restart	19	5	43	0
+WatsonsChoice_agentssembler_trial44	c5	g14	restart	19	5	52	0
+WatsonsChoice_agentssembler_trial44	c5	g14	stage 2	19	5	6	0
+WatsonsChoice_agentssembler_trial44	c6	g04	greedy	38	11	12	0
+WatsonsChoice_agentssembler_trial44	c6	g04	restart	38	11	222	1
+WatsonsChoice_agentssembler_trial44	c6	g04	restart	38	11	178	0
+WatsonsChoice_agentssembler_trial44	c6	g04	restart	38	11	188	0
+WatsonsChoice_agentssembler_trial44	c6	g04	stage 2	38	11	1	0
+WatsonsChoice_agentssembler_trial44	c6	g10	greedy	38	12	7	0
+WatsonsChoice_agentssembler_trial44	c6	g10	restart	38	12	186	0
+WatsonsChoice_agentssembler_trial44	c6	g10	restart	38	12	150	0
+WatsonsChoice_agentssembler_trial44	c6	g10	restart	38	12	172	0
+WatsonsChoice_agentssembler_trial44	c6	g10	stage 2	38	12	7	0
+WatsonsChoice_agentssembler_trial44	c7	g15	greedy	40	15	19	0
+WatsonsChoice_agentssembler_trial44	c7	g15	restart	40	15	198	0
+WatsonsChoice_agentssembler_trial44	c7	g15	restart	40	15	152	0
+WatsonsChoice_agentssembler_trial44	c7	g15	restart	40	15	167	0
+WatsonsChoice_agentssembler_trial44	c7	g15	stage 2	40	15	1	0
+WatsonsChoice_agentssembler_trial44	c7	g16	greedy	39	13	34	0
+WatsonsChoice_agentssembler_trial44	c7	g16	restart	39	13	183	0
+WatsonsChoice_agentssembler_trial44	c7	g16	restart	39	13	167	0
+WatsonsChoice_agentssembler_trial44	c7	g16	restart	39	13	145	0
+WatsonsChoice_agentssembler_trial44	c7	g16	stage 2	39	13	1	0
+WatsonsChoice_agentssembler_trial44	c8	g17	greedy	62	28	42	0
+WatsonsChoice_agentssembler_trial44	c8	g17	restart	62	28	307	1
+WatsonsChoice_agentssembler_trial44	c8	g17	restart	62	28	314	1
+WatsonsChoice_agentssembler_trial44	c8	g17	restart	62	28	327	1
+WatsonsChoice_agentssembler_trial44	c8	g17	stage 2	62	28	2	0
+WatsonsChoice_agentssembler_trial44	c8	g18	greedy	61	27	31	0
+WatsonsChoice_agentssembler_trial44	c8	g18	restart	61	27	292	1
+WatsonsChoice_agentssembler_trial44	c8	g18	restart	61	27	319	1
+WatsonsChoice_agentssembler_trial44	c8	g18	restart	61	27	281	1
+WatsonsChoice_agentssembler_trial44	c8	g18	stage 2	61	27	4	0

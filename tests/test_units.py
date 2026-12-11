@@ -805,7 +805,7 @@ class T(unittest.TestCase):
             self.assertIn("Hi-C-blind", r.stdout); self.assertIn("ALARM", r.stdout)
             self.assertEqual([l.split("\t")[0] for l in open(f"{d}/out") if l.endswith("yes\n")], ["X"])
     def test_order_patience(self):
-        # four chains in a line, Hi-C decaying with distance: restarts stop after --patience failures, the order is found,
+        # four chains in a line, Hi-C decaying with distance: restarts (--starts, off by default since 0.3.18) stop after --patience failures, the order is found,
         # and a second run gives the same file
         import random; random.seed(3)
         with tempfile.TemporaryDirectory() as d:
@@ -818,13 +818,47 @@ class T(unittest.TestCase):
                     if y >= 4 * L: continue
                     o.write(f"{names[x // L]}\t{x % L}\t{names[y // L]}\t{y % L}\n")
             args = [f"{d}/groups", f"{d}/pairs.gz", f"{d}/fai"]
-            r = run("hic_order.py", *args, f"{d}/o1", "--minPairs", "1"); self.assertEqual(r.returncode, 0, r.stderr)
+            r = run("hic_order.py", *args, f"{d}/o1", "--minPairs", "1", "--starts", "40"); self.assertEqual(r.returncode, 0, r.stderr)
             m = re.search(r"g01: restarts (\d+) of at most 40 \(patience 3\), improved (\d+)", r.stderr); self.assertTrue(m, r.stderr)
             if m.group(2) == "0": self.assertEqual(m.group(1), "3", "no restart improved, so three failures stop the search")
             got = [l.split("\t")[2] for l in open(f"{d}/o1") if l[0] != "#"]
             self.assertIn(got, (names, names[::-1]))
-            run("hic_order.py", *args, f"{d}/o2", "--minPairs", "1")
+            run("hic_order.py", *args, f"{d}/o2", "--minPairs", "1", "--starts", "40")
             self.assertEqual(open(f"{d}/o1").read(), open(f"{d}/o2").read())
+    def test_order_escapes(self):
+        # a planted trap (0.3.18): four chains, no Hi-C between them, links only. a+b+c+d+ honours one link (b+c+); a+b-c-d+
+        # honours three, but every single block move ties at one, so the climb stops. The double in-place reversal finds it,
+        # the same in C and in Python; with --noEscapes the seeded order stays.
+        import random; random.seed(4)
+        with tempfile.TemporaryDirectory() as d:
+            L = 100000; names = ["a", "b", "c", "d"]; fl = {"+": "-", "-": "+"}
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{L}\n" for c in names))
+            open(f"{d}/groups", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{L}\tg01\n" for c in names))
+            with gzip.open(f"{d}/pairs.gz", "wt") as o:
+                for c in names:
+                    for _ in range(300): x = random.randrange(L - 50000); o.write(f"{c}\t{x}\t{c}\t{x + random.randrange(1, 50000)}\n")
+            # adjacency i(oi) then j(oj) is the end pair i+oi, j+flip(oj)
+            open(f"{d}/links", "w").write("".join(f"{i}{oi}\t{j}{fl[oj]}\n" for i, oi, j, oj in
+                                                  (("a", "+", "b", "-"), ("b", "-", "c", "-"), ("c", "-", "d", "+"), ("b", "+", "c", "+"))))
+            open(f"{d}/seed", "w").write("".join(f"g01\t{k}\t{c}\t+\n" for k, c in enumerate(names, 1)))
+            args = [f"{d}/groups", f"{d}/pairs.gz", f"{d}/fai"]
+            opt = ["--endLinks", f"{d}/links", "--linkBonus", "20000", "--minPairs", "0", "--seedOrder", f"{d}/seed"]
+            order = lambda f: ",".join(l.split("\t")[2] + l.split("\t")[3] for l in open(f) if l[0] != "#" and l.split("\t")[1] != ".")
+            r = run("hic_order.py", *args, f"{d}/plain", *opt, "--noEscapes", "--noKernel"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(order(f"{d}/plain"), ("a+,b+,c+,d+", "d-,c-,b-,a-")); self.assertIn("links honoured 1 of 4", r.stderr)
+            out = {}
+            for k in ("--noKernel", "--kernelDir"):
+                r = run("hic_order.py", *args, f"{d}/e{k}", *opt, *([k] if k == "--noKernel" else [k, f"{d}/k"])); self.assertEqual(r.returncode, 0, r.stderr)
+                out[k] = (order(f"{d}/e{k}"), r.stderr)
+            self.assertIn(out["--noKernel"][0], ("a+,b-,c-,d+", "d-,c+,b+,a-"))
+            self.assertIn("double reversal 1", out["--noKernel"][1]); self.assertIn("links honoured 3 of 4", out["--noKernel"][1])
+            self.assertEqual(out["--noKernel"], out["--kernelDir"])
+            # --seedFrom (stage 09 passes the half-weight cross-check's order): with escapes off, the climb from the three-link order wins
+            open(f"{d}/better", "w").write("".join(f"g01\t{k}\t{c}\t{o}\n" for k, (c, o) in enumerate(zip(names, "+--+"), 1)))
+            r = run("hic_order.py", *args, f"{d}/sf", *opt, "--noEscapes", "--seedFrom", f"{d}/better"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(order(f"{d}/sf"), ("a+,b-,c-,d+", "d-,c+,b+,a-")); self.assertIn("climb from --seedFrom: +40000.0", r.stderr)
+            r = run("hic_order.py", *args, f"{d}/sf2", *opt, "--seedFrom", f"{d}/better"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("climb from --seedFrom: the same order", r.stderr)
     def test_kept_mappings_keep_target(self):
         # a kept .paf.gz must take its .target with it, or a reset --remap leaves a stale checksum that stops the next copied-in mapping
         sys.path.insert(0, R); from agentssembler.stages import STAGES
@@ -1494,6 +1528,112 @@ class T(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 S[wt] = float([l for l in open(f"{d}/s.tsv") if l[0] != "#"][0].split("\t")[5])
             self.assertAlmostEqual(S["0.5"], 0.5 * S["1"], delta=0.1); self.assertLess(S["1"], -100)
+    def test_order_kernel_identical(self):
+        # hic_order.py's C kernel (order_kernel.c) against its Python path: the same order, LLRs, log and --scoreOrders values, to the
+        # byte, with a score-table bound small enough to be emptied many times, and when no compiler is found (Python, with one log line).
+        # One end links to two others; low-information
+        # chains exercise stage 2; shared copies (.g1/.g2) take --sharedPairWeight. tests/order_identity.py compares with another revision.
+        sys.path.insert(0, f"{R}/scripts"); import order_kernel
+        import random; rr = random.Random(5)
+        names = {"g1": [f"chain{k:04d}" for k in (7, 30, 200, 1000, 12, 3)] + ["s.g1", "t.g1"], "g2": ["chain0500", "chain0009", "s.g2", "t.g2"]}
+        L = {c: rr.randint(4, 80) * 5000 + rr.choice([2500, 0, 2499, 2501]) for g in names for c in names[g]}
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{L[c]}\t{g}\n" for g in names for c in names[g]))
+            open(f"{d}/f.fai", "w").write("".join(f"{c}\t{L[c]}\n" for c in rr.sample(sorted(L), len(L))))
+            with gzip.open(f"{d}/p.tsv.gz", "wt") as o:
+                for g in names:
+                    cs = names[g]
+                    for c in cs:
+                        for _ in range(40): u = rr.randint(0, L[c]); o.write(f"{c}\t{u}\t{c}\t{min(L[c], u + rr.randint(100, 90000))}\n")
+                    for i, x in enumerate(cs):
+                        for y in cs[i + 1:]:
+                            for _ in range(rr.choice([0, 3, 20, 60])): o.write(f"{x}\t{rr.randint(0, L[x])}\t{y}\t{rr.randint(0, L[y])}\n")
+            g1 = names["g1"]
+            open(f"{d}/l.tsv", "w").write(f"{g1[0]}+\t{g1[1]}-\n{g1[0]}+\t{g1[2]}+\n{g1[3]}-\t{g1[4]}+\n")
+            open(f"{d}/t.tsv", "w").write(f"#h\n{g1[5]}\t0\t0\t0\tT-\n{g1[6]}\t0\t0\t0\t-T\n")
+            open(f"{d}/s.tsv", "w").write("#chain\tlength\twithin\n" + "".join(f"{c}\t{L[c]}\t{rr.choice([50, 5000])}\n" for c in L))
+            open(f"{d}/o.tsv", "w").write(f"a\tg1\t{','.join(c + '+' for c in g1)}\nb\tg1\t{g1[2]}-,{g1[0]}+\nc\tg2\t\n")
+            base = [f"{d}/g.tsv", f"{d}/p.tsv.gz", f"{d}/f.fai"]
+            opt = ["--endLinks", f"{d}/l.tsv", "--linkBonus", "20000", "--telomeres", f"{d}/t.tsv", "--stats", f"{d}/s.tsv", "--minWithin", "123",
+                   "--minLen", "1000", "--minPairs", "1", "--sharedPairWeight", "0.5"]
+            def go(tag, *x, env=None):
+                o = {}
+                for k, more in (("order", []), ("scores", ["--scoreOrders", f"{d}/o.tsv"])):
+                    r = subprocess.run([sys.executable, f"{R}/scripts/hic_order.py", *base, f"{d}/{tag}.{k}", *opt, *more, *x], capture_output=True, text=True, env=env)
+                    self.assertEqual(r.returncode, 0, r.stderr); o[k] = (open(f"{d}/{tag}.{k}").read(), r.stderr)
+                return o
+            py = go("py", "--noKernel")
+            self.assertNotIn("kernel", py["order"][1])
+            nocc = go("nocc", env=dict(os.environ, PATH="/nonexistent", CC=""))
+            self.assertEqual(nocc["order"][0], py["order"][0]); self.assertIn("order kernel not used (no C compiler", nocc["order"][1])
+            # the round cap (0.3.17): one move per climb here stops climbs, and the log counts them; the default cap stops none
+            cap = go("cap", "--noKernel", "--minRounds", "1", "--roundsPerChain", "0")
+            self.assertIn("climbs stopped by the round cap (max(1, 0 x chains)): kick 1, stage 2 1", cap["order"][1])
+            self.assertNotIn("round cap", py["order"][1])
+            if not order_kernel.compiler(): self.skipTest("no C compiler: only the Python path ran")
+            for tag, x in (("c", ["--kernelDir", f"{d}/k"]), ("tiny", ["--kernelDir", f"{d}/k", "--memoGB", "1e-7"])):
+                self.assertEqual(go(tag, *x), py, tag)
+            self.assertEqual(go("capk", "--kernelDir", f"{d}/k", "--minRounds", "1", "--roundsPerChain", "0"), cap)
+            self.assertEqual(len(glob.glob(f"{d}/k/order_kernel.*.so")), 1)
+            r = run("hic_order.py", *base, f"{d}/x", *opt, "--kernelDir", f"{d}/k", "--memoGB", "1e-7", "--kernelLog", f"{d}/klog")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            K = {l.split("\t")[0]: [int(x) for x in l.split("\t")[3:8]] for l in open(f"{d}/klog")}   # then seconds per phase
+            self.assertEqual(sorted(K), ["g1", "g2"]); self.assertGreater(K["g2"][4], 0)   # the tables were emptied at the bound
+            sys.path.insert(0, f"{R}/scripts"); import hic_order as ho   # knots: increasing, and knot_index inverts knot_sep
+            ks = [ho.knot_sep(k) for k in range(900)]; self.assertEqual(ks, sorted(set(ks))); self.assertEqual(ks[0], -ho.TOFF)
+            for k in range(899):
+                self.assertEqual(ho.knot_index(ks[k] + ho.TOFF)[:2], (k, 0))
+                k2, r_, sh = ho.knot_index(ks[k + 1] + ho.TOFF - 1); self.assertEqual((k2, r_), (k, (1 << sh) - 1)); self.assertEqual(ks[k + 1] - ks[k], 1 << sh)
+    def test_order_kernel_moves(self):
+        # order_kernel.c scores a move by the pair terms it changes, carrying sums from one block size to the next. Against total() of
+        # every candidate order: scan() (the first move over a threshold, and the margin), dbl(), llr() and insert(), over thresholds
+        # that stop the search early, late and never; links, telomeres, low-information chains, a negative gap, two groups in one order.
+        sys.path.insert(0, f"{R}/scripts"); import order_kernel, hic_order as ho, random
+        if not order_kernel.compiler(): self.skipTest("no C compiler")
+        import collections, math
+        fl = lambda o: "-" if o == "+" else "+"; rv = lambda t: [(c, fl(o)) for c, o in reversed(t)]
+        rr = random.Random(11); found = 0
+        with tempfile.TemporaryDirectory() as d:
+            for case, (n, gap) in enumerate([(1, 20000), (2, 20000), (3, -7500), (5, 17500), (6, 20000), (7, -7500)]):
+                cs = [f"c{k}" for k in rr.sample(range(99), n)]; L = {c: rr.randint(1000, 900000) for c in cs}
+                gs = [cs] if case % 2 else [cs[:n // 2], cs[n // 2:]]
+                low = set(rr.sample(cs, n // 3)); A = {(a, b): 1 for g in gs for a in g for b in g if a < b and rr.random() < 0.8}
+                NB = [collections.defaultdict(set), collections.defaultdict(set)]
+                for a, b in A:
+                    for st in (0, 1):
+                        if st or not {a, b} & low: NB[st][a].add(b); NB[st][b].add(a)
+                bonus = {frozenset(((rr.choice(cs), rr.choice("+-")), (rr.choice(cs), rr.choice("+-")))): rr.randint(1, 10 ** 10) for _ in range(6)}
+                tel = {c: rr.choice(["T-", "-T", "TT"]) for c in cs[:2]}
+                xm = ho.TOFF + (1 << 24); kn = ho.knot_index(xm)[0] + 2; rows = {}
+                def row(*k):
+                    if k not in rows: rows[k] = np.array([rr.randint(-10 ** 10, 10 ** 10) for _ in range(kn)], dtype=np.int64)
+                    return rows[k]
+                lib, why = order_kernel.load(f"{d}/{case}"); self.assertIsNotNone(lib, why)   # its own copy: the kernel's state is per library
+                K = order_kernel.Kernel(lib, L, gap, gs, A, NB, low, bonus, tel, 2 * 10 ** 9, row, kn, xm, 10 ** 6)
+                for st in (False, True) * (8 if n > 4 else 1):
+                    o = [(c, rr.choice("+-")) for c in rr.sample(cs, n)]; T = lambda t: K.total(t, st); base = T(o)
+                    for ol in (False, True):
+                        C = []   # the candidates in order, without the swaps' second forms and those that change nothing
+                        for size in range(1, n + 1):
+                            for x in range(n - size + 1):
+                                seg = o[x:x + size]; b = o[:x] + o[x + size:]; al = all(c in low for c, _ in seg)
+                                if ol and not al: continue
+                                for pos in range(len(b) + 1):
+                                    for w in (0, 1):
+                                        if not w and (pos == x or not ol and (0 < x - pos <= size or 0 < pos - x < size)): continue
+                                        C.append((size, x, pos, w, T(b[:pos] + (rv(seg) if w else seg) + b[pos:]), size < n and (st or not al)))
+                        top = max([v[4] for v in C], default=base)
+                        for cur in [1e12, base, (top + base) / 2] + sorted({v[4] - 1e-3 for v in C})[::-1][:15]:
+                            want = next((v[:5] for v in C if v[4] > cur + 1e-6), None) or (None, max([v[4] for v in C if v[5]], default=-math.inf))
+                            self.assertEqual(K.scan(o, cur, st, ol, low), want, (case, st, ol)); found += want[0] is not None
+                    D = [(i, j, k, T(o[:i] + rv(o[i:j]) + rv(o[j:k]) + o[k:])) for i in range(n - 1) for j in range(i + 1, n) for k in range(j + 1, n + 1)]
+                    for cur in [1e12, base] + sorted({v[3] - 1e-3 for v in D})[::-1][:20]:
+                        self.assertEqual(K.dbl(o, cur, st, list(range(n + 1))), next((v for v in D if v[3] > cur + 1e-6), None))
+                    self.assertEqual(K.llr(o, st), [(max([T(b[:q] + [(c, w)] + b[q:]) for q in range(n) if q != m for w in "+-"], default=-math.inf), T(o[:m] + [(c, fl(x))] + o[m + 1:]))
+                                                    for m, (c, x) in enumerate(o) for b in [o[:m] + o[m + 1:]]])
+                    c = o[-1][0]; I = [(p, w, T(o[:-1][:p] + [(c, w)] + o[:-1][p:])) for p in range(n) for w in "+-"]
+                    self.assertEqual(K.insert(o[:-1], c, st), next(v for v in I if v[2] == max(u[2] for u in I)))
+        self.assertGreater(found, 10)
     def test_order_crosscheck(self):
         # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (disagrees: no row, its junctions listed)
         with tempfile.TemporaryDirectory() as d:
