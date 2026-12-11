@@ -39,6 +39,7 @@ def build(d):
     r = subprocess.run([cc, *FLAGS, "-o", tmp, SRC], capture_output=True, text=True)
     if r.returncode:
         os.unlink(tmp); return None, f"{cc} failed: {r.stderr.strip()[:500]}"
+    os.chmod(tmp, 0o755)   # mkstemp made it private; others who share the work directory load it too
     os.replace(tmp, p)
     return p, None
 

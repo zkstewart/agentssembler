@@ -408,9 +408,20 @@ def r_order(w, c, s):
             al.append(f"The order edits in {g} " + " and ".join(why) + ". Check each chain's orientation in the row against order_links.tsv; a lost link is right only when the edit means to break it (D09).")
     u = f"{w}/12_shared/unhonoured.txt"
     if os.path.exists(u): out += ["Reference-free order tests (12_shared/unhonoured.txt):", "```"] + open(u).read().splitlines()[:25] + ["```"]
+    every = sorted(glob.glob(f"{w}/12_shared/by_chrom/c*.log"))
+    logs = [f for f in every if not re.search(r"\.(xcheck|stage3)\.log$", f)]   # the real search's, one per chromosome
+    slow, capped = [], []
+    for f in every:
+        for l in open(f):
+            if l.startswith("# order kernel not used"): slow.append(f"{os.path.basename(f)}: " + l[2:].strip())
+            elif re.match(r"^# \S+: score tables need ", l): slow.append(f"{os.path.basename(f)}: " + l[2:].strip())
+            elif f in logs and re.match(r"^# \S+: climbs stopped by the round cap", l): capped.append(l[2:].split(":")[0])
+    if slow: al.append("The order search ran slowly (same orders, but days on groups of hundreds of chains): " + "; ".join(slow) + ".")
+    if capped: al.append(f"The order search stopped at its round cap in {', '.join(capped)}, before it had settled: the order there may not be the best it can find "
+                         "(hic_order.py --roundsPerChain, D09).")
     # random restarts of the order search, per group (hic_order.py): improved = the first search was a local optimum
     R = []; N = {}
-    for f in sorted(glob.glob(f"{w}/12_shared/by_chrom/c*.log")):
+    for f in logs:
         for l in open(f):
             m = re.match(r"^# (\S+): (\d+) ordered", l)
             if m: N[m.group(1)] = int(m.group(2))
@@ -424,7 +435,7 @@ def r_order(w, c, s):
                           "Read those groups' orientation_llr and position_llr (by_chrom/cN.order.tsv) before trusting junctions with small values (D09).")
     # the search's own line per group (hic_order.py 0.3.18): escapes after the first climb, margin, links and telomeres
     Q = []
-    for f in sorted(glob.glob(f"{w}/12_shared/by_chrom/c*.log")):
+    for f in logs:
         for l in open(f):
             m = re.match(r"^# (\S+): search: escapes improved the first climb by ([-\d.]+) .*?; margin ([-\w.]+) ", l)
             if m: Q.append((m.group(1), float(m.group(2)), m.group(3)))

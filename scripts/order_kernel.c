@@ -224,31 +224,35 @@ static int put(int *pos, int *turn, int m, int a, int b, int f) {   /* [a,b) at 
  * Candidates, in order: every block [x, x + size) by size then x; every place pos for it in the order without it; as it is, then
  * turned. out[0..3] = size, x, pos, reversed; *sout = its score, or with no move the best score of all the candidates
  * that count for the margin (-inf if none): the climb's margin. Not counted: reversing the whole order (the same scaffold),
- * and in stage 1 blocks made only of low-information chains (no pairs there, so their moves can tie; stage 2 places them). low[m] = 1 if order[m] is a low-information chain.
+ * and in stage 1 any order in which the informative chains read the same, either way round: only low-information chains have moved,
+ * which have no pairs there, so such moves tie; stage 2 places them. low[m] = 1 if order[m] is a low-information chain.
  * llr, if given: instead, the best score of each chain moved alone, llr[2x], and turned in place, llr[2x + 1]; nothing is accepted. */
 static int scan(int n, const int *ch, const int *ori, int stage, int only_low, const uint8_t *low, double cur, int *out, double *sout, double *llr) {
     if (set_order(n, ch, ori, stage)) return -2;
     int64_t N2 = (int64_t)n * (n + 1);
     /* sums carried from one block size to the next. Block V moved left over U (block k - j): by (i,j), by (i,k); block U moved right
      * over V (block j - i): by (j,k), by (i,k). _s: for the plain swap, _t: for the block turned. T1, T3: this block's, by i. */
-    int64_t *mem = calloc(8 * N2 + 2 * (int64_t)(n + 1), sizeof *mem);
+    int64_t *mem = calloc(8 * N2 + 3 * (int64_t)(n + 1), sizeof *mem);
     int *np_ = malloc(2 * (int64_t)(n + 1) * sizeof *np_);
     if (!mem || !np_) { free(mem); free(np_); free_order(); return -2; }
     int64_t *Lij_s = mem, *Lij_t = mem + N2, *Lik_s = mem + 2 * N2, *Lik_t = mem + 3 * N2,
             *Rjk_s = mem + 4 * N2, *Rjk_t = mem + 5 * N2, *Rik_s = mem + 6 * N2, *Rik_t = mem + 7 * N2, *T1 = mem + 8 * N2, *T3 = T1 + n + 1;
+    int64_t *NL = T3 + n + 1;   /* informative chains before each position */
+    for (int m = 0; m < n; m++) NL[m + 1] = NL[m] + !low[m];
 #define AT(i, k) ((int64_t)(i) * (n + 1) + (k))
     int found = 0, rc = 0; double best = -INFINITY; int64_t sfound = 0;
-#define TRY(delta, pos_, which_) do { \
+#define TRY(delta, pos_, which_, inmargin) do { \
         int64_t sc_ = SCUR + (delta); double s_ = (double)sc_ / 1e6; \
         if (llr) { double *l_ = llr + 2 * x + ((pos_) == x); if (s_ > *l_) *l_ = s_; } \
         else if (s_ > cur + 1e-6) { out[0] = size; out[1] = x; out[2] = (pos_); out[3] = (which_); *sout = s_; sfound = sc_; found = 1; } \
-        else if (inmargin && s_ > best) best = s_; } while (0)
+        else if (s_ > best && (inmargin)) best = s_; } while (0)
+#define SWAP(i, j, k) (stage || (NL[j] > NL[i] && NL[k] > NL[j]))   /* informative chains change places */
     for (int size = 1; size <= (llr ? 1 : n) && !found && !ERR; size++) {
         for (int x = 0; x + size <= n && !found && !ERR; x++) {
             int alllow = 1; for (int m = x; m < x + size; m++) if (!low[m]) { alllow = 0; break; }
             /* a block passed over here leaves its sums behind, but then so is every block that would extend it */
             if (only_low && !alllow) continue;
-            int inmargin = size < n && (stage || !alllow);   /* not the whole order (the same scaffold), not stage 1's free low-information blocks */
+            int turned = stage ? size < n : NL[x + size] > NL[x] && NL[x + size] - NL[x] < NL[n];   /* some informative chains turn and others do not */
             /* the block is V = [j,k), moved left to i = pos */
             {
                 int j = x, k = x + size;
@@ -277,10 +281,10 @@ static int scan(int n, const int *ch, const int *ori, int stage, int only_low, c
                         s = 0; for (int v = j + 1; v < k; v++) s -= t_vu(v, j, i, k);
                         for (int u = i; u < j; u++) s += t_vu(j, u, i, k);
                         Lik_s[AT(i, k)] += s;
-                        TRY(T1[i] + T3[i] + Lij_s[AT(i, j)] + Lik_s[AT(i, k)] - old + ends(i, j, k, j, k - 1, 0, i, j - 1, 0), i, 0);
+                        TRY(T1[i] + T3[i] + Lij_s[AT(i, j)] + Lik_s[AT(i, k)] - old + ends(i, j, k, j, k - 1, 0, i, j - 1, 0), i, 0, SWAP(i, j, k));
                         if (found) break;
                     }
-                    TRY(T1[i] + T3[i] + Lij_t[AT(i, j)] + Lik_t[AT(i, k)] - old + ends(i, j, k, k - 1, j, 1, i, j - 1, 0), i, 1);
+                    TRY(T1[i] + T3[i] + Lij_t[AT(i, j)] + Lik_t[AT(i, k)] - old + ends(i, j, k, k - 1, j, 1, i, j - 1, 0), i, 1, turned);
                 }
             }
             if (found) break;
@@ -290,7 +294,7 @@ static int scan(int n, const int *ch, const int *ori, int stage, int only_low, c
                 for (int a = 0; a < i; a++) s += t_lm(a, i, i, k);
                 for (int r = k; r < n; r++) s += t_mr(i, r, i, k);
                 Lik_t[AT(i, k)] += s;
-                TRY(Lik_t[AT(i, k)] - rect(0, i, i, k) - rect(i, k, k, n) + ends(i, -1, k, k - 1, i, 1, 0, 0, 0), x, 1);
+                TRY(Lik_t[AT(i, k)] - rect(0, i, i, k) - rect(i, k, k, n) + ends(i, -1, k, k - 1, i, 1, 0, 0, 0), x, 1, turned);
             }
             /* the block is U = [i,j), moved right to pos = k - size */
             {
@@ -314,10 +318,10 @@ static int scan(int n, const int *ch, const int *ori, int stage, int only_low, c
                         s = 0; for (int u = i; u < j - 1; u++) s -= t_vu(j - 1, u, i, k);
                         for (int v = j; v < k; v++) s += t_vu(v, j - 1, i, k);
                         Rik_s[AT(i, k)] += s;
-                        TRY(Rjk_s[AT(j, k)] + Rik_s[AT(i, k)] + lv + vr - old + ends(i, j, k, j, k - 1, 0, i, j - 1, 0), k - size, 0);
+                        TRY(Rjk_s[AT(j, k)] + Rik_s[AT(i, k)] + lv + vr - old + ends(i, j, k, j, k - 1, 0, i, j - 1, 0), k - size, 0, SWAP(i, j, k));
                         if (found) break;
                     }
-                    TRY(Rjk_t[AT(j, k)] + Rik_t[AT(i, k)] + lv + vr - old + ends(i, j, k, j, k - 1, 0, j - 1, i, 1), k - size, 1);
+                    TRY(Rjk_t[AT(j, k)] + Rik_t[AT(i, k)] + lv + vr - old + ends(i, j, k, j, k - 1, 0, j - 1, i, 1), k - size, 1, turned);
                 }
             }
         }
@@ -332,6 +336,7 @@ static int scan(int n, const int *ch, const int *ori, int stage, int only_low, c
     free(mem); free(np_); free_order();
     return rc;
 #undef TRY
+#undef SWAP
 #undef AT
 }
 
