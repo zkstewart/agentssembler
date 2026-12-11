@@ -67,12 +67,17 @@ results and many times slower on groups of a few hundred chains.
 
 Score tables (0.3.21): each chain pair's score in each relative orientation is worked out once at fixed separations (knots: every 2 kb
 to 131 kb, then 64 per doubling) and interpolated between them in integers, about as close to the exact score as the 5 kb bins used before.
-A search then costs one array read per pair term. Before, pair terms were memoised per 5 kb of separation; on HG002's groups of 200
+A pair term then costs one array read. Before, pair terms were memoised per 5 kb of separation; on HG002's groups of 200
 chains that memo never held enough, and recomputing them took most of the time. The tables of one group are freed before the next;
 past --memoGB they are all dropped and refilled when needed, which changes only the time (a lot of it: raise --memoGB for a group of more
 than about 600 chains; 400 need at most 1.7 GB). --kernelLog writes per group: lookups,
 tables filled, tables held, bytes they take, times emptied (the first two and the last count from the start of the run), and the seconds
 spent on greedy insertion, the first climb, the escapes, the --seedFrom climb, restarts and stage 2.
+
+Move scoring (0.3.22): the kernel scores a candidate from the pairs the move changes, with sums carried from each block size to the
+next, so a candidate costs about n pair terms instead of n^2 / 2 (n chains): some 40 times fewer for 100 chains, 150 for 400. Integer
+scores make this exact: the same moves are accepted in the same order, and each accepted move's score is checked against a full sum.
+Greedy insertion, the double reversal and the final LLRs are done the same way.
 
 Usage: hic_order.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv [--endLinks links.tsv] [--decayIn decay.tsv]
        hic_order.py groups.tsv pairs.tsv.gz[,more] chains.fai - --decayOut decay.tsv
@@ -308,7 +313,8 @@ def main():
         import order_kernel
         lib, why = order_kernel.load(a.kernelDir)
         if lib:
-            try: K = order_kernel.Kernel(lib, L, a.gap, [gr[g] for g in sorted(gr)], A, NB, lowinfo, bonus_q, tel, tel_q, pair_row, KN, XMAX, cache_max)
+            try: K = order_kernel.Kernel(lib, L, a.gap, [gr[g] for g in sorted(gr)], A, NB, lowinfo, bonus_q, tel, tel_q,
+                                         lambda *k: cache[k] if k in cache else pair_row(*k), KN, XMAX, cache_max)
             except (ValueError, KeyError, MemoryError) as e: why = f"setup: {e}"
         if K:
             keep = stage2[0]
@@ -318,7 +324,8 @@ def main():
                 for st_ in (False, True):
                     stage2[0] = st_
                     for o_ in ([], t_[:1], t_, t_[::-1]):
-                        if K.total(o_, st_) != total_py(o_): why = f"self-check failed on {g}"; K = None; break
+                        t1_ = total_py(o_)   # first: the kernel then takes this check's tables from the cache
+                        if K.total(o_, st_) != t1_: why = f"self-check failed on {g}"; K = None; break
                     if not K: break
                 if not K: break
             stage2[0] = keep; cache.clear()   # the check's tables: the kernel has its own copies
@@ -491,6 +498,8 @@ def main():
             order = [ x for x in seed if x[0] in use ]; have = { c for c, _ in order }
             for c in use:
                 if c in have: continue
+                if K:   # the loops below, in C
+                    pos, o, _ = K.insert(order, c, stage2[0]); order = order[:pos] + [(c, o)] + order[pos:]; continue
                 best = None
                 for pos in range(len(order) + 1):
                     for o in "+-":
@@ -864,14 +873,16 @@ def main():
     out.write("#group\trank\tchain\torientation\tlength\tlinks\torientation_llr\tposition_llr\tend_link\n")
     stage2[0] = True
     for g in sorted(res):
-        if K: K.drop()
+        if K and len(res) > 1: K.drop()   # one group: its tables from the search still serve
         order = final[g]; rest = res[g]["rest"]; cs = res[g]["cs"]; cur = total(order); n = len(order)
+        alt = K.llr(order, stage2[0]) if K else None
         for r, (c, o) in enumerate(order):
-            flip = order[:r] + [(c, "-" if o == "+" else "+")] + order[r + 1:]
-            ollr = cur - total(flip)
-            base_ = order[:r] + order[r + 1:]
-            pl = [ total(base_[:q] + [(c, o2)] + base_[q:]) for q in range(n) if q != r for o2 in "+-" ]
-            pllr = cur - max(pl) if pl else float("inf")
+            if alt: pbest, fscore = alt[r]
+            else:
+                fscore = total(order[:r] + [(c, "-" if o == "+" else "+")] + order[r + 1:])
+                base_ = order[:r] + order[r + 1:]
+                pbest = max((total(base_[:q] + [(c, o2)] + base_[q:]) for q in range(n) if q != r for o2 in "+-"), default=float("-inf"))
+            ollr = cur - fscore; pllr = cur - pbest
             el = "."
             if r:
                 pc_, po = order[r - 1]

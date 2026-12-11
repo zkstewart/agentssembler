@@ -1584,6 +1584,56 @@ class T(unittest.TestCase):
             for k in range(899):
                 self.assertEqual(ho.knot_index(ks[k] + ho.TOFF)[:2], (k, 0))
                 k2, r_, sh = ho.knot_index(ks[k + 1] + ho.TOFF - 1); self.assertEqual((k2, r_), (k, (1 << sh) - 1)); self.assertEqual(ks[k + 1] - ks[k], 1 << sh)
+    def test_order_kernel_moves(self):
+        # order_kernel.c scores a move by the pair terms it changes, carrying sums from one block size to the next. Against total() of
+        # every candidate order: scan() (the first move over a threshold, and the margin), dbl(), llr() and insert(), over thresholds
+        # that stop the search early, late and never; links, telomeres, low-information chains, a negative gap, two groups in one order.
+        sys.path.insert(0, f"{R}/scripts"); import order_kernel, hic_order as ho, random
+        if not order_kernel.compiler(): self.skipTest("no C compiler")
+        import collections, math
+        fl = lambda o: "-" if o == "+" else "+"; rv = lambda t: [(c, fl(o)) for c, o in reversed(t)]
+        rr = random.Random(11); found = 0
+        with tempfile.TemporaryDirectory() as d:
+            for case, (n, gap) in enumerate([(1, 20000), (2, 20000), (3, -7500), (5, 17500), (6, 20000), (7, -7500)]):
+                cs = [f"c{k}" for k in rr.sample(range(99), n)]; L = {c: rr.randint(1000, 900000) for c in cs}
+                gs = [cs] if case % 2 else [cs[:n // 2], cs[n // 2:]]
+                low = set(rr.sample(cs, n // 3)); A = {(a, b): 1 for g in gs for a in g for b in g if a < b and rr.random() < 0.8}
+                NB = [collections.defaultdict(set), collections.defaultdict(set)]
+                for a, b in A:
+                    for st in (0, 1):
+                        if st or not {a, b} & low: NB[st][a].add(b); NB[st][b].add(a)
+                bonus = {frozenset(((rr.choice(cs), rr.choice("+-")), (rr.choice(cs), rr.choice("+-")))): rr.randint(1, 10 ** 10) for _ in range(6)}
+                tel = {c: rr.choice(["T-", "-T", "TT"]) for c in cs[:2]}
+                xm = ho.TOFF + (1 << 24); kn = ho.knot_index(xm)[0] + 2; rows = {}
+                def row(*k):
+                    if k not in rows: rows[k] = np.array([rr.randint(-10 ** 10, 10 ** 10) for _ in range(kn)], dtype=np.int64)
+                    return rows[k]
+                lib, why = order_kernel.load(f"{d}/{case}"); self.assertIsNotNone(lib, why)   # its own copy: the kernel's state is per library
+                K = order_kernel.Kernel(lib, L, gap, gs, A, NB, low, bonus, tel, 2 * 10 ** 9, row, kn, xm, 10 ** 6)
+                for st in (False, True) * (8 if n > 4 else 1):
+                    o = [(c, rr.choice("+-")) for c in rr.sample(cs, n)]; T = lambda t: K.total(t, st); base = T(o)
+                    for ol in (False, True):
+                        C = []   # the candidates in order, without the swaps' second forms and those that change nothing
+                        for size in range(1, n + 1):
+                            for x in range(n - size + 1):
+                                seg = o[x:x + size]; b = o[:x] + o[x + size:]; al = all(c in low for c, _ in seg)
+                                if ol and not al: continue
+                                for pos in range(len(b) + 1):
+                                    for w in (0, 1):
+                                        if not w and (pos == x or not ol and (0 < x - pos <= size or 0 < pos - x < size)): continue
+                                        C.append((size, x, pos, w, T(b[:pos] + (rv(seg) if w else seg) + b[pos:]), size < n and (st or not al)))
+                        top = max([v[4] for v in C], default=base)
+                        for cur in [1e12, base, (top + base) / 2] + sorted({v[4] - 1e-3 for v in C})[::-1][:15]:
+                            want = next((v[:5] for v in C if v[4] > cur + 1e-6), None) or (None, max([v[4] for v in C if v[5]], default=-math.inf))
+                            self.assertEqual(K.scan(o, cur, st, ol, low), want, (case, st, ol)); found += want[0] is not None
+                    D = [(i, j, k, T(o[:i] + rv(o[i:j]) + rv(o[j:k]) + o[k:])) for i in range(n - 1) for j in range(i + 1, n) for k in range(j + 1, n + 1)]
+                    for cur in [1e12, base] + sorted({v[3] - 1e-3 for v in D})[::-1][:20]:
+                        self.assertEqual(K.dbl(o, cur, st, list(range(n + 1))), next((v for v in D if v[3] > cur + 1e-6), None))
+                    self.assertEqual(K.llr(o, st), [(max([T(b[:q] + [(c, w)] + b[q:]) for q in range(n) if q != m for w in "+-"], default=-math.inf), T(o[:m] + [(c, fl(x))] + o[m + 1:]))
+                                                    for m, (c, x) in enumerate(o) for b in [o[:m] + o[m + 1:]]])
+                    c = o[-1][0]; I = [(p, w, T(o[:-1][:p] + [(c, w)] + o[:-1][p:])) for p in range(n) for w in "+-"]
+                    self.assertEqual(K.insert(o[:-1], c, st), next(v for v in I if v[2] == max(u[2] for u in I)))
+        self.assertGreater(found, 10)
     def test_order_crosscheck(self):
         # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (disagrees: no row, its junctions listed)
         with tempfile.TemporaryDirectory() as d:

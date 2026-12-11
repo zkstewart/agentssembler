@@ -13,6 +13,7 @@ SRC = os.path.join(HERE, "order_kernel.c")
 # -ffp-contract=off: no fused multiply-add, so every double operation rounds as Python's does; -fno-fast-math: no reassociation
 FLAGS = ["-O2", "-ffp-contract=off", "-fno-fast-math", "-shared", "-fPIC"]
 ABI = 5   # must equal OK_ABI in order_kernel.c
+ERRS = {-3: "a bug: a move's score is not the total of the order it gives; --noKernel avoids the kernel"}
 
 
 def compiler():
@@ -125,6 +126,10 @@ class Kernel:
         lib.ok_scan.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.c_int, vp, c_.c_double, c_.POINTER(c_.c_int), c_.POINTER(c_.c_double)]
         lib.ok_dbl.restype = c_.c_int
         lib.ok_dbl.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.c_int, vp, c_.c_double, c_.POINTER(c_.c_int), c_.POINTER(c_.c_double)]
+        lib.ok_llr.restype = c_.c_int
+        lib.ok_llr.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.POINTER(c_.c_double)]
+        lib.ok_insert.restype = c_.c_int
+        lib.ok_insert.argtypes = [c_.c_int, vp, vp, c_.c_int, c_.POINTER(c_.c_int), c_.POINTER(c_.c_double)]
         lib.ok_drop.restype = None; lib.ok_stats.restype = None
         lib.ok_stats.argtypes = [c_.POINTER(c_.c_uint64)]
         gn_ = np.array(gn or [0], dtype=np.int32); goff_ = np.array(goff or [0], dtype=np.int64)
@@ -151,8 +156,22 @@ class Kernel:
         low = (ctypes.c_uint8 * max(n, 1))(*[c in lowinfo for c, _ in order])
         out = (ctypes.c_int * 4)(); so = ctypes.c_double()
         r = self.lib.ok_scan(n, ch, ori, 1 if stage2 else 0, 1 if only_low else 0, low, cur, out, ctypes.byref(so))
-        if r < 0: sys.exit(f"order_kernel: scan error {r} (memory)")
+        if r < 0: sys.exit(f"order_kernel: scan error {r} ({ERRS.get(r, 'memory')})")
         return (out[0], out[1], out[2], out[3], so.value) if r == 1 else (None, so.value)
+
+    def llr(self, order, stage2):
+        """per chain: (the best score with it moved anywhere else, either way round, -inf if nowhere; the score with it turned in place)"""
+        n, ch, ori = self._arrays(order); o = (ctypes.c_double * max(2 * n, 1))()
+        r = self.lib.ok_llr(n, ch, ori, 1 if stage2 else 0, o)
+        if r < 0: sys.exit(f"order_kernel: LLR error {r} ({ERRS.get(r, 'memory')})")
+        return [(o[2 * x], o[2 * x + 1]) for x in range(n)]
+
+    def insert(self, order, c, stage2):
+        """chain c at the best place in the order, the first of ties (by place, then + before -): (place, orientation, score)"""
+        n, ch, ori = self._arrays(order + [(c, "+")]); out = (ctypes.c_int * 2)(); so = ctypes.c_double()
+        r = self.lib.ok_insert(n, ch, ori, 1 if stage2 else 0, out, ctypes.byref(so))
+        if r < 0: sys.exit(f"order_kernel: insertion error {r} ({ERRS.get(r, 'memory')})")
+        return out[0], "+-"[out[1]], so.value
 
     def dbl(self, order, cur, stage2, bounds):
         """the first double in-place reversal at these bounds that scores above cur + 1e-6, as (i, j, k, score), or None"""
@@ -160,7 +179,7 @@ class Kernel:
         b = (ctypes.c_int * max(len(bounds), 1))(*bounds)
         out = (ctypes.c_int * 3)(); so = ctypes.c_double()
         r = self.lib.ok_dbl(n, ch, ori, 1 if stage2 else 0, len(bounds), b, cur, out, ctypes.byref(so))
-        if r < 0: sys.exit(f"order_kernel: double reversal error {r} (memory)")
+        if r < 0: sys.exit(f"order_kernel: double reversal error {r} ({ERRS.get(r, 'memory')})")
         return (out[0], out[1], out[2], so.value) if r == 1 else None
 
     def drop(self):
