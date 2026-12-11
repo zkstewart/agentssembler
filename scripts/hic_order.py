@@ -68,16 +68,17 @@ results and many times slower on groups of a few hundred chains.
 Score tables (0.3.21): each chain pair's score in each relative orientation is worked out once at fixed separations (knots: every 2 kb
 to 131 kb, then 64 per doubling) and interpolated between them in integers, about as close to the exact score as the 5 kb bins used before.
 A pair term then costs one array read. Before, pair terms were memoised per 5 kb of separation; on HG002's groups of 200
-chains that memo never held enough, and recomputing them took most of the time. The tables of one group are freed before the next;
-past --memoGB they are all dropped and refilled when needed, which changes only the time (a lot of it: raise --memoGB for a group of more
-than about 600 chains; 400 need at most 1.7 GB). --kernelLog writes per group: lookups,
+chains that memo never held enough, and recomputing them took most of the time. Other groups' tables are freed before a group
+once they hold a quarter of --memoGB. Past --memoGB all are dropped and refilled when needed, which changes only the time, but a lot of
+it; the log warns of a group that will need more. 400 chains on a 200 Mb chromosome need up to 1.9 GB, and about 580 reach the default. --kernelLog writes per group: lookups,
 tables filled, tables held, bytes they take, times emptied (the first two and the last count from the start of the run), and the seconds
 spent on greedy insertion, the first climb, the escapes, the --seedFrom climb, restarts and stage 2.
 
 Move scoring (0.3.22): the kernel scores a candidate from the pairs the move changes, with sums carried from each block size to the
 next, so a candidate costs about n pair terms instead of n^2 / 2 (n chains): some 40 times fewer for 100 chains, 150 for 400. Integer
 scores make this exact: the same moves are accepted in the same order, and each accepted move's score is checked against a full sum.
-Greedy insertion, the double reversal and the final LLRs are done the same way.
+Greedy insertion, the double reversal and the final LLRs are done the same way. A climb that reaches an order already confirmed
+as one no block move improves stops there (0.3.23).
 
 Usage: hic_order.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv [--endLinks links.tsv] [--decayIn decay.tsv]
        hic_order.py groups.tsv pairs.tsv.gz[,more] chains.fai - --decayOut decay.tsv
@@ -184,6 +185,14 @@ def main():
     p.add_argument("--homMaxDist", type=int, default=1000000, help="two run ends support a junction when they lift this close in one homolog run")
     a = p.parse_args()
     if a.minRounds < 1 or a.roundsPerChain < 0 or a.kicks < 0: p.error("--minRounds must be at least 1, --roundsPerChain and --kicks at least 0")
+    # outputs are written beside their names and renamed at the end, so a run that is killed leaves none: stage 09 takes a file that
+    # is there as complete
+    parts = []
+    def whole(p):
+        if os.path.exists(p) and not os.path.isfile(p): return open(p, "w")   # /dev/stdout, a pipe
+        parts.append(p); return open(p + ".part", "w")
+    def finish():
+        for p in reversed(parts): os.replace(p + ".part", p)   # the order last
     L = { l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai) }
     gr = collections.defaultdict(list); of = {}
     for l in open(a.groups):
@@ -258,17 +267,24 @@ def main():
     Q = 1e6
     def q(v): return int(round(v * Q))
     bonus_q = { k: q(v) for k, v in bonus.items() }; tel_q = q(a.telBonus)
-    span = max([sum(L[c] + a.gap for c in cs if c in L) for cs in gr.values()] or [0])
-    XMAX = TOFF + max(2 * span, 1 << 20)   # separations past it (only --scoreOrders orders with other groups' chains) count as this far
-    KN = knot_index(XMAX)[0] + 2; knots = np.array([knot_sep(k) for k in range(KN)], dtype=float)
+    span = max([sum(L[c] + max(a.gap, 0) for c in cs if c in L) for cs in gr.values()] or [0])
+    XMAX = TOFF + max(span * (2 if a.scoreOrders else 1), 1 << 20)   # separations past it (only --scoreOrders orders with other groups' chains) count as this far
+    KN = knot_index(XMAX)[0] + 2; KLO = knot_index(a.gap + TOFF)[0] if a.gap >= 0 else 0   # no chains are closer than the gap
+    knots = np.array([knot_sep(k) for k in range(KLO, KN)], dtype=float)
     def pair_row(i, oi, j, oj):
-        '''chain i before chain j (i < j) in the scaffold, orientations oi/oj: the score at every knot, as integers in millionths'''
+        '''chain i before chain j (i < j) in the scaffold, orientations oi/oj: the score at every knot, as integers in millionths (0 at
+        those below KLO, which are never read)'''
         arr = A[(i, j)]; xi, xj = arr[:, 0], arr[:, 1]
         di = L[i] - xi if oi == "+" else xi     # distance from the read to i's end that faces j
         dj = xj if oj == "+" else L[j] - xj     # distance from j's end that faces i to the read
-        d = di + dj; s = np.zeros(KN)
-        for m in range(0, len(d), 500): s += logp(d[m:m + 500, None] + knots).sum(axis=0)
-        return np.rint(W[(i, j)] * s * Q).astype(np.int64)
+        d = di + dj; s = np.zeros(KN - KLO)
+        for m in range(0, len(d), 500):
+            block = d[m:m + 500]; part = 0.0   # 64 pairs at a time stay in the processor's cache; added row by row, as one sum would be
+            for q_ in range(0, len(block), 64):
+                v = logp(block[q_:q_ + 64, None] + knots); v[0] += part; part = v.sum(axis=0)
+            s += part
+        t = np.zeros(KN, dtype=np.int64); t[KLO:] = np.rint(W[(i, j)] * s * Q).astype(np.int64)
+        return t
     cache = {}; cache_max = max(1, int(a.memoGB * 1e9 / (8 * KN)))
     def ps(i, oi, j, oj, between):
         '''i before j, `between` bp between them: an integer, in millionths. Only for pairs in NB, below'''
@@ -331,11 +347,18 @@ def main():
             stage2[0] = keep; cache.clear()   # the check's tables: the kernel has its own copies
         if not K: print(f"# order kernel not used ({why}): scoring in Python, same results, slower", file=sys.stderr)
     total = (lambda order: K.total(order, stage2[0])) if K else total_py
+    def fresh():
+        '''before a group: drop other groups' score tables, once they hold a quarter of --memoGB (below that, keep them to use again)'''
+        if K and K.stats()[3] > a.memoGB * 1e9 / 4: K.drop()
+    npairs = collections.Counter(of[i] for i, _ in A)
+    for g in sorted(npairs):   # at least this group's tables would be dropped and refilled again and again
+        need = 4 * npairs[g] * 8 * KN
+        if need > a.memoGB * 1e9: print(f"# {g}: score tables need up to {need / 1e9:.1f} GB, more than --memoGB {a.memoGB:g}: this group will be slow", file=sys.stderr, flush=True)
     def links_to(c, cs):
         return sum(P_len.get((c, x) if c < x else (x, c), 0) for x in cs if x != c)
     if a.scoreOrders:
         fl_ = {"+": "-", "-": "+"}
-        with open(a.out, "w") as o:
+        with whole(a.out) as o:
             o.write("#name\tgroup\tchains\tobjective\tpriors\thic_all_pairs\n")
             for l in open(a.scoreOrders):
                 if l[0] == "#" or not l.strip(): continue
@@ -344,7 +367,7 @@ def main():
                 pri = sum(bonus.get(frozenset(((i, oi), (j, fl_[oj]))), 0.0) for (i, oi), (j, oj) in zip(order, order[1:])) + tel_score(order)
                 stage2[0] = False; t1 = total(order); stage2[0] = True; t2 = total(order); stage2[0] = False
                 o.write(f"{name}\t{g}\t{len(order)}\t{t1:.1f}\t{pri:.1f}\t{t2 - pri:.1f}\n")
-        return
+        finish(); return
     res = {}; OI = collections.defaultdict(list); OR = collections.defaultdict(list); SO = collections.defaultdict(list); SF = collections.defaultdict(list)
     for f, D_ in ((a.seedOrder, SO), (a.seedFrom, SF)):
         if not f: continue
@@ -365,15 +388,23 @@ def main():
         linked = { e[0] for k in bonus for e in k }
         use = cs if len(cs) == 1 else [ c for c in cs if (L[c] >= a.minLen and links_to(c, cs) >= a.minPairs) or c in linked or "T" in tel.get(c, "") ]
         rest = [ c for c in cs if c not in use ]
-        capped = collections.Counter()
+        capped = collections.Counter(); settled = {}   # orders a climb has confirmed no block move improves -> their margin
         def climb(order, only_low=False, kind="greedy", movable=None):
             """block moves to convergence: (score, order, rounds, margin), margin = how much the best candidate of the last
             round (which found no move) scores below the order: the order's lead over every single block move, nan if capped"""
             cur = total(order); improved = True; rounds = 0; best = -math.inf
             n = len(order)
+            def counts(t):
+                # for the margin: not the same scaffold; in stage 1, not one whose informative chains read the same either way round
+                # (only low-information chains, which have no pairs there, have moved; stage 2 places them). As ok_scan.
+                if stage2[0]: return t != rv(order)
+                key = [x for x in order if x[0] not in lowinfo]; kt = [x for x in t if x[0] not in lowinfo]
+                return kt != key and kt != rv(key)
             cap = max(a.minRounds, a.roundsPerChain * (n if movable is None else movable))   # stage 2: its low-information chains
             while improved and rounds < cap:
                 improved = False; rounds += 1; best = -math.inf
+                at = (tuple(order), stage2[0], only_low)
+                if at in settled: return cur, order, rounds, settled[at]   # a kick that climbed back, say: no need to scan it again
                 if K:   # one round of the loops below, in C
                     mv = K.scan(order, cur, stage2[0], only_low, lowinfo)
                     if mv[0] is None: best = mv[1]
@@ -388,7 +419,6 @@ def main():
                         seg = order[x:x + size]; base = order[:x] + order[x + size:]
                         alllow = all(c in lowinfo for c, _ in seg)
                         if only_low and not alllow: continue
-                        inmargin = size < n and (stage2[0] or not alllow)   # as ok_scan: not the same scaffold, not stage 1's free low blocks
                         rev = [ (c, "-" if o == "+" else "+") for c, o in reversed(seg) ]
                         for pos in range(len(base) + 1):
                             for sg in (seg, rev):
@@ -396,10 +426,11 @@ def main():
                                 if t == order: continue
                                 s = total(t)
                                 if s > cur + 1e-6: cur, order, improved = s, t, True; break
-                                if inmargin and s > best: best = s
+                                if s > best and counts(t): best = s
                             if improved: break
                         if improved: break
                     if improved: break
+            if not improved: settled[at] = cur - best
             if improved: capped[kind] += 1   # reached the cap without a confirming round that found no move
             return cur, order, rounds, (math.nan if improved else cur - best)
         # Escapes (0.3.18), tried once a climb has converged, each followed by a new climb: moves the block-move neighbourhood
@@ -478,7 +509,7 @@ def main():
                     if t and t != order and t not in out: out.append(t)
             return out
         def polish(cur, order, margin, esc):
-            """escapes after convergence until none improves: the double reversal and telomere moves first, then climbs from
+            """escapes after convergence until none improves: telomere moves and the double reversal first, then climbs from
             the --kicks best-scoring link kicks"""
             while True:
                 while True:
@@ -507,7 +538,7 @@ def main():
                         if best is None or s > best[0]: best = (s, t)
                 order = best[1]
             return order
-        if K: K.drop()   # the last group's score tables
+        fresh()
         tm = [time.monotonic()]   # --kernelLog: seconds per phase
         order = start(SO.get(g, []))   # --seedOrder: the first climb starts there; without it, greedy insertion
         tm.append(time.monotonic())
@@ -594,7 +625,10 @@ def main():
             llr.append((ol, cur - best))
         return llr
     RU = {g: split_runs(res[g]["order"]) for g in res}
-    LL = {g: run_llrs(RU[g]) for g in res}
+    LL = {}
+    for g in res:
+        if len(res) > 1: fresh()
+        LL[g] = run_llrs(RU[g])
     blind = {g: [min(x) < a.blindLLR for x in LL[g]] for g in res}
 
     # Stage 3 (--alleleBlocks). Where Hi-C cannot see a junction between runs, or the runs themselves, the homologs' graph-joined sequence
@@ -869,11 +903,11 @@ def main():
     for m in alarms: print(m, file=sys.stderr)
     for g, n in sorted(nvis.items()): print(f"# {g}: {n} homolog-supported candidate orders would move a run Hi-C can see (>= --maxInformative); not proposed", file=sys.stderr)
 
-    out = open(a.out, "w")
+    out = whole(a.out)
     out.write("#group\trank\tchain\torientation\tlength\tlinks\torientation_llr\tposition_llr\tend_link\n")
     stage2[0] = True
     for g in sorted(res):
-        if K and len(res) > 1: K.drop()   # one group: its tables from the search still serve
+        if len(res) > 1: fresh()
         order = final[g]; rest = res[g]["rest"]; cs = res[g]["cs"]; cur = total(order); n = len(order)
         alt = K.llr(order, stage2[0]) if K else None
         for r, (c, o) in enumerate(order):
@@ -893,7 +927,7 @@ def main():
     stage2[0] = False
     out.close()
     if a.runsOut:
-        with open(a.runsOut, "w") as o:
+        with whole(a.runsOut) as o:
             o.write("#group\trun\tfirst\tlast\tchains\tbp\thic_orientation_llr\thic_position_llr\thic_blind\tmoved\n")
             for g in sorted(res):
                 for k, r in enumerate(RU[g]):
@@ -908,7 +942,7 @@ def main():
         return (f"{g}\t{which}\t{le[0]}{le[1]}\t{ri[0]}{flip1(ri[1])}\t{set_by}\t{j['self_L']}\t{j['self_R']}\t{j['cross']}\t{j['e90']:.1f}\t"
                 f"{j['e50']:.1f}\t{'yes' if j['blind'] else 'no'}\t{'yes' if j['confirmed'] else 'no'}\t{s}\t{c}\n")
     if a.junctionsOut:
-        with open(a.junctionsOut, "w") as o:
+        with whole(a.junctionsOut) as o:
             o.write("#group\torder\tleft_end\tright_end\tset_by\tself_L\tself_R\tcross\texp_q90\texp_q50\tblind\thic_confirmed\thomolog_agree\thomolog_contradict\n")
             for g in sorted(res):
                 arr0 = [(k, False) for k in range(len(RU[g]))]
@@ -924,7 +958,7 @@ def main():
         why = "homolog" if s else ("Hi-C" if j["confirmed"] else "no-lift run")
         return f"{le[0]}{le[1]}|{ri[0]}{flip1(ri[1])}:{why},support={s},cross={j['cross']}"
     if a.proposalsOut:
-        with open(a.proposalsOut, "w") as o:
+        with whole(a.proposalsOut) as o:
             o.write("#group\tapplied\tmoved_runs\thomolog_support_before\thomolog_support_after\tcreated_junctions\torder_before\torder_after\tchains_after\n")
             for g in sorted(PROP):
                 Pg = PROP[g]; R = RU[g]
@@ -932,6 +966,7 @@ def main():
                 o.write(f"{g}\t{'yes' if a.applyHomolog else 'no'}\t{','.join(str(k+1) for k in sorted(Pg['moved']))}\t{Pg['h'][0][0]}\t{Pg['h'][1][0]}\t"
                         + ";".join(cj(g, x, y) for x, y in Pg["created"]) + f"\t{fmt(Pg['from'])}\t{fmt(Pg['to'])}\t"
                         + ",".join(f"{c}{o_}" for k, f in Pg["to"] for c, o_ in (flipr(R[k]) if f else R[k])) + "\n")
+    finish()
 
 
 if __name__ == "__main__":

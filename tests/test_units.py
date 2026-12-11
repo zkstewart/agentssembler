@@ -1572,7 +1572,11 @@ class T(unittest.TestCase):
             self.assertNotIn("round cap", py["order"][1])
             if not order_kernel.compiler(): self.skipTest("no C compiler: only the Python path ran")
             for tag, x in (("c", ["--kernelDir", f"{d}/k"]), ("tiny", ["--kernelDir", f"{d}/k", "--memoGB", "1e-7"])):
-                self.assertEqual(go(tag, *x), py, tag)
+                o = go(tag, *x); warn = {k: [l for l in v[1].splitlines() if "score tables need" in l] for k, v in o.items()}
+                self.assertEqual({k: (v[0], "".join(l + "\n" for l in v[1].splitlines() if l not in warn[k])) for k, v in o.items()}, py, tag)
+                self.assertEqual([len(w) for w in warn.values()], [2, 2] if tag == "tiny" else [0, 0])   # one per group that outgrows the bound
+            self.assertEqual(os.stat(glob.glob(f"{d}/k/order_kernel.*.so")[0]).st_mode & 0o777, 0o755)
+            self.assertEqual(glob.glob(f"{d}/*.part"), [])
             self.assertEqual(go("capk", "--kernelDir", f"{d}/k", "--minRounds", "1", "--roundsPerChain", "0"), cap)
             self.assertEqual(len(glob.glob(f"{d}/k/order_kernel.*.so")), 1)
             r = run("hic_order.py", *base, f"{d}/x", *opt, "--kernelDir", f"{d}/k", "--memoGB", "1e-7", "--kernelLog", f"{d}/klog")
@@ -1613,18 +1617,21 @@ class T(unittest.TestCase):
                 for st in (False, True) * (8 if n > 4 else 1):
                     o = [(c, rr.choice("+-")) for c in rr.sample(cs, n)]; T = lambda t: K.total(t, st); base = T(o)
                     for ol in (False, True):
-                        C = []   # the candidates in order, without the swaps' second forms and those that change nothing
+                        C = []; M = [-math.inf]   # the candidates in order, without the swaps' second forms and those that change nothing; scores for the margin
+                        inf_ = lambda t: [v for v in t if st or v[0] not in low]   # what must change, beyond reading the other way round, to count
                         for size in range(1, n + 1):
                             for x in range(n - size + 1):
                                 seg = o[x:x + size]; b = o[:x] + o[x + size:]; al = all(c in low for c, _ in seg)
                                 if ol and not al: continue
                                 for pos in range(len(b) + 1):
                                     for w in (0, 1):
+                                        t = b[:pos] + (rv(seg) if w else seg) + b[pos:]
+                                        if t != o and inf_(t) not in (inf_(o), rv(inf_(o))): M.append(T(t))
                                         if not w and (pos == x or not ol and (0 < x - pos <= size or 0 < pos - x < size)): continue
-                                        C.append((size, x, pos, w, T(b[:pos] + (rv(seg) if w else seg) + b[pos:]), size < n and (st or not al)))
+                                        C.append((size, x, pos, w, T(t)))
                         top = max([v[4] for v in C], default=base)
                         for cur in [1e12, base, (top + base) / 2] + sorted({v[4] - 1e-3 for v in C})[::-1][:15]:
-                            want = next((v[:5] for v in C if v[4] > cur + 1e-6), None) or (None, max([v[4] for v in C if v[5]], default=-math.inf))
+                            want = next((v[:5] for v in C if v[4] > cur + 1e-6), None) or (None, max(M))
                             self.assertEqual(K.scan(o, cur, st, ol, low), want, (case, st, ol)); found += want[0] is not None
                     D = [(i, j, k, T(o[:i] + rv(o[i:j]) + rv(o[j:k]) + o[k:])) for i in range(n - 1) for j in range(i + 1, n) for k in range(j + 1, n + 1)]
                     for cur in [1e12, base] + sorted({v[3] - 1e-3 for v in D})[::-1][:20]:
@@ -1634,6 +1641,35 @@ class T(unittest.TestCase):
                     c = o[-1][0]; I = [(p, w, T(o[:-1][:p] + [(c, w)] + o[:-1][p:])) for p in range(n) for w in "+-"]
                     self.assertEqual(K.insert(o[:-1], c, st), next(v for v in I if v[2] == max(u[2] for u in I)))
         self.assertGreater(found, 10)
+    def test_order_killed_run_leaves_no_order(self):
+        # stage 09 takes an order file that is there as complete, so a run stopped while writing must leave only NAME.part
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g", "w").write("#h\na\t900000\tg1\nb\t900000\tg1\n"); open(f"{d}/f", "w").write("a\t900000\nb\t900000\n")
+            with gzip.open(f"{d}/p.gz", "wt") as o:
+                for k in range(200): o.write(f"a\t{800000 + k * 400}\tb\t{k * 300}\na\t{k * 1000}\ta\t{k * 1000 + 5000}\n")
+            code = ("import sys, os; sys.path.insert(0, sys.argv.pop(1)); import hic_order as h\n"
+                    "os.replace = lambda *x: os._exit(9)\nh.main()")
+            r = subprocess.run([sys.executable, "-c", code, f"{R}/scripts", f"{d}/g", f"{d}/p.gz", f"{d}/f", f"{d}/o", "--noKernel"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 9, r.stderr); self.assertFalse(os.path.exists(f"{d}/o")); self.assertIn("a", open(f"{d}/o.part").read())
+            r = run("hic_order.py", f"{d}/g", f"{d}/p.gz", f"{d}/f", f"{d}/o", "--noKernel"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(len(open(f"{d}/o").readlines()), 3); self.assertFalse(os.path.exists(f"{d}/o.part"))
+    def test_order_report(self):
+        # the 09 report reads the real search's logs only, not the cross-check's or stage 3's; slow and capped searches raise alarms
+        sys.path.insert(0, R); from agentssembler import report
+        line = lambda g, m: (f"# {g}: search: escapes improved the first climb by 5.0 (telomere 0, double reversal 1, link kick 0 of 2 tried); margin {m} "
+                             "(the best single block move scores this much lower); links honoured 1 of 1; telomeric ends facing out 0, telomeric chains 0\n")
+        with tempfile.TemporaryDirectory() as d:
+            b = f"{d}/12_shared/by_chrom"; os.makedirs(b)
+            open(f"{b}/c0.log", "w").write(line("g1", "0.0") + line("g2", "3.5")); open(f"{b}/c0.xcheck.log", "w").write(line("g1", "0.0") + line("g2", "0.0"))
+            open(f"{b}/c0.stage3.log", "w").write("# g1: 3 ordered, 0 not ordered, iterations 0\n")
+            out, al = report.r_order(d, {}, {})[:2]; s = [x for x in out if x.startswith("Order search")]
+            self.assertEqual(len(s), 1); self.assertIn("2 groups; escapes improved the first climb in 2: g1 (+5), g2 (+5)", s[0]); self.assertIn("(margin 0): 1 (g1)", s[0])
+            self.assertFalse([x for x in al if "order search" in x.lower()])
+            open(f"{b}/c0.xcheck.log", "a").write("# order kernel not used (no C compiler): scoring in Python, same results, slower\n")
+            open(f"{b}/c0.log", "a").write("# g2: climbs stopped by the round cap (max(200, 10 x chains)): greedy 1\n# g1: score tables need up to 5.0 GB, more than --memoGB 4: this group will be slow\n")
+            al = report.r_order(d, {}, {})[1]
+            self.assertTrue(any("c0.xcheck.log: order kernel not used" in x and "c0.log: g1: score tables need" in x for x in al), al)
+            self.assertTrue(any("round cap in g2," in x for x in al), al)
     def test_order_crosscheck(self):
         # g1: the cross-check order scores higher under the real objective (better: an edit row); g2: lower (disagrees: no row, its junctions listed)
         with tempfile.TemporaryDirectory() as d:
