@@ -1140,7 +1140,7 @@ class T(unittest.TestCase):
                 for c in U:
                     for i in range(30):
                         core = c != "C" and 10 <= i < 20
-                        o.write(f"{c}\t{i * 10000}\t{(i + 1) * 10000}\t{160 if core or c == 'D' else 80}\t{160 if core else 40 if c == 'C' else 20}\t0\n")
+                        o.write(f"{c}\t{i * 10000}\t{(i + 1) * 10000}\t{160 if core or c == 'D' else 80}\t{160 if core else 40 if c == 'C' else 70 if c in 'AF' else 20}\t0\n")
             with open(f"{d}/c.agp", "w") as o:
                 for c, ends in U.items():
                     x = 0
@@ -1176,6 +1176,29 @@ class T(unittest.TestCase):
                 self.assertEqual(o.returncode, 0, o.stderr)
                 F = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(f"{d}/o.tsv") if l[0] != "#"}
                 self.assertEqual(F[want[0]][4:6] + F[want[0]][10:], want[1])
+    def test_hub_cores_overlap_arms(self):
+        # One-unitig hubs, 300 kb, 2x unique core at 100-200 kb; the left arm reads 60x total, 5x unique, the right arm as given.
+        #   S: two unitigs overlap each end up to the core: the whole chain is the hub, nothing to cut; shared
+        #   H: left as S, right arm 75x unique: one cut, inside, at the core's right edge. Stored reversed on the lifted chains.
+        #   K: only one unitig overlaps the left end: unclear
+        #   M: two overlap the left end, but stop well short of the core: unclear
+        with tempfile.TemporaryDirectory() as d:
+            R = {"S": 5, "H": 75, "K": 75, "M": 75}
+            open(f"{d}/w.tsv", "w").write("#h\n" + "".join(f"{c}\t{i * 10000}\t{(i + 1) * 10000}\t{160 if 10 <= i < 20 else 60 if i < 10 else max(60, r)}\t{160 if 10 <= i < 20 else 5 if i < 10 else r}\t0\n"
+                                                 for c, r in R.items() for i in range(30)))
+            open(f"{d}/c.agp", "w").write("".join(f"{c}\t1\t300000\t1\tW\tu{c}\t1\t300000\t+\n" for c in R))
+            open(f"{d}/l.agp", "w").write("".join(f"{c}\t1\t300000\t1\tW\tu{c}\t1\t300000\t{'-' if c == 'H' else '+'}\n" for c in R))
+            G = [("a", "+", "uS", "+", 102000), ("uS", "-", "b", "-", 70000), ("uS", "+", "e", "+", 95000), ("f", "-", "uS", "-", 90000),
+                 ("a", "+", "uH", "+", 106000), ("b", "+", "uH", "+", 91000), ("a", "+", "uK", "+", 106000), ("a", "+", "uM", "+", 40000), ("b", "+", "uM", "+", 30000)]
+            open(f"{d}/u.gfa", "w").write("".join(f"L\t{u}\t{x}\t{v}\t{y}\t{m}M\n" for u, x, v, y, m in G))
+            def go(*x):
+                o = run("review/hub_cores.py", f"{d}/w.tsv", f"{d}/c.agp", "-", f"{d}/o.tsv", "--sharedLo", "129", *x); self.assertEqual(o.returncode, 0, o.stderr)
+                return {l.split("\t")[0]: l.rstrip("\n").split("\t")[10:] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            F = go("--gfa", f"{d}/u.gfa")
+            self.assertEqual(F["S"], [".", ".", "end/end", "1.00", "share"]); self.assertEqual(F["H"], [".", "200000", "end/inside", "1.00", "yes"])
+            self.assertEqual((F["K"][2], F["K"][4]), ("unclear/inside", "check")); self.assertEqual((F["M"][2], F["M"][4]), ("unclear/inside", "check"))
+            F = go("--gfa", f"{d}/u.gfa", "--liftAgp", f"{d}/l.agp")
+            self.assertEqual(F["S"][4], "share"); self.assertEqual(F["H"], ["100000", ".", "inside/end", "1.00", "yes"])
     def test_rescue_collapsed_redundant(self):
         # a1 (g1) and a2 (g2) anchor chromosome c1. x has a breakable 2x unique-read core: collapsed. y is covered in both groups by short
         # allele blocks (each under --minConflict): redundant. z is placed. w links only to x: it still finds c1 through x.
@@ -2546,7 +2569,7 @@ class CountModel(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             open(f"{d}/u.fa", "w").write("".join(f">{u}\n{x}\n" for u, x in G.items()))
             open(f"{d}/u.fa.fai", "w").write("".join(f"{u}\t{len(x)}\n" for u, x in G.items()))
-            open(f"{d}/u.gfa", "w").write("S\tu1\t*\tLN:i:40\nS\tu2\t*\tLN:i:30\nL\tu1\t+\tu2\t+\t5M\nL\tu2\t-\tu1\t-\t5M\n")
+            open(f"{d}/u.gfa", "w").write("S\tu1\t*\tLN:i:40\nS\tu2\t*\tLN:i:30\nL\tu1\t+\tu2\t+\t5M\nL\tu2\t-\tu1\t-\t5M\nL\tu9\t+\tu1\t+\t17M\n")
             open(f"{d}/c.agp", "w").write("c\t1\t40\t1\tW\tu1\t1\t40\t+\nc\t41\t65\t2\tW\tu2\t6\t30\t+\nd\t1\t40\t1\tW\tu1\t1\t40\t-\n")
             open(f"{d}/b", "w").write("c 15 inside D04 hub\nc 40 D04 junction\nd\t10\tinside\n")
             with gzip.open(f"{d}/s.paf.gz", "wt") as o:   # u2 forward on u1 10-40; u2 reversed on u1 0-30 with an insertion and a deletion
@@ -2565,6 +2588,7 @@ class CountModel(unittest.TestCase):
             self.assertEqual(open(f"{d}/sb.txt").read(), "c\t15\nc 40 D04 junction\nd\t10\n")
             gfa = open(f"{d}/out/unitigs.gfa").read()
             for x in ("L\tu1a\t+\tu1b\t+\t0M", "L\tu1c\t-\tu1b\t-\t0M", "L\tu1c\t+\tu2\t+\t5M", "L\tu2\t-\tu1c\t-\t5M"): self.assertIn(x, gfa)
+            self.assertNotIn("u9", gfa); self.assertIn("WARNING: link u9+ u1a+ dropped", r.stdout)   # its 17 bp overlap covers u1a (15 bp)
             paf = [l.rstrip("\n").split("\t") for l in gzip.open(f"{d}/out/unitigs_self.paf.gz", "rt")]
             self.assertEqual([x[:11] for x in paf], [
                 ["u2", "30", "0", "5", "+", "u1a", "15", "10", "15", "5", "5"], ["u2", "30", "5", "20", "+", "u1b", "15", "0", "15", "15", "15"],

@@ -137,6 +137,15 @@ def r_chains(w, c, s):
         if d["limited_by"] == "chain N50": al.append(f"The length scale is held down by a chain N50 of {Mb(d['chain_n50'])}: chains are short for chromosomes of {Mb(d['mean_chromosome'])}, so expect many chains per group and a slow ordering.")
         if k > 1.5 or k < 0.67: al.append(f"Length scale {k:g} is outside anything run so far (citrus, 0.97 to 1.03). The scaled windows are untested: read the chimera table and the seed count with that in mind.")
     return out, al
+def hub_share_check(share, chk, name, part=""):
+    """alarm lines for hub_cores rows that need no break (share) or whose arm is unclear (check)"""
+    f = f"10_groups/hub_cores{part}.tsv"; al = []
+    lst = lambda v: ", ".join(dict.fromkeys(map(name, v[:15]))) + (" ..." if len(v) > 15 else "")
+    if share: al.append(f"{len(share)} hubs need no break ({f}, breakable share): {lst(share)}. The 2x core's low-MAPQ arms are the ends that the neighbouring unitigs of both "
+                        "haplotypes overlap in the graph, so the whole chain is the hub: mark it shared at D14.")
+    if chk: al.append(f"{len(chk)} hubs have an unclear arm ({f}, breakable check): {lst(chk)}. Low-MAPQ reads, without two graph overlaps that reach the core: the arm is one haplotype's "
+                      "duplicate, or the hub's own end. Look at the graph links at that end before breaking or sharing.")
+    return al
 def r_hic(w, c, s):
     p = f"{w}/10_groups/chain_breaks.tsv"; V = list(rows(p)); inv = lambda x: x[:-1] + ("-" if x[-1] == "+" else "+")
     J = {}
@@ -158,7 +167,9 @@ def r_hic(w, c, s):
                       "check each edge there by the unitig at the break (08_final_chains/chains.agp), then mark the core shared at D14. "
                       "An edge of kind inside falls inside a unitig: write it with the word inside as the third field (`chain position inside`), "
                       "and stage 06 cuts that unitig into pieces there (12_broken/unitig_cuts.tsv) and joins each arm back to its core across the cut.")
-    if len(H) > len(yes): out.append(f"Hub cores not breakable here: {len(H) - len(yes)} (the freed piece would read 2x in under 75% of its windows, even cut inside unitigs); stage 06 lists them again for D06 and D14.")
+    al += hub_share_check([r for r in H if r[-1] == "share"], [r for r in H if r[-1] == "check"], lambda r: r[0], ".d04")
+    no = sum(r[-1] == "no" for r in H)
+    if no: out.append(f"Hub cores not breakable here: {no} (the freed piece would read 2x in under 75% of its windows, even cut inside unitigs); stage 06 lists them again for D06 and D14.")
     rs = f"{w}/09_hic_map/rescue_signal.txt"
     if os.path.exists(rs):
         L_ = open(rs).read().splitlines(); out += ["Hi-C allele rescue signal (09_hic_map/rescue_signal.txt, D04):"] + [x for x in L_ if not x.startswith("ALARM")]
@@ -341,9 +352,11 @@ def r_group(w, c, s):
     for r in rows(f"{w}/10_groups/hub_cores.tsv"): HC[r[0]].append(r)
     if HC:
         fmt = lambda kv: f"{kv[0]} ({sum(int(r[6]) for r in kv[1])} kb, {G.get(kv[0], '?')})"
-        hc = sorted(HC.items(), key=lambda kv: -sum(int(r[6]) for r in kv[1])); yes = [kv for kv in hc if any(r[-1] == "yes" for r in kv[1])]; no = [kv for kv in hc if kv not in yes]
+        hc = sorted(HC.items(), key=lambda kv: -sum(int(r[6]) for r in kv[1])); yes = [kv for kv in hc if any(r[-1] == "yes" for r in kv[1])]; rest = [kv for kv in hc if kv not in yes]
+        share = [kv for kv in rest if any(r[-1] == "share" for r in kv[1])]; chk = [kv for kv in rest if kv not in share and any(r[-1] == "check" for r in kv[1])]; no = [kv for kv in rest if kv not in share + chk]
         if yes: al.append(f"{len(yes)} chains classed single-copy hold a breakable core of 2x unique reads (10_groups/hub_cores.tsv): " + ", ".join(map(fmt, yes[:15])) + (" ..." if len(yes) > 15 else "")
                           + ". Each is a collapsed hub whose arms read 1x on MAPQ 0 reads. Unless a chain is already shared, break it at break_left/break_right, mark the core shared, and `reset 06_evidence --remap` in one round (D04, D06, D14).")
+        al += hub_share_check(share, chk, fmt)
         if no: al.append(f"{len(no)} chains classed single-copy hold a 2x unique-read core that no D04 break can separate cleanly (10_groups/hub_cores.tsv): "
                          + ", ".join(f"{fmt(kv)[:-1]}, core_2x_frac {max(float(r[13]) for r in kv[1]):.2f})" for kv in no[:15]) + (" ..." if len(no) > 15 else "")
                          + ". Even cut at the run's edges (inside the unitigs where needed), the freed piece would read 2x in under 75% of its windows: the run is patchy or short. "

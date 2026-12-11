@@ -25,7 +25,7 @@ script's calls short of hic are displaced, a chain is displaced or displaces at 
 Call allele_of_arbitrary: the excluding allele was itself placed arbitrarily by this script, so the call carries no phase evidence.
 A chain with an allele in every group of its chromosome is reported once (allele_in_every_group) and left unassigned.
 Two more calls leave a chain unassigned, tested before the haplotype, once its chromosome is known:
-  collapsed  with --hubCores: a breakable row in review/hub_cores.py's table (a 2x unique-read core with a unitig boundary at each inner edge).
+  collapsed  with --hubCores: a row breakable yes or share in review/hub_cores.py's table (a 2x unique-read core to break out, or a chain that is all hub).
              The chain holds both haplotypes there, so no haplotype call can be right: its unique Hi-C splits evenly and it fell to arbitrary
              (292: chain0115, chain0119). It needs a D06 break and a shared core, not a haplotype. A core inside one unitig is broken off by
              cutting the unitig (an inside break, split_unitigs.py); a core that is not breakable stays placed as before, on one
@@ -103,7 +103,7 @@ for l in gzip.open(a.unique, "rt"):
 HUB = set()
 if a.hubCores:
     for l in open(a.hubCores):
-        if l[0] != "#" and l.rstrip("\n").split("\t")[-1] == "yes": HUB.add(l.split("\t")[0])
+        if l[0] != "#" and l.rstrip("\n").split("\t")[-1] in ("yes", "share"): HUB.add(l.split("\t")[0])
 GL = collections.defaultdict(set)                            # candidate -> chains it has a graph link to (end_links.tsv)
 if a.endLinks:
     for l in open(a.endLinks):

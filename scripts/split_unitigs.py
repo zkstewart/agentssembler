@@ -196,6 +196,7 @@ def main():
         if u not in P: return u
         if leaving: return last(u) if o == "+" else first(u)
         return first(u) if o == "+" else last(u)
+    size = {pn: y - x for ps in P.values() for pn, x, y in ps}
     with open(f"{a.outDir}/unitigs.gfa", "w") as o:
         for l in open(a.gfa):
             s = l.rstrip("\n").split("\t")
@@ -206,7 +207,12 @@ def main():
                 for (x, _, _), (y, _, _) in zip(P[s[1]], P[s[1]][1:]):
                     o.write(f"L\t{x}\t+\t{y}\t+\t0M\nL\t{y}\t-\t{x}\t-\t0M\n")
             elif s[0] == "L" and (s[1] in P or s[3] in P):
-                s[1] = end_piece(s[1], s[2], True); s[3] = end_piece(s[3], s[4], False); o.write("\t".join(s) + "\n")
+                s[1] = end_piece(s[1], s[2], True); s[3] = end_piece(s[3], s[4], False)
+                # a cut inside the sequence two unitigs overlap: the link would trim more than the whole piece
+                if s[5][:-1].isdigit() and any(u in size and size[u] <= int(s[5][:-1]) for u in (s[1], s[3])):
+                    print(f"WARNING: link {s[1]}{s[2]} {s[3]}{s[4]} dropped: its {s[5]} overlap covers a whole piece. The cut lies inside a graph overlap, "
+                          "which belongs to both haplotypes: take that cut out of chain_breaks.txt (hub_cores.py, kind overlap)"); continue
+                o.write("\t".join(s) + "\n")
             elif s[0] == "A" and s[1] in P:
                 x = int(s[2])
                 for pn, b0, b1 in P[s[1]]:
