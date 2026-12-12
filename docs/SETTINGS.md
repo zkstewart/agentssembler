@@ -53,7 +53,8 @@ The scaling limits found so far are handled: depth per window, not per base (mul
 | Setting | Value | Meaning |
 |---|---|---|
 | `min_within` | 0.13 x H, measured (below) | Hi-C pairs/Mb within a chain below which it carries no placement information. Such chains do not seed grouping, are ordered after the rest, and stay unplaced without a link or telomere. Set a number to fix it: `700` is the value the citrus builds used. Look at `10_groups/chain_stats.tsv` for a low-density class |
-| `link_bonus` | 20000 | Order score for honouring a link. Set above the Hi-C differences between orders, so a confirmed link is effectively a hard constraint. This follows from the evidence order, not from tuning |
+| `link_bonus` | max(20000, 12 x H), measured (below) | Order score for honouring a link. Set above the Hi-C differences between orders, so a confirmed link is effectively a hard constraint. This follows from the evidence order. A number pins it |
+| `tel_bonus` | `link_bonus`'s value | Order score for each scaffold end where a telomere faces out. A number pins it. Before 0.3.24 it was always 20000 and not a setting, so pinning only `link_bonus` now moves it too |
 | `hic_allele_rescue` | false | Place chains Hi-C leaves unassigned by pairs with an allele-ambiguous end (MAPQ 0, every other hit on an allele partner): chromosome from those pairs, haplotype by allele exclusion, unique Hi-C, a graph link to one haplotype, or arbitrary balance (`10_groups/groups.rescued.tsv`, calls labelled). For near-identical haplotypes. Decide at D04 from `09_hic_map/rescue_signal.txt`; acts in stages 06-08. On 292: +26 Mb placed, compleasm single-copy +2.5 and +3.3 points (h1, h2; the rescue alone, before tails: [RECORD](RECORD.md#hi-c-allele-rescue-and-collapsed-hubs-292)); cost, more inverted blocks and sequence on both haplotypes of chr2, to review in Juicebox. **Diploids only** (refused above ploidy 2 since 0.3.8): on 13Q010 (ploidy 3) 10 of its 19 placements were wrong and none gained a gene ([D04](decisions/D04_chimeric_chains.md)). |
 | `homolog_order` | true | Stage 3 of ordering (09): where Hi-C cannot see a junction between runs or the runs themselves, propose the order the homologs' graph joins give, for D09 to accept as an order edit (never applied by itself). Ploidy 2 and up. On 17Q015 it found the hand-derived chr2 order on both haplotypes; on 13Q010 it proposed nothing ([D09](decisions/D09_order.md)) |
 | `raw_phase_early` | false | With raw reads and a collapsed sample: map raw reads to the stage 10 pre-build and run the raw-read arm-phase test there (`12_shared/phase_reads.pre.tsv`), so D15 sees conflicting arms before the build rather than at D18. Costs a raw-read mapping at stage 10 (about 2.5 h on 292); the PAFs are deleted after. Only runs when the pre-build has arbitrary arms. |
@@ -97,7 +98,7 @@ Windows that are a fraction of a chromosome cannot be the same bp on yeast, citr
 | Contact map bin | 250 kb | `contact_map.py` |
 | Dosage bin against the reference; runs reported at 4 bins | 500 kb | `dosage.py` |
 
-**Not scaled:** windows set by read length (10 kb depth windows, 5 kb overlaps, 20 kb allele blocks, the 50 kb allele conflict), counts of Hi-C pairs (link and pair minimums, `link_bonus`; `min_within` has its own ruler, below), and the fixed windows inside the review and validation scripts (`phase_scan.py`, `sv_candidates.py`, `inversion_test.py`). On a genome far from citrus scale, give those scripts their own values.
+**Not scaled:** windows set by read length (10 kb depth windows, 5 kb overlaps, 20 kb allele blocks, the 50 kb allele conflict), counts of Hi-C pairs (link and pair minimums; `min_within` and the order bonuses have their own ruler, below), and the fixed windows inside the review and validation scripts (`phase_scan.py`, `sv_candidates.py`, `inversion_test.py`). On a genome far from citrus scale, give those scripts their own values.
 
 ## Derived from Hi-C density
 
@@ -114,7 +115,17 @@ A chain is low-information when its Hi-C reads rarely place uniquely, as in a sa
 - **On Busk it moves 11 chains (3.2 Mb) below it** (2026 rebuild; 10 in the first). The seven of 100 kb or more have a median repeat fraction of 0.56, against 0.04 above. They are satellite-rich chains that cleared 700 on library depth alone. This rests on one deep library: it is the reason for the ruler, and its only test.
 - **Measured once,** when stage 06 finishes, and kept in `state/hic_density.json`. `reset` to stage 06 or earlier measures it again. A build that had grouped before this existed keeps 700.
 - **The stage 06 report** gives H and the threshold, and raises an alarm when H is under 2,350 (half the lowest run so far).
-- **Within-chain density is not long-range density.** The share of pairs over 100 kb apart ran from 5% (irma) to 38% (WatsonsChoice), so this ruler is not right for the pair minimums and `link_bonus`. They stay fixed.
+- **Within-chain density is not long-range density.** The share of pairs over 100 kb apart ran from 5% (irma) to 38% (WatsonsChoice), so this ruler is not right for the pair minimums. They stay fixed.
+
+### The order bonuses (0.3.24)
+
+Stage 09 scores an order as its Hi-C log-likelihood plus a bonus per honoured link and per outward telomere. The Hi-C part of a difference between two orders grows with library depth; a fixed bonus does not. On soy123 (H 134,726, about 25 times citrus), 20000 left telomeres facing inward in 17 of 20 groups, with whole arms beyond them. So **both bonuses are max(20000, 12 x H)**, with H as above.
+
+- **Never below 20000.** On four citrus builds, every bonus from 20000 to 1,280,000 gave the same scaffolds in all 81 groups, while below 20000 links broke and telomeres turned inward within a factor of 1.4 to 11 (review/prior_scaling). Lowering the bonus for a shallow library gained nothing when tested by thinning pairs.
+- **Why H and 12.** The lowest bonus at which a build's best orders win, divided by H, was 0.65 to 2.96 on the citrus builds and 2.75 on soy123; long-range and inter-chain densities did not hold across builds. 12 is four times the largest. On soy123 it gives 1,616,712; every value from 480,000 to 1,920,000 gave the same links and telomeres, and the lower values left two groups in poorer optima. Thinning soy123's pairs to 1/25 moved its edge to 5,000-10,000, where 20000 works.
+- **Measured once,** when stage 06 finishes, and kept in `state/order_bonus.json`. `reset` to stage 06 or earlier clears it. A build that had already run stage 09 keeps 20000. If `min_within` is pinned, H is still measured for this.
+- **The stage 09 report** gives the bonuses and where they came from.
+- **A changed bonus can write the same scaffold the other way round** (4 of 81 citrus groups at 12 x H). Order edits that `append` or `prepend` act on a group's end: after a rerun of stage 09 with a new bonus, check them.
 
 ## Validation and comparison
 

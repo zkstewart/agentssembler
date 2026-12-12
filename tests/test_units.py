@@ -455,6 +455,41 @@ class T(unittest.TestCase):
         with open(f"{d}/10_groups/chain_stats.tsv", "a") as o: o.write("big\t900000000\t99999\n")
         self.assertEqual(cli.stage_env(d)["AS_MIN_WITHIN"], "650")                                         # kept for the whole build
         self.assertEqual(cli.stage_env(env(S, done=("04_chains", "05_hic_chains", "06_evidence", "07_group")))["AS_MIN_WITHIN"], "700")   # a build that grouped with 700 keeps it
+    def test_order_bonus(self):
+        # stage 09's link and telomere bonuses: max(20000, 12 x H), kept for the build; a number pins either; tel_bonus follows link_bonus
+        sys.path.insert(0, R); from agentssembler import cli, report
+        def env(H, extra="", done=("04_chains", "06_evidence")):
+            d = tempfile.mkdtemp(); [os.makedirs(f"{d}/{x}") for x in ("state", "08_final_chains", "10_groups", "decisions")]
+            with open(f"{d}/config.yaml", "w") as o: o.write(f"sample: x\nchromosomes: 1\nploidy: 1\ninputs: {{unitigs_fasta: a, unitigs_gfa: b, corrected_reads: c, hic_r1: d, hic_r2: e}}\n{extra}")
+            S = [(36000000, H)] * 2
+            with open(f"{d}/08_final_chains/chains.fasta.fai", "w") as o: o.write("".join(f"c{i}\t{n}\t0\t0\t0\n" for i, (n, _) in enumerate(S)))
+            with open(f"{d}/10_groups/chain_stats.tsv", "w") as o: o.write("#chain\tlength\twithin_per_mb\n" + "".join(f"c{i}\t{n}\t{x}\n" for i, (n, x) in enumerate(S)))
+            for x in done: open(f"{d}/state/{x}.done", "w").close()
+            return d
+        b = lambda e: (e["AS_LINK_BONUS"], e["AS_TEL_BONUS"])
+        self.assertEqual(b(cli.stage_env(env(5000))), ("60000", "60000"))
+        self.assertEqual(b(cli.stage_env(env(925))), ("20000", "20000"))                       # never below the citrus value (HG002's H)
+        d = env(134726); self.assertEqual(b(cli.stage_env(d)), ("1616712", "1616712"))          # soy123; written whole, not as 1.61671e+06
+        self.assertIn("Order bonuses: link 1,616,712, telomere 1,616,712 (max(20000, 12 x H), H = 134,726", report.order_bonus_line(d, cli.settings(d)))
+        with open(f"{d}/10_groups/chain_stats.tsv", "a") as o: o.write("big\t900000000\t9\n")
+        self.assertEqual(b(cli.stage_env(d)), ("1616712", "1616712"))                           # kept for the whole build
+        self.assertEqual(b(cli.stage_env(env(5000, done=("04_chains",)))), ("20000", "20000"))  # stage 06 not finished
+        self.assertEqual(b(cli.stage_env(env(5000, done=("04_chains", "06_evidence", "07_group", "08_bridges", "09_order")))), ("20000", "20000"))  # ordered before this
+        d = env(5000, "settings: {link_bonus: 480000}\n"); self.assertEqual(b(cli.stage_env(d)), ("480000", "480000"))
+        self.assertIn("link_bonus set in config.yaml", report.order_bonus_line(d, cli.settings(d)))
+        self.assertEqual(b(cli.stage_env(env(5000, "settings: {tel_bonus: 20000}\n"))), ("60000", "20000"))
+        self.assertEqual(b(cli.stage_env(env(5000, "settings: {min_within: 700}\n"))), ("60000", "60000"))   # H measured even with min_within pinned
+    def test_validate_one_haplotype(self):
+        # stage 15's homolog-against-homolog block at ploidy 1: nothing to align, an empty merged.tsv, and no attempt to run the aligner
+        sh = open(f"{R}/stages/15_validate.sh").read()
+        blk = sh[sh.index("# homologs against each other"):sh.index("if [ -s $V/sv/inv/merged.tsv ]")]
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/V/sv/inv"); open(f"{d}/a.fasta.fai", "w").write("chr1_h1\t100\t0\t0\t0\nchr2_h1\t100\t0\t0\t0\n")
+            env = dict(os.environ, V=f"{d}/V", FA=f"{d}/a.fasta", S=f"{R}/scripts", AS_MINIMAP2="false", AS_SAMTOOLS="false", AS_THREADS="1")
+            r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + blk], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(open(f"{d}/V/sv/inv/merged.tsv").read(), "")
+            open(f"{d}/a.fasta.fai", "a").write("chr1_h2\t100\t0\t0\t0\n")   # two haplotypes: the block runs (and stops here at the stand-in samtools)
+            self.assertNotEqual(subprocess.run(["bash", "-c", "set -euo pipefail\n" + blk], env=env, capture_output=True, text=True).returncode, 0)
     def test_join_reversal(self):
         with tempfile.TemporaryDirectory() as d:
             # pre: a(1-100) gap b(1-100,-) gap c(1-100). cand closes both gaps with trims. reverse the first only: a and b's facing ends return; b's other trim stays
