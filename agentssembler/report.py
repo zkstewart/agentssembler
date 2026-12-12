@@ -298,13 +298,15 @@ def inward_telomeres(order, tel):
             if left == "T" and k > 0: out.append((g, ch + o, k))
             if right == "T" and k < len(v) - 1: out.append((g, ch + o, len(v) - 1 - k))
     return out
-RUN_MIN_BP, RUN_MAX_LLR = 1_000_000, -2000.0   # fitted to one citrus build (14Q044); the values scale with pair depth (D09)
-def run_orientation_alarms(w, minBp=RUN_MIN_BP, maxLLR=RUN_MAX_LLR):
+RUN_MIN_BP, RUN_MAX_LLR = 1_000_000, -2000.0   # fitted to one citrus build (14Q044); the LLR is raised with Hi-C depth (cli.llr_scale, D09)
+def run_orientation_alarms(w, minBp=RUN_MIN_BP, maxLLR=None):
     """Runs whose hic_orientation_llr (12_shared/order_runs.tsv, for the search's order.raw.tsv) says Hi-C alone prefers them flipped in
     place: a lead to check at D09 ("Runs Hi-C would flip"), not proof. Terminal runs with an outward telomere are skipped (the value leaves
     out the telomere bonus); a run an order edit has flipped against the rest of its group is reported, not alarmed. Returns (lines, alarms)."""
     R = [r for r in rows(f"{w}/12_shared/order_runs.tsv") if len(r) >= 8]
     if not R: return [], []
+    if maxLLR is None:
+        from . import cli; maxLLR = RUN_MAX_LLR * cli.llr_scale(w)
     def order(p):
         O = collections.defaultdict(list)
         for r in rows(p):

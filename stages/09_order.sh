@@ -58,7 +58,7 @@ if [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10
   for c in $(cut -f2 $CH | sort -u); do
     while [ "$(jobs -rp | wc -l)" -ge "$AS_THREADS" ]; do wait -n || true; done
     python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.stage3.order.tsv --orderIn $D/order.raw.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD \
-      --alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv --calibration $D/by_chrom/hic_calibration.tsv \
+      --alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv --calibration $D/by_chrom/hic_calibration.tsv --blindLLR "$AS_BLIND_LLR" \
       --runsOut $D/by_chrom/$c.runs.tsv --junctionsOut $D/by_chrom/$c.junctions.tsv --proposalsOut $D/by_chrom/$c.proposals.tsv > $D/by_chrom/$c.stage3.log 2>&1 &
     pids+=($!)
   done
