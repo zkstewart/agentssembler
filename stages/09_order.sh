@@ -21,7 +21,7 @@ if [ ! -s $D/order.raw.tsv ]; then
   # past build that order escaped the real search's local optima in two groups. review/order_crosscheck.py still scores both under
   # the real objective and lists where they differ (D09).
   XC=""; collapsed && grep -q '^chain[^[:space:]]*\.' $D/groups.tsv && XC=1
-  OPT=(--endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD)
+  OPT=(--endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD)
   pids=()
   for c in $(cut -f2 $CH | sort -u); do
     if [ ! -s $D/by_chrom/$c.order.tsv ] || { [ -n "$XC" ] && [ ! -s $D/by_chrom/$c.xcheck.order.tsv ]; }; then awk -v c="$c" 'NR==FNR{if($2==c)k[$1]=1;next} /^#/{print;next} ($3 in k)' $CH $D/groups.tsv > $D/by_chrom/$c.groups.tsv; fi
@@ -44,7 +44,7 @@ if [ ! -s $D/order.raw.tsv ]; then
     { head -n 1 $D/order.raw.tsv; for c in $(cut -f2 $CH | sort -u); do grep -v '^#' $D/by_chrom/$c.xcheck.order.tsv; done; } | LC_ALL=C sort -s -t$'\t' -k1,1 > $D/order.xcheck.tsv
     python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.xcheck.tsv $D/order_links.tsv $D/groups.tsv $D/by_chrom/xcheck
     if [ -s $D/by_chrom/xcheck.orders.tsv ]; then
-      python3 "$S/hic_order.py" $D/by_chrom/xcheck.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/xcheck.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/by_chrom/xcheck.orders.tsv
+      python3 "$S/hic_order.py" $D/by_chrom/xcheck.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/xcheck.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/by_chrom/xcheck.orders.tsv
     else : > $D/by_chrom/xcheck.scores.tsv; fi
     python3 "$S/review/order_crosscheck.py" $D/by_chrom/xcheck.tsv $D/by_chrom/xcheck.scores.tsv $D/order.xcheck.tsv $D/order_crosscheck $D/order.raw.tsv
   fi
@@ -57,7 +57,7 @@ if [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10
   pids=()
   for c in $(cut -f2 $CH | sort -u); do
     while [ "$(jobs -rp | wc -l)" -ge "$AS_THREADS" ]; do wait -n || true; done
-    python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.stage3.order.tsv --orderIn $D/order.raw.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD \
+    python3 "$S/hic_order.py" $D/by_chrom/$c.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/by_chrom/$c.stage3.order.tsv --orderIn $D/order.raw.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD \
       --alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv --calibration $D/by_chrom/hic_calibration.tsv \
       --runsOut $D/by_chrom/$c.runs.tsv --junctionsOut $D/by_chrom/$c.junctions.tsv --proposalsOut $D/by_chrom/$c.proposals.tsv > $D/by_chrom/$c.stage3.log 2>&1 &
     pids+=($!)
@@ -76,7 +76,7 @@ if has_rows edits/order_edits.tsv; then
   # what the edits did, against the search's order: links lost and gained, neighbours joined at the wrong ends, and the score change (D09)
   python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check
   if [ -s $D/order_edit_check.orders.tsv ]; then
-    python3 "$S/hic_order.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/order_edit_check.orders.tsv
+    python3 "$S/hic_order.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/order_edit_check.orders.tsv
   fi
 else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv $D/order_edit_check.*; fi
 has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp 03_unitig_align/unitigs_vs_ref.paf.gz > $D/eval_order.txt || true

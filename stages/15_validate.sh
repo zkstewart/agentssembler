@@ -34,7 +34,8 @@ else
   python3 "$S/depth_flat.py" $V/reads/ont.paf.gz $V/reads/all.fasta.fai > $V/depth_flat.txt 2>&1
 fi
 rm -f $V/reads/all.fasta $V/reads/all.fasta.fai
-# homologs against each other: inverted blocks are SV candidates, and a wholly inverted scaffold is a direction flag to fix (edits/flip.txt)
+# homologs against each other: inverted blocks are SV candidates, and a wholly inverted scaffold is a direction flag to fix (edits/flip.txt).
+# At ploidy 1 (or wherever a chromosome has one haplotype) there is nothing to align, and merged.tsv is left empty.
 python3 - "$FA.fai" "$V" "$FA" "$AS_MINIMAP2" "$AS_THREADS" "$AS_SAMTOOLS" <<'PY'
 import sys, collections, subprocess, os
 fai, V, fa, mm, t, st = sys.argv[1:7]; H = collections.defaultdict(list)
@@ -42,6 +43,7 @@ for l in open(fai):
     n = l.split("\t")[0]; c, _, h = n.rpartition("_h")
     if c: H[c].append(n)
 for c, ns in H.items():
+    if len(ns) < 2: continue
     ns.sort(); ref = ns[0]; r = f"{V}/sv/inv/{c}.ref.fa"
     open(r, "w").write(subprocess.run([st, "faidx", fa, ref], capture_output=True, text=True, check=True).stdout)
     for q in ns[1:]:
@@ -50,7 +52,8 @@ for c, ns in H.items():
         os.remove(qf)
     os.remove(r)
 PY
-python3 "$S/merge_inverted.py" $V/sv/inv/*_vs_*.paf > $V/sv/inv/merged.tsv
+shopt -s nullglob; INV=($V/sv/inv/*_vs_*.paf); shopt -u nullglob   # without nullglob an unmatched pattern is passed as it stands
+python3 "$S/merge_inverted.py" ${INV[@]+"${INV[@]}"} > $V/sv/inv/merged.tsv
 if [ -s $V/sv/inv/merged.tsv ]; then
   B=$(cut -f1,2 $V/sv/inv/merged.tsv | tr '\t' ' ' | tr '\n' ' ')
   python3 "$S/inversion_test.py" $V/identity.agp $V/pairs.scaffold.tsv.gz $B > $V/sv/inversion_test.txt 2>&1 || true

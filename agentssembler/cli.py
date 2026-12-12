@@ -7,7 +7,7 @@ from .stages import STAGES, BY_ID, GUIDES
 from . import report, compare, __version__
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus=20000, hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False)
+DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False)
 TOOLS = dict(minimap2="minimap2", samtools="samtools", seqkit="seqkit", bwa="bwa", samblaster="samblaster", juicer_tools="", compleasm="", plot_python="")
 
 def now(): return datetime.datetime.now().isoformat(timespec="seconds")
@@ -107,14 +107,39 @@ def hic_density(w, compute=False):
     if not compute or not os.path.exists(st): return None
     if os.path.exists(f"{w}/state/07_group.done"):           # a build already under way keeps the threshold it grouped with
         d = dict(min_within=700.0, source="fixed value: stage 07 had run before the density was measured"); json.dump(d, open(f, "w")); return d
+    H, used, seed = measure_h(w)
+    d = dict(min_within=float(max(round(MIN_WITHIN_OF_H * H), 1)), source="chain_stats.tsv of stage 06", hic_density=H, share=MIN_WITHIN_OF_H, chains_used=used, seed_len=round(seed))
+    json.dump(d, open(f, "w")); return d
+def measure_h(w):
+    '''(H, chains used, seed length): the length-weighted median within-chain Hi-C pairs/Mb of chains at least the seed length long, from
+    10_groups/chain_stats.tsv'''
     ls = length_scale(w); seed = 1e6 * (ls["scale"] if ls else 1)
-    R = [(float(r[2]), int(r[1])) for r in (l.split("\t") for l in open(st) if l[0] != "#" and l.strip())]
+    R = [(float(r[2]), int(r[1])) for r in (l.split("\t") for l in open(f"{w}/10_groups/chain_stats.tsv") if l[0] != "#" and l.strip())]
     use = sorted(r for r in R if r[1] >= seed) or sorted(R); tot = sum(n for _, n in use); acc = 0; H = 0.0
     for H, n in use:
         acc += n
         if acc >= tot / 2: break
-    d = dict(min_within=float(max(round(MIN_WITHIN_OF_H * H), 1)), source="chain_stats.tsv of stage 06", hic_density=H, share=MIN_WITHIN_OF_H, chains_used=len(use), seed_len=round(seed))
-    json.dump(d, open(f, "w")); return d
+    return H, len(use), seed
+BONUS_FLOOR, BONUS_PER_H = 20000, 12   # soy123 (H 134,726): its last avoidable inward telomere needed up to 2.75 x H; citrus up to 2.96 x H (PLAN in review/prior_scaling)
+def order_bonus(w, compute=False):
+    """(link bonus, telomere bonus, record) for stage 09's search. The Hi-C part of the order score grows with library depth and the bonuses
+    are constants, so on a deep library Hi-C outvoted links and telomeres (soy123, Hi-C 25 times citrus depth: telomeres facing inward in 17
+    of 20 groups at 20000). `auto` is max(20000, 12 x H), H as for min_within: never below the value the citrus builds were tuned at, since a
+    larger bonus changed no order on any build tested while a smaller one soon broke links and turned telomeres. Worked out once stage 06
+    is done and kept in state/order_bonus.json; `reset` to stage 06 or earlier clears it. A build that had ordered before this existed keeps
+    20000. A number pins either one; tel_bonus `auto` takes link_bonus's value."""
+    s = settings(w); f = f"{w}/state/order_bonus.json"; d = None
+    if os.path.exists(f): d = json.load(open(f))
+    elif compute:
+        hd = f"{w}/state/hic_density.json"; H = json.load(open(hd)).get("hic_density") if os.path.exists(hd) else None
+        if H is None and os.path.exists(f"{w}/10_groups/chain_stats.tsv"): H = measure_h(w)[0]   # min_within pinned: H not stored
+        if os.path.exists(f"{w}/state/09_order.done"): d = dict(bonus=float(BONUS_FLOOR), source="fixed value: stage 09 had run before the bonus followed Hi-C depth")
+        elif H is None: d = dict(bonus=float(BONUS_FLOOR), source="fixed value: no Hi-C density measured")
+        else: d = dict(bonus=float(max(BONUS_FLOOR, round(BONUS_PER_H * H))), source=f"max({BONUS_FLOOR}, {BONUS_PER_H} x H)", hic_density=H, per_h=BONUS_PER_H, floor=BONUS_FLOOR)
+        json.dump(d, open(f, "w"))
+    lb, tb = s.get("link_bonus"), s.get("tel_bonus")
+    link = float(lb) if lb not in (None, "auto") else (d["bonus"] if d else float(BONUS_FLOOR))
+    return link, (float(tb) if tb not in (None, "auto") else link), d
 def raw_reads(c):
     """Raw basecalled read files: inputs.raw_reads, plus inputs.raw_bams, its earlier name."""
     i = c["inputs"]; return list(i.get("raw_reads") or []) + list(i.get("raw_bams") or [])
@@ -149,7 +174,7 @@ def stage_env(w):
         AS_UNITIGS=abspath(i["unitigs_fasta"]), AS_GFA=abspath(i["unitigs_gfa"]), AS_READS=abspath(i["corrected_reads"]), AS_HIC_R1=abspath(i["hic_r1"]), AS_HIC_R2=abspath(i["hic_r2"]),
         AS_REFERENCE=abspath(i.get("reference")), AS_BASELINE_AGP=abspath(i.get("baseline_agp")), AS_RAW_READS=":".join(abspath(b) for b in raw_reads(c)),
         AS_THREADS=str(comp.get("threads", 16)), AS_MIN_FREE_GB=str(comp.get("min_free_gb", 40)), AS_GUARD_PATH=str(comp.get("guard_path", w)),
-        AS_MOTIF=str(s["telomere_motif"]), AS_TEL_WINDOW=str(s["telomere_window"]), AS_TEL_MIN=str(s["telomere_min_copies"]), AS_LINK_BONUS=str(s["link_bonus"]), AS_HOPS=str(s["hops"]), AS_CONNECTORS=str(s["restore_connectors"]).lower(),
+        AS_MOTIF=str(s["telomere_motif"]), AS_TEL_WINDOW=str(s["telomere_window"]), AS_TEL_MIN=str(s["telomere_min_copies"]), AS_HOPS=str(s["hops"]), AS_CONNECTORS=str(s["restore_connectors"]).lower(),
         AS_READ_PRESET=str(s["read_preset"]), AS_RAW_PRESET=str(s["raw_preset"]), AS_HIC_RESCUE=str(s["hic_allele_rescue"]).lower(), AS_RAW_PHASE_EARLY=str(s["raw_phase_early"]).lower(), AS_REF_DOTPLOT=str(s["reference_dotplot"]).lower(), AS_HOMOLOG_ORDER=str(s["homolog_order"]).lower(),
         AS_READS_LINK=input_link(w, i["corrected_reads"], "ont_corrected_reads", dict(fasta=".fasta", fastq=".fastq"), "ont_corrected_reads.fasta"),
         AS_HIC_R1_LINK=input_link(w, i["hic_r1"], "hic_R1", dict(fasta=".fa", fastq=".fq"), "hic_R1.fq.gz"),
@@ -171,6 +196,9 @@ def stage_env(w):
         e.update(AS_SCALE=str(k), AS_SEED_LEN=r(1e6), AS_BREAK_DIST=r(5e5), AS_BREAK_FLANK=r(1e6), AS_BREAK_MIN_SIDE=r(1e5), AS_MAP_BIN=r(2.5e5), AS_DOSAGE_BIN=r(5e5))
     hd = hic_density(w, compute=os.path.exists(f"{w}/state/06_evidence.done"))
     if hd: e["AS_MIN_WITHIN"] = f"{hd['min_within']:g}"
+    lb, tb, _ = order_bonus(w, compute=os.path.exists(f"{w}/state/06_evidence.done"))
+    num = lambda x: f"{x:.0f}" if float(x).is_integer() else repr(x)   # %g would write 1616712 as 1.61671e+06
+    e.update(AS_LINK_BONUS=num(lb), AS_TEL_BONUS=num(tb))
     return e
 def stage_provenance(w, sid):
     """The code a finished stage ran on; None for stages finished before this was recorded."""
@@ -309,7 +337,7 @@ def cmd_reset(a):
             for p in glob.glob(f"{w}/{pat}"):
                 if st.keep and not remap and any(fnmatch.fnmatch(os.path.relpath(p, w), k) for k in st.keep): continue
                 d = f"{arch}/{os.path.relpath(p, w)}"; os.makedirs(os.path.dirname(d), exist_ok=True); shutil.move(p, d)
-        for f in (f"{w}/state/{st.id}.done", f"{w}/reports/{st.id}.md") + ((f"{w}/state/length_scale.json",) if st.id == "04_chains" else (f"{w}/state/hic_density.json",) if st.id == "06_evidence" else ()):
+        for f in (f"{w}/state/{st.id}.done", f"{w}/reports/{st.id}.md") + ((f"{w}/state/length_scale.json",) if st.id == "04_chains" else (f"{w}/state/hic_density.json", f"{w}/state/order_bonus.json") if st.id == "06_evidence" else ()):
             if os.path.exists(f): os.remove(f)
         for g, _ in st.gates if st.id != a.stage or not a.keepDecision else []:
             f = f"{w}/decisions/{g}.yaml"

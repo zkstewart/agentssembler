@@ -14,7 +14,8 @@ evidence outranks Hi-C.
 
 Telomeres (--telomeres, telomeres.py output on the chains) add --telBonus for each scaffold end where a chain's
 telomeric end faces outwards: a telomere can only be at a chromosome end. Chains with a telomere or an end link are
-always ordered, however few pairs they have.
+always ordered, however few pairs they have. The Hi-C term grows with library depth and the bonuses do not, so stage 09
+sets both from the library (SETTINGS, `link_bonus`); this script's own defaults are not used there.
 
 Low-information chains (--stats, within-chain density below --minWithin; mostly satellite arrays) are handled in a
 second stage: their few uniquely placed pairs do not follow linear distance, yet a few hundred of them can outweigh the

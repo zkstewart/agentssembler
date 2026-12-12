@@ -356,8 +356,21 @@ def run_orientation_alarms(w, minBp=RUN_MIN_BP, maxLLR=RUN_MAX_LLR):
         else: al.append(f"Run orientation: {what} Its junctions to the rest of the group rest on Hi-C alone. Split the value by pair class "
                         "(scripts/review/run_contrib.py) and confirm it with evidence other than projected pairs before editing the order (D09, 'Runs Hi-C would flip').")
     return out, al
+def order_bonus_line(w, s):
+    """the link and telomere bonuses stage 09 searched with, and where they came from (cli.order_bonus)"""
+    s = s if isinstance(s, dict) else {}; f = f"{w}/state/order_bonus.json"; d = json.load(open(f)) if os.path.exists(f) else None
+    pin = lambda v: v not in (None, "auto")
+    lb = float(s["link_bonus"]) if pin(s.get("link_bonus")) else (d["bonus"] if d else None)
+    if lb is None: return None
+    tb = float(s["tel_bonus"]) if pin(s.get("tel_bonus")) else lb
+    why = ("link_bonus set in config.yaml or by a decision" if pin(s.get("link_bonus")) else
+           f"{d['source']}, H = {d['hic_density']:,.0f} pairs/Mb" if "hic_density" in d else d["source"])
+    return (f"Order bonuses: link {lb:,.0f}, telomere {tb:,.0f} ({why}" + ("; tel_bonus set" if pin(s.get("tel_bonus")) else "")
+            + "). They must outweigh the Hi-C differences between orders, which grow with library depth (SETTINGS, `link_bonus`).")
 def r_order(w, c, s):
     out = []; al = []
+    b = order_bonus_line(w, s)
+    if b: out.append(b)
     tel = f"{w}/12_shared/telomeres.tsv"
     if os.path.exists(tel):
         fin = inward_telomeres(f"{w}/12_shared/order.tsv", tel); raw = inward_telomeres(f"{w}/12_shared/order.raw.tsv", tel)
@@ -670,7 +683,8 @@ def r_validate(w, c, s):
                      + ". Each holds both haplotypes collapsed: a hub to break and share (10_groups/hub_cores.tsv, D06, D14), or a shared chain placed once (D14). "
                      f"Single windows ({sum(1 for v in K.values() if len(v) == 1)}) are counted, not listed.")
     m = f"{V}/sv/inv/merged.tsv"
-    if os.path.exists(m): out.append(f"Inverted homolog blocks to test: {sum(1 for _ in open(m))} (sv/inv/merged.tsv, sv/bp_reads.tsv, sv/inversion_test.txt).")
+    if os.path.exists(m) and not glob.glob(f"{V}/sv/inv/*_vs_*.paf"): out.append("Inverted homolog blocks: not tested, as no chromosome has two haplotypes to align.")
+    elif os.path.exists(m): out.append(f"Inverted homolog blocks to test: {sum(1 for _ in open(m))} (sv/inv/merged.tsv, sv/bp_reads.tsv, sv/inversion_test.txt).")
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
     F = "15_final_raw" if os.path.exists(f"{w}/15_final_raw/{c['sample']}.final.agp") else "15_final"
     al += homolog_lengths(f"{w}/{F}/{c['sample']}.final.fasta.fai", f"{w}/{F}/{c['sample']}.final.agp") + component_alarms(f"{V}/unplaced_components.txt")
