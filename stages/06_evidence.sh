@@ -10,6 +10,7 @@ mkdir -p 11_ont_chains 12_broken 10_groups 16_validate
 # From here on the stages read the unitig-level files with the pieces (unitig_files in lib.sh).
 BA=08_final_chains/chains.agp; BB=12_broken/breaks.txt
 if awk '!/^#/ && $3=="inside"{f=1} END{exit !f}' 12_broken/breaks.txt; then
+  if [ "$AS_PLOIDY" != 2 ]; then echo "ERROR: edits/chain_breaks.txt has inside breaks, which are for ploidy 2 only (ploidy $AS_PLOIDY): take them out (D04)" >&2; exit 1; fi
   [ -s 12_broken/unitig_cuts.tsv ] || python3 "$S/split_unitigs.py" 12_broken/breaks.txt 08_final_chains/chains.agp 00_inputs/unitigs.fasta 00_inputs/unitigs.gfa \
     03_unitig_align/unitigs_self.paf.gz 04_copynumber/copy_number.tsv 04_copynumber/depth.unitigs.tsv 04_copynumber/depth.windows.tsv \
     12_broken/unitigs 12_broken/unitig_cuts.tsv 12_broken/chains.split.agp 12_broken/breaks.split.txt --hap "$AS_HAP" \
@@ -47,6 +48,6 @@ step 10_groups/chain_repeat.tsv python3 "$S/chain_repeat.py" 12_broken/chains.fa
 step 10_groups/end_links.tsv python3 "$S/chain_end_links.py" 12_broken/chains.agp "$UGFA" 11_ont_chains/ont_vs_chains.paf.gz 12_broken/chains.fasta.fai 10_groups/end_links.tsv
 step 11_ont_chains/chain_class.tsv python3 "$S/chain_class.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.fasta.fai 10_groups/chain_repeat.tsv 11_ont_chains/chain_class.tsv --oneLo "$AS_ONE_LO" --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI" --sharedOut 10_groups/shared.candidates.txt
 # Collapsed hubs by unique-read depth, independent of groups (D06): a 2x core inside a chain whose median reads 1x
-collapsed && step 10_groups/hub_cores.tsv python3 "$S/review/hub_cores.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.agp 11_ont_chains/chain_class.tsv 10_groups/hub_cores.tsv --sharedLo "$AS_SHARED_LO" --gfa "$UGFA"
+hubs_on && step 10_groups/hub_cores.tsv python3 "$S/review/hub_cores.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.agp 11_ont_chains/chain_class.tsv 10_groups/hub_cores.tsv --sharedLo "$AS_SHARED_LO" --gfa "$UGFA" $NOINSIDE
 # Connectors are candidates for bridges only. Their depth can look shared, and they have no Hi-C.
 if [ -s 12_broken/connector_chains.tsv ]; then { grep -vwFf <(cut -f1 12_broken/connector_chains.tsv) 10_groups/shared.candidates.txt || true; } > 10_groups/shared.candidates.txt.tmp; mv 10_groups/shared.candidates.txt.tmp 10_groups/shared.candidates.txt; fi

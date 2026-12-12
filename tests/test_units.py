@@ -1208,6 +1208,72 @@ class T(unittest.TestCase):
             self.assertEqual((F["K"][2], F["K"][4]), ("unclear/inside", "check")); self.assertEqual((F["M"][2], F["M"][4]), ("unclear/inside", "check"))
             F = go("--gfa", f"{d}/u.gfa", "--liftAgp", f"{d}/l.agp")
             self.assertEqual(F["S"][4], "share"); self.assertEqual(F["H"], ["100000", ".", "inside/end", "1.00", "yes"])
+    def test_hub_cores_graph_rules(self):
+        # Cases from 292 and 17Q015 (review of 2026-12-12). 2x unique core 160x; arms 80x total; sharedLo 129; 10 kb windows.
+        #   P1 (292 chain0115): the right arm, 30 kb, reads 0.79 unique, but two unitigs overlap that end by 40 and 46 kb: overlap, it stays
+        #       with the core; the break is the unitig boundary, not inside it (the 30 kb piece would have dropped both links)
+        #   P2 (292 chain0090): the run ends 20 kb into a 60 kb unitig that two others overlap by 57 and 48 kb: the whole unitig goes with the core
+        #   P3: a mid-chain left arm of 40 kb, trimmed 30 kb against its neighbour; the overlaps of 30 and 50 kb at that end reach only 20 kb
+        #       into the chain, so the arm (0.6 unique) is 1x: cut inside
+        #   P4 (292 chain0251): one droopy 11 kb window at the chain's end is no arm: the whole chain is the hub (share)
+        #   P5 (17Q015 chain0004): an inside cut at the left edge would leave a 40 kb core piece of unitig a inside the 100 kb overlap at
+        #       a's other end: refused, and a, mostly outside the run, is broken off whole; the right edge cuts inside b
+        with tempfile.TemporaryDirectory() as d:
+            C = {"P1": (400000, [(20000, 150000)], [(150000, 180000, 140, 110)]), "P2": (700000, [(80000, 420000)], []),
+                 "P3": (480000, [(240000, 470000)], [(200000, 240000, 80, 48)]), "P4": (131000, [(0, 120000)], [(120000, 131000, 103, 92)]),
+                 "P5": (800000, [(460000, 560000)], [])}
+            with open(f"{d}/w.tsv", "w") as o:
+                o.write("#h\n")
+                for c, (L, runs, spec) in C.items():
+                    for x in range(0, L, 10000):
+                        y = min(x + 10000, L); t, q = 80, 60
+                        if any(a <= x and y <= b for a, b in runs): t, q = 160, 160
+                        for a, b, tt, qq in spec:
+                            if a <= x and y <= b: t, q = tt, qq
+                        o.write(f"{c}\t{x}\t{y}\t{t}\t{q}\t0\n")
+            R = lambda c, x0, x1, u, u0, u1, st="+": f"{c}\t{x0 + 1}\t{x1}\t1\tW\t{u}\t{u0 + 1}\t{u1}\t{st}\n"
+            open(f"{d}/c.agp", "w").write(R("P1", 0, 180000, "p1a", 0, 180000) + R("P1", 180000, 400000, "p1b", 40000, 260000)
+                + R("P2", 0, 80000, "p2a", 0, 80000) + R("P2", 80000, 400000, "p2b", 0, 320000) + R("P2", 400000, 460000, "p2c", 0, 60000) + R("P2", 460000, 700000, "p2d", 57000, 297000)
+                + R("P3", 0, 200000, "p3a", 0, 200000) + R("P3", 200000, 480000, "p3b", 30000, 310000)
+                + R("P4", 0, 131000, "p4a", 0, 131000)
+                + R("P5", 0, 500000, "p5a", 0, 500000) + R("P5", 500000, 800000, "p5b", 100000, 400000))
+            S = {"p1a": 180000, "p1b": 260000, "p2a": 80000, "p2b": 320000, "p2c": 60000, "p2d": 297000, "p3a": 200000, "p3b": 310000, "p4a": 131000, "p5a": 500000, "p5b": 400000}
+            G = [("p1a", "+", "p1b", "+", 40000), ("p1a", "+", "x1", "+", 46000), ("p2c", "+", "p2d", "+", 57000), ("p2c", "+", "x2", "+", 48000),
+                 ("p3a", "+", "p3b", "+", 30000), ("y3", "+", "p3b", "+", 50000), ("p5a", "+", "p5b", "+", 100000), ("p5a", "+", "z5", "+", 60000)]
+            open(f"{d}/u.gfa", "w").write("".join(f"S\t{u}\t*\tLN:i:{n}\n" for u, n in S.items()) + "".join(f"L\t{u}\t{x}\t{v}\t{y}\t{m}M\n" for u, x, v, y, m in G))
+            open(f"{d}/k.tsv", "w").write("#h\n" + "".join(f"{c}\t{L}\t80\t0.3\t0.7\t0.00\tspecific\n" for c, (L, _, _) in C.items()))
+            o = run("review/hub_cores.py", f"{d}/w.tsv", f"{d}/c.agp", f"{d}/k.tsv", f"{d}/o.tsv", "--sharedLo", "129", "--gfa", f"{d}/u.gfa")
+            self.assertEqual(o.returncode, 0, o.stderr)
+            with open(f"{d}/o.tsv") as f: F = {l.split("\t")[0]: l.rstrip("\n").split("\t")[10:] for l in f if l[0] != "#"}
+            self.assertEqual(F["P1"], [".", "180000", "end/unitig", "0.87", "yes"])   # the 20 kb left arm, too short to cut, stays: 2 of 15 windows 1x
+            self.assertEqual(F["P2"], ["80000", "460000", "unitig/unitig", "1.00", "yes"])
+            self.assertEqual(F["P3"], ["240000", ".", "inside/end", "0.96", "yes"])   # its last 10 kb, too short to cut, stays with the core
+            self.assertEqual(F["P4"], [".", ".", "end/end", "0.86", "share"])   # as 292 chain0251
+            self.assertEqual(F["P5"], ["500000", "560000", "unitig/inside", "1.00", "yes"])
+            # above ploidy 2 (--noInside) no cut is proposed inside a unitig: those edges are unclear
+            o = run("review/hub_cores.py", f"{d}/w.tsv", f"{d}/c.agp", f"{d}/k.tsv", f"{d}/o.tsv", "--sharedLo", "129", "--gfa", f"{d}/u.gfa", "--noInside")
+            self.assertEqual(o.returncode, 0, o.stderr)
+            with open(f"{d}/o.tsv") as f: F = {l.split("\t")[0]: l.rstrip("\n").split("\t")[10:] for l in f if l[0] != "#"}
+            self.assertEqual((F["P3"][2], F["P3"][4]), ("unclear/end", "check")); self.assertEqual((F["P5"][2], F["P5"][4]), ("unitig/unclear", "check"))
+            self.assertEqual(F["P1"][4], "yes")
+    def test_cut_links_seen(self):
+        # a core (k, shared: copies k.g1, k.g2) and its arm (r) across a unitig cut: no graph overlap and one read, so only --cutLinks makes
+        # it a link. chain_bridges: the unassigned arm r joins k.g1 to the assigned chain z through it. unhonoured: r next to nothing is reported.
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/cl.tsv", "w").write("#end_a\tend_b\tpieces\nk+\tr-\tua|ub\n")
+            open(f"{d}/el.tsv", "w").write("#h\nk.g1+\tr-\t1\t20\t0\nr+\tz-\t0\tNA\t40000\n")
+            open(f"{d}/g.tsv", "w").write("#h\nk.g1\t100000\tg1\nk.g2\t100000\tg2\nr\t50000\tunassigned\nz\t900000\tg1\n")
+            for x in ((), ("--cutLinks", f"{d}/cl.tsv")):
+                o = run("chain_bridges.py", f"{d}/el.tsv", f"{d}/g.tsv", f"{d}/b", *x); self.assertEqual(o.returncode, 0, o.stderr)
+                with open(f"{d}/b.bridges.tsv") as f: rows = [l.split("\t")[:2] for l in f if l[0] != "#"]
+                self.assertEqual(sorted(map(sorted, rows)), [] if not x else [["k.g1+", "z-"]])
+            open(f"{d}/o.tsv", "w").write("#h\ng1\tx\tk.g1\t+\t0\ng1\tx\tz\t+\t1\ng1\tx\tr\t+\t2\ng2\tx\tk.g2\t+\t0\n")   # r placed, not next to its core
+            open(f"{d}/br.tsv", "w").write("#h\n"); open(f"{d}/t.tsv", "w").write("#h\n"); open(f"{d}/ch.tsv", "w").write("#h\ng1\tc1\ng2\tc1\n")
+            open(f"{d}/el2.tsv", "w").write("#h\nk.g1+\tr+\t1\t20\t0\n")
+            open(f"{d}/cl2.tsv", "w").write("#h\nk+\tr+\tua|ub\n")
+            for x, want in (((), False), (("--cutLinks", f"{d}/cl2.tsv"), True)):
+                o = run("review/unhonoured.py", f"{d}/o.tsv", f"{d}/el2.tsv", f"{d}/br.tsv", f"{d}/t.tsv", f"{d}/ch.tsv", *x); self.assertEqual(o.returncode, 0, o.stderr)
+                self.assertEqual("k.g1+" in o.stdout, want, o.stdout)
     def test_rescue_collapsed_redundant(self):
         # a1 (g1) and a2 (g2) anchor chromosome c1. x has a breakable 2x unique-read core: collapsed. y is covered in both groups by short
         # allele blocks (each under --minConflict): redundant. z is placed. w links only to x: it still finds c1 through x.
@@ -2587,9 +2653,16 @@ class CountModel(unittest.TestCase):
             open(f"{d}/cn.tsv", "w").write("#h\nu1\t40\t50\t40\t5\t50\t1\t0\tnormal\tkeep\nu2\t30\t25\t25\t0\t25\t1\t0\tnormal\tkeep\n")
             open(f"{d}/du.tsv", "w").write("#h\nu1\t40\t50\t40\t5\t1\t2\nu2\t30\t25\t25\t0\t1\t2\n")
             open(f"{d}/w.tsv", "w").write("#h\n" + "".join(f"u1\t{x}\t{x + 10}\t{50 if x in (10, 20) else 25}\t20\t1\n" for x in (0, 10, 20, 30)))
-            r = run("split_unitigs.py", f"{d}/b", f"{d}/c.agp", f"{d}/u.fa", f"{d}/u.gfa", f"{d}/s.paf.gz", f"{d}/cn.tsv", f"{d}/du.tsv", f"{d}/w.tsv",
-                    f"{d}/out", f"{d}/cuts.tsv", f"{d}/s.agp", f"{d}/sb.txt", "--hap", "25")
-            self.assertEqual(r.returncode, 0, r.stderr)
+            split = lambda *x: run("split_unitigs.py", f"{d}/b", f"{d}/c.agp", f"{d}/u.fa", f"{d}/u.gfa", f"{d}/s.paf.gz", f"{d}/cn.tsv", f"{d}/du.tsv", f"{d}/w.tsv",
+                                   f"{d}/out", f"{d}/cuts.tsv", f"{d}/s.agp", f"{d}/sb.txt", "--hap", "25", *x)
+            # refused before anything is written: u9's 17 bp overlap covers u1a (15 bp), so the cut at 15 lies inside a graph overlap; and
+            # the pieces are under the default --minPiece
+            for x, msg in (((), "under --minPiece"), (("--minPiece", "1"), "u9+ u1+ 17M")):
+                r = split(*x); self.assertNotEqual(r.returncode, 0); self.assertIn(msg, r.stderr)
+                self.assertFalse(any(os.path.exists(f"{d}/{f}") for f in ("out", "out.partial", "cuts.tsv", "s.agp", "sb.txt")))
+            open(f"{d}/u.gfa", "w").write("S\tu1\t*\tLN:i:40\nS\tu2\t*\tLN:i:30\nL\tu1\t+\tu2\t+\t5M\nL\tu2\t-\tu1\t-\t5M\nL\tu9\t+\tu1\t+\t12M\n")
+            r = split("--minPiece", "1"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse(any(f.endswith(".partial") for f in os.listdir(d)))          # written under .partial names, renamed at the end
             self.assertEqual([l.split("\t")[:4] for l in open(f"{d}/cuts.tsv") if l[0] != "#"],
                              [["u1", "u1a", "0", "15"], ["u1", "u1b", "15", "30"], ["u1", "u1c", "30", "40"]])
             P = fasta(f"{d}/out/unitigs.fasta")
@@ -2597,7 +2670,7 @@ class CountModel(unittest.TestCase):
             self.assertEqual(open(f"{d}/sb.txt").read(), "c\t15\nc 40 D04 junction\nd\t10\n")
             gfa = open(f"{d}/out/unitigs.gfa").read()
             for x in ("L\tu1a\t+\tu1b\t+\t0M", "L\tu1c\t-\tu1b\t-\t0M", "L\tu1c\t+\tu2\t+\t5M", "L\tu2\t-\tu1c\t-\t5M"): self.assertIn(x, gfa)
-            self.assertNotIn("u9", gfa); self.assertIn("WARNING: link u9+ u1a+ dropped", r.stdout)   # its 17 bp overlap covers u1a (15 bp)
+            self.assertIn("L\tu9\t+\tu1a\t+\t12M", gfa)                                  # a 12 bp overlap fits in u1a (15 bp)
             paf = [l.rstrip("\n").split("\t") for l in gzip.open(f"{d}/out/unitigs_self.paf.gz", "rt")]
             self.assertEqual([x[:11] for x in paf], [
                 ["u2", "30", "0", "5", "+", "u1a", "15", "10", "15", "5", "5"], ["u2", "30", "5", "20", "+", "u1b", "15", "0", "15", "15", "15"],

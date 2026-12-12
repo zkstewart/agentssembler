@@ -28,7 +28,7 @@ and tags other than tp, de and cg are dropped.
 Usage: split_unitigs.py breaks.txt chains.agp unitigs.fasta unitigs.gfa self.paf.gz copy_number.tsv depth.unitigs.tsv
          depth.windows.tsv out_dir cuts.tsv out_chains.agp out_breaks.txt --hap H [--refPaf F] [--genes F]
 '''
-import argparse, bisect, collections, gzip, os, re, sys
+import argparse, shutil, bisect, collections, gzip, os, re, sys
 SUF = "abcdefghijklmnopqrstuvwxyz"
 
 def read_breaks(path):
@@ -136,10 +136,18 @@ def lift_paf(src, dst, P):
             for x in r: o.write("\t".join(x) + "\n")
     return dict(n)
 
+def end_piece(P, u, o, leaving):
+    """the piece of unitig u at the end a GFA link uses (leaving u in orientation o, or entering it)"""
+    if u not in P: return u
+    first, last = P[u][0][0], P[u][-1][0]
+    if leaving: return last if o == "+" else first
+    return first if o == "+" else last
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for x in "breaks agp fasta gfa selfPaf copyNumber depthUnitigs depthWindows outDir cuts outAgp outBreaks".split(): p.add_argument(x)
-    p.add_argument("--hap", type=float, required=True); p.add_argument("--refPaf"); p.add_argument("--genes"); a = p.parse_args()
+    p.add_argument("--hap", type=float, required=True); p.add_argument("--refPaf"); p.add_argument("--genes")
+    p.add_argument("--minPiece", type=int, default=5000, help="shortest piece allowed (bp)"); a = p.parse_args()
     B = read_breaks(a.breaks); A, order = read_agp(a.agp)
     CUT = collections.defaultdict(set); where = []
     for c, pos, inside, line in B:
@@ -155,7 +163,27 @@ def main():
         bad = [x for x in cs if not 0 < x < L[u]]
         if bad: sys.exit(f"{u}: cut {bad} at or beyond an end")
         P[u] = pieces(sorted(cs), L[u], u)
-    os.makedirs(a.outDir, exist_ok=True)
+    # refuse before writing anything: a piece name already taken, a piece too short, or a cut inside a graph overlap
+    taken = sorted(pn for ps in P.values() for pn, _, _ in ps if pn in L)
+    if taken: sys.exit(f"ERROR: piece names already used by unitigs: {' '.join(taken)}")
+    short = [f"{pn} ({y - x} bp)" for ps in P.values() for pn, x, y in ps if y - x < a.minPiece]
+    if short: sys.exit(f"ERROR: pieces under --minPiece {a.minPiece} bp: {', '.join(short)}. Move or remove the inside breaks that make them.")
+    size = {pn: y - x for ps in P.values() for pn, x, y in ps}
+    lost = []
+    for l in open(a.gfa):
+        if l[0] != "L": continue
+        t = l.rstrip("\n").split("\t")
+        if not (t[1] in P or t[3] in P) or not t[5][:-1].isdigit(): continue
+        e1, e2 = end_piece(P, t[1], t[2], True), end_piece(P, t[3], t[4], False)
+        if any(u in size and size[u] <= int(t[5][:-1]) for u in (e1, e2)): lost.append(f"{t[1]}{t[2]} {t[3]}{t[4]} {t[5]}")
+    if lost:
+        sys.exit("ERROR: these cuts lie inside graph overlaps: the piece at that end is no longer than the overlap, so the link would be lost: "
+                 + "; ".join(sorted(set(lost))) + ". An overlap belongs to both haplotypes' unitigs: keep it with the core (hub_cores.py, kind "
+                 "overlap) and take the cut out of chain_breaks.txt, or move it.")
+    # written to .partial names and renamed at the end, the cut table last: it is what stage 06 checks before splitting again
+    out_dir, cuts_f, agp_f, brk_f = a.outDir, a.cuts, a.outAgp, a.outBreaks
+    a.outDir, a.cuts, a.outAgp, a.outBreaks = out_dir + ".partial", cuts_f + ".partial", agp_f + ".partial", brk_f + ".partial"
+    shutil.rmtree(a.outDir, ignore_errors=True); os.makedirs(a.outDir)
     with open(a.cuts, "w") as o:                                    # one row per piece; chain and position for the cut on its right
         o.write("#unitig\tpiece\tstart\tend\tchain\tchain_position\n")
         at = {(u, x): (c, pos) for u, x, c, pos in where}
@@ -191,12 +219,6 @@ def main():
             if l[0] == ">": flush(); name = l[1:].split()[0]; buf = []
             else: buf.append(l.strip())
         flush()
-    first = lambda u: P[u][0][0]; last = lambda u: P[u][-1][0]
-    def end_piece(u, o, leaving):
-        if u not in P: return u
-        if leaving: return last(u) if o == "+" else first(u)
-        return first(u) if o == "+" else last(u)
-    size = {pn: y - x for ps in P.values() for pn, x, y in ps}
     with open(f"{a.outDir}/unitigs.gfa", "w") as o:
         for l in open(a.gfa):
             s = l.rstrip("\n").split("\t")
@@ -207,11 +229,7 @@ def main():
                 for (x, _, _), (y, _, _) in zip(P[s[1]], P[s[1]][1:]):
                     o.write(f"L\t{x}\t+\t{y}\t+\t0M\nL\t{y}\t-\t{x}\t-\t0M\n")
             elif s[0] == "L" and (s[1] in P or s[3] in P):
-                s[1] = end_piece(s[1], s[2], True); s[3] = end_piece(s[3], s[4], False)
-                # a cut inside the sequence two unitigs overlap: the link would trim more than the whole piece
-                if s[5][:-1].isdigit() and any(u in size and size[u] <= int(s[5][:-1]) for u in (s[1], s[3])):
-                    print(f"WARNING: link {s[1]}{s[2]} {s[3]}{s[4]} dropped: its {s[5]} overlap covers a whole piece. The cut lies inside a graph overlap, "
-                          "which belongs to both haplotypes: take that cut out of chain_breaks.txt (hub_cores.py, kind overlap)"); continue
+                s[1] = end_piece(P, s[1], s[2], True); s[3] = end_piece(P, s[3], s[4], False)   # links within an overlap were refused above
                 o.write("\t".join(s) + "\n")
             elif s[0] == "A" and s[1] in P:
                 x = int(s[2])
@@ -252,6 +270,8 @@ def main():
                 for pn, x, y in P[s[2]]:
                     if x <= mid < y: s[2] = pn; s[3] = str(max(1, int(s[3]) - x)); s[4] = str(min(y - x, int(s[4]) - x)); break
                 o.write("\t".join(s) + "\n")
+    shutil.rmtree(out_dir, ignore_errors=True); os.replace(a.outDir, out_dir)
+    os.replace(a.outAgp, agp_f); os.replace(a.outBreaks, brk_f); os.replace(a.cuts, cuts_f)
     print("cut", {u: [(pn, y - x) for pn, x, y in ps] for u, ps in P.items()})
 
 if __name__ == "__main__": main()

@@ -57,13 +57,15 @@ Two more, with --dovetails:
               three such pairs summed 1.55-1.85x and one duplicate 0.79x).
 Shared and high-repeat chains are left alone. Rewrites prefix.tsv (the original is kept as prefix.hic.tsv) and writes prefix.rescued.tsv.
 Usage: rescue_groups.py groups_prefix rescued_pairs.tsv.gz unique_pairs.tsv.gz alleles.pairs.tsv chain_repeat.tsv
-       [--hubCores hub_cores.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--dovetails alleles.dovetails.tsv]'''
+       [--hubCores hub_cores.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
 import argparse, collections, gzip, os, shutil, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from chainlib import read_cut_links, is_cut
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
-p.add_argument("--hubCores"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
+p.add_argument("--hubCores"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
 a = p.parse_args()
@@ -104,12 +106,13 @@ HUB = set()
 if a.hubCores:
     for l in open(a.hubCores):
         if l[0] != "#" and l.rstrip("\n").split("\t")[-1] in ("yes", "share"): HUB.add(l.split("\t")[0])
-GL = collections.defaultdict(set)                            # candidate -> chains it has a graph link to (end_links.tsv)
+GL = collections.defaultdict(set)                            # candidate -> chains it has a graph link to (end_links.tsv; unitig cuts too)
+CUT = read_cut_links(a.cutLinks)
 if a.endLinks:
     for l in open(a.endLinks):
         if l[0] == "#": continue
         s = l.rstrip("\n").split("\t"); x, y = s[0][:-1], s[1][:-1]
-        if x != y and (int(s[4]) >= 5000 or int(s[2]) >= 3):
+        if x != y and (int(s[4]) >= 5000 or int(s[2]) >= 3 or is_cut(s[0], s[1], CUT)):
             if x in cand: GL[x].add(y)
             if y in cand: GL[y].add(x)
 if a.dovetails:

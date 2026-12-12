@@ -10,19 +10,27 @@ of the core's unitigs, those lying at least half inside the run (292: the 2x run
 A run with no such unitig has kind inside: hifiasm collapsed the hub within one unitig. Its breaks are the run's own edges, to
 the depth window (about +-1 window: a break too far out puts some 1x arm on both haplotypes, too far in leaves some core on one),
 and go in edits/chain_breaks.txt with the word inside as the third field: stage 06 then cuts the unitig there (split_unitigs.py),
-and joins each arm back to the core across the cut (cut_links.py). An edge at the chain's end needs no break (kind end). When the
-core's unitigs reach more than a window past the run, so that breaking at their boundaries would free 1x arm with the core
-(core_2x_frac below --minCore2x), that edge too is tested for a cut inside. What an inside edge becomes depends on its arm, the sequence
-between the run and the unitig's end:
-  overlap  two or more unitigs overlap that end in the graph (--gfa), the longest reaching the run (to two windows), and the arm's unique
-           depth is under 0.75 of its total. Both haplotypes' unitigs go through the hub, and the arm is the part they overlap: 2x reads split
-           over the copies, so it reads about 1x at MAPQ 0 without being 1x. It stays with the core: no cut, and the edge is the unitig's end
-           (the build trims the overlap where a neighbour joins).
-  1x       at least half of the arm's depth is unique: one haplotype's sequence. Cut at the run's edge (kind inside).
-  unclear  anything else (one overlap, or none, under reads of low MAPQ): one haplotype's duplicate or a hub's end. Not cut (kind unclear).
+and joins each arm back to the core across the cut (cut_links.py). An edge at the chain's end needs no break (kind end). Each edge is then walked outward, unitig by unitig, and the graph decides
+first (--gfa; positions in chain coordinates, net of the overlap a row was trimmed by against its neighbour):
+  overlap  two or more unitigs overlap the row's outer end, and the longest covers the row's arm (to one window). Both haplotypes'
+           unitigs go through the hub and this is the part they overlap: 2x reads split over the copies, so it reads about 1x, often at
+           MAPQ 0, without being 1x, whatever its unique depth. It stays with the core, and the break is at the unitig's far end: also
+           when the unitig lies mostly outside the run (292's chain0090: utg000710l, 58 kb, overlapped by 56 and 47 kb). Only the
+           unitig at the run's edge is tested: one further out that overlaps a fork beyond it is 1x sequence (292's chain0115: utg000633l).
+  short    an arm under --minArm (3 windows) stays with the core: a contig end's droop, or a window's error, is not worth a cut.
+  else     a unitig that starts inside the run, lies mostly outside it and holds under --minArm of it is the arm's: break before
+           it (kind unitig), as for the core's own unitigs. Otherwise cut inside the edge's unitig at the run's edge (kind inside) only
+           when each piece (to the unitig's ends) is longer than every overlap at its end, so no graph link is lost
+           (split_unitigs.py refuses such a cut), and at least half the arm's depth is unique (one haplotype's sequence; its last window
+           at a chain end left out). When that fails, a unitig that starts inside the run and lies mostly outside it is broken off whole
+           (kind unitig: some core stays on one haplotype; 292's chain0104, whose 1x arm reads at MAPQ 0), one that lies mostly inside
+           the run is kept whole with the core (kind unitig at its far end; core_2x_frac shows the arm it brings: minneola chain0118),
+           and a unitig that holds the whole run is unclear, not cut. If the breaks would free under half the run (a run across the junction of two such unitigs), both edges are
+           tested again for an inside cut.
 breakable is yes when every inner edge has a break, no edge is unclear, and the piece the breaks free reads 2x unique in >= --minCore2x of its
 windows outside the overlap arms (core_2x_frac); share when the same holds and there is nothing to break (the whole chain is the hub: mark it
-shared at D14); check when an edge is unclear; no otherwise. After the breaks the core
+shared at D14); check when an edge is unclear, or the breaks free under half the run (most of the core would stay on one haplotype);
+no otherwise. After the breaks the core
 is its own chain, classed shared (D14). A freed piece with long 1x arms would put them on both haplotypes (292's chain0119 break did). A core that is not breakable stays in its chain; the choice
 is then the chain on one haplotype (its core missing from the other) or the whole chain shared (its arms duplicated), at D14.
 High-class chains are repeat arrays, not hubs, and are left out.
@@ -32,13 +40,17 @@ is then the windows' median depth against --sharedLo), with --liftAgp lifting ch
 (08_final_chains, which D03's breaks may have split). A break that lifts onto a chain end is no longer needed (both sides of the boundary are lifted, so a
 chain stored reversed lifts exactly); a core whose breaks are all gone is already its own chain and is not breakable. Stage 06 runs it again on the
 broken chains, as a check.
-Usage: hub_cores.py depth.windows.tsv chains.agp chain_class.tsv|- out.tsv --sharedLo A [--minRun 50000] [--liftAgp chains.agp] [--gfa unitigs.gfa]'''
+Inside cuts are for diploids only: a shared core is copied to both haplotypes, and above ploidy 2 the dosage call cannot see the arm-core
+links; with --noInside (stages 05 and 06 above ploidy 2) such an edge is unclear. At ploidy 1 the stages do not run this.
+Usage: hub_cores.py depth.windows.tsv chains.agp chain_class.tsv|- out.tsv --sharedLo A [--minRun 50000] [--minArm 3 windows] [--liftAgp chains.agp] [--gfa unitigs.gfa] [--noInside]'''
 import argparse, gzip, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from chainlib import read_windows, core_runs, read_agp, lift
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "win agp cls out".split(): p.add_argument(x)
-p.add_argument("--sharedLo", type=float, required=True); p.add_argument("--minRun", type=int, default=50000); p.add_argument("--liftAgp"); p.add_argument("--gfa"); p.add_argument("--minCore2x", type=float, default=0.75); a = p.parse_args()
+p.add_argument("--sharedLo", type=float, required=True); p.add_argument("--minRun", type=int, default=50000); p.add_argument("--liftAgp"); p.add_argument("--gfa"); p.add_argument("--minCore2x", type=float, default=0.75)
+p.add_argument("--minArm", type=int, help="shortest arm worth a cut, bp (default 3 windows)")
+p.add_argument("--noInside", action="store_true", help="propose no cut inside a unitig (ploidy other than 2): such an edge is unclear"); a = p.parse_args()
 W = read_windows(a.win)
 if a.cls == "-":   # class from the windows alone: median depth against --sharedLo
     cls = {}
@@ -50,9 +62,12 @@ for l in open(a.agp):
     if l[0] != "#":
         s = l.rstrip("\n").split("\t")
         if s[4] not in "NU": ROWS.setdefault(s[0], []).append((int(s[1]) - 1, int(s[2]), s[5], int(s[6]) - 1, int(s[7]), s[8]))
-OV = {}                                                   # (unitig, end 5|3) -> {neighbour: longest overlap}
+OV, LEN = {}, {}                                          # (unitig, end 5|3) -> {neighbour: longest overlap}; unitig -> length
 if a.gfa:
     for l in gzip.open(a.gfa, "rt") if a.gfa.endswith(".gz") else open(a.gfa):
+        if l[0] == "S":
+            s = l.rstrip("\n").split("\t"); ln = [x[5:] for x in s[3:] if x.startswith("LN:i:")]
+            LEN[s[1]] = int(ln[0]) if ln else len(s[2]) if s[2] != "*" else 0; continue
         if l[0] != "L": continue
         s = l.rstrip("\n").split("\t")
         if not s[5][:-1].isdigit() or s[5][-1] != "M" or s[5] == "0M": continue
@@ -67,42 +82,61 @@ def to2(c, x):
 def frac2x(ws, f0, f1):
     fw = [w for w in ws if w[0] >= f0 and w[1] <= f1]
     return sum(w[3] >= a.sharedLo for w in fw) / len(fw) if fw else 0.0
-med = lambda v: sorted(v)[len(v) // 2]
-def arm_edge(c, ws, L, edge, side):
-    """the arm of a run's edge inside a unitig -> (break or None, kind, (arm start, end) if it is an overlap arm)"""
-    win = ws[0][1] - ws[0][0]; x = edge if side == "L" else edge - 1
-    for x0, x1, u, u0, u1, st in ROWS.get(c, ()):
-        if not x0 <= x < x1: continue
-        lo, hi = (x0, edge) if side == "L" else (edge, x1)
-        far = lo if side == "L" else hi; at_end = far in (0, L)
-        bound = (None, "end") if at_end else (far, "unitig")
-        if hi - lo <= win: return (*bound, None)
-        fw = [w for w in ws if w[0] >= lo and w[1] <= hi]
-        if not fw: return (*bound, None)
-        t, q = med([w[2] for w in fw]), med([w[3] for w in fw])
-        o = OV.get((u, "5" if (st == "+") == (side == "L") else "3"), {})
-        if len(o) >= 2 and max(o.values()) >= hi - lo - 2 * win and q < 0.75 * t: return (*bound, (lo, hi))
-        if q >= 0.5 * t: return edge, "inside", None
-        return None, "unclear", None
-    return edge, "inside", None
+def med(v):
+    v = sorted(v); n = len(v)
+    return (v[(n - 1) // 2] + v[n // 2]) / 2
+def walk(rows, ws, L, s0, e0, minArm, armUnitig=True):
+    """the right edge of run (s0, e0) on a chain given left to right (the left edge: called on the mirrored chain).
+    -> (break or None, kind, [overlap arms (start, end)])"""
+    win = ws[0][1] - ws[0][0]; ol = []
+    if e0 >= L: return None, "end", ol
+    def reach(r):                       # (neighbours overlapping the row's right end, longest overlap, how much of the row it covers)
+        x0, x1, u, u0, u1, st = r
+        end, tail = ("3", LEN.get(u, u1) - u1) if st == "+" else ("5", u0)
+        o = OV.get((u, end), {}); m = max(o.values()) if o else 0
+        return len(o), m, max(0, m - tail), tail
+    def inner(r):                       # (longest overlap at the row's left end, the unitig sequence trimmed off there)
+        x0, x1, u, u0, u1, st = r
+        end, tail = ("5", u0) if st == "+" else ("3", LEN.get(u, u1) - u1)
+        o = OV.get((u, end), {}); return (max(o.values()) if o else 0), tail
+    i = next((k for k, r in enumerate(rows) if r[0] <= e0 - 1 < r[1]), None)
+    if i is None: return None, "unclear", ol                                       # no unitig at the edge (not expected)
+    x0, x1 = rows[i][:2]; n, m, cov, tail = reach(rows[i]); P = x1 - e0
+    if P < minArm or (n >= 2 and cov >= P - win):
+        if P and n >= 2 and cov >= P - win: ol.append((e0, x1))
+        b = x1
+    else:
+        inrun = min(x1, e0) - max(x0, s0); outer = s0 <= x0 < e0 and inrun < 0.5 * (x1 - x0)   # starts in the run, lies mostly outside
+        if armUnitig and outer and inrun < minArm: return x0, "unitig", ol        # little of the run in it: the arm's unitig, break before it
+        fw = [w for w in ws if w[0] >= e0 and w[1] <= x1]
+        if x1 >= L and len(fw) > 1: fw = fw[:-1]                                   # a contig end's last window droops: leave it out
+        mi, ti = inner(rows[i])                                                    # both pieces must be longer than the overlaps at their ends
+        if not (m and P + tail <= m) and not (mi and e0 - x0 + ti <= mi) and fw and med([w[3] for w in fw]) >= 0.5 * med([w[2] for w in fw]):
+            return e0, "inside", ol                                                # a 1x arm, and no graph link is lost
+        if outer: return x0, "unitig", ol                                          # no clean cut inside: break before the unitig, mostly arm,
+        if inrun >= 0.5 * (x1 - x0): b = x1                                        # or after it, mostly core (core_2x_frac judges the arm it brings)
+        else: return None, "unclear", ol                                           # one unitig holds the whole run: nothing to fall back on
+    return (None, "end", ol) if b >= L else (b, "unitig", ol)
+def mirror_rows(rows, L): return [(L - x1, L - x0, u, u0, u1, "-" if st == "+" else "+") for x0, x1, u, u0, u1, st in reversed(rows)]
+def mirror_ws(ws, L): return [(L - b, L - a_, t, q) for a_, b, t, q in reversed(ws)]
 out = []
 for c, ws in W.items():
     if c.startswith(("chain8", "chain9")) or c not in cls or cls[c][6] != "specific": continue
-    L = int(cls[c][1])
+    L = int(cls[c][1]); rows = sorted(ROWS.get(c, ())); minArm = a.minArm or 3 * (ws[0][1] - ws[0][0])
     for s0, e0, u, t in core_runs(ws, a.sharedLo, a.minRun):
-        # the core's unitigs: those lying at least half inside the run. The breaks go at their outer boundaries.
-        core = [(x0, x1) for x0, x1, *_ in ROWS.get(c, ()) if min(x1, e0) - max(x0, s0) >= 0.5 * (x1 - x0)]
-        if core: (bl, kl), (br, kr) = ((core[0][0], "unitig") if core[0][0] > 0 else (None, "end")), ((core[-1][1], "unitig") if core[-1][1] < L else (None, "end"))
-        else: bl, kl, br, kr = None, "end", None, "end"
-        f2 = frac2x(ws, bl or 0, br or L) if core else 0.0                                                    # of the piece the breaks would free
-        if f2 < a.minCore2x:              # no core unitig, or the unitigs reach well past the run: what is the arm on each side?
-            win = ws[0][1] - ws[0][0]; ol = []
-            if s0 - (bl or 0) > win: bl, kl, v = arm_edge(c, ws, L, s0, "L"); ol += [v] if v else []
-            if (br or L) - e0 > win: br, kr, v = arm_edge(c, ws, L, e0, "R"); ol += [v] if v else []
-            f2 = frac2x([w for w in ws if not any(w[0] >= x and w[1] <= y for x, y in ol)], bl or 0, br or L)
+        for au in (True, False) if not a.noInside else (True,):   # the run between two unitigs that each lie mostly outside it: breaking before both frees nothing, so cut inside
+            br, kr, olr = walk(rows, ws, L, s0, e0, minArm, au)
+            bl, kl, oll = walk(mirror_rows(rows, L), mirror_ws(ws, L), L, L - e0, L - s0, minArm, au)
+            bl = L - bl if bl is not None else None; ol = olr + [(L - y, L - x) for x, y in oll]
+            if min(br or L, e0) - max(bl or 0, s0) >= 0.5 * (e0 - s0): break        # the freed piece holds at least half the run
+        f2 = frac2x([w for w in ws if not any(w[0] >= x and w[1] <= y for x, y in ol)], bl or 0, br or L)   # of the piece the breaks free
         arm = [w for w in ws if w[1] <= s0 or w[0] >= e0]
         tu = sum(w[3] for w in arm) / max(sum(w[2] for w in arm), 1e-9) if arm else float("nan")
-        out.append((c, L, cls[c][6], cls[c][2], s0, e0, (e0 - s0) // 1000, u, t, tu, bl if bl else ".", br if br else ".", f"{kl}/{kr}", round(f2, 2), "check" if "unclear" in (kl, kr) else "no" if f2 < a.minCore2x else "share" if bl is None and br is None else "yes"))
+        if a.noInside:
+            if kl == "inside": bl, kl = None, "unclear"
+            if kr == "inside": br, kr = None, "unclear"
+        held = min(br or L, e0) - max(bl or 0, s0) >= 0.5 * (e0 - s0)            # the freed piece holds at least half the run
+        out.append((c, L, cls[c][6], cls[c][2], s0, e0, (e0 - s0) // 1000, u, t, tu, bl if bl else ".", br if br else ".", f"{kl}/{kr}", round(f2, 2), "check" if "unclear" in (kl, kr) or not held else "no" if f2 < a.minCore2x else "share" if bl is None and br is None else "yes"))
 if a.liftAgp:
     lifted = []
     for r in out:

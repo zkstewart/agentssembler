@@ -6,21 +6,24 @@ Paths through short unassigned chains that connect the ends of two assigned chai
 A path enters a short chain through one end and must leave through the other. Search up to --hops short chains.
 Each bridge: end_a end_b same_group path(chain/orientation, read order) path_bp min_link_overlap.
 Also writes tips: short chains linked to an assigned chain on one side only.
-Usage: chain_bridges.py end_links.tsv groups.tsv out_prefix [--hops 3 --minOverlap 5000 --maxShort 1000000]
+Usage: chain_bridges.py end_links.tsv groups.tsv out_prefix [--hops 3 --minOverlap 5000 --maxShort 1000000] [--cutLinks cut_links.tsv]
+A chain-end pair in --cutLinks (cut_links.py: the two sides of a unitig cut) is a link whatever its reads.
 '''
-import argparse, collections
+import argparse, collections, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chainlib import read_cut_links, is_cut
 p = argparse.ArgumentParser(); p.add_argument("links"); p.add_argument("groups"); p.add_argument("out")
-p.add_argument("--hops", type=int, default=3); p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--minReads", type=int, default=3)
+p.add_argument("--hops", type=int, default=3); p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--minReads", type=int, default=3); p.add_argument("--cutLinks")
 a = p.parse_args()
 g = {}; L = {}
 for l in open(a.groups):
     if l[0] != "#":
         c, n, x = l.rstrip().split("\t"); g[c] = x; L[c] = int(n)
-adj = collections.defaultdict(list)
+adj = collections.defaultdict(list); CUT = read_cut_links(a.cutLinks)
 for l in open(a.links):
     if l[0] == "#": continue
     x, y, r, q, ov = l.rstrip().split("\t"); r = int(r); ov = int(ov)
-    if ov < a.minOverlap and r < a.minReads: continue
+    if ov < a.minOverlap and r < a.minReads and not is_cut(x, y, CUT): continue
     e1 = (x[:-1], x[-1]); e2 = (y[:-1], y[-1])
     adj[e1].append((e2, ov, r)); adj[e2].append((e1, ov, r))
 fl = {"+": "-", "-": "+"}

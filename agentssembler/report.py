@@ -214,6 +214,29 @@ def r_evidence(w, c, s):
         out.append(f"Chains below min_within: {len(lo)}, {Mb(sum(n for n, _ in lo))}; of 1 Mb or more: {sum(n >= 1e6 for n, _ in lo)}. Mostly satellite arrays: they do not seed grouping, and are ordered after the rest.")
     if int(c.get("ploidy", 1)) >= 2:
         o2, a2 = shared_seed_alarms(w, c, mw); out += o2; al += a2
+    out += unitig_cut_lines(w)
+    return out, al
+def unitig_cut_lines(w):
+    """stage 06: the unitigs D04's inside breaks cut (split_unitigs.py), their pieces, and the arm-core links across the cuts"""
+    P = collections.defaultdict(list)
+    for r in rows(f"{w}/12_broken/unitig_cuts.tsv"): P[r[0]].append((r[1], int(r[3]) - int(r[2])))
+    if not P: return []
+    n = sum(1 for _ in rows(f"{w}/12_broken/cut_links.tsv"))
+    return [f"Unitig cuts (D04 inside breaks; 12_broken/unitig_cuts.tsv): {len(P)} unitigs cut into {sum(map(len, P.values()))} pieces: "
+            + "; ".join(f"{u} into " + ", ".join(f"{pn} {Mb(b)}" if b >= 1e6 else f"{pn} {b / 1e3:.0f} kb" for pn, b in ps) for u, ps in sorted(P.items()))
+            + f". From here on the stages read the pieces (12_broken/unitigs/). Arm-core links across the cuts: {n} (12_broken/cut_links.tsv); each should be a direct join in the build (stage 11 report)."]
+def cut_link_alarms(w, junctions):
+    """stage 11: arm-core links across unitig cuts that no scaffold joins directly (the arm is not next to its core)"""
+    C = [frozenset(r[:2]) for r in rows(f"{w}/12_broken/cut_links.tsv")]
+    if not C: return [], []
+    fl = {"+": "-", "-": "+"}; b = lambda e: e[:-1].split(".g")[0] + e[-1]; J = set()
+    for r in rows(junctions):
+        if len(r) > 4 and r[2] not in (".", "") and r[3] not in (".", ""):
+            J.add(frozenset((b(r[2]), b(r[3][:-1] + fl[r[3][-1]]))))
+    miss = [" ".join(sorted(k)) for k in C if k not in J]
+    out = [f"Arm-core links across unitig cuts joined in the scaffolds: {len(C) - len(miss)} of {len(C)} (12_broken/cut_links.tsv)."]
+    al = [f"{len(miss)} arm-core links across unitig cuts are not joined in any scaffold: {', '.join(miss)}. The arm is not next to its core: "
+          "check its group (D06) and the order (D09), or whether the cut was right (D04)."] if miss else []
     return out, al
 def copies_alarm(w, rel, when):
     """review/group_copies.py: a chain held twice in one group"""
@@ -676,10 +699,10 @@ def r_arms(w, c, s):
     return out, al
 def r_build(w, c, s):
     p = f"{w}/13_scaffold/{c['sample']}.graph"; L = fai(p + ".fasta.fai"); J = collections.Counter(r[4] for r in rows(p + ".junctions.tsv") if len(r) > 4)
-    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
+    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); co, ca = cut_link_alarms(w, p + ".junctions.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
     cur = [l.strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("curated overlap")]; no = [l for l in cur if "not joined" in l]
     if no: al.append(f"{len(no)} overlap:N row{'s' if len(no) != 1 else ''} in edits/order_links.tsv did not pass the sequence check, and the junction is a gap with the overlap on both sides: " + "; ".join(" ".join(l.split()[2:6]) for l in no) + ". Measure N again or take the row out (D10).")
-    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}.", "Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo, al + la + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}."] + co + ["Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo, al + ca + la + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
 def direction_alarms(w, p):
     """Homologs written in opposite directions (review/homolog_direction.py), less those edits/flip.txt already lists."""
     fl = {r[0] for r in rows(f"{w}/edits/flip.txt")}

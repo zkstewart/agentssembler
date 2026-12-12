@@ -50,6 +50,18 @@ def read_windows(path):
         s = l.split("\t"); W[s[0]].append((int(s[1]), int(s[2]), float(s[3]), float(s[4])))
     for v in W.values(): v.sort()
     return W
+def read_cut_links(path):
+    '''cut_links.py output -> set of frozenset((end, end)) by chain name: chain ends that meet at a unitig cut (an inside break). They join
+    with nothing trimmed and carry no graph overlap, and reads across a flush cut are few, so a reader that wants graph links tests these too.'''
+    S = set()
+    if path:
+        for l in open(path):
+            if l[0] != "#" and l.strip(): S.add(frozenset(l.split("\t")[:2]))
+    return S
+def is_cut(x, y, cut):
+    '''ends x, y (chain or shared copy chain.gNN, with orientation) meet at a unitig cut'''
+    b = lambda e: e[:-1].split(".g")[0] + e[-1]
+    return bool(cut) and frozenset((b(x), b(y))) in cut
 def core_runs(wins, lo, minRun, gap=2, dip=0.85):
     '''Runs of adjacent windows whose unique-read depth (MAPQ >= 20 reads) is >= lo, at least minRun bp long:
     the core of a collapsed hub, where both haplotypes' reads land and all of them are unique. -> [(start, end, median unique, median total)].

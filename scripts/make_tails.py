@@ -24,12 +24,13 @@ Usage: make_tails.py --order order.tsv --junctions pre.junctions.tsv --placement
          --class chain_class.tsv --agp chains.agp --gfa unitigs.gfa --paf ont_vs_chains.paf.gz --out tails.tsv --report report.tsv
 '''
 import os, argparse, collections, gzip, itertools
-from chainlib import chain_interior, end_overlaps, interior_cover, stable_end, stable_path
+from chainlib import chain_interior, end_overlaps, interior_cover, stable_end, stable_path, read_cut_links, is_cut
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in ("order", "junctions", "placement", "links", "groups", "chroms", "choices", "telomeres", "hic", "class", "agp", "gfa", "paf", "out", "report"):
     ap.add_argument("--" + x, required=True)
 ap.add_argument("--twoX", type=float, required=True, help="1.5 x haplotype depth"); ap.add_argument("--maxDepth", type=float, required=True, help="(ploidy + 1) x haplotype depth")
 ap.add_argument("--hap", type=float, required=True, help="haplotype depth"); ap.add_argument("--ploidy", type=int, required=True, help="the most haplotypes one chain can serve")
+ap.add_argument("--cutLinks", help="cut_links.py output: the two sides of a unitig cut are linked, with no overlap")
 ap.add_argument("--exclude", help="chains, first column, not to walk through: connectors have no sequence of their own to offer")
 ap.add_argument("--minOverlap", type=int, default=5000); ap.add_argument("--maxHops", type=int, default=8)
 ap.add_argument("--minPairs", type=int, default=20); ap.add_argument("--ratio", type=float, default=2.0)
@@ -60,12 +61,12 @@ for l in open(a.__dict__["class"]):
     if l[0] != "#":
         s = l.rstrip("\n").split("\t"); cls[s[0]] = s[-1]
 
-adj = collections.defaultdict(dict)
+adj = collections.defaultdict(dict); CUT = read_cut_links(a.cutLinks)
 excl = {l.split("\t")[0] for l in open(a.exclude)} if a.exclude and os.path.exists(a.exclude) else set()
 for l in open(a.links):
     if l[0] == "#": continue
     x, y, r, q, o = l.rstrip("\n").split("\t"); o = int(o)
-    if o >= a.minOverlap and x[:-1] not in excl and y[:-1] not in excl: adj[x][y] = o; adj[y][x] = o
+    if (o >= a.minOverlap or is_cut(x, y, CUT)) and x[:-1] not in excl and y[:-1] not in excl: adj[x][y] = o; adj[y][x] = o
 
 # chains kept by the scaffold builder, and the ends that face a gap or a scaffold end
 placed = {}

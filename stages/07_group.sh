@@ -41,6 +41,7 @@ RP=(12_broken/pairs.rescued.tsv.gz 12_broken/pairs.tsv.gz 10_groups/alleles.pair
 [ -s 11_ont_chains/depth.windows.tsv ] && [ -n "$AS_HAP" ] && RP+=(--depthWindows 11_ont_chains/depth.windows.tsv --hap "$AS_HAP")   # copy call
 # chains with a breakable 2x unique-read core get no haplotype; with collapsed sharing off there is no shared class to send them to
 collapsed && [ -s 10_groups/hub_cores.tsv ] && RP+=(--hubCores 10_groups/hub_cores.tsv)
+[ -n "$CL" ] && RP+=($CL)   # the two sides of a unitig cut count as a graph link (cut_links.py)
 if hic_rescue; then
   [ -s 10_groups/groups.rescued.tsv ] || python3 "$S/rescue/rescue_groups.py" 10_groups/groups "${RP[@]}" | tee -a 10_groups/hic_group.log
   RT=10_groups/groups.rescued.tsv; GB=10_groups/groups.hic.tsv
