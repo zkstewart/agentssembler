@@ -61,8 +61,13 @@ out_prefix.hemizygous.tsv, with call yes, no, shared or collapsed (passed the Hi
 haplotypes), or off (--hemiDensity 0, or ploidy 1, where no chain has alleles).
 Usage: hic_group.py links.tsv alleles.pairs.tsv chains.fai out_prefix --chroms N --ploidy N [--stats chain_stats.tsv] [--shared shared.txt]
          [--hapFirst [--refineChroms]] [--classDepth chain_class.tsv --hap H [--endLinks end_links.tsv]] [--hemiDensity 5 --hemiAllelic 0.1]
+         [--flatGate 1.7] [--foundSets]
+Flat libraries and collapsed chromosomes (0.3.29): a flatness index is printed; under --flatGate every Hi-C score uses balanced
+inter-chain marginals. Chain-graph components (--endLinks) with no haplotype-specific seed are tested against the sets by Hi-C; one
+that attaches to none is reported, and with --foundSets becomes a set of its own on its largest allele pair. Shared chains still
+unassigned then take their component's chromosome (flat library or unseeded component only).
 '''
-import argparse, math, collections
+import argparse, math, collections, io, contextlib
 p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument("links"); p.add_argument("alleles"); p.add_argument("fai"); p.add_argument("out")
 p.add_argument("--chroms",type=int,required=True); p.add_argument("--ploidy",type=int,required=True); p.add_argument("--shared"); p.add_argument("--hapFirst",action="store_true"); p.add_argument("--seedLen",type=int,default=1000000)
@@ -76,6 +81,10 @@ p.add_argument("--classDepth",help="chain_class.tsv: median depth per chain, for
 p.add_argument("--hemiDensity",type=float,default=5.0,help="hemizygous-like seed: Hi-C depth per Mb at least this many times the median seed's (0: off)"); p.add_argument("--hemiAllelic",type=float,default=0.1,help="... and allelic bp under this fraction of its length")
 p.add_argument("--endLinks",help="end_links.tsv: graph links from a shared chain to a group's members rank that group first for its dosage"); p.add_argument("--minOverlap",type=int,default=5000)
 p.add_argument("--graphHops",type=int,default=3,help="with --endLinks: a shared chain takes the one chromosome of the grouped chains this many graph hops away or nearer, when Hi-C names no other (0: off)")
+p.add_argument("--flatGate",type=float,default=1.7,help="use balanced inter-chain marginals in place of read-end depth for every Hi-C score, when the flatness index is under this (0: never)")
+p.add_argument("--foundSets",action="store_true",help="--hapFirst, ploidy 2, with --endLinks: a graph component with no seed and no Hi-C to any set becomes a chromosome set of its own, its largest allele pair the two groups")
+p.add_argument("--foundMin",type=float,default=0.25,help="unseeded component: at least this many dosage-weighted chromosomes"); p.add_argument("--foundMax",type=float,default=1.5,help="--foundSets: no set from a component over this many chromosomes")
+p.add_argument("--attachOE",type=float,default=1.15,help="a component attaches to a set when its balanced O/E lower bound is at least this ..."); p.add_argument("--attachRatio",type=float,default=1.1,help="... and this many times the next set's")
 p.add_argument("--refineChroms",action="store_true",help="--hapFirst: re-score the chains of suspect groups (oversized or unpaired) against each chromosome's other chains, shared ones included, by observed/expected Hi-C (see above)")
 p.add_argument("--suspectSize",type=float,default=1.6,help="a group over this many times the median group bp is suspect"); p.add_argument("--refineRatio",type=float,default=1.3,help="--refineChroms: a chain moves when another chromosome scores this many times its own"); p.add_argument("--refineRounds",type=int,default=10)
 a=p.parse_args()
@@ -136,7 +145,55 @@ if seeds:
     for c in hemi: dep[c]=math.sqrt(dep[c]*max(L[c]/1e6*H,1.0))
     print(f"# hemizygous-like seeds (Hi-C depth >= {a.hemiDensity:g} x the median {H:.0f} read ends/Mb, allelic < {a.hemiAllelic:g} of length): {len(hemi)}, {sum(L[c] for c in hemi)/1e6:.1f} Mb"
           +("; depth rescaled: "+", ".join(hemi) if hemi else "")+("" if on else " (off at ploidy 1)" if a.hemiDensity>0 else " (off)"))
-def dsum(S): return max(sum(dep.get(x,0) for x in S),1)
+# Flat libraries and collapsed chromosomes (0.3.29; review/seedless_chromosome). Read-end depth (dep) counts both ends of every
+# within-chain pair, a share that falls with chain length, so dividing by it biases long against short chains by more than the
+# 1.3-1.5 x cis signal of a flat library. Balanced marginals (expected links x-y = b[x] b[y], fitted to each chain's inter-chain
+# total) remove that. The flatness index is the 95th percentile over the median of balanced O/E for pairs of chains of 1 Mb or more
+# with at least 20 expected links: 1.40 on the flat build, 1.98-3.41 on four others. Under --flatGate every Hi-C score uses b.
+bal={}; ch=[c for c in L if lk.get(c)]
+if ch:
+    bal={c:1.0 for c in ch}; T={c:sum(lk[c].values()) for c in ch}
+    for it in range(200):
+        s_=sum(bal.values()); mx=0
+        for c in ch:
+            e=bal[c]*(s_-bal[c]); r=T[c]/e if e>0 else 1; mx=max(mx,abs(r-1)); bal[c]*=r**0.5
+        if mx<1e-4: break
+def pct(v,q):
+    v=sorted(v); x=q*(len(v)-1); i=int(x); return v[i]+(v[min(i+1,len(v)-1)]-v[i])*(x-i)
+big=[c for c in L if L[c]>=1e6 and c in bal]
+ov=[lk[x].get(y,0)/(bal[x]*bal[y]) for i,x in enumerate(big) for y in big[i+1:] if bal[x]*bal[y]>=20]
+flat=pct(ov,0.95)/pct(ov,0.5) if len(ov)>=20 and pct(ov,0.5)>0 else None
+balanced=flat is not None and flat<a.flatGate
+print(f"# flatness index {'n/a' if flat is None else f'{flat:.2f}'} (95th percentile over median of balanced O/E, chain pairs >= 1 Mb); "
+      +(f"under {a.flatGate:g}: Hi-C scores use balanced marginals" if balanced else "scores use read-end depth"))
+if balanced: dep={c:bal.get(c,0.0) for c in dep}
+FL=1e-9 if balanced else 1
+def lower_oe(A,B):
+    """balanced O/E lower bound of the links between chain sets A and B, (O - 2 sqrt O)/E, or None under 30 expected links"""
+    o=sum(lk[x].get(y,0) for x in A for y in B); e=sum(bal.get(x,0) for x in A)*sum(bal.get(y,0) for y in B)
+    return (o-2*math.sqrt(o))/e if e>=30 else None
+# Components of the chain graph (--endLinks at --minOverlap). Collapse joins a chromosome's haplotypes in the unitig graph, so the most
+# collapsed chromosomes are the best-connected components, and the ones haplotype-first grouping cannot seed.
+nbr=collections.defaultdict(set)
+if a.endLinks:
+    for l in open(a.endLinks):
+        if l[0]=="#": continue
+        r=l.rstrip("\n").split("\t"); u,v=r[0][:-1],r[1][:-1]
+        if u!=v and u in L and v in L and int(r[4])>=a.minOverlap: nbr[u].add(v); nbr[v].add(u)
+comp={}; comps=[]
+for c in sorted(L):
+    if c in comp: continue
+    S={c}; st=[c]
+    while st:
+        x=st.pop()
+        for y in nbr[x]:
+            if y not in S: S.add(y); st.append(y)
+    for x in S: comp[x]=len(comps)
+    comps.append(S)
+mdep={l.split("\t")[0]:float(l.split("\t")[2]) for l in open(a.classDepth) if l[0]!="#"} if a.classDepth else {}
+dosw=lambda S: sum(L[c]*(max(1,round(mdep[c]/a.hap)) if c in shared and c in mdep else 1) for c in S)   # a shared chain counts once per haplotype
+mean_chr=dosw(L)/a.chroms
+def dsum(S): return max(sum(dep.get(x,0) for x in S),FL)
 def avg(A,B): return sum(lk[x].get(y,0) for x in A for y in B)/(dsum(A)*dsum(B))  # average linkage: unbiased by size
 def clash(A,B): return any(conf[x]&B for x in A)
 def agglomerate(items,k,constrained):
@@ -150,11 +207,9 @@ def agglomerate(items,k,constrained):
         if best is None or best[0]==0: print(f"# stopped at {len(C)} clusters (wanted {k})"); break
         C[best[1]]|=C.pop(best[2])
     return C
-G={}; MS={}; unpaired=set()
-if a.hapFirst:
-    target=a.chroms*a.ploidy; hs=[c for c in sorted(seeds,key=lambda c:-L[c]) if c not in shared]
-    print(f"# haplotype-first: {len(hs)} seeds, {sum(L[c] for c in hs)/1e6:.1f} Mb, target {target} groups")
-    if len(hs)<target: print(f"# WARNING (seeds): {len(hs)} haplotype-specific seeds for {target} haplotype groups; {len(seeds)-len(hs)} seeds are shared")
+G={}; MS={}; unpaired=set(); pinned=set(); pin_cid=set(); tgt=a.chroms*a.ploidy; attached=False; found=[]
+def hap_cluster(hs,target):
+    G={}; MS={}; unpaired=set()
     C={i:{c} for i,c in enumerate(hs)}; scores=[]; snap=None
     while len(C)>target-4:
         if len(C)==target: snap={k:set(v) for k,v in C.items()}
@@ -198,6 +253,46 @@ if a.hapFirst:
         cid+=1
     for g in gl:
         if g in S and g not in made: G[(cid,0)]=set(snap[g]); unpaired.add((cid,0)); cid+=1; print(f"# WARNING: unpaired group of {sum(L[c] for c in snap[g])/1e6:.1f} Mb")
+    return G,MS,unpaired
+def comp_line(S):
+    return f"component of {sum(L[c] for c in S)/1e6:.1f} Mb ({len(S)} chains, {sum(L[c] for c in S if c in shared)/1e6:.1f} Mb shared, {dosw(S)/mean_chr:.2f} of a chromosome)"
+def attach(S,sets):
+    """(set, line): the set a component's Hi-C names (balanced O/E lower bound >= --attachOE and --attachRatio x the next), or None"""
+    sc=sorted(((lower_oe(S,T) or 0.0,k) for k,T in sets.items()),reverse=True)
+    if not sc: return None,"no set to test"
+    nx=sc[1][0] if len(sc)>1 else 0.0
+    return (sc[0][1] if sc[0][0]>=a.attachOE and sc[0][0]>=a.attachRatio*nx else None),f"best O/E c{sc[0][1]} {sc[0][0]:.2f}, next {nx:.2f}"
+if a.hapFirst:
+    target=a.chroms*a.ploidy; hs=[c for c in sorted(seeds,key=lambda c:-L[c]) if c not in shared]
+    print(f"# haplotype-first: {len(hs)} seeds, {sum(L[c] for c in hs)/1e6:.1f} Mb, target {target} groups")
+    if len(hs)<target: print(f"# WARNING (seeds): {len(hs)} haplotype-specific seeds for {target} haplotype groups; {len(seeds)-len(hs)} seeds are shared")
+    # Unseeded components: no haplotype-specific seed, at least --foundMin of a dosage-weighted chromosome. A first clustering, silent, gives
+    # the sets to test each against; one whose Hi-C names no set is a collapsed chromosome, and the groups split another to reach the target.
+    hset=set(hs); cand=[S for S in comps if not S&hset and dosw(S)>=a.foundMin*mean_chr] if a.endLinks and a.ploidy>=2 else []
+    found=[]
+    if cand:
+        with contextlib.redirect_stdout(io.StringIO()): G1,_,_=hap_cluster(hs,target)
+        sets1=collections.defaultdict(set)
+        for g,S in G1.items(): sets1[g[0]]|=S
+        nf=0
+        for S in sorted(cand,key=lambda S:-dosw(S)):
+            k,why=attach(S,sets1)
+            if k is not None: attached=True; print(f"# unseeded {comp_line(S)}: Hi-C places it with the chromosome of {min(sets1[k],key=lambda c:(-L[c],c))} ({why}); its shared chains follow it"); continue
+            pairs=sorted(((min(L[x],L[y]),x,y) for x in S for y in conf[x] if y in S and x<y and x not in shared and y not in shared),reverse=True)
+            if not a.foundSets: act="found_sets is off: the groups are probably splitting another chromosome to reach the target (D05)"
+            elif a.ploidy!=2: act="no set is founded above ploidy 2 (untested): the groups are probably splitting another chromosome (D05)"
+            elif dosw(S)>a.foundMax*mean_chr: act=f"over {a.foundMax:g} chromosomes, so no set is founded: it may join two collapsed chromosomes (D05)"
+            elif not pairs: act="no allele pair in it to found a set on (D05)"
+            elif nf+1>max(1,a.chroms//4) or len(hs)<target-2*(nf+1): act="more unseeded components than sets may be founded, or too few seeds left for the rest: none founded for this one (D05)"
+            else:
+                _,x,y=pairs[0]; found.append((x,y)); pinned|={x,y}; nf+=1
+                act=f"founded a chromosome set on its allele pair {x} ({L[x]/1e6:.2f} Mb) and {y} ({L[y]/1e6:.2f} Mb); check it at D05"
+            print(f"# WARNING (component): unseeded {comp_line(S)} has no Hi-C to any set ({why}): a collapsed chromosome; {act}")
+    if found: hs=[c for c in hs if c not in pinned]; target-=a.ploidy*len(found); tgt=target; print(f"# founded sets: {len(found)}; target for the rest {target} groups")
+    G,MS,unpaired=hap_cluster(hs,target)
+    for x,y in found:
+        k=max((g[0] for g in G),default=-1)+1; G[(k,0)]={x}; G[(k,1)]={y}; pin_cid.add(k)
+        print(f"# founded set c{k}: {x} + {y}")
 else:
     # Stage 1: chromosomes. Stage 2: haplotypes within each, never across an allelic conflict.
     chroms=agglomerate(seeds,a.chroms,False)
@@ -215,7 +310,7 @@ def suspects(G,unpaired):
     return {g for g in G if gbp[g]>a.suspectSize*med}|{g for g in G if g in unpaired or n[g[0]]!=a.ploidy},gbp,med
 if a.hapFirst:
     # The suspect check is printed on every haplotype-first run, so that the D05 alarm can say when --refineChroms would act.
-    T=a.chroms*a.ploidy; cliff=MS[T+1]/MS[T] if MS.get(T) and MS.get(T+1) else None
+    T=tgt; cliff=MS[T+1]/MS[T] if MS.get(T) and MS.get(T+1) else None
     sus,gbp,med=suspects(G,unpaired)
     print(f"# suspect groups (over {a.suspectSize:g} x the median {med/1e6:.1f} Mb, or unpaired): "+(", ".join(f"c{g[0]} {gbp[g]/1e6:.1f} Mb" for g in sorted(sus,key=lambda g:-gbp[g])) or "none")
           +f"; merge-score ratio at the target {'n/a' if cliff is None else f'{cliff:.2f}'}")
@@ -244,12 +339,12 @@ if a.refineChroms and sus:
     for c in sh:
         k=place_shared(c,sets())
         if k is not None: cof[c]=k
-    cof0=dict(cof); movable={c for g in sus for c in G[g]}; nmv=collections.Counter(); total=0
+    cof0=dict(cof); movable={c for g in sus for c in G[g]}-pinned; nmv=collections.Counter(); total=0
     for rnd in range(a.refineRounds):
         n=0; bp=0
         for c in sorted(movable,key=lambda c:(-L[c],c)):
             M=sets(); cur=cof[c]; ex=hg0[c]
-            own=oe(c,M[cur]-ex); best=max(((oe(c,M[k]-ex),k) for k in M if k!=cur),default=(0,None))
+            own=oe(c,M[cur]-ex); best=max(((oe(c,M[k]-ex),k) for k in M if k!=cur and k not in pin_cid),default=(0,None))   # nothing moves into a founded set
             if best[1] is not None and best[0]>=a.refineRatio*max(own,1e-12):
                 cof[c]=best[1]; nmv[c]+=1; n+=1; bp+=L[c]
                 if nmv[c]>2: movable.discard(c)
@@ -283,10 +378,11 @@ while changed and rounds<50:
     changed=False; rounds+=1
     for c in sorted(of,key=lambda c:L[c]):
         cur=of[c]
-        val=lambda g:sum(lk[c].get(x,0) for x in G[g] if x!=c)/max(sum(dep.get(x,0) for x in G[g] if x!=c),1)
+        if c in pinned: continue                            # a founded set's pair stays, and nothing joins it here: a tiny group's depth is noise
+        val=lambda g:sum(lk[c].get(x,0) for x in G[g] if x!=c)/max(sum(dep.get(x,0) for x in G[g] if x!=c),FL)
         bg,bs=cur,val(cur)
         for g in G:
-            if g==cur or conf[c]&G[g]: continue
+            if g==cur or conf[c]&G[g] or G[g]&pinned: continue
             if val(g)>bs*1.05: bg,bs=g,val(g)
         if bg!=cur and len(G[cur])>1: G[cur].discard(c); G[bg].add(c); of[c]=bg; changed=True
 print("# move rounds",rounds)
@@ -322,12 +418,6 @@ if shared:
     # chromosome, unless Hi-C passes the ratio for another. Tested against a reference in D14_shared_chains.md: 3 hops made no
     # wrong call, 5 made one.
     cids=sorted({g[0] for g in G}); mem={k:set().union(*(G[g] for g in G if g[0]==k)) for k in cids}; call={}; how={}
-    nbr=collections.defaultdict(set)
-    if a.endLinks and a.graphHops>0:
-        for l in open(a.endLinks):
-            if l[0]=="#": continue
-            r=l.rstrip("\n").split("\t"); u,v=r[0][:-1],r[1][:-1]
-            if u!=v and int(r[4])>=a.minOverlap: nbr[u].add(v); nbr[v].add(u)
     def graph_chrom(c,where):
         seen={c}; front={c}
         for h in range(a.graphHops):
@@ -343,17 +433,39 @@ if shared:
             sc=[]
             for k in cids:
                 X=mem[k]|{x for x,y in call.items() if y==k and x!=c}
-                n=sum(lk[c].get(x,0) for x in X); sc.append((n/max(sum(dep.get(x,0) for x in X),1),n,k))
+                n=sum(lk[c].get(x,0) for x in X); sc.append((n/max(sum(dep.get(x,0) for x in X),FL),n,k))
             sc.sort(reverse=True); b=sc[0]; r=b[0]/max(sc[1][0],1e-12) if len(sc)>1 else float('inf')   # one chromosome seeded (an inbred sample at ploidy 2)
             hic=b[2] if b[1]>=a.minLinks and r>=a.ratio else None
-            gk=graph_chrom(c,{x:k for x,k in where.items() if x!=c}) if nbr else None
+            gk=graph_chrom(c,{x:k for x,k in where.items() if x!=c}) if nbr and a.graphHops>0 else None
             if gk is not None and hic in (None,gk): new[c]=gk; nh[c]="graph" if hic is None else "hic"
             elif hic is not None: new[c]=hic; nh[c]="hic"
         if new==call: break
         call,how=new,nh
     print(f"# shared assignment rounds {rnd+1}")
-    gr=[c for c in call if how.get(c)=="graph"]; un=[c for c in shared if c not in call]
-    print(f"# shared assignment: by Hi-C {len(call)-len(gr)}, {sum(L[c] for c in call if c not in gr)/1e6:.1f} Mb; by graph only {len(gr)}, {sum(L[c] for c in gr)/1e6:.1f} Mb; "
+    # By component, for those still unassigned: a component whose grouped and called chains are all of one chromosome gives it to its
+    # shared chains; one with none takes the set its Hi-C names (balanced O/E lower bound, as above); one with two or more is left
+    # for D14 (a translocation, or a false graph join). Only on a flat library, or when an unseeded component was found: elsewhere the
+    # Hi-C and graph calls above stand alone, as before 0.3.29 (an inbred sample at ploidy 2 has components of every kind).
+    if nbr and (balanced or found or attached):
+        setof={x:g[0] for g,S in G.items() for x in S}; setof.update(call)
+        for S in sorted(comps,key=lambda S:-sum(L[c] for c in S)):
+            un=[c for c in S if c in shared and c not in call]
+            if not un: continue
+            ks={setof[c] for c in S if c in setof}
+            if len(ks)==1: k=ks.pop(); hw="component"
+            elif not ks and sum(L[c] for c in S)>=5e6:
+                sets=collections.defaultdict(set)
+                for x,kk in setof.items(): sets[kk].add(x)
+                k,why=attach(S,sets); hw="component_hic"
+                print(f"# shared {comp_line(S)} with no set: "+(f"to c{k} by Hi-C ({why})" if k is not None else f"no call ({why})"))
+            else:
+                if len(ks)>1: print(f"# shared chains left in a {comp_line(S)} joining c"+", c".join(str(x) for x in sorted(ks))+": "+", ".join(sorted(un,key=lambda c:-L[c])[:12])+" (D14)")
+                continue
+            if k is None: continue
+            for c in un: call[c]=k; how[c]=hw
+    gr=[c for c in call if how.get(c)=="graph"]; cm=[c for c in call if how.get(c,"").startswith("component")]; un=[c for c in shared if c not in call]
+    print(f"# shared assignment: by Hi-C {len(call)-len(gr)-len(cm)}, {sum(L[c] for c in call if c not in gr and c not in cm)/1e6:.1f} Mb; by graph only {len(gr)}, {sum(L[c] for c in gr)/1e6:.1f} Mb; "
+          +(f"by component {len(cm)}, {sum(L[c] for c in cm)/1e6:.1f} Mb; " if cm else "")+
           f"unassigned {len(un)}, {sum(L[c] for c in un)/1e6:.1f} Mb of {sum(L[c] for c in shared)/1e6:.1f} Mb")
     if gr: print("# shared by graph only: "+", ".join(f"{c} c{call[c]}" for c in sorted(gr,key=lambda c:-L[c])))
     # Dosage: which haplotypes of its chromosome carry each assigned shared chain
@@ -387,7 +499,7 @@ if shared:
             sc=[]
             for k in cids:
                 X=mem[k]|{x for x,y in call.items() if y==k and x!=c}
-                n=sum(lk[c].get(x,0) for x in X); sc.append((n/max(sum(dep.get(x,0) for x in X),1),n,k))
+                n=sum(lk[c].get(x,0) for x in X); sc.append((n/max(sum(dep.get(x,0) for x in X),FL),n,k))
             sc.sort(reverse=True); b=sc[0]; r=b[0]/max(sc[1][0],1e-12) if len(sc)>1 else float('inf'); ok=c in call
             gs=",".join(rank[g] for g in carry[c]) if ok else "."
             o.write(f"{c}\t{L[c]}\t{'c'+str(call[c]) if ok else 'unassigned'}\t{b[1]}\t{gs}\t{r:.2f}\n")

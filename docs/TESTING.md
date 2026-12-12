@@ -117,6 +117,8 @@ python3 tests/order_identity.py shared OUT WORK1/12_shared WORK2/12_shared -j 3
 
 **0.3.22 on HG002** (46 groups of 10-402 chains, from scratch): the same orders as 0.3.20 on all 33 groups 0.3.20 had finished, and orders and logs identical to 0.3.21 on the six groups compared (95-227 chains). Run times are in [RECORD](RECORD.md), "An exact C kernel for the ordering search".
 
+**0.3.29, a founded set for a collapsed chromosome, and balanced scores on flat libraries** (design from the Fable 5.2 review in `review/seedless_chromosome/`): IrPhSD_4153 from its stage 06 outputs, no edits, scored against the adopted sets: 9 sets and 18 groups, every adopted set one set (5 before), 1.9 Mb in a minority set (9.6), shared chains 115.3 Mb right, 0 wrong, 2.1 Mb unassigned (66.1 / 0 / 51.3). The same with `refine_chroms`. Grouping outputs byte-identical to 0.3.28 on 17Q015, 292, WatsonsChoice and 13Q010 (flatness 1.98-3.41, no unseeded component). soy123's ploidy-2 attempt (an inbred sample): no set founded, 18 unseeded components alarmed; in haplotype-first mode 17 shared chains (14.5 Mb) placed by component, after one component attached by Hi-C. `test_found_set`. Not run: stages 08 and later on the new groups, IrPhSD_3252, HG002.
+
 **0.3.28, shared chains placed by the graph:** grouping rerun on four citrus builds, scored against each build's reference by aligned bp. IrPhSD_4153 (flat Hi-C): 0 to 67.1 of 121.2 Mb placed, none wrong. 17Q015 and 292: no change. WatsonsChoice: 46.3 to 48.3 Mb, no new wrong call. `test_shared_graph_walk`.
 
 **0.3.27, emptied chromosome set:** stage 09 no longer stops when a group edit empties a chromosome set (`test_order_empty_chromosome`).

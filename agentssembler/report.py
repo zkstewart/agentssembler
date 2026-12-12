@@ -245,6 +245,11 @@ def grouping_log_alarms(w, want):
         al.append(f"Chromosome refinement ran (refine_chroms): {ref.group(1)}. The pair lines and unpaired warnings above it in 10_groups/hic_group.log describe the groups before refinement. "
                   "Check each regrouped chromosome's groups for allele pairing and size, and give a reason at D05 for any chain you move back (D05).")
         for x in re.findall(r"# WARNING \(D05\): (.*)", log): al.append(x + " (10_groups/hic_group.log, D05)")
+    cw = re.findall(r"# WARNING \(component\): (.*)", log)
+    if cw: al.append(f"{len(cw)} unseeded graph component{'' if len(cw) == 1 else 's'} with no Hi-C to any chromosome set (10_groups/hic_group.log): "
+                     + "; ".join(cw[:3]) + (f"; and {len(cw) - 3} more" if len(cw) > 3 else "") + ". Each is a collapsed chromosome, or part of one. "
+                     "A founded set holds only its allele pair until ordering: check its shared chains in groups.shared.tsv, and that no other "
+                     "chromosome was split to make up the count (D05).")
     sw = re.findall(r"# WARNING \(seeds\): (.*)", log)
     if sw: al.append("Grouping had too few haplotype-specific seeds: " + "; ".join(sw) + " (10_groups/hic_group.log). The haplotypes are largely identical, as in an "
                      f"inbred sample, and the groups cannot be right: enter ploidy 1 ({INB}; D01) and reset to 04_chains (D05).")
@@ -277,6 +282,8 @@ def r_group(w, c, s):
     if sizes and max(sizes) > 1.4 * st.median(sizes): al.append("A group is more than 1.4 x the median size: look for satellite chains stacked on it (D06).")
     al += grouping_log_alarms(w, want)
     o2, a2 = shared_unassigned(w); out += o2; al += a2
+    lg = f"{w}/10_groups/hic_group.log"; fl = re.search(r"# flatness index (\S+) .*?; (.*)", open(lg).read()) if os.path.exists(lg) else None
+    if fl: out.append(f"Hi-C flatness index {fl.group(1)} (1.40 on IrPhSD_4153, whose Hi-C barely separates chromosomes; 1.98-3.41 on four other citrus builds): {fl.group(2)}.")
     hz = [r for r in rows(f"{w}/10_groups/groups.hemizygous.tsv") if r[6] == "yes"]
     if hz: al.append(f"{len(hz)} seed{'' if len(hz) == 1 else 's'} scored as hemizygous-like, {Mb(sum(int(r[1]) for r in hz))} (10_groups/groups.hemizygous.tsv): " + ", ".join(f"{r[0]} ({int(r[1]) / 1e6:.1f} Mb, {float(r[3]):.1f} x Hi-C depth, allelic {float(r[5]):.2f})" for r in hz[:8]) + (" ..." if len(hz) > 8 else "")
                      + ". Dense unique Hi-C with no allele partner: a chromosome with no homolog, such as X or Z outside the PAR in a heterogametic sample. Expect a group that pairs with nothing, or with the other sex chromosome over the PAR only; later stages still treat it as one haplotype of a pair (D05).")
