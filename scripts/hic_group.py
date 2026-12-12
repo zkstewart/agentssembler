@@ -75,6 +75,7 @@ p.add_argument("--deWeight",type=float,default=10,help="--hapFirst: allelic bp o
 p.add_argument("--classDepth",help="chain_class.tsv: median depth per chain, for the dosage of shared chains"); p.add_argument("--hap",type=float,help="haplotype depth, with --classDepth")
 p.add_argument("--hemiDensity",type=float,default=5.0,help="hemizygous-like seed: Hi-C depth per Mb at least this many times the median seed's (0: off)"); p.add_argument("--hemiAllelic",type=float,default=0.1,help="... and allelic bp under this fraction of its length")
 p.add_argument("--endLinks",help="end_links.tsv: graph links from a shared chain to a group's members rank that group first for its dosage"); p.add_argument("--minOverlap",type=int,default=5000)
+p.add_argument("--graphHops",type=int,default=3,help="with --endLinks: a shared chain takes the one chromosome of the grouped chains this many graph hops away or nearer, when Hi-C names no other (0: off)")
 p.add_argument("--refineChroms",action="store_true",help="--hapFirst: re-score the chains of suspect groups (oversized or unpaired) against each chromosome's other chains, shared ones included, by observed/expected Hi-C (see above)")
 p.add_argument("--suspectSize",type=float,default=1.6,help="a group over this many times the median group bp is suspect"); p.add_argument("--refineRatio",type=float,default=1.3,help="--refineChroms: a chain moves when another chromosome scores this many times its own"); p.add_argument("--refineRounds",type=int,default=10)
 a=p.parse_args()
@@ -314,19 +315,47 @@ with open(a.out+".chroms.tsv","w") as o:
 if shared:
     # Links per unit of chromosome depth. Assigned shared chains join their chromosome for the next round, because a
     # mostly collapsed chromosome has little haplotype-specific sequence to link to.
-    cids=sorted({g[0] for g in G}); mem={k:set().union(*(G[g] for g in G if g[0]==k)) for k in cids}; call={}
-    for rnd in range(5):
-        new={}
+    # The graph first. On a library whose cis and trans contacts differ little (same-chromosome pairs of chains 1.3 x others,
+    # against 2.3-4.8 on other builds), no shared chain may pass the Hi-C ratio, though most sit within a few unitig-graph hops of
+    # their chromosome's chains, through short chains left out of every group (bubble arms beside the collapse). A shared chain
+    # takes the chromosome when every grouped (or already assigned) chain at the nearest hop, up to --graphHops, is on that one
+    # chromosome, unless Hi-C passes the ratio for another. Tested against a reference in D14_shared_chains.md: 3 hops made no
+    # wrong call, 5 made one.
+    cids=sorted({g[0] for g in G}); mem={k:set().union(*(G[g] for g in G if g[0]==k)) for k in cids}; call={}; how={}
+    nbr=collections.defaultdict(set)
+    if a.endLinks and a.graphHops>0:
+        for l in open(a.endLinks):
+            if l[0]=="#": continue
+            r=l.rstrip("\n").split("\t"); u,v=r[0][:-1],r[1][:-1]
+            if u!=v and int(r[4])>=a.minOverlap: nbr[u].add(v); nbr[v].add(u)
+    def graph_chrom(c,where):
+        seen={c}; front={c}
+        for h in range(a.graphHops):
+            front={y for x in front for y in nbr[x]}-seen; seen|=front
+            ks={where[y] for y in front if y in where}
+            if ks: return ks.pop() if len(ks)==1 else None
+            if not front: return None
+        return None
+    for rnd in range(20):   # assigned chains extend the walk: 11 rounds on the flat library
+        new={}; nh={}
+        where={x:k for k in cids for x in mem[k]}; where.update(call)
         for c in shared:
             sc=[]
             for k in cids:
                 X=mem[k]|{x for x,y in call.items() if y==k and x!=c}
                 n=sum(lk[c].get(x,0) for x in X); sc.append((n/max(sum(dep.get(x,0) for x in X),1),n,k))
             sc.sort(reverse=True); b=sc[0]; r=b[0]/max(sc[1][0],1e-12) if len(sc)>1 else float('inf')   # one chromosome seeded (an inbred sample at ploidy 2)
-            if b[1]>=a.minLinks and r>=a.ratio: new[c]=b[2]
+            hic=b[2] if b[1]>=a.minLinks and r>=a.ratio else None
+            gk=graph_chrom(c,{x:k for x,k in where.items() if x!=c}) if nbr else None
+            if gk is not None and hic in (None,gk): new[c]=gk; nh[c]="graph" if hic is None else "hic"
+            elif hic is not None: new[c]=hic; nh[c]="hic"
         if new==call: break
-        call=new
+        call,how=new,nh
     print(f"# shared assignment rounds {rnd+1}")
+    gr=[c for c in call if how.get(c)=="graph"]; un=[c for c in shared if c not in call]
+    print(f"# shared assignment: by Hi-C {len(call)-len(gr)}, {sum(L[c] for c in call if c not in gr)/1e6:.1f} Mb; by graph only {len(gr)}, {sum(L[c] for c in gr)/1e6:.1f} Mb; "
+          f"unassigned {len(un)}, {sum(L[c] for c in un)/1e6:.1f} Mb of {sum(L[c] for c in shared)/1e6:.1f} Mb")
+    if gr: print("# shared by graph only: "+", ".join(f"{c} c{call[c]}" for c in sorted(gr,key=lambda c:-L[c])))
     # Dosage: which haplotypes of its chromosome carry each assigned shared chain
     med={}; glink=collections.defaultdict(collections.Counter)
     if a.classDepth: med={l.split("\t")[0]:float(l.split("\t")[2]) for l in open(a.classDepth) if l[0]!="#"}

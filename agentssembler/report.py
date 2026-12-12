@@ -38,6 +38,7 @@ def unitig_genes(w):
 # nearly every chain is shared and grouping cannot form two haplotypes per chromosome. Shares of long-unitig bp at 1.54 x hap_depth or
 # above: 0-3.9% on four citrus builds (13Q010, 17Q015, 292, WatsonsChoice), 87% on soy123 at ploidy 2.
 COLLAPSE_ALARM, COLLAPSE_CAUTION = 0.5, 0.2
+SHARED_UNASSIGNED_MB, SHARED_UNASSIGNED_SHARE = 5, 0.2   # shared chains left with no chromosome at stage 07 (D14)
 INB = 'SETTINGS, "What to enter for a polyploid or an inbred sample"'
 def collapse_share(w, c, s):
     """(share, long cut-off): the share of long-unitig bp (10 kb windows of unitigs of at least min(1 Mb, N50)) whose primary depth is at
@@ -252,6 +253,21 @@ def grouping_log_alarms(w, want):
     ps = re.findall(r"# set (c\d+): .*WARNING: (\d+) of (\d+) haplotypes", log)
     if ps: al.append(f"{len(ps)} set{'' if len(ps) == 1 else 's'} with fewer haplotypes than ploidy in 10_groups/hic_group.log: " + ", ".join(f"{c} ({n} of {p})" for c, n, p in ps) + " (D05).")
     return al
+def shared_unassigned(w):
+    """(lines, alarms) on shared chains with no chromosome after grouping (10_groups/groups.shared.tsv): they reach no scaffold unless
+    placed at D14. IrPhSD_4153 left all 68 (121 Mb) there before 0.3.28's graph walk, and 54 Mb after it, 28 Mb of them on a
+    chromosome with no seed; on 17Q015, 292 and WatsonsChoice at most 4.4 Mb."""
+    S = [r for r in rows(f"{w}/10_groups/groups.shared.tsv")]
+    if not S: return [], []
+    tot = sum(int(r[1]) for r in S); U = sorted((r for r in S if r[2] == "unassigned"), key=lambda r: -int(r[1])); u = sum(int(r[1]) for r in U)
+    lg = f"{w}/10_groups/hic_group.log"; m = re.search(r"# shared assignment: (by Hi-C .*?); unassigned", open(lg).read()) if os.path.exists(lg) else None
+    t = f"Shared chains with no chromosome: {len(U)} of {len(S)}, {Mb(u)} of {Mb(tot)}" + (f"; placed {m.group(1)}" if m else "")
+    if u > SHARED_UNASSIGNED_MB * 1e6 and u > SHARED_UNASSIGNED_SHARE * tot:
+        return [], [f"{t}. They reach no scaffold unless placed: the Hi-C did not separate chromosomes for them, and no graph path of up to 3 hops "
+                    f"reached one chromosome's chains. Largest: {', '.join(f'{r[0]} {int(r[1]) / 1e6:.1f} Mb' for r in U[:8])}. A chromosome with no "
+                    "seed leaves all its shared chains here (check the 06 report and the D05 warnings). Place them at D14 from the unitig graph, "
+                    "alleles and pairwise Hi-C, in edits/group_edits.tsv (D14)."]
+    return [t + "."], []
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
@@ -260,6 +276,7 @@ def r_group(w, c, s):
     sizes = [B[k] for k in gs]; out = [f"Groups: {len(gs)} of {want}; assigned {Mb(sum(sizes))}; unassigned {Mb(B['unassigned'])}; shared {Mb(B['shared'])}.", "Size by group: " + ", ".join(f"{k} {B[k] / 1e6:.1f}" for k in gs)]
     if sizes and max(sizes) > 1.4 * st.median(sizes): al.append("A group is more than 1.4 x the median size: look for satellite chains stacked on it (D06).")
     al += grouping_log_alarms(w, want)
+    o2, a2 = shared_unassigned(w); out += o2; al += a2
     hz = [r for r in rows(f"{w}/10_groups/groups.hemizygous.tsv") if r[6] == "yes"]
     if hz: al.append(f"{len(hz)} seed{'' if len(hz) == 1 else 's'} scored as hemizygous-like, {Mb(sum(int(r[1]) for r in hz))} (10_groups/groups.hemizygous.tsv): " + ", ".join(f"{r[0]} ({int(r[1]) / 1e6:.1f} Mb, {float(r[3]):.1f} x Hi-C depth, allelic {float(r[5]):.2f})" for r in hz[:8]) + (" ..." if len(hz) > 8 else "")
                      + ". Dense unique Hi-C with no allele partner: a chromosome with no homolog, such as X or Z outside the PAR in a heterogametic sample. Expect a group that pairs with nothing, or with the other sex chromosome over the PAR only; later stages still treat it as one haplotype of a pair (D05).")

@@ -117,6 +117,10 @@ python3 tests/order_identity.py shared OUT WORK1/12_shared WORK2/12_shared -j 3
 
 **0.3.22 on HG002** (46 groups of 10-402 chains, from scratch): the same orders as 0.3.20 on all 33 groups 0.3.20 had finished, and orders and logs identical to 0.3.21 on the six groups compared (95-227 chains). Run times are in [RECORD](RECORD.md), "An exact C kernel for the ordering search".
 
+**0.3.28, shared chains placed by the graph:** grouping rerun on four citrus builds, scored against each build's reference by aligned bp. IrPhSD_4153 (flat Hi-C): 0 to 67.1 of 121.2 Mb placed, none wrong. 17Q015 and 292: no change. WatsonsChoice: 46.3 to 48.3 Mb, no new wrong call. `test_shared_graph_walk`.
+
+**0.3.27, emptied chromosome set:** stage 09 no longer stops when a group edit empties a chromosome set (`test_order_empty_chromosome`).
+
 **0.3.26, warnings for an inbred sample at ploidy 2:** on the four citrus builds, no new alarm (0-4% of long-unitig sequence collapsed, 0-4% of seed bp shared). On soy123's ploidy 2 attempt, rebuilt from its archived files, stage 04 alarms at 85% collapsed and stage 06 at 99% of seed bp shared. `test_inbred_warnings` covers all three, and found `hic_group.py` failing when only one chromosome had haplotype-specific seeds: fixed.
 
 **0.3.25, report LLR thresholds from Hi-C depth:** run LLRs for the four citrus builds' search orders and for soy123 at three depths (`soybean/diag/prior_scaling/llr_audit`). Raised by max(1, H / 4,831), the run-flip alarm gives the same counts on the citrus builds (2, 1, 0, 2) and none on soy123 at full depth or at 1/25, where the fixed value gave 2 and 0. Blind counts moved by at most one run on citrus; on soy123 102 to 115, the count at 1/25 depth.
