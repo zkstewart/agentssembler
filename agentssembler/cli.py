@@ -120,6 +120,14 @@ def measure_h(w):
         acc += n
         if acc >= tot / 2: break
     return H, len(use), seed
+LLR_REF_H = 4831   # H of 14Q044, the citrus build the run-flip alarm (-2000) was fitted on; --blindLLR's 20 was set on builds of this depth
+def llr_scale(w):
+    """How much the report's Hi-C LLR thresholds (the run-flip alarm, --blindLLR) are raised for this library: max(1, H / 4831). Run LLRs grow
+    with depth (soy123's, thinned to 1/4 and 1/25: 0.21 and 0.033 of full depth), so on a deep library fixed values flag weak signals; up
+    only, as the order bonuses, since a shallow library's LLRs are noisier and these are leads for review. 1 before H is known."""
+    hd = f"{w}/state/hic_density.json"; H = json.load(open(hd)).get("hic_density") if os.path.exists(hd) else None
+    if H is None and os.path.exists(f"{w}/state/06_evidence.done") and os.path.exists(f"{w}/10_groups/chain_stats.tsv"): H = measure_h(w)[0]
+    return max(1.0, H / LLR_REF_H) if H else 1.0
 BONUS_FLOOR, BONUS_PER_H = 20000, 12   # soy123 (H 134,726): its last avoidable inward telomere needed up to 2.75 x H; citrus up to 2.96 x H (PLAN in review/prior_scaling)
 def order_bonus(w, compute=False):
     """(link bonus, telomere bonus, record) for stage 09's search. The Hi-C part of the order score grows with library depth and the bonuses
@@ -198,7 +206,7 @@ def stage_env(w):
     if hd: e["AS_MIN_WITHIN"] = f"{hd['min_within']:g}"
     lb, tb, _ = order_bonus(w, compute=os.path.exists(f"{w}/state/06_evidence.done"))
     num = lambda x: f"{x:.0f}" if float(x).is_integer() else repr(x)   # %g would write 1616712 as 1.61671e+06
-    e.update(AS_LINK_BONUS=num(lb), AS_TEL_BONUS=num(tb))
+    e.update(AS_LINK_BONUS=num(lb), AS_TEL_BONUS=num(tb), AS_BLIND_LLR=f"{20 * llr_scale(w):.1f}")
     return e
 def stage_provenance(w, sid):
     """The code a finished stage ran on; None for stages finished before this was recorded."""

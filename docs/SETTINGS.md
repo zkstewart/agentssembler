@@ -125,6 +125,13 @@ Stage 09 scores an order as its Hi-C log-likelihood plus a bonus per honoured li
 - **Why H and 12.** The lowest bonus at which a build's best orders win, divided by H, was 0.65 to 2.96 on the citrus builds and 2.75 on soy123; long-range and inter-chain densities did not hold across builds. 12 is four times the largest. On soy123 it gives 1,616,712; every value from 480,000 to 1,920,000 gave the same links and telomeres, and the lower values left two groups in poorer optima. Thinning soy123's pairs to 1/25 moved its edge to 5,000-10,000, where 20000 works.
 - **Measured once,** when stage 06 finishes, and kept in `state/order_bonus.json`. `reset` to stage 06 or earlier clears it. A build that had already run stage 09 keeps 20000. If `min_within` is pinned, H is still measured for this.
 - **The stage 09 report** gives the bonuses and where they came from.
+### Report thresholds on the same scale (0.3.25)
+
+Two thresholds in stage 09's reports are Hi-C log-likelihood differences too, so they are raised in the same way, by max(1, H / 4,831), 4,831 being the H of 14Q044, where the run-flip alarm was fitted: the **run-flip alarm** (a run Hi-C alone prefers flipped by more than 2,000, D09) and **`--blindLLR`** (20; a run below it is `hic_blind` in `order_runs.tsv`).
+
+- **Why.** With the order fixed, soy123's run LLRs at 1/4 and 1/25 of its pairs were 0.21 and 0.033 of full depth (medians). At full depth the fixed alarm fired for two runs (−7,672 and −5,654) that score −160 and −176 at citrus depth; raised, it fires for none, as at 1/25. On the four citrus builds the raised values gave the same alarm counts and blind counts within one run.
+- **Up only,** as the bonuses: a shallow library's LLRs are noisier, and these are leads for review. Untested below H 2,812.
+
 - **A changed bonus can write the same scaffold the other way round** (4 of 81 citrus groups at 12 x H). Order edits that `append` or `prepend` act on a group's end: after a rerun of stage 09 with a new bonus, check them.
 
 ## Validation and comparison

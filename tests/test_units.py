@@ -3,7 +3,7 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """Fast checks with no data: every script parses and states its purpose, no hard-coded paths or samples, and the edit-applying scripts behave. Run: python3 tests/test_units.py"""
 import numpy as np
-import ast, glob, gzip, os, re, shutil, subprocess, sys, tempfile, textwrap, unittest
+import ast, glob, gzip, json, os, re, shutil, subprocess, sys, tempfile, textwrap, unittest
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = glob.glob(f"{R}/scripts/*.py") + glob.glob(f"{R}/scripts/*/*.py")
 def run(script, *a): return subprocess.run([sys.executable, f"{R}/scripts/{script}", *a], capture_output=True, text=True)
@@ -255,6 +255,12 @@ class T(unittest.TestCase):
             self.assertEqual([x.split(" (")[0] for x in out], ["Run orientation, g2 run 2"], out); self.assertIn("flips it against", out[0])
             # g4's edit reverses the whole group, which leaves run 2 as it was against the rest: still an alarm (checked above)
             # without order.tsv an edited group's run is a line; with no telomeres the terminal runs fire; without the runs table, nothing
+            # the alarm's -2000 is raised with Hi-C depth above 14Q044's H (4831), never lowered
+            os.makedirs(f"{d}/state"); hd = lambda H: json.dump({"hic_density": H}, open(f"{d}/state/hic_density.json", "w"))
+            hd(2812); self.assertEqual(len(report.run_orientation_alarms(d)[1]), 3)
+            hd(4831 * 4); self.assertEqual([x.split(" (")[0] for x in report.run_orientation_alarms(d)[1]], ["Run orientation: g1 run 2"])   # -8000
+            hd(4831 * 5); self.assertEqual(report.run_orientation_alarms(d)[1], [])                                                            # -10000
+            os.remove(f"{d}/state/hic_density.json")
             os.remove(f"{d}/12_shared/order.tsv"); out, al = report.run_orientation_alarms(d)
             self.assertEqual(len(out), 2, out); self.assertTrue(all("check that it addresses" in x for x in out))
             os.remove(f"{d}/12_shared/telomeres.tsv"); self.assertEqual(len(report.run_orientation_alarms(d)[1]), 4)
@@ -468,6 +474,7 @@ class T(unittest.TestCase):
             return d
         b = lambda e: (e["AS_LINK_BONUS"], e["AS_TEL_BONUS"])
         self.assertEqual(b(cli.stage_env(env(5000))), ("60000", "60000"))
+        self.assertEqual([cli.stage_env(env(H))["AS_BLIND_LLR"] for H in (925, 4831, 134726)], ["20.0", "20.0", "557.8"])   # --blindLLR: 20, raised with H
         self.assertEqual(b(cli.stage_env(env(925))), ("20000", "20000"))                       # never below the citrus value (HG002's H)
         d = env(134726); self.assertEqual(b(cli.stage_env(d)), ("1616712", "1616712"))          # soy123; written whole, not as 1.61671e+06
         self.assertIn("Order bonuses: link 1,616,712, telomere 1,616,712 (max(20000, 12 x H), H = 134,726", report.order_bonus_line(d, cli.settings(d)))

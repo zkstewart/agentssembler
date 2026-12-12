@@ -107,7 +107,7 @@ Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto
 
 One line each: what was decided. The numbers are in [RECORD](RECORD.md), under the section named.
 
-- **Order bonuses scaled down for shallow libraries:** no gain when pairs were thinned to 1/2, 1/4 and 1/8 on four citrus builds, and closer to the edge where orders break. 0.3.24 scales them up only. Other constants on the same score scale that may need to follow depth too, not yet done: `report.py`'s `RUN_MAX_LLR` (-2000), `hic_order.py --blindLLR` (20), and the decay model's 50-pair floor per bin (review/prior_scaling).
+- **Order bonuses scaled down for shallow libraries:** no gain when pairs were thinned to 1/2, 1/4 and 1/8 on four citrus builds, and closer to the edge where orders break. 0.3.24 scales them up only. The report's run-flip alarm and `--blindLLR` follow depth since 0.3.25 (SETTINGS). Not done: the decay model's 50-pair floor per bin, which may make LLRs fall slightly faster than depth (0.21 at 1/4, 0.033 at 1/25 on soy123).
 
 - **Shared-shared Hi-C pairs at 1/ploidy weight in ordering:** no better than weight 1 on three builds and clearly worse on 292 (10 of 223 junctions). Kept as the cross-check, now with an alarm. RECORD: "The order cross-check's disagreements".
 - **Observed/expected Hi-C for grouping:** the score already normalises; what fixed a collapsed sample was scoring suspect groups' chains against whole chromosomes with shared chains included. Built as `refine_chroms`. RECORD: "Chromosome refinement for collapsed samples".
