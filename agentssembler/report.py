@@ -34,6 +34,36 @@ def unitig_genes(w):
     for r in rows(t[0]):
         if len(r) > 2 and r[1] != "Status": G[r[2]][r[1]] += 1
     return G
+# An inbred diploid entered as ploidy 2 (soy123, 2026-12): the main depth peak is both copies together, so with hap_depth at half of it
+# nearly every chain is shared and grouping cannot form two haplotypes per chromosome. Shares of long-unitig bp at 1.54 x hap_depth or
+# above: 0-3.9% on four citrus builds (13Q010, 17Q015, 292, WatsonsChoice), 87% on soy123 at ploidy 2.
+COLLAPSE_ALARM, COLLAPSE_CAUTION = 0.5, 0.2
+INB = 'SETTINGS, "What to enter for a polyploid or an inbred sample"'
+def collapse_share(w, c, s):
+    """(share, long cut-off): the share of long-unitig bp (10 kb windows of unitigs of at least min(1 Mb, N50)) whose primary depth is at
+    least 1.54 x hap_depth. None at ploidy 1, without hap_depth, or before stage 03."""
+    s = s if isinstance(s, dict) else {}
+    if int(c.get("ploidy", 1)) < 2 or not s.get("hap_depth"): return None
+    L = fai(f"{w}/00_inputs/unitigs.fasta.fai")
+    if not L: return None
+    long = min(1000000, n50(L.values())); h = float(s["hap_depth"])
+    p = [float(r[2]) for r in rows(f"{w}/04_copynumber/class_depth.tsv") if L.get(r[0], 0) >= long]
+    return (sum(x >= 1.54 * h for x in p) / len(p), long) if p else None
+def homozygosity_alarms(w, c, s):
+    """(lines, alarms) on how much of the genome is collapsed at the chosen hap_depth, at ploidy 2 and up (D01)"""
+    r = collapse_share(w, c, s)
+    if r is None: return [], []
+    sh, long = r; P = int(c["ploidy"])
+    t = f"{100 * sh:.0f}% of long-unitig sequence (unitigs of {Mb(long)} or more) is at 1.54 x hap_depth ({float(s['hap_depth']):g}x) or above"
+    if sh > COLLAPSE_ALARM:
+        return [], [f"{t}: most of the genome is collapsed, so the haplotypes are largely identical, as in an inbred sample. At ploidy {P} nearly every chain "
+                    f"will be shared and grouping cannot form {P} haplotype groups per chromosome (soy123 at ploidy 2: 87% here, 96% of seed bp shared, 4 groups "
+                    f"instead of 40). Unless the main peak is truly {P} haplotypes collapsed by design, enter ploidy 1 with hap_depth at the main peak and "
+                    f"collapsed false ({INB}; D01), and reset to 04_chains."]
+    if sh > COLLAPSE_CAUTION:
+        return [], [f"{t}: long runs of homozygosity, as in a partly inbred sample. Chains there will be shared, and ordering and arm phase lose the "
+                    f"haplotype-specific evidence they need ({INB}). After stage 06, check how many grouping seeds are shared (the 06 report) before going on."]
+    return [f"Collapsed at this hap_depth: {t} (an alarm above {100 * COLLAPSE_CAUTION:.0f}%)."], []
 def r_depth(w, c, s):
     L = fai(f"{w}/00_inputs/unitigs.fasta.fai")
     C = [(r[0], float(r[2]), float(r[6])) for r in rows(f"{w}/04_copynumber/class_depth.tsv")]
@@ -80,10 +110,15 @@ def r_depth(w, c, s):
                        "Read them with depth and degree: sequence missing from one haplotype also carries Single genes, at 1x.")
         gn = (lambda u: f", genes Single {G[u]['Single']}, Duplicated {G[u]['Duplicated']}") if G is not None else (lambda u: "")
         out += [f"  - {u} {Mb(n)} at {p:.0f}x, degree {deg[(u, '+')]},{deg[(u, '-')]}{gn(u)}" for n, u, p in two[:8]]
+    if h and int(c["ploidy"]) >= 2:
+        out.append(f"If the sample is inbred, the main peak may be all {c['ploidy']} copies together, with no 1x sequence in long unitigs: enter ploidy 1 then ({INB}). "
+                   "Once hap_depth is set, the 04 report says how much of the genome sits at twice it or more.")
+    o2, a2 = homozygosity_alarms(w, c, s); out += o2
     out.append(f"Set hap_depth, repeat_depth (about {max(4.4, max(int(c['ploidy']), 2) + 1.4):.1f} x hap_depth: above anything {c['ploidy']} haplotypes can share) and collapsed. See D01.")
-    return out, []
+    return out, a2
 def r_chains(w, c, s):
     out = []; al = []
+    o2, a2 = homozygosity_alarms(w, c, s); out += o2; al += a2
     for d in ("06_chains", "07_chains2", "08_final_chains"):
         L = fai(f"{w}/{d}/chains.fasta.fai")
         if L: out.append(f"{d}: {len(L)} chains, {Mb(sum(L.values()))}, N50 {Mb(n50(L.values()))}")
@@ -129,6 +164,24 @@ def r_hic(w, c, s):
             out.append(f"The rescue is for diploids only, so it stays off at ploidy {c['ploidy']} (D04); these chains are for D16 and D13.")
         else: al += [x[len("ALARM: "):] + f" The setting is now {'on' if on else 'off'}." for x in L_ if x.startswith("ALARM")]
     return out, al
+def shared_seed_alarms(w, c, mw):
+    """(lines, alarms) on grouping's seeds before stage 07: chains of at least the seed length above min_within, and how many are shared
+    candidates (10_groups/shared.candidates.txt, or edits/shared.txt). Haplotype-first grouping seeds only on the others, so fewer of them than
+    chromosomes x ploidy cannot make the groups (soy123 at ploidy 2: 12 of 295 seeds of 1 Mb or more not shared, 96% of seed bp shared,
+    4 groups formed of 40; four citrus builds: 0-4% shared, 3.5 to 6.7 times the groups)."""
+    f = f"{w}/state/length_scale.json"; seed = 1e6 * (json.load(open(f))["scale"] if os.path.exists(f) else 1)
+    S = [(r[0], int(r[1])) for r in rows(f"{w}/10_groups/chain_stats.tsv") if int(r[1]) >= seed and (mw is None or float(r[2]) >= mw)]
+    sf = f"{w}/edits/shared.txt" if any(True for _ in rows(f"{w}/edits/shared.txt")) else f"{w}/10_groups/shared.candidates.txt"
+    if not S or not os.path.exists(sf): return [], []
+    sh = {r[0] for r in rows(sf)}; P = int(c["ploidy"]); target = int(c["chromosomes"]) * P
+    ns = [n for x, n in S if x not in sh]; frac = 1 - sum(ns) / sum(n for _, n in S)
+    t = (f"Grouping seeds (chains of {Mb(seed)} or more above min_within): {len(S)}, {Mb(sum(n for _, n in S))}; shared candidates {len(S) - len(ns)} "
+         f"({100 * frac:.0f}% of seed bp); haplotype-specific {len(ns)}, for {target} haplotype groups ({c['chromosomes']} x {P})")
+    if frac > 0.5 or len(ns) < target:
+        return [], [f"{t}. Haplotype-first grouping seeds on haplotype-specific chains only, so it cannot form the groups: the haplotypes are largely "
+                    f"identical, as in an inbred sample. Unless that is wrong, enter ploidy 1 with hap_depth at the main depth peak and collapsed false "
+                    f"({INB}; D01) and reset to 04_chains, before grouping."]
+    return [t + "."], []
 def r_evidence(w, c, s):
     L = fai(f"{w}/12_broken/chains.fasta.fai"); K = collections.Counter(r[6] for r in rows(f"{w}/11_ont_chains/chain_class.tsv")); B = collections.Counter()
     for r in rows(f"{w}/11_ont_chains/chain_class.tsv"): B[r[6]] += int(r[1])
@@ -145,6 +198,8 @@ def r_evidence(w, c, s):
     if mw is not None:
         lo = [(int(r[1]), r[0]) for r in rows(f"{w}/10_groups/chain_stats.tsv") if float(r[2]) < mw]
         out.append(f"Chains below min_within: {len(lo)}, {Mb(sum(n for n, _ in lo))}; of 1 Mb or more: {sum(n >= 1e6 for n, _ in lo)}. Mostly satellite arrays: they do not seed grouping, and are ordered after the rest.")
+    if int(c.get("ploidy", 1)) >= 2:
+        o2, a2 = shared_seed_alarms(w, c, mw); out += o2; al += a2
     return out, al
 def copies_alarm(w, rel, when):
     """review/group_copies.py: a chain held twice in one group"""
@@ -189,6 +244,9 @@ def grouping_log_alarms(w, want):
         al.append(f"Chromosome refinement ran (refine_chroms): {ref.group(1)}. The pair lines and unpaired warnings above it in 10_groups/hic_group.log describe the groups before refinement. "
                   "Check each regrouped chromosome's groups for allele pairing and size, and give a reason at D05 for any chain you move back (D05).")
         for x in re.findall(r"# WARNING \(D05\): (.*)", log): al.append(x + " (10_groups/hic_group.log, D05)")
+    sw = re.findall(r"# WARNING \(seeds\): (.*)", log)
+    if sw: al.append("Grouping had too few haplotype-specific seeds: " + "; ".join(sw) + " (10_groups/hic_group.log). The haplotypes are largely identical, as in an "
+                     f"inbred sample, and the groups cannot be right: enter ploidy 1 ({INB}; D01) and reset to 04_chains (D05).")
     un = re.findall(r"# WARNING: unpaired group of ([\d.]+) Mb", log) if not ref else []
     if un: al.append(f"{len(un)} unpaired group{'' if len(un) == 1 else 's'} ({', '.join(un)} Mb) in 10_groups/hic_group.log (D05).")
     ps = re.findall(r"# set (c\d+): .*WARNING: (\d+) of (\d+) haplotypes", log)

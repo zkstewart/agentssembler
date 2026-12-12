@@ -35,6 +35,8 @@ On 13Q010 I first said 28x total and 9x per haplotype. That was wrong, and it ca
 
 **Changing it later:** `reset 04_chains`.
 
+**An inbred sample** has its main peak at both copies together, with no 1x sequence in long unitigs, and should be entered as ploidy 1 ([SETTINGS](../SETTINGS.md), "What to enter for a polyploid or an inbred sample"). At ploidy 2 and up the driver warns when stage 04 starts if most long-unitig sequence sits at twice the `hap_depth` you set or more.
+
 **Above ploidy 2,** expect a peak at each whole multiple up to the ploidy, and set `collapsed: true` if long unitigs sit at any of them. A collapsed chain is then given a dosage, the number of haplotypes that carry it ([D14](D14_shared_chains.md)). **If the main peak is everything,** with no 1x sequence in long unitigs, the sample's haplotypes are identical: the config's `ploidy` is too high ([SETTINGS](../SETTINGS.md), "What to enter for a polyploid or an inbred sample").
 
 **Untested:** collapsed handling in a sample with more than two haplotypes. The code accepts any number, and unit tests on made-up data cover dosage, but only ploidy 2 has been run with `collapsed: true`.

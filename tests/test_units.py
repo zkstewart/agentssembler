@@ -197,6 +197,37 @@ class T(unittest.TestCase):
             self.assertEqual(set(hz().values()), {"off"})
             g, log = grp("--hemiDensity", "0"); self.assertNotEqual(g["x1"], g["x2"], log)
             self.assertEqual(set(l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"), {"off"})
+    def test_inbred_warnings(self):
+        # an inbred diploid entered as ploidy 2 (soy123): alarms at stage 04 (collapsed share), 06 (shared seeds) and 07 (grouping log)
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            for x in ("00_inputs", "04_copynumber", "10_groups", "state", "edits"): os.makedirs(f"{d}/{x}")
+            open(f"{d}/00_inputs/unitigs.fasta.fai", "w").write("".join(f"u{i}\t2000000\t0\t0\t0\n" for i in range(10)))
+            def depth(dep): open(f"{d}/04_copynumber/class_depth.tsv", "w").write("#h\n" + "".join(f"u{i}\t{k * 10000}\t{x}\t0\t0\t1\t{x}\t\n" for i, x in enumerate(dep) for k in range(200)))
+            c = dict(chromosomes=2, ploidy=2)
+            depth([66] * 9 + [33]); o, al = report.homozygosity_alarms(d, c, dict(hap_depth=33))
+            self.assertEqual(len(al), 1); self.assertIn("90% of long-unitig sequence", al[0]); self.assertIn("enter ploidy 1", al[0])
+            self.assertEqual(report.homozygosity_alarms(d, dict(c, ploidy=1), dict(hap_depth=66)), ([], []))          # ploidy 1: nothing to say
+            self.assertEqual(report.homozygosity_alarms(d, c, {}), ([], []))                                         # before D01
+            al = report.homozygosity_alarms(d, c, dict(hap_depth=66))[1]; self.assertEqual(al, [])                  # the peak as 1x: fine
+            depth([66] * 3 + [33] * 7); al = report.homozygosity_alarms(d, c, dict(hap_depth=33))[1]
+            self.assertEqual(len(al), 1); self.assertIn("partly inbred", al[0])                                    # 30%: caution
+            depth([66] + [33] * 9); o, al = report.homozygosity_alarms(d, c, dict(hap_depth=33)); self.assertEqual(al, []); self.assertIn("10%", o[0])
+            # stage 06: 8 seeds, 7 shared: 1 haplotype-specific for 4 groups
+            open(f"{d}/10_groups/chain_stats.tsv", "w").write("#chain\tlength\twithin_per_mb\n" + "".join(f"c{i}\t3000000\t5000\n" for i in range(8)) + "lo\t3000000\t10\n")
+            open(f"{d}/10_groups/shared.candidates.txt", "w").write("".join(f"c{i}\n" for i in range(7)))
+            al = report.shared_seed_alarms(d, c, 700)[1]; self.assertEqual(len(al), 1); self.assertIn("haplotype-specific 1, for 4 haplotype groups", al[0])
+            open(f"{d}/10_groups/shared.candidates.txt", "w").write("c0\n"); o, al = report.shared_seed_alarms(d, c, 700)
+            self.assertEqual(al, []); self.assertIn("shared candidates 1 (12% of seed bp); haplotype-specific 7", o[0])   # lo is below min_within: not a seed
+            # stage 07: hic_group.py warns, and the report raises it
+            open(f"{d}/fai", "w").write("".join(f"c{i}\t3000000\t0\t0\t0\n" for i in range(8)))
+            open(f"{d}/links", "w").write("".join(f"c{i}\t.\t1000\n" for i in range(8)) + "".join(f"c{i}\tc{j}\t{200 if i // 4 == j // 4 else 2}\n" for i in range(8) for j in range(i + 1, 8)))
+            open(f"{d}/al", "w").write(""); open(f"{d}/sh", "w").write("".join(f"c{i}\n" for i in range(6)))   # 2 haplotype-specific seeds, both on the second chromosome
+            for extra in (["--hapFirst"], []):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "2", "--ploidy", "2", "--shared", f"{d}/sh", *extra)
+                self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("# WARNING (seeds): ", r.stdout, extra)
+                open(f"{d}/10_groups/hic_group.log", "w").write(r.stdout)
+                self.assertTrue(any("too few haplotype-specific seeds" in x for x in report.grouping_log_alarms(d, 4)), extra)
     def test_grouping_log_alarms(self):
         sys.path.insert(0, R); from agentssembler import report
         with tempfile.TemporaryDirectory() as d:

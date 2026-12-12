@@ -153,6 +153,7 @@ G={}; MS={}; unpaired=set()
 if a.hapFirst:
     target=a.chroms*a.ploidy; hs=[c for c in sorted(seeds,key=lambda c:-L[c]) if c not in shared]
     print(f"# haplotype-first: {len(hs)} seeds, {sum(L[c] for c in hs)/1e6:.1f} Mb, target {target} groups")
+    if len(hs)<target: print(f"# WARNING (seeds): {len(hs)} haplotype-specific seeds for {target} haplotype groups; {len(seeds)-len(hs)} seeds are shared")
     C={i:{c} for i,c in enumerate(hs)}; scores=[]; snap=None
     while len(C)>target-4:
         if len(C)==target: snap={k:set(v) for k,v in C.items()}
@@ -204,6 +205,8 @@ else:
         hs=sorted((c for c in S if c not in shared),key=lambda c:-L[c])
         print(f"# chromosome {cid}: {len(S)} seeds, {len(hs)} haplotype-specific, {sum(L[c] for c in S if c in shared)/1e6:.1f} Mb shared, {sum(L[c] for c in hs)/1e6:.1f} Mb specific")
         for j,H in enumerate(agglomerate(hs,a.ploidy,True).values()): G[(cid,j)]=set(H)
+    z=sum(1 for S in chroms.values() if not any(c not in shared for c in S))
+    if a.ploidy>1 and z and 4*z>=len(chroms): print(f"# WARNING (seeds): {z} of {len(chroms)} chromosomes have no haplotype-specific seed")
 def suspects(G,unpaired):
     """Groups over --suspectSize x the median group bp, and groups of a chromosome with other than --ploidy haplotypes (unpaired)."""
     gbp={g:sum(L[c] for c in S) for g,S in G.items()}; med=sorted(gbp.values())[len(gbp)//2] if gbp else 0
@@ -319,7 +322,7 @@ if shared:
             for k in cids:
                 X=mem[k]|{x for x,y in call.items() if y==k and x!=c}
                 n=sum(lk[c].get(x,0) for x in X); sc.append((n/max(sum(dep.get(x,0) for x in X),1),n,k))
-            sc.sort(reverse=True); b=sc[0]; r=b[0]/max(sc[1][0],1e-12)
+            sc.sort(reverse=True); b=sc[0]; r=b[0]/max(sc[1][0],1e-12) if len(sc)>1 else float('inf')   # one chromosome seeded (an inbred sample at ploidy 2)
             if b[1]>=a.minLinks and r>=a.ratio: new[c]=b[2]
         if new==call: break
         call=new
@@ -356,6 +359,6 @@ if shared:
             for k in cids:
                 X=mem[k]|{x for x,y in call.items() if y==k and x!=c}
                 n=sum(lk[c].get(x,0) for x in X); sc.append((n/max(sum(dep.get(x,0) for x in X),1),n,k))
-            sc.sort(reverse=True); b=sc[0]; r=b[0]/max(sc[1][0],1e-12); ok=c in call
+            sc.sort(reverse=True); b=sc[0]; r=b[0]/max(sc[1][0],1e-12) if len(sc)>1 else float('inf'); ok=c in call
             gs=",".join(rank[g] for g in carry[c]) if ok else "."
             o.write(f"{c}\t{L[c]}\t{'c'+str(call[c]) if ok else 'unassigned'}\t{b[1]}\t{gs}\t{r:.2f}\n")

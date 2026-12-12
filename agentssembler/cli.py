@@ -303,6 +303,8 @@ def cmd_run(a):
             print(f"\nSTOP: decision needed: {', '.join(miss)}\nReport: {w}/reports/{gst.id}.md"); [print(f"Guide:  {REPO}/docs/decisions/{GUIDES[m]}") for m in miss]
             print(f"Record: agentssembler decide {w} {miss[0]} --by NAME --reason '...'"); return
         if not logged: log_version(w, "run", prov); logged = True
+        if st.id == "04_chains":   # the first point hap_depth is known: say now if most of the genome is collapsed (an inbred sample at ploidy 2)
+            for x in report.homozygosity_alarms(w, cfg(w), settings(w))[1]: print(f"WARNING: {x}", flush=True)
         run_stage(w, st, prov)
         print(f"   report: {w}/reports/{st.id}.md", flush=True)
         if a.only: break
