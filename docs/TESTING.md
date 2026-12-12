@@ -117,6 +117,37 @@ python3 tests/order_identity.py shared OUT WORK1/12_shared WORK2/12_shared -j 3
 
 **0.3.22 on HG002** (46 groups of 10-402 chains, from scratch): the same orders as 0.3.20 on all 33 groups 0.3.20 had finished, and orders and logs identical to 0.3.21 on the six groups compared (95-227 chains). Run times are in [RECORD](RECORD.md), "An exact C kernel for the ordering search".
 
+**0.3.29, a founded set for a collapsed chromosome, and balanced scores on flat libraries** (design from the Fable 5.2 review in `review/seedless_chromosome/`): IrPhSD_4153 from its stage 06 outputs, no edits, scored against the adopted sets: 9 sets and 18 groups, every adopted set one set (5 before), 1.9 Mb in a minority set (9.6), shared chains 115.3 Mb right, 0 wrong, 2.1 Mb unassigned (66.1 / 0 / 51.3). The same with `refine_chroms`. Grouping outputs byte-identical to 0.3.28 on 17Q015, 292, WatsonsChoice and 13Q010 (flatness 1.98-3.41, no unseeded component). soy123's ploidy-2 attempt (an inbred sample): no set founded, 18 unseeded components alarmed; in haplotype-first mode 17 shared chains (14.5 Mb) placed by component, after one component attached by Hi-C. `test_found_set`.
+
+Wider run, the same day, on every HPC build, against each build's adopted groups (`final.tsv` after D05/D06 edits):
+- **Byte-identical to 0.3.28:** irma (flatness 1.73), IrPhSD_3284 (2.12), soy123 at ploidy 1 (3.37), and HG002 in both builds (1.77, 1.92).
+- **Flat libraries, under the 1.7 gate, all better or equal** (adopted sets recovered, then Mb in a minority set, 0.3.28 against 0.3.29):
+
+| Build | Flatness | Sets recovered | Minority Mb |
+|---|---|---|---|
+| minneola | 1.37 | 4/9 to 9/9 | 61.4 to 0.0 |
+| IrPhSD_4153 | 1.40 | as above | as above |
+| IrPhSD_4346 | 1.41 | 1/9 to 2/9 | 121.4 to 84.1 |
+| IP21 | 1.51 | 3/9 to 4/9 | 72.3 to 39.9 |
+| IrPhSD_3252 | 1.59 | 4/9 to 4/9 | 53.5 to 46.7 (shared 1.2 Mb wrong to 0) |
+
+- **The gate.** Balanced scores forced on with a higher gate:
+  - better on irma (6/9 to 9/9, 30.3 to 0 Mb) and 292 (7/9 to 9/9, 4.1 to 0 Mb);
+  - unchanged on HG002 v1, 13Q010 and WatsonsChoice;
+  - worse on IrPhSD_3284 (35.3 to 37.6 Mb), 17Q015 (25.2 to 53.7 Mb) and HG002 v2 (18/23 to 15/23, 163 to 206 Mb).
+
+  With HG002 v2 at 1.92 and irma at 1.73 there is no clean cut above 1.7, so the gate stays at 1.7.
+- **IrPhSD_4153 trial on the HPC:** a copy of the build reset to stage 07, with its group and order edits cleared and D05-D07 recorded unchanged, run through stage 09. Ordering was 145/149 adjacent pairs collinear against the reference, against 162/163 for the hand-curated build. Chromosome 7, from the founded set, was 18/18 on both haplotypes, in the same chain order as the adopted build. The other differences:
+  - chromosome 2's second haplotype is out of order around the 850 kb core (chain0034/chain0038);
+  - the 09+02 component's shared chains are left for D14;
+  - one pair each sits at the t(3;8) and t(5;9) breakpoints.
+
+Not run: stages 10 and later on the new groups.
+
+**0.3.28, shared chains placed by the graph:** grouping rerun on four citrus builds, scored against each build's reference by aligned bp. IrPhSD_4153 (flat Hi-C): 0 to 67.1 of 121.2 Mb placed, none wrong. 17Q015 and 292: no change. WatsonsChoice: 46.3 to 48.3 Mb, no new wrong call. `test_shared_graph_walk`.
+
+**0.3.27, emptied chromosome set:** stage 09 no longer stops when a group edit empties a chromosome set (`test_order_empty_chromosome`).
+
 **0.3.26, warnings for an inbred sample at ploidy 2:** on the four citrus builds, no new alarm (0-4% of long-unitig sequence collapsed, 0-4% of seed bp shared). On soy123's ploidy 2 attempt, rebuilt from its archived files, stage 04 alarms at 85% collapsed and stage 06 at 99% of seed bp shared. `test_inbred_warnings` covers all three, and found `hic_group.py` failing when only one chromosome had haplotype-specific seeds: fixed.
 
 **0.3.25, report LLR thresholds from Hi-C depth:** run LLRs for the four citrus builds' search orders and for soy123 at three depths (`soybean/diag/prior_scaling/llr_audit`). Raised by max(1, H / 4,831), the run-flip alarm gives the same counts on the citrus builds (2, 1, 0, 2) and none on soy123 at full depth or at 1/25, where the fixed value gave 2 and 0. Blind counts moved by at most one run on citrus; on soy123 102 to 115, the count at 1/25 depth.

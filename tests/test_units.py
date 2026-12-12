@@ -210,6 +210,78 @@ class T(unittest.TestCase):
             cmd = next(l for l in L if "order.raw.tsv" in l).strip()
             r = subprocess.run(["bash", "-c", f"set -euo pipefail; D={d}; CH={d}/ch; {cmd}"], cwd=d, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(open(f"{d}/order.raw.tsv").read(), "#group\trank\ng1\t1\ng2\t1\n")
+    def test_found_set(self):
+        # Two chromosomes with seeds, and one collapsed: two shared chains and a short allele pair, joined in the graph, no seed.
+        # Without a founded set the 6 groups split a seeded chromosome; with one, the pair holds the third set, its shared chains follow
+        # it by component, and the move step leaves the pair alone (IrPhSD_4153, 0.3.29).
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            A = ["a1", "a2", "a3", "a4"]; B = ["b1", "b2", "b3", "b4"]; C = ["s1", "s2", "p1", "p2"]
+            ln = dict({x: 3000000 for x in A + B}, s1=3000000, s2=3000000, p1=600000, p2=600000)
+            open(f"{d}/fai", "w").write("".join(f"{n}\t{v}\t0\t0\t0\n" for n, v in ln.items()))
+            hap = {"a1": "A0", "a3": "A0", "a2": "A1", "a4": "A1", "b1": "B0", "b3": "B0", "b2": "B1", "b4": "B1"}
+            N = list(ln); lk = [(n, ".", 1000) for n in N]
+            for i, x in enumerate(N):
+                for y in N[i + 1:]:
+                    if x in hap and y in hap: n = 200 if hap[x] == hap[y] else 50 if hap[x][0] == hap[y][0] else 2
+                    elif x in C and y in C: n = 100
+                    else: n = 2
+                    lk.append((x, y, n))
+            open(f"{d}/links", "w").write("".join(f"{x}\t{y}\t{n}\n" for x, y, n in lk))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{m}\t{m}\t0.01\t3\n" for x, y, m in (("a1", "a2", 2000000), ("a3", "a4", 2000000), ("b1", "b2", 2000000), ("b3", "b4", 2000000), ("p1", "p2", 500000))))
+            open(f"{d}/sh", "w").write("s1\ns2\n")
+            open(f"{d}/el", "w").write("#end_a\tend_b\treads\tq_gap_median\tgraph_overlap\n" + "".join(f"{x}\t{y}\t0\tNA\t20000\n" for x, y in (("s1+", "p1-"), ("p1+", "s2-"), ("s2+", "p2-"))))
+            def grp(*extra):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--seedLen", "1000000",
+                        "--shared", f"{d}/sh", "--endLinks", f"{d}/el", *extra); self.assertEqual(r.returncode, 0, r.stderr)
+                g = {l.split("\t")[0]: l.rstrip().split("\t")[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+                ch = dict(l.split() for l in open(f"{d}/o.chroms.tsv"))
+                sh = {l.split("\t")[0]: l.split("\t")[2] for l in open(f"{d}/o.shared.tsv") if l[0] != "#"}
+                return g, ch, sh, r.stdout
+            g, ch, sh, log = grp()
+            self.assertIn("# WARNING (component): unseeded component of 7.2 Mb", log); self.assertIn("found_sets is off", log)
+            self.assertNotIn("founded set", log)
+            open(f"{d}/w.log", "w").write(log); os.makedirs(f"{d}/w/10_groups"); shutil.copy(f"{d}/w.log", f"{d}/w/10_groups/hic_group.log")
+            self.assertTrue(any("1 unseeded graph component" in x for x in report.grouping_log_alarms(f"{d}/w", 6)))
+            g, ch, sh, log = grp("--foundSets")
+            self.assertIn("founded set c", log); self.assertIn("flatness index", log)
+            self.assertNotEqual(g["p1"], g["p2"]); self.assertEqual(ch[g["p1"]], ch[g["p2"]])        # the pair: two groups of one set
+            self.assertEqual(len(set(ch.values())), 3, log)
+            for x in A: self.assertEqual(ch[g[x]], ch[g["a1"]])                                   # chromosome A is whole again
+            for x in B: self.assertEqual(ch[g[x]], ch[g["b1"]])
+            self.assertEqual((sh["s1"], sh["s2"]), (ch[g["p1"]], ch[g["p1"]]), log)                 # shared chains follow the component
+
+    def test_shared_graph_walk(self):
+        # a flat Hi-C library gives a shared chain no chromosome by Hi-C (IrPhSD_4153: none of 68); the unitig graph, through a short
+        # chain in no group, reaches one chromosome's chains, and the shared chain takes it. Graph paths to two chromosomes: no call.
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            N = [f"c{i}" for i in range(8)]
+            open(f"{d}/fai", "w").write("".join(f"{n}\t3000000\t0\t0\t0\n" for n in N) + "s\t2000000\t0\t0\t0\nu\t300000\t0\t0\t0\nt\t2000000\t0\t0\t0\n")
+            lk = [(n, ".", 1000) for n in N] + [("s", ".", 700), ("u", ".", 100), ("t", ".", 700)]
+            lk += [(x, y, 200 if int(x[1]) // 4 == int(y[1]) // 4 else 2) for i, x in enumerate(N) for y in N[i + 1:]]
+            lk += [("s", n, 5) for n in N] + [("t", n, 5) for n in N]          # flat: the same few links to both chromosomes
+            open(f"{d}/links", "w").write("".join(f"{x}\t{y}\t{n}\n" for x, y, n in lk))
+            open(f"{d}/al", "w").write("c0\tc1\t2000000\t2000000\t0.01\t3\nc2\tc3\t2000000\t2000000\t0.01\t3\nc4\tc5\t2000000\t2000000\t0.01\t3\nc6\tc7\t2000000\t2000000\t0.01\t3\n")
+            open(f"{d}/sh", "w").write("s\nt\n")
+            el = [("s+", "u-"), ("u+", "c1-"), ("t+", "c2-"), ("t-", "c5+")]   # s: 2 hops to c1 only; t: 1 hop to both chromosomes
+            open(f"{d}/el", "w").write("#end_a\tend_b\treads\tq_gap_median\tgraph_overlap\n" + "".join(f"{x}\t{y}\t0\tNA\t20000\n" for x, y in el))
+            def grp(*extra):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "2", "--ploidy", "2", "--hapFirst", "--seedLen", "1000000",
+                        "--shared", f"{d}/sh", "--endLinks", f"{d}/el", *extra); self.assertEqual(r.returncode, 0, r.stderr)
+                g = {l.split("\t")[0]: l.rstrip().split("\t")[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+                ch = dict(l.split() for l in open(f"{d}/o.chroms.tsv"))
+                return {l.split("\t")[0]: l.split("\t")[2] for l in open(f"{d}/o.shared.tsv") if l[0] != "#"}, ch[g["c1"]], r.stdout
+            S, c1, log = grp("--graphHops", "0"); self.assertEqual((S["s"], S["t"]), ("unassigned", "unassigned"), log)
+            S, c1, log = grp(); self.assertEqual(S["s"], c1, log); self.assertEqual(S["t"], "unassigned", log)
+            self.assertIn("by graph only 1, 2.0 Mb", log)
+            S, c1, log = grp("--graphHops", "1"); self.assertEqual(S["s"], "unassigned", log)    # u is in no group: 1 hop reaches nothing
+            # the 07 report: alarm when over 5 Mb and over 20% of shared bp has no chromosome
+            os.makedirs(f"{d}/w/10_groups")
+            def tab(rows): open(f"{d}/w/10_groups/groups.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\n" + "".join(f"{c}\t{n}\t{k}\t0\t.\t1.0\n" for c, n, k in rows))
+            tab([("a", 6000000, "unassigned"), ("b", 9000000, "c0")]); o, al = report.shared_unassigned(f"{d}/w")
+            self.assertEqual(len(al), 1); self.assertIn("1 of 2, 6.0 Mb of 15.0 Mb", al[0]); self.assertIn("a 6.0 Mb", al[0])
+            tab([("a", 4000000, "unassigned"), ("b", 9000000, "c0")]); o, al = report.shared_unassigned(f"{d}/w"); self.assertEqual(al, []); self.assertIn("4.0 Mb", o[0])
     def test_inbred_warnings(self):
         # an inbred diploid entered as ploidy 2 (soy123): alarms at stage 04 (collapsed share), 06 (shared seeds) and 07 (grouping log)
         sys.path.insert(0, R); from agentssembler import report
