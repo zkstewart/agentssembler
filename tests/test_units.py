@@ -197,6 +197,19 @@ class T(unittest.TestCase):
             self.assertEqual(set(hz().values()), {"off"})
             g, log = grp("--hemiDensity", "0"); self.assertNotEqual(g["x1"], g["x2"], log)
             self.assertEqual(set(l.rstrip().split("\t")[6] for l in open(f"{d}/o.hemizygous.tsv") if l[0] != "#"), {"off"})
+    def test_order_empty_chromosome(self):
+        # a group edit can empty a chromosome set; its by_chrom files are then header-only, and grep -v '^#' exits 1 under set -e
+        # (IrPhSD_4153, D05: c9 emptied, stage 09 stopped). Every per-chromosome header strip in stage 09 must tolerate that.
+        import re
+        L = [l for l in open(f"{R}/stages/09_order.sh") if re.search(r"grep -v '\^#' \$D/by_chrom/", l)]
+        self.assertGreaterEqual(len(L), 3)
+        for l in L: self.assertIn("|| true; done", l, l)
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/by_chrom"); open(f"{d}/ch", "w").write("g1\tc0\ng2\tc0\ng3\tc9\n")
+            open(f"{d}/by_chrom/c0.order.tsv", "w").write("#group\trank\ng1\t1\ng2\t1\n"); open(f"{d}/by_chrom/c9.order.tsv", "w").write("#group\trank\n")
+            cmd = next(l for l in L if "order.raw.tsv" in l).strip()
+            r = subprocess.run(["bash", "-c", f"set -euo pipefail; D={d}; CH={d}/ch; {cmd}"], cwd=d, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(open(f"{d}/order.raw.tsv").read(), "#group\trank\ng1\t1\ng2\t1\n")
     def test_inbred_warnings(self):
         # an inbred diploid entered as ploidy 2 (soy123): alarms at stage 04 (collapsed share), 06 (shared seeds) and 07 (grouping log)
         sys.path.insert(0, R); from agentssembler import report
