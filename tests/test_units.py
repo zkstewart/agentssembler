@@ -1858,6 +1858,28 @@ class T(unittest.TestCase):
                 self.assertIn("# suspect groups (over 1.6 x the median 2.0 Mb, or unpaired): none", r.stdout); out[x] = open(f"{d}/o.tsv").read()
             self.assertIn("# refine chroms: no suspect group", r.stdout)
             self.assertEqual(out[()], out[("--refineChroms",)])
+    def test_refine_chroms_unpaired_set(self):
+        # Three chromosomes, one haplotype chain each (x1/x2, y1/y2, z1/z2), plus u, a piece allelic to both z chains. The clustering puts
+        # x1 with y1 (Hi-C 40), leaving y2 unpaired as a set of its own group, and y2 has strong Hi-C (300) only to its allele partner y1:
+        # mis-mapped reads. With nothing left once its own group is excluded, y2 used to score against 0 and move to any set with Hi-C,
+        # making a 41.5 Mb chromosome of four haplotypes. It is now placed like a shared chain, best set over the runner-up with its
+        # allele partners left out, so it stays apart from the x and z chromosomes.
+        with tempfile.TemporaryDirectory() as d:
+            L = {"x1": 10, "x2": 10, "y1": 9, "y2": 9.5, "z1": 8, "z2": 8, "u": 3}
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            lk = {(a, b): 10 for i, a in enumerate(L) for b in list(L)[i + 1:]}
+            lk.update({("x1", "y1"): 40, ("y1", "y2"): 300, ("x1", "x2"): 30, ("z1", "z2"): 30, ("z1", "u"): 0, ("z2", "u"): 0})
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t{int(v * 1000)}\n" for c, v in L.items()) + "".join(f"{a}\t{b}\t{n}\n" for (a, b), n in lk.items()))
+            al = [("x1", "x2", 8e6), ("y1", "y2", 8e6), ("z1", "z2", 7e6), ("z1", "u", 2.5e6), ("z2", "u", 2.5e6)]
+            open(f"{d}/al", "w").write("".join(f"{a}\t{b}\t{int(n)}\t{int(n)}\t0.01\t3\n" for a, b, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--refineChroms")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("unpaired group of 9.5 Mb", r.stdout)
+            self.assertNotIn("refined chromosome c0: 41.5 Mb", r.stdout)
+            grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            chrom = dict(l.split() for l in open(f"{d}/o.chroms.tsv"))
+            cy2 = chrom[grp["y2"]]
+            self.assertNotEqual(cy2, chrom[grp["x2"]]); self.assertNotEqual(cy2, chrom[grp["z1"]])
     def test_refine_chroms_alarm(self):
         # The 07 report names refine_chroms when hic_group.log has suspect groups and refinement did not run, and reports the run when it did
         sys.path.insert(0, R); from agentssembler import report

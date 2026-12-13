@@ -344,6 +344,16 @@ if a.refineChroms and sus:
         n=0; bp=0
         for c in sorted(movable,key=lambda c:(-L[c],c)):
             M=sets(); cur=cof[c]; ex=hg0[c]
+            if not M[cur]-ex:
+                # Its set is its own group alone (an unpaired group with no shared seed): with no reference left, scoring against 0 moved
+                # the whole group into whatever set had any Hi-C, often the one holding its allele partners through mis-mapped reads
+                # (IrPhSD_4346 84.1 Mb in a wrong set, HG002 v1 285 Mb). Such a chain is placed as a shared chain is: the best set over
+                # the runner-up by --refineRatio, its allele partners left out of every set.
+                r=sorted(((oe(c,M[k]-ex-conf[c]),k) for k in M if k!=cur and k not in pin_cid),reverse=True)
+                if r and r[0][0]>=a.refineRatio*max(r[1][0] if len(r)>1 else 0,1e-12):
+                    cof[c]=r[0][1]; nmv[c]+=1; n+=1; bp+=L[c]
+                    if nmv[c]>2: movable.discard(c)
+                continue
             own=oe(c,M[cur]-ex); best=max(((oe(c,M[k]-ex),k) for k in M if k!=cur and k not in pin_cid),default=(0,None))   # nothing moves into a founded set
             if best[1] is not None and best[0]>=a.refineRatio*max(own,1e-12):
                 cof[c]=best[1]; nmv[c]+=1; n+=1; bp+=L[c]

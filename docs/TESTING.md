@@ -117,6 +117,14 @@ python3 tests/order_identity.py shared OUT WORK1/12_shared WORK2/12_shared -j 3
 
 **0.3.22 on HG002** (46 groups of 10-402 chains, from scratch): the same orders as 0.3.20 on all 33 groups 0.3.20 had finished, and orders and logs identical to 0.3.21 on the six groups compared (95-227 chains). Run times are in [RECORD](RECORD.md), "An exact C kernel for the ordering search".
 
+**0.3.30, `refine_chroms` with an unpaired group alone in its set** (review in `review/flat_grouping/`): such a group's chains had no reference left once their own group was excluded, scored against 0, and moved into whichever set had any Hi-C, often the one holding their allele partners through mis-mapped reads. They are now placed as a shared chain is: the best set over the runner-up by `--refineRatio`, allele partners left out. Grouping with `refine_chroms` forced on, every HPC build from its stage 06 outputs, scored against the adopted sets (Mb in a minority set, refine off / 0.3.29 / 0.3.30):
+- **Better:** IrPhSD_3252 46.7 / 94.1 / 5.8; IrPhSD_4346 47.7 / 84.1 / 25.1; IP21 39.9 / 74.6 / 39.9; HG002 v1 0 / 285.4 / 0.
+- **Slightly worse than 0.3.29, still better than off:** irma 30.3 / 0 / 1.6 (9/9 sets); IrPhSD_3284 35.3 / 0 / 4.8 (9/9 to 7/9 sets).
+- **As in 0.3.29:** 17Q015 25.2 / 0 / 0.
+- **Unchanged:** minneola, WatsonsChoice, 13Q010, 292 and IrPhSD_4153. HG002 v2 is damaged by refinement in both versions (163.1 / 368.3 / 368.3): the 1.6 x median size test calls its largest chromosomes suspect, so `refine_chroms` stays off by default.
+
+`test_refine_chroms_unpaired_set`.
+
 **0.3.29, a founded set for a collapsed chromosome, and balanced scores on flat libraries** (design from the Fable 5.2 review in `review/seedless_chromosome/`): IrPhSD_4153 from its stage 06 outputs, no edits, scored against the adopted sets: 9 sets and 18 groups, every adopted set one set (5 before), 1.9 Mb in a minority set (9.6), shared chains 115.3 Mb right, 0 wrong, 2.1 Mb unassigned (66.1 / 0 / 51.3). The same with `refine_chroms`. Grouping outputs byte-identical to 0.3.28 on 17Q015, 292, WatsonsChoice and 13Q010 (flatness 1.98-3.41, no unseeded component). soy123's ploidy-2 attempt (an inbred sample): no set founded, 18 unseeded components alarmed; in haplotype-first mode 17 shared chains (14.5 Mb) placed by component, after one component attached by Hi-C. `test_found_set`.
 
 Wider run, the same day, on every HPC build, against each build's adopted groups (`final.tsv` after D05/D06 edits):
