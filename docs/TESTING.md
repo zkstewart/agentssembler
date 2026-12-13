@@ -142,7 +142,12 @@ Wider run, the same day, on every HPC build, against each build's adopted groups
   - the 09+02 component's shared chains are left for D14;
   - one pair each sits at the t(3;8) and t(5;9) breakpoints.
 
-Not run: stages 10 and later on the new groups.
+  The trial then ran stages 10-15 on 0.3.29 with every decision accepted unchanged (no tails, joins, breaks or phase switches) and stopped at D12/D13. Against the hand-curated build: 597.2 against 609.1 Mb, 24 against 15 gaps, contig N50 25.9 against 28.7 Mb, telomeric ends 21 against 23 of 36, compleasm complete 94.4/92.4% against 97.7/98.6%, gene copies short of two 307 (137 absent) against 106 (27). Most of the 12 Mb is the 4.9 Mb of shared chains in the component joining chromosomes 9 and 2 (chain0068, chain0076, chain0117, chain0130 and others, carrying at least 66 short genes), which appear on both haplotypes once placed; the rest is the 2.16 Mb of tails accepted at D16. Stage 15 took about 4 h (read mapping about 1 h per haplotype), not the 1.5 h its banner gives.
+
+  **The improvements do not remove hand curation.** 0.3.28-0.3.29 recover the chromosome sets and most shared chains on a flat library, but by design they leave everything a wrong call would duplicate or misjoin: a component that spans two sets, tails, and gap edges. On this build that was about 2% of the sequence and 3-6% of the genes. What placed it by hand, beyond what D14 and D16 already describe:
+  - **Across the t(5;9) translocation** (D14, `shared_in`): chain0124 has graph links to a chain of each group (der5 and normal 9). chain0076 and chain0068 have none to a group, but pairwise O/E 2.0-2.4 to chain0124 and to each other, and a 2-hop link between them, so they follow chain0124 into the same two groups. Placing a shared chain by Hi-C to *another shared chain already placed*, not to a set, is the step 0.3.29 does not take.
+  - **The chromosome 2 shared chains** (18 chains): 1-3 hop graph links plus pairwise O/E 1.8-4.3 to chains of that chromosome, checked against the alleles of its arms.
+  - **Gap edges (stage 13 alarms):** q20 read tails from both a chr8_h1 and a chr9_h1 gap enter unplaced chain0294, and from a chr4 gap enter chain0084 and chain0234. Candidates for D11, each to be tested against the graph path, the homolog and Hi-C; not acted on in the trial.
 
 **0.3.28, shared chains placed by the graph:** grouping rerun on four citrus builds, scored against each build's reference by aligned bp. IrPhSD_4153 (flat Hi-C): 0 to 67.1 of 121.2 Mb placed, none wrong. 17Q015 and 292: no change. WatsonsChoice: 46.3 to 48.3 Mb, no new wrong call. `test_shared_graph_walk`.
 
