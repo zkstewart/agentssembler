@@ -117,6 +117,29 @@ python3 tests/order_identity.py shared OUT WORK1/12_shared WORK2/12_shared -j 3
 
 **0.3.22 on HG002** (46 groups of 10-402 chains, from scratch): the same orders as 0.3.20 on all 33 groups 0.3.20 had finished, and orders and logs identical to 0.3.21 on the six groups compared (95-227 chains). Run times are in [RECORD](RECORD.md), "An exact C kernel for the ordering search".
 
+**0.3.31, allele repair** (`allele_repair`; design and tests from the Fable 5.2 and Gemini reviews in `review/flat_grouping/`, the rule reproduced from scratch): grouping from each build's stage 06 outputs with its own settings, scored against the adopted sets (sets recovered, Mb in a minority set; 0.3.30 against 0.3.31). Groups are identical to the review tool's on all 13 builds, and outputs and logs byte-identical on 12 (its curated-label notes left out). On HG002 v2 the two sets of the split are numbered the other way round: the tool's order of the split parts followed Python's hash seed, and 0.3.31 sorts chains there, giving the same files under two hash seeds.
+
+| Build | 0.3.30 | 0.3.31 | Final flags; does one point at the error? |
+|---|---|---|---|
+| 292 | 7/9, 4.1, no warning | 9/9, 0 | 0 |
+| 17Q015 | 6/9, 25.2 | 9/9, 0 | 1 (a real phase conflict, c7) |
+| IrPhSD_3284 | 6/9, 35.3 | 9/9, 0 | 1 (a three-group set) |
+| IrPhSD_3252 | 4/9, 46.7 | 9/9, 0 | 2 (three-group sets) |
+| HG002 v2 | 18/23, 163.1 | 23/23, 1.6 | 6; by set only (the chr21/chr22 split, three chains under 1 Mb) |
+| irma | 6/9, 30.3 | 9/9, 1.6 | 2; yes (names chain0062) |
+| IP21 | 4/9, 39.9 | 7/9, 7.9 | 5; yes (both misplaced chains, through their allele pairs) |
+| IrPhSD_4346 | 4/9, 25.1 | 7/9, 8.8 | 5; partly (2 of 3 chains named) |
+| IrPhSD_4153 | 8/9, 1.9 | 8/9, 1.9 | 1; yes (the translocation-tip allele pair, 8 links) |
+| minneola | 9/9, 0 | 9/9, 0 | 1 (two chains the curator unassigned at D05) |
+| WatsonsChoice, 13Q010 (chromosome-first, untouched), HG002 v1 | correct | correct | 0 |
+
+- **Wrong groupings 9 to 5, every one flagged;** 292 was wrong with no warning before.
+- **The fitted threshold.** Own over target Hi-C under 1.10: at 1.0 292 returns to 7/9 and IrPhSD_4346 falls to 4/9; at 1.2 IrPhSD_4346 falls to 5/9. The X thresholds (1.15-1.35, 1.1-1.3) change no score. The build-relative thresholds matter only on HG002 v2 (fixed ones: 21/23, 80.2 Mb).
+- **With `refine_chroms` forced on** only IrPhSD_3284 differs (7/9, 4.8): refinement stays opt-in.
+- **Not tested:** stages 08 onward with a three-group set (7 builds have one; each is a D05 warning, so the run stops for a curator there), ploidy above 2 (the repair is off), and a build run end to end on the HPC.
+
+`test_allele_repair`, `test_allele_repair_split_and_alarm`.
+
 **0.3.30, `refine_chroms` with an unpaired group alone in its set** (review in `review/flat_grouping/`): such a group's chains had no reference left once their own group was excluded, scored against 0, and moved into whichever set had any Hi-C, often the one holding their allele partners through mis-mapped reads. They are now placed as a shared chain is: the best set over the runner-up by `--refineRatio`, allele partners left out. Grouping with `refine_chroms` forced on, every HPC build from its stage 06 outputs, scored against the adopted sets (Mb in a minority set, refine off / 0.3.29 / 0.3.30):
 - **Better:** IrPhSD_3252 46.7 / 94.1 / 5.8; IrPhSD_4346 47.7 / 84.1 / 25.1; IP21 39.9 / 74.6 / 39.9; HG002 v1 0 / 285.4 / 0.
 - **Slightly worse than 0.3.29, still better than off:** irma 30.3 / 0 / 1.6 (9/9 sets); IrPhSD_3284 35.3 / 0 / 4.8 (9/9 to 7/9 sets).

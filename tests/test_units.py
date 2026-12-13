@@ -1872,7 +1872,7 @@ class T(unittest.TestCase):
             open(f"{d}/links", "w").write("".join(f"{c}\t.\t{int(v * 1000)}\n" for c, v in L.items()) + "".join(f"{a}\t{b}\t{n}\n" for (a, b), n in lk.items()))
             al = [("x1", "x2", 8e6), ("y1", "y2", 8e6), ("z1", "z2", 7e6), ("z1", "u", 2.5e6), ("z2", "u", 2.5e6)]
             open(f"{d}/al", "w").write("".join(f"{a}\t{b}\t{int(n)}\t{int(n)}\t0.01\t3\n" for a, b, n in al))
-            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--refineChroms")
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--refineChroms", "--noAlleleRepair")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("unpaired group of 9.5 Mb", r.stdout)
             self.assertNotIn("refined chromosome c0: 41.5 Mb", r.stdout)
@@ -1880,6 +1880,66 @@ class T(unittest.TestCase):
             chrom = dict(l.split() for l in open(f"{d}/o.chroms.tsv"))
             cy2 = chrom[grp["y2"]]
             self.assertNotEqual(cy2, chrom[grp["x2"]]); self.assertNotEqual(cy2, chrom[grp["z1"]])
+    def test_allele_repair(self):
+        # Two chromosomes, each haplotype two seeds (a1+a3 / a2+a4, b1+b3 / b2+b4), alleles a1-a2, a3-a4, b1-b2, b3-b4. The library is
+        # flat: b3 has Hi-C 11 to its own haplotype's b1 and 14 to a1 (background 10), so clustering puts b3 with a1 and a3. Its alleles
+        # are in the b set, and Hi-C does not hold it (X 1.2, its Hi-C to a1+a3 under 1.10 x that to b1): the repair moves it to b1.
+        # With b3-a1 at 18 Hi-C holds it (X 1.4): it stays, and the final flags name it and its allele partner. --noAlleleRepair
+        # leaves b3 with a1 and prints no flags.
+        L = {"a1": 10, "a3": 10, "a2": 10, "a4": 10, "b1": 10, "b3": 5, "b2": 10, "b4": 5}
+        al = [("a1", "a2", 10e6), ("a3", "a4", 10e6), ("b1", "b2", 10e6), ("b3", "b4", 5e6)]
+        def go(d, ba, *extra):
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}
+            lk.update({("a1", "a3"): 50, ("a2", "a4"): 50, ("b2", "b4"): 50, ("b1", "b3"): 11, ("a1", "b3"): ba})
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "2", "--ploidy", "2", "--hapFirst", "--flatGate", "0", *extra)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            return r.stdout, grp
+        with tempfile.TemporaryDirectory() as d:
+            log, grp = go(d, 14)
+            self.assertIn("# allele relocation (after clustering): b3 (5.00 Mb) in c0 is allelic to c1", log)
+            self.assertEqual(grp["b3"], grp["b1"]); self.assertEqual(grp["a1"], grp["a3"]); self.assertEqual(grp["a2"], grp["a4"]); self.assertEqual(grp["b2"], grp["b4"])
+            self.assertIn("# final flags: 0", log)
+            log, grp = go(d, 14, "--noAlleleRepair")
+            self.assertEqual(grp["b3"], grp["a1"]); self.assertNotIn("final flags", log); self.assertNotIn("allele repair", log)
+            log, grp = go(d, 18)
+            self.assertEqual(grp["b3"], grp["a1"]); self.assertNotIn("# allele relocation", log)
+            self.assertIn("# WARNING (D06): b3 (5.00 Mb) in c0 is allelic to c1", log); self.assertIn("its allele partner b4 in c1", log)
+            self.assertIn("# final flags: 1", log)
+    def test_allele_repair_split_and_alarm(self):
+        # x and y are two chromosomes whose haplotypes link equally within and across (60): clustering merges x1+y1 and x2+y2, so they
+        # pair as one set. z's second haplotype is three pieces with no Hi-C between them (z2a-c): one pairs with z1 and the other two
+        # are unpaired, and the repair adds them to the z set (its alleles name it). That leaves two sets for three chromosomes, and the
+        # x+y set's allele blocks (x1-x2, y1-y2) have no more Hi-C between them within a group than across (two_block X 1.0): it is
+        # split into two sets. The final flags name the four-group z set, and the 07 report lists them.
+        sys.path.insert(0, R); from agentssembler import report
+        L = {"x1": 10, "y1": 10, "x2": 10, "y2": 10, "z1": 9, "z2a": 3, "z2b": 3, "z2c": 3}
+        al = [("x1", "x2", 10e6), ("y1", "y2", 10e6), ("z1", "z2a", 3e6), ("z1", "z2b", 3e6), ("z1", "z2c", 3e6)]
+        with tempfile.TemporaryDirectory() as d:
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}
+            lk.update({("x1", "y1"): 60, ("x1", "y2"): 60, ("x2", "y1"): 60, ("x2", "y2"): 60})
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("# WARNING (D05): set split: 2 sets for 3 chromosomes", r.stdout)
+            grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            chrom = dict(l.split() for l in open(f"{d}/o.chroms.tsv"))
+            cs = {c: chrom[grp[c]] for c in L}
+            self.assertEqual(len(set(cs.values())), 3); self.assertEqual(cs["x1"], cs["x2"]); self.assertEqual(cs["y1"], cs["y2"]); self.assertNotEqual(cs["x1"], cs["y1"])
+            self.assertEqual(len({cs[c] for c in ("z1", "z2a", "z2b", "z2c")}), 1)
+            self.assertRegex(r.stdout, r"# WARNING \(D05\): c\d+ has 4 groups for ploidy 2")
+            os.makedirs(f"{d}/10_groups"); open(f"{d}/10_groups/hic_group.log", "w").write(r.stdout)
+            al_ = report.grouping_log_alarms(d, 6)
+            self.assertTrue(any(x.startswith("Allele repair (allele_repair) left") for x in al_), al_)
+            self.assertTrue(any("set split" in x and x.endswith("(10_groups/hic_group.log, D05)") for x in al_), al_)
+            self.assertFalse(any("D05 note" in x for x in al_), al_)
     def test_refine_chroms_alarm(self):
         # The 07 report names refine_chroms when hic_group.log has suspect groups and refinement did not run, and reports the run when it did
         sys.path.insert(0, R); from agentssembler import report

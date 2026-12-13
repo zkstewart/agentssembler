@@ -44,6 +44,15 @@ at once, and a chain stops after three moves. Changed chromosomes are re-cluster
 Sets are never merged: more sets than --chroms is a D05 warning. A run with no suspect group is unchanged. It fixed two heavily collapsed
 builds with thin Hi-C and left five others unchanged; re-scoring every group (leave-one-out) moved a correct chromosome's chain on one.
 
+Allele repair (--hapFirst, ploidy 2; off with --noAlleleRepair; settings.allele_repair): on a flat library, Hi-C between allele partners
+(mis-mapped reads) can match Hi-C within a haplotype, so clustering joins two chromosomes' haplotypes in one group or puts a chain in the
+set of its allele partners. After clustering and after the move loop, a part of a group whose alleles lie in another set moves there when
+Hi-C does not hold it: X = Hi-C(A,B) x Hi-C(p,u) / (Hi-C(A,u) x Hi-C(B,p)) under max(1.25, sqrt(cis)), and its Hi-C to its own group under
+1.10 x that to the group it would join. An unpaired group joins the set its alleles name as a further group; after short chains, while
+there are fewer sets than --chroms, a set whose two allele-linked parts have no Hi-C tie (X under max(1.2, 0.4 cis)) is split. The final
+flags (# WARNING (D05)/(D06), counted on the "# final flags" line) name every place where alleles and Hi-C still disagree. On 13 test
+builds: 8 grouped correctly, and each of the other 5 carried a warning.
+
 Hemizygous-like seeds (--hemiDensity, --hemiAllelic; ploidy 2 and up): a chain with no homolog, such as X or Z outside the
 PAR in a heterogametic sample, keeps nearly all its Hi-C reads, because none tie with a homolog at MAPQ 0. A pair is kept
 only when both ends map uniquely, so a chain's Hi-C depth (read ends on it, from links.tsv) grows with the square of its
@@ -85,6 +94,7 @@ p.add_argument("--flatGate",type=float,default=1.7,help="use balanced inter-chai
 p.add_argument("--foundSets",action="store_true",help="--hapFirst, ploidy 2, with --endLinks: a graph component with no seed and no Hi-C to any set becomes a chromosome set of its own, its largest allele pair the two groups")
 p.add_argument("--foundMin",type=float,default=0.25,help="unseeded component: at least this many dosage-weighted chromosomes"); p.add_argument("--foundMax",type=float,default=1.5,help="--foundSets: no set from a component over this many chromosomes")
 p.add_argument("--attachOE",type=float,default=1.15,help="a component attaches to a set when its balanced O/E lower bound is at least this ..."); p.add_argument("--attachRatio",type=float,default=1.1,help="... and this many times the next set's")
+p.add_argument("--noAlleleRepair",action="store_true",help="--hapFirst, ploidy 2: skip the allele repair after clustering (relocation of allele-discordant parts, attaching unpaired groups, splitting a set that holds two chromosomes) and its final warnings")
 p.add_argument("--refineChroms",action="store_true",help="--hapFirst: re-score the chains of suspect groups (oversized or unpaired) against each chromosome's other chains, shared ones included, by observed/expected Hi-C (see above)")
 p.add_argument("--suspectSize",type=float,default=1.6,help="a group over this many times the median group bp is suspect"); p.add_argument("--refineRatio",type=float,default=1.3,help="--refineChroms: a chain moves when another chromosome scores this many times its own"); p.add_argument("--refineRounds",type=int,default=10)
 a=p.parse_args()
@@ -207,6 +217,23 @@ def agglomerate(items,k,constrained):
         if best is None or best[0]==0: print(f"# stopped at {len(C)} clusters (wanted {k})"); break
         C[best[1]]|=C.pop(best[2])
     return C
+# Allele repair (--hapFirst, ploidy 2; off with --noAlleleRepair). Allelic bp between chains from every non-satellite row of the
+# allele table: plain (ABP) and identity-weighted (AWB, as for pairing), and each chain's partners over at least 10 kb (ALANY).
+REPAIR=a.hapFirst and a.ploidy==2 and not a.noAlleleRepair
+ABP=collections.defaultdict(collections.Counter); AWB=collections.defaultdict(collections.Counter); ALANY=collections.defaultdict(set)
+if REPAIR:
+    for l in open(a.alleles):
+        if l[0]=="#": continue
+        r=l.split("\t"); x,y=r[0],r[1]
+        if x in sat or y in sat or x not in L or y not in L: continue
+        de_=float(r[4]) if len(r)>4 and r[4].strip()!="nan" else 0.0
+        if a.maxConflictDe is not None and de_>a.maxConflictDe: continue
+        n=min(int(r[2]),int(r[3])); w_=n*max(0.0,1-de_)**a.deWeight
+        ABP[x][y]+=n; ABP[y][x]+=n; AWB[x][y]+=w_; AWB[y][x]+=w_
+        if n>=10000: ALANY[x].add(y); ALANY[y].add(x)
+def g_abp(A,B): return sum(ABP[x][y] for x in A for y in ABP[x] if y in B)
+def g_awb(A,B): return sum(AWB[x][y] for x in A for y in AWB[x] if y in B)
+def s_bp(A): return sum(L[x] for x in A)
 G={}; MS={}; unpaired=set(); pinned=set(); pin_cid=set(); tgt=a.chroms*a.ploidy; attached=False; found=[]
 def hap_cluster(hs,target):
     G={}; MS={}; unpaired=set()
@@ -252,7 +279,7 @@ def hap_cluster(hs,target):
         print(f"# {word} c{cid}: {' + '.join(f'{sum(L[c] for c in snap[x])/1e6:.1f}' for x in M)} Mb, allelic {min(inside(M))/1e6:.1f} Mb{'' if len(M)==2 else ' in its weakest pair'}; next best for {'either' if len(M)==2 else 'any member'} {out/1e6:.1f} Mb"+("" if len(M)==a.ploidy else f"; WARNING: {len(M)} of {a.ploidy} haplotypes"))
         cid+=1
     for g in gl:
-        if g in S and g not in made: G[(cid,0)]=set(snap[g]); unpaired.add((cid,0)); cid+=1; print(f"# WARNING: unpaired group of {sum(L[c] for c in snap[g])/1e6:.1f} Mb")
+        if g in S and g not in made: G[(cid,0)]=set(snap[g]); unpaired.add((cid,0)); cid+=1; print(f"# {'unpaired group (before allele repair)' if REPAIR else 'WARNING: unpaired group'} of {sum(L[c] for c in snap[g])/1e6:.1f} Mb")
     return G,MS,unpaired
 def comp_line(S):
     return f"component of {sum(L[c] for c in S)/1e6:.1f} Mb ({len(S)} chains, {sum(L[c] for c in S if c in shared)/1e6:.1f} Mb shared, {dosw(S)/mean_chr:.2f} of a chromosome)"
@@ -303,6 +330,228 @@ else:
         for j,H in enumerate(agglomerate(hs,a.ploidy,True).values()): G[(cid,j)]=set(H)
     z=sum(1 for S in chroms.values() if not any(c not in shared for c in S))
     if a.ploidy>1 and z and 4*z>=len(chroms): print(f"# WARNING (seeds): {z} of {len(chroms)} chromosomes have no haplotype-specific seed")
+# ---- Allele repair (0.3.31; review/flat_grouping/FINAL_REVIEW.md). On a library with little cis/trans contrast, Hi-C between allele
+# partners (mostly short cis pairs with one end mis-mapped to the other haplotype, MAPQ 1-9) can be as strong as Hi-C within a
+# haplotype, and clustering joins two chromosomes' haplotypes in one group, or a chain sits in the set of its allele partners. The
+# alleles then disagree with the grouping. Each repair is checked by a Hi-C statistic that needs no background:
+#   X(A,B,p,u) = Hi-C(A,B) x Hi-C(p,u) / (Hi-C(A,u) x Hi-C(B,p))
+# for a part B of group g that is allelic to group u of another set, A the rest of g that is allelic to g's partner p. The four terms
+# share their chains, so depth bias cancels: X is 1.0 when B is foreign to g and the cis signal when it is not (a translocated or
+# duplicated segment). Alleles break a Hi-C tie; they do not overrule Hi-C. Founded sets are never touched.
+# Measured: true merges X 1.02-1.12; one chromosome 1.27 (flat library) to over 6. Correct on 8 of 13 test builds, every wrong one flagged.
+def tri_class(G,g,p_,u):
+    """(call, A, B, R, text) for a group g with set partner p_ that is also allelic to group u (of another set): 'merge' when g holds two
+    chromosomes' haplotypes (part A allelic to p_, part B to u, and R = sqrt(X) under 1.2), else 'same'."""
+    A={c for c in G[g] if g_awb({c},G[p_])>g_awb({c},G[u])}; B={c for c in G[g] if g_awb({c},G[u])>g_awb({c},G[p_])}
+    if clash(G[p_],G[u]): return 'same',A,B,None,"its pair and the other group are allelic to each other"
+    if s_bp(B)<1e6 or s_bp(A)<1e6: return 'same',A,B,None,"no part of at least 1 Mb is more allelic to the other group"
+    ab,pu,au,bp_=avg(A,B),avg(G[p_],G[u]),avg(A,G[u]),avg(B,G[p_])
+    if au<=0 or bp_<=0: return 'same',A,B,None,"no Hi-C to test"
+    R=math.sqrt(ab*pu/(au*bp_))
+    return ('merge' if R<1.2 else 'same'),A,B,R,f"Hi-C within over across the two candidate chromosomes {R:.2f}"
+def hemi_like(U):
+    """an unpaired group that is the hemizygous kind (X, Y): over half of it in hemizygous-like seeds, or under 10% of it allelic to anything"""
+    return s_bp(U&set(hemi))>=0.5*s_bp(U) or sum(sum(ABP[c].values()) for c in U)<0.10*s_bp(U)
+def aw(t): print(t.replace("# WARNING (D05)","# D05 note (see the final flags)"))   # the warnings are those of final_flags()
+def attach_v3(G,unpaired,tag=""):
+    """An unpaired group joins the set its alleles name (at least --minConflict and 10% of it, twice the next set) as a further group of
+    that set, unless the set's allelic group looks like two chromosomes' haplotypes (tri_class). The set then has three groups."""
+    for u in sorted(unpaired,key=lambda u:-s_bp(G[u])):
+        U=G[u]
+        if u[0] in pin_cid or hemi_like(U): continue
+        mem=collections.defaultdict(set)
+        for g,S in G.items():
+            if g!=u and g not in unpaired and g[0] not in pin_cid: mem[g[0]]|=S
+        sc=sorted(((g_awb(U,S),g_abp(U,S),k) for k,S in mem.items()),reverse=True)
+        if not sc or sc[0][1]<max(a.minConflict,0.10*s_bp(U)) or (len(sc)>1 and sc[0][0]<2.0*sc[1][0]):
+            aw(f"# WARNING (D05): unpaired group c{u[0]} of {s_bp(U)/1e6:.1f} Mb: its alleles name no one set"+(f" (best c{sc[0][2]} {sc[0][1]/1e6:.1f} Mb"+(f", next c{sc[1][2]} {sc[1][1]/1e6:.1f} Mb)" if len(sc)>1 else ")") if sc and sc[0][1] else "")); continue
+        k=sc[0][2]; gs=sorted((g for g in G if g[0]==k),key=lambda g:-g_awb(U,G[g])); g=gs[0]
+        if len(gs)==2:
+            call,A,B,R,why=tri_class(G,g,gs[1],u)
+            if call=='merge': aw(f"# WARNING (D05): unpaired group c{u[0]} of {s_bp(U)/1e6:.1f} Mb is allelic to c{k} over {sc[0][1]/1e6:.1f} Mb, where a group looks like two chromosomes' haplotypes ({why}); not attached"); continue
+        else: why="the set already has other than two groups"
+        n=max(h[1] for h in gs)+1; G[(k,n)]=U; del G[u]; unpaired.discard(u)
+        bl=sorted(((ABP[x][y],x,y) for x in U for h in gs[1:] for y in conf[x]&G[h]),reverse=True)
+        aw(f"# WARNING (D05): unpaired group of {s_bp(U)/1e6:.1f} Mb{tag} is allelic to c{k} over {sc[0][1]/1e6:.1f} Mb ({why}) and was added to it as group {n+1}: "
+           +(f"it could not join the group it is not allelic to because of the conflict {bl[0][1]} x {bl[0][2]} ({bl[0][0]/1e6:.2f} Mb aligned)" if bl else "no conflict keeps it from the other group; Hi-C did not join them")
+           +"; a duplication within one haplotype, a phase error, or a misjoin (check graph links and depth)")
+def two_block(G,k):
+    """Is set k (two groups) one chromosome? Its chains are joined into blocks by the allele conflicts between the two groups, the blocks
+    clustered into two parts by Hi-C (within and across groups pooled), and each block moved to the part it links more. X = Hi-C between
+    the parts within a group over Hi-C between them across the groups: the cis signal for one chromosome, 1.0 for two chromosomes merged
+    as a pair of merged groups. Returns (X, bp of part 1, bp of part 2, (part 1, part 2), links within, links across) or None."""
+    gs=sorted(g for g in G if g[0]==k)
+    if len(gs)!=2: return None
+    ga,gb=G[gs[0]],G[gs[1]]; par={c:c for c in ga|gb}
+    def find(x):
+        while par[x]!=x: par[x]=par[par[x]]; x=par[x]
+        return x
+    for x in sorted(ga):   # sorted: set order follows the hash seed, and the blocks' order breaks ties and names the parts
+        for y in sorted(conf[x]&gb): par[find(x)]=find(y)
+    bl=collections.defaultdict(set)
+    for c in sorted(ga|gb): bl[find(c)].add(c)
+    B=[S for S in bl.values() if S&ga and S&gb]
+    if len(B)<2: return None
+    side=lambda S: (S&ga,S&gb)
+    def terms(P,Q):
+        (pa,pb),(qa,qb)=side(P),side(Q); ln=lambda U,V: sum(lk[x].get(y,0) for x in U for y in V)
+        return ln(pa,qa)+ln(pb,qb),dsum(pa)*dsum(qa)*bool(pa and qa)+dsum(pb)*dsum(qb)*bool(pb and qb),ln(pa,qb)+ln(pb,qa),dsum(pa)*dsum(qb)*bool(pa and qb)+dsum(pb)*dsum(qa)*bool(pb and qa)
+    n=len(B); M={(i,j):terms(B[i],B[j]) for i in range(n) for j in range(i+1,n)}; cl={i:{i} for i in range(n)}
+    def tot(I,J):
+        t=[0,0,0,0]
+        for i in I:
+            for j in J:
+                for q,v in enumerate(M[(min(i,j),max(i,j))]): t[q]+=v
+        return t
+    while len(cl)>2:
+        best=None; ks=list(cl)
+        for a_,i in enumerate(ks):
+            for j in ks[a_+1:]:
+                t=tot(cl[i],cl[j]); sc=(t[0]+t[2])/(t[1]+t[3]) if t[1]+t[3]>0 else 0
+                if best is None or sc>best[0]: best=(sc,i,j)
+        cl[best[1]]|=cl.pop(best[2])
+    (i,I),(j,J)=cl.items()
+    for it in range(5):
+        ch_=0
+        for b in range(n):
+            mine,other=(I,J) if b in I else (J,I)
+            if len(mine)<2: continue
+            t1=tot({b},mine-{b}); t2=tot({b},other); s1=(t1[0]+t1[2])/(t1[1]+t1[3]) if t1[1]+t1[3]>0 else 0; s2=(t2[0]+t2[2])/(t2[1]+t2[3]) if t2[1]+t2[3]>0 else 0
+            if s2>s1: mine.discard(b); other.add(b); ch_+=1
+        if not ch_: break
+    t=tot(I,J)
+    if not (t[1]>0 and t[3]>0 and t[2]>0): return None
+    P1=set().union(*(B[x] for x in I)); P2=set().union(*(B[x] for x in J))
+    return (t[0]/t[1])/(t[2]/t[3]),s_bp(P1),s_bp(P2),(P1,P2),t[0],t[2]
+XEFF=[1.25,1.2]; FLAGS=[]; EXTRA=set()   # EXTRA: further groups made for a part in conflict with both haplotypes of its new set
+def thresholds(G,stage):
+    """X thresholds from the build's cis signal (the median two_block X over its two-group sets; 1.0 with fewer than three): a part is
+    foreign to its group under max(1.25, sqrt(cis)), a set is two chromosomes under max(1.2, 0.4 x cis). Fixed on a flat library."""
+    v=sorted(r[0] for r in (two_block(G,k) for k in {g[0] for g in G} if k not in pin_cid) if r); c=v[len(v)//2] if len(v)>=3 else 1.0
+    XEFF[0]=max(1.25,math.sqrt(c)); XEFF[1]=max(1.2,0.4*c)
+    print(f"# allele repair ({stage}): cis signal X {c:.2f} (median over two-group sets); a part is foreign to its group under X {XEFF[0]:.2f}, a set is two chromosomes under X {XEFF[1]:.2f}")
+def reloc_v3(G,unpaired,stage,dry=False):
+    """Relocation of allele-discordant parts. In a group g of set k, the seeds whose alleles lie in another set m (identity-weighted: 3 x
+    those to their own set's other groups and 2 x any third set; at least 100 kb and 20% of the chain) form part B; A is the part of g
+    allelic to g's own partner group p, u the group of m most allelic to B. B moves when X < the foreign threshold and its Hi-C to A is
+    under 1.10 x its Hi-C to t, the group of m it would join (allele partners of B left out). When u is m's only group, B becomes u's pair
+    on X alone, if allelic to u over a quarter of what A is to p (two merged chromosomes). When B conflicts with every group of m it
+    becomes a further group of m. With no A, a pair the pairing step made with next to no alleles is undone. dry=True moves nothing and
+    prints a warning for every part that would be tested (the final flags)."""
+    nmv=0; said=set(); XT=XEFF[0]
+    def note(t):
+        if t not in said and dry: said.add(t); print(t)
+    def warn(t):
+        if t not in said: said.add(t); FLAGS.append(t); print(t)
+    for pas in range(3):
+        n=0; of_={c:g for g,S in G.items() for c in S}
+        for g in sorted(list(G),key=lambda g:-s_bp(G[g])):
+            k=g[0]
+            if g not in G or k in pin_cid: continue
+            sibs=[h for h in G if h[0]==k and h!=g]
+            if not sibs: continue
+            sibc=set().union(*(G[h] for h in sibs)); Bm=collections.defaultdict(set); anch=set()
+            for c in G[g]:
+                if c in pinned or L[c]<a.seedLen: continue   # seeds only: a short chain placed in step 3 is not re-judged here
+                ow=g_awb({c},sibc); per=collections.Counter(); perb=collections.Counter()
+                if g_abp({c},sibc)>=max(1e5,0.05*L[c]): anch.add(c)
+                for y,wv in AWB[c].items():
+                    h=of_.get(y)
+                    if h is None or h[0]==k or h[0] in pin_cid: continue
+                    per[h[0]]+=wv; perb[h[0]]+=ABP[c][y]
+                if not per: continue
+                r=per.most_common(2); m,wm=r[0]
+                if perb[m]>=max(1e5,0.20*L[c]) and wm>=3.0*max(ow,1.0) and (len(r)<2 or wm>=2.0*r[1][1]): Bm[m].add(c)
+            for m,B in sorted(Bm.items(),key=lambda kv:-s_bp(kv[1])):
+                B=B&G[g]
+                if not B or m not in {h[0] for h in G}: continue
+                A=(anch-B)&G[g]; us=[h for h in G if h[0]==m]; u=max(us,key=lambda h:g_awb(B,G[h])); bu=g_abp(B,G[u])
+                nm=f"{len(B)} chains, {s_bp(B)/1e6:.2f} Mb" if len(B)>1 else f"{next(iter(B))} ({s_bp(B)/1e6:.2f} Mb)"
+                if not A:
+                    inb=g_abp(G[g],sibc)
+                    if dry: warn(f"# WARNING (D05): {nm} in c{k} is allelic to c{m} over {bu/1e6:.2f} Mb and no chain of its group is allelic to the group's pair: the group is probably paired with the wrong set"); continue
+                    if bu>=max(1e6,10*inb) and s_bp(B)>=0.5*s_bp(G[g]) and g not in unpaired:
+                        # the pairing step joined two leftover groups with next to no alleles between them: undo it, so that each is treated as unpaired
+                        nk=max(h[0] for h in G)+1; G[(nk,0)]=G.pop(g); unpaired.add((nk,0)); n+=1
+                        for h in sibs:
+                            if len(sibs)==1: unpaired.add(h)
+                        for c in G[(nk,0)]: of_[c]=(nk,0)
+                        print(f"# pair undone ({stage}): a c{k} group of {s_bp(G[(nk,0)])/1e6:.1f} Mb is allelic to its pair over {inb/1e6:.2f} Mb and to c{m} over {bu/1e6:.2f} Mb; it is now the unpaired c{nk}"); break
+                    note(f"# NOTE ({stage}): {nm} in c{k} is allelic to c{m} over {bu/1e6:.2f} Mb and no other chain of its group is allelic to the group's pair: left for D05"); continue
+                p_=max(sibs,key=lambda h:g_awb(A,G[h])); Bal=set().union(*(ALANY[c] for c in B))
+                ab,pu,au,bp_=avg(A,B),avg(G[p_],G[u]),avg(A,G[u]),avg(B,G[p_])
+                X=ab*pu/(au*bp_) if au>0 and bp_>0 and pu>0 else None
+                if X is None: note(f"# NOTE ({stage}): {nm} in c{k} is allelic to c{m} over {bu/1e6:.2f} Mb; too little Hi-C to test, left in place"); continue
+                own=avg(B,A)
+                if dry:
+                    tg=[h for h in us if h!=u and not clash(B,G[h])]; tgt=avg(B,G[max(tg,key=lambda h:avg(B,G[h]-Bal))]-Bal) if tg else avg(B,set().union(*(G[h] for h in us))-Bal)
+                    ot=own/tgt if tgt>0 else 99.0; part=sorted((y for c in B for y in conf[c] if of_.get(y,(None,))[0]==m),key=lambda y:(-L[y],y))[:3]
+                    if min(X,ot)<1.5: warn(f"# WARNING (D06): {nm} in c{k} is allelic to c{m} over {bu/1e6:.2f} Mb and to its own set over {g_abp(B,sibc)/1e6:.2f} Mb, and Hi-C does not decide (X {X:.2f}, own over target {ot:.2f}): it, or its allele partner {', '.join(part)} in c{m}, may be in the wrong set; check graph links")
+                    else: note(f"# NOTE: {nm} in c{k} is allelic to c{m} over {bu/1e6:.2f} Mb; Hi-C keeps it in c{k} (X {X:.2f}, own over target {ot:.2f}): a translocated or duplicated segment")
+                    continue
+                if len(us)==1 and u in unpaired:
+                    inb=g_abp(A,G[p_])
+                    if bu<max(1e6,0.25*inb): continue   # too small a part to pair with the unpaired group
+                    if X>=XT: continue                  # Hi-C holds it: u is probably a piece of k's other haplotype
+                    t=(m,1); G[t]=set(); unpaired.discard(u); how=f"it is now the pair of the unpaired c{m}"; ot=""
+                else:
+                    tg=[h for h in us if h!=u and not clash(B,G[h])]
+                    if tg: t=max(tg,key=lambda h:avg(B,G[h]-Bal)); tgt=avg(B,G[t]-Bal); how=f"joined the c{m} group it has no conflict with"
+                    else: t=None; tgt=avg(B,set().union(*(G[h] for h in us))-Bal); how=f"it conflicts with every group of c{m} and is now a further group of it"
+                    ot=f", own over target Hi-C {own/tgt:.2f}" if tgt>0 else ", no Hi-C to the target"
+                    if X>=XT or tgt<=0 or own>=1.10*tgt: continue   # Hi-C keeps it in k: a translocated or duplicated segment (a NOTE in the final flags)
+                    if t is None: t=(m,max(h[1] for h in us)+1); G[t]=set(); EXTRA.add(t)
+                rest=set()
+                if s_bp(B)>=0.25*s_bp(G[g]):
+                    for c in sorted(G[g]-A-B,key=lambda c:(-L[c],c)):
+                        if c not in pinned and avg({c},B-ALANY[c])>avg({c},A-ALANY[c]): rest.add(c)
+                G[g]-=B|rest; G[t]|=B|rest; n+=1; nmv+=1
+                for c in B|rest: of_[c]=t
+                print(f"# allele relocation ({stage}): {nm} in c{k} is allelic to c{m} over {bu/1e6:.2f} Mb and to its own set over {g_abp(B,sibc)/1e6:.2f} Mb; Hi-C does not hold it in c{k} (X {X:.2f}{ot}); {how}"
+                      +(f"; {s_bp(rest)/1e6:.1f} Mb with no alleles followed by Hi-C ({', '.join(sorted(rest,key=lambda c:(-L[c],c))[:8])})" if rest else ""))
+        if not n: break
+    return nmv
+def split_sets(G,unpaired):
+    """While there are fewer sets than chromosomes (hemizygous-like unpaired groups counted as one), the two-group set whose two
+    allele-linked parts have the least Hi-C tie (two_block X under the set threshold, each part at least 2 Mb, at least 30 links) is split
+    into two sets; chains in no allele block follow their Hi-C within their group."""
+    while True:
+        n=collections.Counter(g[0] for g in G); nh=sum(1 for g in G if n[g[0]]==1 and g[0] not in pin_cid and hemi_like(G[g]))
+        if len(n)>=a.chroms+max(0,nh-1): break
+        c_=[]
+        for k in n:
+            if n[k]==2 and k not in pin_cid:
+                r=two_block(G,k)
+                if r and r[0]<XEFF[1] and min(r[1],r[2])>=2e6 and r[4]+r[5]>=30: c_.append((r[0],k,r))
+        if not c_: print(f"# set split: {len(n)} sets for {a.chroms} chromosomes, but no set has two allele-linked parts without a Hi-C tie"); break
+        X,k,r=min(c_); P1,P2=r[3]; nk=max(g[0] for g in G)+1
+        for j in (0,1):
+            S=G[(k,j)]; q1,q2=S&P1,S&P2
+            for c in sorted(S-P1-P2,key=lambda c:(-L[c],c)): (q2 if avg({c},q2)>avg({c},q1) else q1).add(c)
+            G[(k,j)]=q1; G[(nk,j)]=q2
+        FLAGS.append(f"set split c{k}"); print(f"# WARNING (D05): set split: {len(n)} sets for {a.chroms} chromosomes; c{k} had two allele-linked parts with no more Hi-C between them within a haplotype than across (X {X:.2f}): split into c{k} ({s_bp(G[(k,0)]|G[(k,1)])/1e6:.1f} Mb) and c{nk} ({s_bp(G[(nk,0)]|G[(nk,1)])/1e6:.1f} Mb)")
+def final_flags(G,unpaired):
+    """Every allele-repair warning on the groups as written, after all moves (the D05/D06 alarm in the 07 report reads these lines)."""
+    reloc_v3(G,unpaired,"final",dry=True)
+    n=collections.Counter(g[0] for g in G); nh=0; W=lambda t:(FLAGS.append(t),print(t))
+    for k in sorted(n):
+        gs=sorted(g for g in G if g[0]==k); tot=s_bp(set().union(*(G[g] for g in gs)))
+        if k in pin_cid: continue
+        if n[k]==1:
+            if hemi_like(G[gs[0]]): nh+=1; print(f"# unpaired group c{k} of {tot/1e6:.1f} Mb is hemizygous-like (hemizygous-like seeds, or under 10% of it allelic to anything): expected for X or Y, no warning")
+            else: W(f"# WARNING (D05): c{k} is one unpaired group of {tot/1e6:.1f} Mb with no set to join: "+", ".join(sorted(G[gs[0]],key=lambda c:(-L[c],c))[:6]))
+        elif n[k]>a.ploidy: W(f"# WARNING (D05): c{k} has {n[k]} groups for ploidy {a.ploidy} ("+" + ".join(f"{s_bp(G[g])/1e6:.1f}" for g in gs)+" Mb): a conflict keeps a piece out of its haplotype (a duplication within one haplotype, a phase error or a misjoin); merge or re-phase at D05")
+        else:
+            r=two_block(G,k)
+            if r:
+                sm=min(r[3],key=s_bp); nm=", ".join(sorted(sm,key=lambda c:(-L[c],c))[:6])
+                if r[4]+r[5]<30: W(f"# WARNING (D05): c{k}: its two allele-linked parts ({r[1]/1e6:.1f} + {r[2]/1e6:.1f} Mb) share only {r[4]+r[5]} Hi-C links, too few to say they are one chromosome: {nm}")
+                elif r[0]<XEFF[1] and min(r[1],r[2])>=1e6: W(f"# WARNING (D05): c{k}: a part of {s_bp(sm)/1e6:.1f} Mb has no more Hi-C to the rest of c{k} within a haplotype than across haplotypes (X {r[0]:.2f}), so Hi-C does not tie it to this set (two chromosomes in one set, or chains Hi-C cannot place): {nm}")
+    ex=a.chroms+max(0,nh-1)
+    if len(n)!=ex: W(f"# WARNING (D05): {len(n)} chromosome sets for {a.chroms} chromosomes"+(f" ({nh} of them hemizygous-like, counted as one chromosome)" if nh>1 else "")+": "+("a set holds two chromosomes, or a chromosome has no seed" if len(n)<ex else "a chromosome is in two sets, or a set is contamination or organelle"))
+    print(f"# final flags: {len(FLAGS)}")
+if REPAIR:
+    thresholds(G,"after clustering"); reloc_v3(G,unpaired,"after clustering"); attach_v3(G,unpaired)
 def suspects(G,unpaired):
     """Groups over --suspectSize x the median group bp, and groups of a chromosome with other than --ploidy haplotypes (unpaired)."""
     gbp={g:sum(L[c] for c in S) for g,S in G.items()}; med=sorted(gbp.values())[len(gbp)//2] if gbp else 0
@@ -392,15 +641,17 @@ while changed and rounds<50:
         val=lambda g:sum(lk[c].get(x,0) for x in G[g] if x!=c)/max(sum(dep.get(x,0) for x in G[g] if x!=c),FL)
         bg,bs=cur,val(cur)
         for g in G:
-            if g==cur or conf[c]&G[g] or G[g]&pinned: continue
+            if g==cur or conf[c]&G[g] or G[g]&pinned or g in EXTRA: continue   # nor a further group made by the allele repair
             if val(g)>bs*1.05: bg,bs=g,val(g)
         if bg!=cur and len(G[cur])>1: G[cur].discard(c); G[bg].add(c); of[c]=bg; changed=True
 print("# move rounds",rounds)
+if REPAIR: thresholds(G,"after moves"); reloc_v3(G,unpaired,"after moves"); attach_v3(G,unpaired," (after moves)"); of={c:g for g,S in G.items() for c in S}
 # shorter chains
 unas=[]
 for c in sorted((c for c in L if c not in of and c not in shared),key=lambda c:-L[c]):
     sc=[]
     for g,S in G.items():
+        if g in EXTRA: continue   # a further group made for a part that conflicts with both haplotypes takes no short chains
         n=sum(lk[c].get(x,0) for x in S)
         sc.append((n/math.sqrt(max(sum(dep0.get(x,0) for x in S),1)),n,g,bool(conf[c]&S)))   # measured depth: the rate cancels here
     sc.sort(reverse=True)
@@ -408,11 +659,12 @@ for c in sorted((c for c in L if c not in of and c not in shared),key=lambda c:-
     if allowed and allowed[0][1]>=a.minLinks and (len(allowed)<2 or allowed[0][0]>=a.ratio*max(allowed[1][0],1e-12)):
         G[allowed[0][2]].add(c); of[c]=allowed[0][2]
     else: unas.append(c)
+if REPAIR: thresholds(G,"final"); attach_v3(G,unpaired," (after short chains)"); split_sets(G,unpaired); of={c:g for g,S in G.items() for c in S}; final_flags(G,unpaired)
 order=sorted(G,key=lambda g:-sum(L[c] for c in G[g]))
 with open(a.out+".tsv","w") as o:
     o.write("#chain\tlength\tgroup\n")
     for i,g in enumerate(order,1):
-        for c in sorted(G[g],key=lambda c:-L[c]): o.write(f"{c}\t{L[c]}\tg{i:02d}\n")
+        for c in sorted(G[g],key=lambda c:(-L[c],c)): o.write(f"{c}\t{L[c]}\tg{i:02d}\n")
     for c in unas: o.write(f"{c}\t{L[c]}\tunassigned\n")
     for c in sorted(shared,key=lambda c:-L[c]): o.write(f"{c}\t{L[c]}\tshared\n")
 rank={g:f"g{i:02d}" for i,g in enumerate(order,1)}
