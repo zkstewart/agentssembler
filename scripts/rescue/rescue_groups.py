@@ -23,6 +23,14 @@ holds, displaces that allele, provided it has another group free of its alleles:
 allele call sends it to the other group. Within a round the longer chain already goes first, so this acts only across rounds. Only this
 script's calls short of hic are displaced, a chain is displaced or displaces at most once, and each displacement is printed.
 Call allele_of_arbitrary: the excluding allele was itself placed arbitrarily by this script, so the call carries no phase evidence.
+Call graph_of_arbitrary: a graph call whose links into the group are all to chains this script placed arbitrarily (arbitrary,
+allele_of_arbitrary or graph_of_arbitrary). It is placed the same way, but it too carries no phase evidence, so an allele it excludes is
+allele_of_arbitrary. Without this one coin flip read as evidence for the next (292 auto-D04 trial: hub core chain0115 placed arbitrarily
+in g17, its arm chain0115b followed it by graph, and chain0175 was excluded from g18 by another arbitrary chain, which put both copies
+of three genes in one haplotype; the hand-cut build had the same flip land the other way).
+With --groupEdits, chains that edits/group_edits.tsv marks shared (shared or shared_in rows, D14) are not candidates: those rows are
+applied after this script, so a haplotype call for them would be overwritten, and meanwhile it would steer the graph calls of their
+neighbours (chain0115 above is such a core; D14 had marked it shared with:chain0010).
 A chain with an allele in every group of its chromosome is reported once (allele_in_every_group) and left unassigned.
 Two more calls leave a chain unassigned, tested before the haplotype, once its chromosome is known:
   collapsed  with --hubCores: a row breakable yes or share in review/hub_cores.py's table (a 2x unique-read core to break out, or a chain that is all hub).
@@ -57,7 +65,7 @@ Two more, with --dovetails:
               three such pairs summed 1.55-1.85x and one duplicate 0.79x).
 Shared and high-repeat chains are left alone. Rewrites prefix.tsv (the original is kept as prefix.hic.tsv) and writes prefix.rescued.tsv.
 Usage: rescue_groups.py groups_prefix rescued_pairs.tsv.gz unique_pairs.tsv.gz alleles.pairs.tsv chain_repeat.tsv
-       [--hubCores hub_cores.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
+       [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
 import argparse, collections, gzip, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from chainlib import read_cut_links, is_cut
@@ -65,7 +73,7 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
-p.add_argument("--hubCores"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
+p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
 a = p.parse_args()
@@ -90,6 +98,10 @@ for l in open(a.alleles):
         if min(bx, by) < a.minConflict and frozenset((x, y)) in linked: continue   # the block is the graph overlap of path neighbours
         allele[x].add(y); allele[y].add(x)
 cand = {c for c, g in grp.items() if g == "unassigned" and rep.get(c, 0) <= a.maxRepeat}
+if a.groupEdits and os.path.exists(a.groupEdits):   # chains the D14 edits make shared: placed by those edits, not here
+    for l in open(a.groupEdits):
+        s = l.rstrip("\n").split("\t")
+        if l[0] != "#" and len(s) > 1 and s[1] in ("shared", "shared_in"): cand.discard(s[0])
 R = collections.defaultdict(collections.Counter)            # candidate -> other chain -> rescued links
 for l in gzip.open(a.rescued, "rt"):
     s = l.split("\t"); x, y = s[0], s[2]
@@ -186,6 +198,7 @@ def covered(c, g):
         x = max(x, e)
         if y > x: n += y - x; e = y
     return n / L[c]
+ARB = ("arbitrary", "allele_of_arbitrary", "graph_of_arbitrary")   # calls of this script that carry no phase evidence
 def pick(c, gs):   # the call among two or more open groups: unique Hi-C, then bubble arm, then the one linked group, else balance
     u = sorted(((sum(m for o, m in U[c].items() if grp.get(o) == g), g) for g in gs), reverse=True)
     gl = [g for g in gs if any(grp.get(x) == g and not taken(c, x) for x in GL[c])]
@@ -193,9 +206,11 @@ def pick(c, gs):   # the call among two or more open groups: unique Hi-C, then b
     ag = [g for g in gs if arm and g != grp[arm]]
     if u[0][0] >= a.minLinks and u[0][0] >= a.ratio * max(u[1][0], 1): return [u[0][1]], "hic"
     if len(ag) == 1: return ag, "bubble_arm"
-    if len(gl) == 1: return gl, "graph"
+    if len(gl) == 1:
+        via = [x for x in GL[c] if grp.get(x) == gl[0] and not taken(c, x)]
+        return gl, "graph_of_arbitrary" if all(how.get(x) in ARB for x in via) else "graph"
     return [min(gs, key=lambda g: (placed_bp[g], g))], "arbitrary"
-WEAK = ("bubble_arm", "graph", "arbitrary", "allele_of_arbitrary")   # calls of this script a longer allele may displace
+WEAK = ("bubble_arm", "graph", "graph_of_arbitrary", "arbitrary", "allele_of_arbitrary")   # calls of this script a longer allele may displace
 def displace(c, ch):   # rescued alleles of c that c displaces (see the docstring): [chain], or []
     soft = [x for x in allele[c] if how.get(x) in WEAK and L[x] < L[c] and grp.get(x) in groups_of[ch] and x not in moved
             and any(g != grp[x] and not any(grp.get(z) == g for z in allele[x] if z != c) for g in groups_of[ch])]
@@ -250,7 +265,7 @@ for rnd in range(1, a.rounds + 1):
         ex = [x for x in allele[c] if grp.get(x) in groups_of[ch] and grp.get(x) not in gs]
         call = None
         if len(gs) < len(groups_of[ch]):   # allele exclusion; not independent when every excluding allele was itself placed arbitrarily here
-            call = "allele_of_arbitrary" if ex and all(how.get(x) in ("arbitrary", "allele_of_arbitrary") for x in ex) else "allele"
+            call = "allele_of_arbitrary" if ex and all(how.get(x) in ARB for x in ex) else "allele"
         if len(gs) > 1: gs, call = pick(c, gs)
         if a.dovetails and call in ("arbitrary", "allele_of_arbitrary") and all(any(grp.get(x) == g for x in GL[c]) for g in groups_of[ch]):
             out.append((c, L[c], ch, "unassigned", "fork", n, r, rc)); blocked.add(c); on[c] = ch; continue
@@ -259,7 +274,7 @@ if a.dovetails:   # graph calls again once every round is done: chains go longes
                  # can link to the same chain (in a trial, a chain whose start both haplotypes run into). A graph call that now
                  # links to every group of its chromosome is a fork. Shortest first, as below.
     idx = {x[0]: i for i, x in enumerate(out)}
-    for c in sorted((x[0] for x in out if x[4] == "graph"), key=lambda c: (L[c], c)):
+    for c in sorted((x[0] for x in out if x[4] in ("graph", "graph_of_arbitrary")), key=lambda c: (L[c], c)):
         x = out[idx[c]]
         if all(any(grp.get(y) == g for y in GL[c]) for g in groups_of[x[2]]):
             placed_bp[grp[c]] -= L[c]; grp[c] = "unassigned"; on[c] = x[2]

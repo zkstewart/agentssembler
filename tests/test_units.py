@@ -1315,6 +1315,28 @@ class T(unittest.TestCase):
             self.assertEqual(call("x+\ta2-\t0\tNA\t9000\n"), ("g2", "graph"))
             self.assertEqual(call("x+\ta2-\t0\tNA\t9000\nx-\ta1+\t0\tNA\t9000\n")[1], "arbitrary")
             self.assertEqual(call("x+\ta2-\t1\tNA\t900\n")[1], "arbitrary")                     # too weak a link
+    def test_rescue_graph_of_arbitrary(self):
+        # core k has no phase evidence (arbitrary); arm m links only to k, so its graph call rests on a coin flip (graph_of_arbitrary),
+        # and n, m's allele, is excluded by it (allele_of_arbitrary). With k marked shared in the D14 edits, k is left to them, and m has
+        # no grouped link at all (arbitrary)
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n")
+            open(f"{d}/al.tsv", "w").write("#h\nm\tn\t150000\t150000\t0.0\t1\n")
+            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t1\t0.0\n" for c in ("a1", "a2", "k", "m", "n")))
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("".join(f"{c}\t1\t{'a1' if i % 2 else 'a2'}\t1\n" for c in "kmn" for i in range(40)))
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            open(f"{d}/el.tsv", "w").write("#end_a\tend_b\treads\tq_gap_median\tgraph_overlap\nk+\tm-\t0\tNA\t40000\n")
+            def calls(*extra):
+                open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t2000000\tg1\na2\t2000000\tg2\nk\t400000\tunassigned\nm\t200000\tunassigned\nn\t150000\tunassigned\n")
+                r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--endLinks", f"{d}/el.tsv", *extra)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                return {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            C = calls()
+            self.assertEqual(C["k"][1], "arbitrary"); self.assertEqual(C["m"], (C["k"][0], "graph_of_arbitrary"))
+            self.assertEqual(C["n"][1], "allele_of_arbitrary"); self.assertNotEqual(C["n"][0], C["m"][0])
+            open(f"{d}/ge.tsv", "w").write("# D14\nk\tshared\twith:a1\tD14: hub core\n")
+            C = calls("--groupEdits", f"{d}/ge.tsv")
+            self.assertNotIn("k", C); self.assertEqual(C["m"][1], "arbitrary")
     def test_allele_table_dovetails(self):
         # chains A, B, C, D of one unitig each (100 kb). A's end = B's start, identical: a dovetail, set aside. A and C share an identical
         # start on the same strand: parallel alleles (a homozygous start), kept. A's start = D's start on opposite strands: a dovetail.
