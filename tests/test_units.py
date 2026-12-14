@@ -1880,6 +1880,22 @@ class T(unittest.TestCase):
             chrom = dict(l.split() for l in open(f"{d}/o.chroms.tsv"))
             cy2 = chrom[grp["y2"]]
             self.assertNotEqual(cy2, chrom[grp["x2"]]); self.assertNotEqual(cy2, chrom[grp["z1"]])
+    def test_refine_then_allele_repair(self):
+        # refine_chroms regroups (or empties) chromosomes that held unpaired groups. Those groups used to stay listed as unpaired, and
+        # the allele repair then read a group that no longer existed (KeyError in 0.3.31; a thinned IrPhSD-like library hit it). A small
+        # case found by random search: eight unpaired groups after clustering, three chromosomes regrouped by refine.
+        with tempfile.TemporaryDirectory() as d:
+            L = {"a0": 10, "b0": 8, "c0": 2, "a1": 10, "b1": 10, "c1": 3, "a2": 12, "b2": 6, "c2": 2, "a3": 12, "b3": 6}
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}
+            lk.update({("a0", "b0"): 0, ("a0", "c2"): 300, ("b0", "a1"): 80, ("c0", "c1"): 300, ("a1", "b1"): 0, ("a1", "c1"): 0,
+                       ("a1", "b3"): 300, ("a2", "b2"): 0, ("a2", "c2"): 0})
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t{int(v * 1000)}\n" for c, v in L.items()) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("")
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "4", "--ploidy", "2", "--hapFirst", "--refineChroms")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("# refined chromosome", r.stdout); self.assertIn("# final flags:", r.stdout)
+            self.assertEqual({l.split()[0] for l in open(f"{d}/o.tsv") if l[0] != "#"}, set(L))
     def test_allele_repair(self):
         # Two chromosomes, each haplotype two seeds (a1+a3 / a2+a4, b1+b3 / b2+b4), alleles a1-a2, a3-a4, b1-b2, b3-b4. The library is
         # flat: b3 has Hi-C 11 to its own haplotype's b1 and 14 to a1 (background 10), so clustering puts b3 with a1 and a3. Its alleles

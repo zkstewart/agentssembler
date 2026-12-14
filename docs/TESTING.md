@@ -117,6 +117,10 @@ python3 tests/order_identity.py shared OUT WORK1/12_shared WORK2/12_shared -j 3
 
 **0.3.22 on HG002** (46 groups of 10-402 chains, from scratch): the same orders as 0.3.20 on all 33 groups 0.3.20 had finished, and orders and logs identical to 0.3.21 on the six groups compared (95-227 chains). Run times are in [RECORD](RECORD.md), "An exact C kernel for the ordering search".
 
+**0.3.32, stale unpaired groups after `refine_chroms`**: refinement regroups, or empties, chromosomes that held unpaired groups, but those groups stayed listed as unpaired, and the allele repair then read a group that was gone (KeyError) or attached a group to its own set. A thinned copy of IrPhSD_4153's links hit it (`review/flat_grouping/THIN_SERIES.md`). Unpaired groups of regrouped chromosomes are now dropped, and the repair skips a group no longer alone in its set. All 13 builds give the same groups as 0.3.31, with refinement as configured and forced on.
+
+`test_refine_then_allele_repair`.
+
 **0.3.31, allele repair** (`allele_repair`; design and tests from the Fable 5.2 and Gemini reviews in `review/flat_grouping/`, the rule reproduced from scratch): grouping from each build's stage 06 outputs with its own settings, scored against the adopted sets (sets recovered, Mb in a minority set; 0.3.30 against 0.3.31). Groups are identical to the review tool's on all 13 builds, and outputs and logs byte-identical on 12 (its curated-label notes left out). On HG002 v2 the two sets of the split are numbered the other way round: the tool's order of the split parts followed Python's hash seed, and 0.3.31 sorts chains there, giving the same files under two hash seeds.
 
 | Build | 0.3.30 | 0.3.31 | Final flags; does one point at the error? |

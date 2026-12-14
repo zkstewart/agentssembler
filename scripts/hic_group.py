@@ -357,6 +357,7 @@ def attach_v3(G,unpaired,tag=""):
     """An unpaired group joins the set its alleles name (at least --minConflict and 10% of it, twice the next set) as a further group of
     that set, unless the set's allelic group looks like two chromosomes' haplotypes (tri_class). The set then has three groups."""
     for u in sorted(unpaired,key=lambda u:-s_bp(G[u])):
+        if u not in G or any(h[0]==u[0] and h!=u for h in G): unpaired.discard(u); continue   # no longer alone in its set
         U=G[u]
         if u[0] in pin_cid or hemi_like(U): continue
         mem=collections.defaultdict(set)
@@ -625,7 +626,8 @@ if a.refineChroms and sus:
         hs=sorted((c for c in M[k] if c not in shared),key=lambda c:-L[c])
         print(f"# refined chromosome c{k}: {sum(L[c] for c in M[k])/1e6:.1f} Mb, {sum(L[c] for c in M[k] if c in shared)/1e6:.1f} Mb shared")
         for j,H in enumerate(agglomerate(hs,a.ploidy,True).values()): G[(k,j)]=set(H)
-    sus2,gbp2,med2=suspects(G,{g for g in unpaired if g[0] not in changed})   # a regrouped chromosome's pairing is its group count
+    unpaired={g for g in unpaired if g[0] not in changed}   # a regrouped chromosome's pairing is its group count
+    sus2,gbp2,med2=suspects(G,unpaired)
     print(f"# refine chroms: {total} moves, {len(moved)} haplotype-specific seeds changed chromosome ({sum(L[c] for c in moved)/1e6:.1f} Mb); "
           f"{len(changed)} chromosomes regrouped; {len(G)} groups; suspect after: "+(", ".join(f"c{g[0]} {gbp2[g]/1e6:.1f} Mb" for g in sorted(sus2,key=lambda g:-gbp2[g])) or "none"))
 elif a.refineChroms: print("# refine chroms: no suspect group, nothing to refine")
