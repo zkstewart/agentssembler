@@ -1956,6 +1956,74 @@ class T(unittest.TestCase):
             self.assertTrue(any(x.startswith("Allele repair (allele_repair) left") for x in al_), al_)
             self.assertTrue(any("set split" in x and x.endswith("(10_groups/hic_group.log, D05)") for x in al_), al_)
             self.assertFalse(any("D05 note" in x for x in al_), al_)
+    def test_allele_repair_merges_extra_group(self):
+        # z's second haplotype is two pieces with no Hi-C between them (z2a, z2b, background only): z2b is left unpaired and the repair adds
+        # it to the z set as a third group. Of the three pairs only z2a-z2b has no allele conflict, and z1 is allelic to both (a bridge),
+        # so they merge, and the merge is a D05 warning that the 07 report lists. With an allele between z2a and z2b too, no pair is
+        # conflict-free and the set stays at three groups for D05. --mergeVetoes none and the default give the same merge here.
+        sys.path.insert(0, R); from agentssembler import report
+        def go(d, L, al, hic=(), *extra):
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk.update(dict(hic))
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0", *extra)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout, {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+        L = {"x1": 10, "x2": 10, "y1": 10, "y2": 10, "z1": 9, "z2a": 5, "z2b": 4}
+        al = [("x1", "x2", 10e6), ("y1", "y2", 10e6), ("z1", "z2a", 5e6), ("z1", "z2b", 4e6)]
+        with tempfile.TemporaryDirectory() as d:
+            for extra in ((), ("--mergeVetoes", "none")):
+                log, grp = go(d, L, al, (), *extra)
+                self.assertIn("was added to it as group 3", log)
+                self.assertEqual(grp["z2a"], grp["z2b"]); self.assertNotEqual(grp["z1"], grp["z2a"]); self.assertEqual(len(set(grp.values())), 6)
+                self.assertRegex(log, r"# WARNING \(D05\): c\d+: the 4\.0 Mb group \(added by the allele repair\) \(z2b\) and the 5\.0 Mb group \(z2a\) have no allele conflict.*merged as one haplotype")
+                self.assertNotRegex(log, r"has 3 groups for ploidy 2")
+            os.makedirs(f"{d}/10_groups"); open(f"{d}/10_groups/hic_group.log", "w").write(log)
+            self.assertTrue(any("merged as one haplotype" in x and x.endswith("(10_groups/hic_group.log, D05)") for x in report.grouping_log_alarms(d, 6)))
+            log, grp = go(d, L, al + [("z2a", "z2b", 1e6)])
+            self.assertNotEqual(grp["z2a"], grp["z2b"]); self.assertNotIn("merged as one haplotype", log)
+            self.assertRegex(log, r"# WARNING \(D05\): c\d+ has 3 groups for ploidy 2 .*every pair of its groups has an allele conflict")
+    def test_allele_repair_extra_group_two_free_pairs(self):
+        # z1 is two chains (z1a+z1b, Hi-C 60); z2a conflicts with both. z2b (two chains, 6 Mb, attached by its summed alleles) is allelic to
+        # z1 below the per-pair conflict threshold, so it has no conflict with z1 or z2a: two pairs are conflict-free and the alleles do not
+        # choose. 0.3.33 as first written tested only the smallest group (z2a), saw one conflict-free partner and merged it into z2b.
+        L = {"x1": 10, "x2": 10, "y1": 10, "y2": 10, "z1a": 4.5, "z1b": 4.5, "z2a": 4, "z2b1": 3, "z2b2": 3}
+        al = [("x1", "x2", 10e6), ("y1", "y2", 10e6), ("z1a", "z2a", 2e6), ("z1b", "z2a", 2e6)] + [(x, y, 0.29e6) for x in ("z1a", "z1b") for y in ("z2b1", "z2b2")]
+        with tempfile.TemporaryDirectory() as d:
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk.update({("z1a", "z1b"): 60, ("z2b1", "z2b2"): 60})
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0", "--mergeVetoes", "none")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            self.assertEqual(len({grp[c] for c in ("z1a", "z2a", "z2b1")}), 3); self.assertNotIn("merged as one haplotype", r.stdout)
+            self.assertRegex(r.stdout, r"has 3 groups for ploidy 2 .*2 pairs of its groups have no allele conflict, so the alleles do not choose a merge")
+    def test_allele_repair_extra_group_bridge_veto(self):
+        # The third group is two chains held together by Hi-C (z1a+z1b, 60): z1a is allelic to z2a only and z1b to z2b only. z2a and z2b
+        # have no conflict, but no single chain of the third group is allelic to both, so a phase switch inside it is as likely as one
+        # haplotype either side of a collapsed stretch (IrPhSD_3252 thinned to 25%). --mergeVetoes bridge vetoes the merge; none makes it.
+        L = {"x1": 10, "x2": 10, "y1": 10, "y2": 10, "z1a": 5, "z1b": 4, "z2a": 5, "z2b": 4}
+        al = [("x1", "x2", 10e6), ("y1", "y2", 10e6), ("z1a", "z2a", 5e6), ("z1b", "z2b", 4e6)]
+        with tempfile.TemporaryDirectory() as d:
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk[("z1a", "z1b")] = 60
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            out = {}
+            for v in ("bridge,foreign", "none"):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0", "--mergeVetoes", v)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                out[v] = (r.stdout, {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"})
+            log, grp = out["bridge,foreign"]
+            self.assertNotEqual(grp["z2a"], grp["z2b"]); self.assertIn("no chain of the third group is allelic to both", log)
+            self.assertRegex(log, r"has 3 groups for ploidy 2 .*one pair of its groups has no allele conflict, but the merge was not made")
+            log, grp = out["none"]
+            self.assertEqual(grp["z2a"], grp["z2b"]); self.assertIn("merged as one haplotype", log)
     def test_refine_chroms_alarm(self):
         # The 07 report names refine_chroms when hic_group.log has suspect groups and refinement did not run, and reports the run when it did
         sys.path.insert(0, R); from agentssembler import report

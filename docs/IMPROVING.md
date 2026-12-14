@@ -20,6 +20,15 @@ The user's decisions, so that nobody re-proposes them as next steps:
 | Homolog blocks from split alignments | Inversions inside one long homolog alignment found without a reference | Low |
 | Tails that leave a fork inside a chain, or pass through a unitig in no chain | Telomeric arms at bare scaffold ends | Medium |
 | A rescued chain placed by Hi-C alone holding a link end, checked by re-scoring without it | Runs locked backwards by a copy's graph link (14Q044 chr4) found before D13 | Low |
+| Two-colouring the allele-conflict graph of a set with four or more groups | `_h3`/`_h4` copies of a diploid set merged when the alleles decide | Low |
+
+### Two-colouring a diploid set with four or more groups
+
+0.3.33 merges a set with exactly three groups when one pair of them has no allele conflict (`merge_extra`). The same idea extends to any number of groups: make each group a node and each allele conflict an edge, then colour the nodes with two colours so that no edge joins two nodes of one colour. If the graph is connected and two-colourable, the colouring is unique up to swapping the colours, and each colour is one haplotype: merge each colour's groups. An odd cycle means one conflict is false (a paralog) or one group is a phase mixture, so the set stays for D05; a graph in pieces means the alleles do not decide how the pieces pair, so it stays too. The three-group rule is this case: three nodes, two edges, connected.
+
+Only 2 of 143 shadow runs had a four-group set (IrPhSD_3252 thinned to 10% and to 50%, both on chr03), and in both the set held two chromosome pairs (curated g10/g13 and g14/g15): a two-colouring there would join haplotypes of different chromosomes into one group. So the gate must also check that the set is one chromosome, for example by the foreign test on every group.
+
+**Test:** on a build or shadow run with four-group sets, two-colour each and count merges into the curated haplotype against merges across chromosomes, with and without the foreign test on every group. Worth doing only if such sets turn up at full depth.
 
 ### A rescued chain placed by Hi-C alone holding a link end
 
