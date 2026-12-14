@@ -2002,6 +2002,26 @@ class T(unittest.TestCase):
             grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
             self.assertEqual(len({grp[c] for c in ("z1a", "z2a", "z2b1")}), 3); self.assertNotIn("merged as one haplotype", r.stdout)
             self.assertRegex(r.stdout, r"has 3 groups for ploidy 2 .*2 pairs of its groups have no allele conflict, so the alleles do not choose a merge")
+    def test_split_sets_after_undone_pair(self):
+        # Found by fuzzing 0.3.33 (seed 9154, shrunk): a pair undone after the moves leaves a set's groups at (k,1) and a later group at
+        # (k,2), and split_sets read (k,0),(k,1) and stopped with a KeyError. 0.3.32 has the same fault.
+        L = {"c0h1p0": 1.8, "c0h1p1": 4.7, "c0h1p2": 4.5, "c0h1p3": 3.1, "c0h2p0": 1.7, "c0h2p1": 12.4, "c1h1p0": 2.0, "c1h1p1": 1.3, "c1h1p2": 8.9,
+             "c1h1p3": 4.8, "c1h2p0": 0.3, "c1h2p1": 16.8, "c2h1p0": 6.9, "c2h1p1": 3.4, "c2h1p2": 6.1, "c2h2p0": 6.6, "c2h2p1": 9.8}
+        hic = {("c0h1p0", "c0h1p3"): 23, ("c0h1p0", "c2h2p1"): 2, ("c0h1p1", "c0h2p0"): 30, ("c0h1p2", "c0h1p3"): 17, ("c0h1p3", "c0h2p0"): 22,
+               ("c0h1p3", "c1h1p2"): 1, ("c0h2p0", "c0h2p1"): 22, ("c0h2p0", "c1h1p3"): 5, ("c0h2p0", "c1h2p1"): 6, ("c0h2p0", "c2h1p0"): 5,
+               ("c0h2p0", "c2h2p0"): 4, ("c0h2p1", "c1h1p1"): 4, ("c0h2p1", "c1h1p2"): 0, ("c0h2p1", "c1h2p1"): 0, ("c0h2p1", "c2h1p2"): 2,
+               ("c0h2p1", "c2h2p1"): 5, ("c1h1p0", "c1h1p3"): 18, ("c1h1p1", "c1h1p3"): 22, ("c1h1p1", "c2h2p1"): 3, ("c1h2p1", "c2h1p2"): 6,
+               ("c1h2p1", "c2h2p0"): 5, ("c2h1p0", "c2h1p2"): 11, ("c2h1p1", "c2h1p2"): 21, ("c2h2p0", "c2h2p1"): 24}
+        al = [("c0h1p0", "c0h2p0", 1.3), ("c0h1p1", "c0h2p1", 2.5), ("c0h1p2", "c0h2p1", 3.3), ("c0h1p2", "c2h1p0", 0.6), ("c0h1p3", "c0h2p1", 2.6),
+              ("c1h1p0", "c2h1p0", 1.1), ("c1h1p1", "c1h2p1", 0.7), ("c1h1p3", "c1h2p1", 3.9), ("c2h1p0", "c2h2p0", 3.8)]
+        with tempfile.TemporaryDirectory() as d:
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk.update(hic)
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(round(v * 1e6))}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(round(n * 1e6))}\t{int(round(n * 1e6))}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("pair undone (after moves)", r.stdout); self.assertIn("# WARNING (D05): set split", r.stdout)
     def test_allele_repair_extra_group_bridge_veto(self):
         # The third group is two chains held together by Hi-C (z1a+z1b, 60): z1a is allelic to z2a only and z1b to z2b only. z2a and z2b
         # have no conflict, but no single chain of the third group is allelic to both, so a phase switch inside it is as likely as one

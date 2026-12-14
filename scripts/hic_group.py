@@ -526,8 +526,8 @@ def split_sets(G,unpaired):
                 if r and r[0]<XEFF[1] and min(r[1],r[2])>=2e6 and r[4]+r[5]>=30: c_.append((r[0],k,r))
         if not c_: print(f"# set split: {len(n)} sets for {a.chroms} chromosomes, but no set has two allele-linked parts without a Hi-C tie"); break
         X,k,r=min(c_); P1,P2=r[3]; nk=max(g[0] for g in G)+1
-        for j in (0,1):
-            S=G[(k,j)]; q1,q2=S&P1,S&P2
+        for j,g in enumerate(sorted(g for g in G if g[0]==k)):   # the keys, not (k,0),(k,1): an undone pair can leave a set at (k,1),(k,2)
+            S=G.pop(g); q1,q2=S&P1,S&P2
             for c in sorted(S-P1-P2,key=lambda c:(-L[c],c)): (q2 if avg({c},q2)>avg({c},q1) else q1).add(c)
             G[(k,j)]=q1; G[(nk,j)]=q2
         FLAGS.append(f"set split c{k}"); print(f"# WARNING (D05): set split: {len(n)} sets for {a.chroms} chromosomes; c{k} had two allele-linked parts with no more Hi-C between them within a haplotype than across (X {X:.2f}): split into c{k} ({s_bp(G[(k,0)]|G[(k,1)])/1e6:.1f} Mb) and c{nk} ({s_bp(G[(nk,0)]|G[(nk,1)])/1e6:.1f} Mb)")
