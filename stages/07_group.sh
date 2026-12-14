@@ -44,6 +44,8 @@ RP=(12_broken/pairs.rescued.tsv.gz 12_broken/pairs.tsv.gz 10_groups/alleles.pair
 # chains with a breakable 2x unique-read core get no haplotype; with collapsed sharing off there is no shared class to send them to
 collapsed && [ -s 10_groups/hub_cores.tsv ] && RP+=(--hubCores 10_groups/hub_cores.tsv)
 [ -n "$CL" ] && RP+=($CL)   # the two sides of a unitig cut count as a graph link (cut_links.py)
+# pieces of a chain broken around a collapsed core: one chromosome for the unit, the core shared in it (rescue_groups.py --breaks)
+[ -s 12_broken/breaks.txt ] && RP+=(--breaks 12_broken/breaks.txt)
 # chains the D14 edits make shared are left to those edits (applied at stage 08); a shared row added later needs `reset 07_group` to reach the rescue
 has_rows edits/group_edits.tsv && RP+=(--groupEdits edits/group_edits.tsv)
 if hic_rescue; then

@@ -1315,6 +1315,46 @@ class T(unittest.TestCase):
             self.assertEqual(call("x+\ta2-\t0\tNA\t9000\n"), ("g2", "graph"))
             self.assertEqual(call("x+\ta2-\t0\tNA\t9000\nx-\ta1+\t0\tNA\t9000\n")[1], "arbitrary")
             self.assertEqual(call("x+\ta2-\t1\tNA\t900\n")[1], "arbitrary")                     # too weak a link
+    def test_rescue_cut_units(self):
+        # x1 | x1b (shared core, no chromosome) | x1c (satellite arm, no Hi-C): the core takes x1's chromosome and x1c follows x1 into g2
+        # (cut_arm_arbitrary). y1 | y1b was broken with no core (a misjoin): y1b stays out. z1 (satellite) | z1b (shared core) touch no
+        # placed chain, but z1's unplaced neighbour w links to a2: the unit takes c1 through its graph component
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n"); open(f"{d}/al.tsv", "w").write("#h\n")
+            L = dict(a1=3000000, a2=2000000, x1=1000000, x1b=200000, x1c=900000, y1=800000, y1b=700000, z1=600000, z1b=100000, w=150000)
+            G = dict(a1="g1", a2="g2", x1="g2", x1b="shared", z1b="shared")
+            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t{0.9 if c in ('x1c', 'y1b', 'z1') else 0.0}\n" for c, n in L.items()))
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("")
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            open(f"{d}/el.tsv", "w").write("#end_a\tend_b\treads\tq_gap_median\tgraph_overlap\nz1+\tw-\t0\tNA\t20000\nw+\ta2-\t0\tNA\t20000\n")
+            open(f"{d}/brk", "w").write("# D04\nx1\t1\th\nx1\t2\th\ny1\t1\tmisjoin\nz1\t1\th\n")
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{n}\t{G.get(c, 'unassigned')}\n" for c, n in L.items()))
+            open(f"{d}/g.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\nx1b\t200000\tunassigned\t5\t.\t1.1\nz1b\t100000\tunassigned\t3\t.\t1.0\n")
+            r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--endLinks", f"{d}/el.tsv", "--breaks", f"{d}/brk")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            C = {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            self.assertEqual(C["x1c"], ("g2", "cut_arm_arbitrary")); self.assertNotIn("y1b", C); self.assertEqual(C["z1"][1], "cut_arm_arbitrary")
+            S = {l.split("\t")[0]: l.split("\t")[2:5] for l in open(f"{d}/g.shared.tsv") if l[0] != "#"}
+            self.assertEqual(S["x1b"], ["c1", "5", "g1,g2"]); self.assertEqual(S["z1b"][0], "c1")
+            self.assertTrue(os.path.exists(f"{d}/g.shared.hic.tsv"))
+    def test_rescue_copy_rechecked(self):
+        # p (131 kb) is placed in round 1; q (206 kb) passes a round later through s, and holds p at de 0 over 90% at one haplotype's depth
+        # together: p is a copy, found only once q is placed
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n"); open(f"{d}/al.tsv", "w").write("#h\n")
+            L = dict(a1=3000000, a2=3000000, p=131000, q=206000, s=300000)
+            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t0.0\n" for c, n in L.items()))
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o:
+                o.write("".join(f"{c}\t1\t{'a1' if i % 2 else 'a2'}\t1\n" for c in "ps" for i in range(40)) + "".join("q\t1\ts\t1\n" for i in range(20)))
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            open(f"{d}/bl.tsv", "w").write("#h\nq\t0\t118000\tp\t3000\t121000\t0.0\t-\n")
+            open(f"{d}/dw.tsv", "w").write("".join(f"{c}\t{i}\t{i + 10000}\t30\n" for c in "pq" for i in range(0, 200000, 10000)))
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t3000000\tg1\na2\t3000000\tg2\np\t131000\tunassigned\nq\t206000\tunassigned\ns\t300000\tunassigned\n")
+            r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--blocks", f"{d}/bl.tsv",
+                    "--depthWindows", f"{d}/dw.tsv", "--hap", "60")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            C = {l.split("\t")[0]: tuple(l.split("\t")[3:5] + [l.split("\t")[7].strip()]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            self.assertEqual(C["q"][2], "2"); self.assertEqual(C["p"][:2], ("unassigned", "copy"))
     def test_rescue_graph_of_arbitrary(self):
         # core k has no phase evidence (arbitrary); arm m links only to k, so its graph call rests on a coin flip (graph_of_arbitrary),
         # and n, m's allele, is excluded by it (allele_of_arbitrary). With k marked shared in the D14 edits, k is left to them, and m has

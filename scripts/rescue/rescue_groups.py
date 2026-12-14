@@ -23,6 +23,7 @@ holds, displaces that allele, provided it has another group free of its alleles:
 allele call sends it to the other group. Within a round the longer chain already goes first, so this acts only across rounds. Only this
 script's calls short of hic are displaced, a chain is displaced or displaces at most once, and each displacement is printed.
 Call allele_of_arbitrary: the excluding allele was itself placed arbitrarily by this script, so the call carries no phase evidence.
+Call cut_arm_arbitrary: see --breaks below; it carries no phase evidence either. Copies (below) are tested again after the last round.
 Call graph_of_arbitrary: a graph call whose links into the group are all to chains this script placed arbitrarily (arbitrary,
 allele_of_arbitrary or graph_of_arbitrary). It is placed the same way, but it too carries no phase evidence, so an allele it excludes is
 allele_of_arbitrary. Without this one coin flip read as evidence for the next (292 auto-D04 trial: hub core chain0115 placed arbitrarily
@@ -63,9 +64,21 @@ Two more, with --dovetails:
               two read under --copyDepth x hap together over the shared stretch (median 10 kb window depth): one haplotype's sequence
               twice, not an allele. Left unassigned. Summed near 2x it is a homozygous stretch, and the allele call stands (in a trial,
               three such pairs summed 1.55-1.85x and one duplicate 0.79x).
-Shared and high-repeat chains are left alone. Rewrites prefix.tsv (the original is kept as prefix.hic.tsv) and writes prefix.rescued.tsv.
+Pieces of a chain broken around a collapsed core (--breaks, stage 06's breaks.txt; pieces chainNNNN, chainNNNNb, ... and the two sides of
+a unitig cut), when one piece is shared or a hub_cores.py core: hifiasm walked them as one chain, so they share a chromosome, which a
+cut link says more firmly than any Hi-C here. After the rounds, a unit whose pieces have one chromosome between them (a placed piece, a
+chromosome-only call, or the shared core's call) passes it on: a shared core with none takes it (written to prefix.shared.tsv, the
+original kept as prefix.shared.hic.tsv; stage 08 copies it into each haplotype), and each unassigned 1x piece takes it and a haplotype
+by the calls above (allele, hic, bubble_arm, graph), else cut_arm_arbitrary: the group of a placed piece of the unit, as hifiasm's path
+went, or the one with less placed. A unit with no chromosome takes the one its unplaced graph component touches (through unassigned and
+shared chains, stopping at chains with a chromosome; a chain the D14 edits share `with:` another counts as that one's), when there is
+exactly one, by >= --unitLinks contacts (call cut_unit_graph in the log for cores). High-repeat pieces are placed only this way: a
+satellite arm left once its core is cut has no Hi-C signal of its own (IrPhSD_3252 trial: chain0035b 3.7 Mb, chain0046e 2.8 Mb,
+chain0065b 1.6 Mb, 82-96% repeated 31-mers, all left unplaced, and their cores shared with no chromosome; chain0003b, chain0083 and
+chain0094, cores beside placed arms, too). A break that undid a misjoin has no core, so its pieces form no unit.
+Shared and high-repeat chains are otherwise left alone. Rewrites prefix.tsv (the original is kept as prefix.hic.tsv) and writes prefix.rescued.tsv.
 Usage: rescue_groups.py groups_prefix rescued_pairs.tsv.gz unique_pairs.tsv.gz alleles.pairs.tsv chain_repeat.tsv
-       [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
+       [--breaks breaks.txt] [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
 import argparse, collections, gzip, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from chainlib import read_cut_links, is_cut
@@ -73,7 +86,7 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
-p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
+p.add_argument("--breaks"); p.add_argument("--unitLinks", type=int, default=1); p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
 a = p.parse_args()
@@ -83,6 +96,8 @@ L = {r[0]: int(r[1]) for r in rows}; grp = {r[0]: r[2] for r in rows}
 chrom = dict(l.split()[:2] for l in open(a.prefix + ".chroms.tsv") if l[0] != "#")
 groups_of = collections.defaultdict(list)
 for g, c in chrom.items(): groups_of[c].append(g)
+SHR = [l.rstrip("\n").split("\t") for l in open(a.prefix + ".shared.tsv")] if os.path.exists(a.prefix + ".shared.tsv") else []
+SHC = {r[0]: r[2] for r in SHR if r[0][0] != "#" and r[2] in groups_of}   # shared chain -> its chromosome (hic_group.py)
 rep = {}
 for l in open(a.repeat):
     if l[0] != "#": s = l.split("\t"); rep[s[0]] = float(s[2])
@@ -98,6 +113,28 @@ for l in open(a.alleles):
         if min(bx, by) < a.minConflict and frozenset((x, y)) in linked: continue   # the block is the graph overlap of path neighbours
         allele[x].add(y); allele[y].add(x)
 cand = {c for c, g in grp.items() if g == "unassigned" and rep.get(c, 0) <= a.maxRepeat}
+CUT = read_cut_links(a.cutLinks)
+UNIT = {}                                                     # piece of a broken chain -> its unit (the chain before stage 06's breaks)
+if a.breaks and os.path.exists(a.breaks):
+    broken = {l.split()[0] for l in open(a.breaks) if l.strip() and l[0] != "#"}
+    par = {}
+    def root(x):
+        while par.get(x, x) != x: x = par[x]
+        return x
+    def join(u, v):
+        if u in L and v in L: par.setdefault(u, u); par.setdefault(v, v); par[root(u)] = root(v)
+    for x in L:   # break_chain.py names the pieces of chainNNNN chainNNNN, chainNNNNb, chainNNNNc, ...
+        b = x.rstrip("bcdefghijklmnopqrstuvwxyz")
+        if b != x and b in broken: join(x, b)
+    for e in CUT: join(*[x[:-1] for x in e])
+    UNIT = {x: root(x) for x in par}
+    # only chains broken around a collapsed core: a shared piece, or one review/hub_cores.py calls breakable or share. A break that undid a
+    # misjoin leaves pieces of two chromosomes, and the unit would carry one's chromosome to the other
+    hubs = {l.split("\t")[0] for l in open(a.hubCores) if l[0] != "#" and l.rstrip("\n").split("\t")[-1] in ("yes", "share")} if a.hubCores else set()
+    keep = {UNIT[x] for x in UNIT if grp.get(x) == "shared" or x in hubs}
+    UNIT = {x: u for x, u in UNIT.items() if u in keep}
+REPCUT = {c for c in UNIT if grp[c] == "unassigned" and rep.get(c, 0) > a.maxRepeat}   # placed only by the unit pass below
+cand |= REPCUT
 if a.groupEdits and os.path.exists(a.groupEdits):   # chains the D14 edits make shared: placed by those edits, not here
     for l in open(a.groupEdits):
         s = l.rstrip("\n").split("\t")
@@ -119,7 +156,7 @@ if a.hubCores:
     for l in open(a.hubCores):
         if l[0] != "#" and l.rstrip("\n").split("\t")[-1] in ("yes", "share"): HUB.add(l.split("\t")[0])
 GL = collections.defaultdict(set)                            # candidate -> chains it has a graph link to (end_links.tsv; unitig cuts too)
-CUT = read_cut_links(a.cutLinks)
+GA = collections.defaultdict(set)                            # any chain -> chains it has a graph link to, the same way (for the unit pass)
 if a.endLinks:
     for l in open(a.endLinks):
         if l[0] == "#": continue
@@ -127,6 +164,7 @@ if a.endLinks:
         if x != y and (int(s[4]) >= 5000 or int(s[2]) >= 3 or is_cut(s[0], s[1], CUT)):
             if x in cand: GL[x].add(y)
             if y in cand: GL[y].add(x)
+            GA[x].add(y); GA[y].add(x)
 if a.dovetails:
     for l in open(a.dovetails):
         if l[0] == "#": continue
@@ -134,6 +172,10 @@ if a.dovetails:
         if x != y:
             if x in cand: GL[x].add(y)
             if y in cand: GL[y].add(x)
+            GA[x].add(y); GA[y].add(x)
+for e in CUT:   # the two sides of a unitig cut (GL counts them only through end_links.tsv rows, as before)
+    x, y = [z[:-1] for z in e]
+    GA[x].add(y); GA[y].add(x)
 BL = collections.defaultdict(list)                           # chain -> [(start, end, other chain)], allele blocks of any length
 for f in (a.blocks, a.dovetails):   # a dovetail is no allele, but it is sequence a group already holds: it counts towards redundant
     if not f: continue
@@ -198,7 +240,7 @@ def covered(c, g):
         x = max(x, e)
         if y > x: n += y - x; e = y
     return n / L[c]
-ARB = ("arbitrary", "allele_of_arbitrary", "graph_of_arbitrary")   # calls of this script that carry no phase evidence
+ARB = ("arbitrary", "allele_of_arbitrary", "graph_of_arbitrary", "cut_arm_arbitrary")   # calls of this script that carry no phase evidence
 def pick(c, gs):   # the call among two or more open groups: unique Hi-C, then bubble arm, then the one linked group, else balance
     u = sorted(((sum(m for o, m in U[c].items() if grp.get(o) == g), g) for g in gs), reverse=True)
     gl = [g for g in gs if any(grp.get(x) == g and not taken(c, x) for x in GL[c])]
@@ -210,7 +252,7 @@ def pick(c, gs):   # the call among two or more open groups: unique Hi-C, then b
         via = [x for x in GL[c] if grp.get(x) == gl[0] and not taken(c, x)]
         return gl, "graph_of_arbitrary" if all(how.get(x) in ARB for x in via) else "graph"
     return [min(gs, key=lambda g: (placed_bp[g], g))], "arbitrary"
-WEAK = ("bubble_arm", "graph", "graph_of_arbitrary", "arbitrary", "allele_of_arbitrary")   # calls of this script a longer allele may displace
+WEAK = ("bubble_arm", "graph", "graph_of_arbitrary", "arbitrary", "allele_of_arbitrary", "cut_arm_arbitrary")   # calls of this script a longer allele may displace
 def displace(c, ch):   # rescued alleles of c that c displaces (see the docstring): [chain], or []
     soft = [x for x in allele[c] if how.get(x) in WEAK and L[x] < L[c] and grp.get(x) in groups_of[ch] and x not in moved
             and any(g != grp[x] and not any(grp.get(z) == g for z in allele[x] if z != c) for g in groups_of[ch])]
@@ -234,7 +276,7 @@ for rnd in range(1, a.rounds + 1):
     for c, ch in on.items(): clen[ch] += L[c]
     new = []
     for c in sorted(cand, key=lambda c: -L[c]):
-        if grp[c] != "unassigned" or c in blocked: continue
+        if grp[c] != "unassigned" or c in blocked or c in REPCUT: continue
         k = collections.Counter()
         for o, n in R[c].items():
             if grp.get(o) in chrom: k[chrom[grp[o]]] += n
@@ -270,6 +312,60 @@ for rnd in range(1, a.rounds + 1):
         if a.dovetails and call in ("arbitrary", "allele_of_arbitrary") and all(any(grp.get(x) == g for x in GL[c]) for g in groups_of[ch]):
             out.append((c, L[c], ch, "unassigned", "fork", n, r, rc)); blocked.add(c); on[c] = ch; continue
         grp[c] = gs[0]; placed_bp[gs[0]] += L[c]; how[c] = call; out.append((c, L[c], ch, gs[0], call, n, r, rc))
+if UNIT:   # pieces of a broken chain (--breaks; see the docstring): one chromosome for the unit, then each 1x piece's haplotype
+    units = collections.defaultdict(list)
+    for x, u in UNIT.items(): units[u].append(x)
+    edited = set(); SW = {}                                    # SW: chain -> the chain its D14 `shared with:` row names
+    if a.groupEdits and os.path.exists(a.groupEdits):
+        for l in open(a.groupEdits):
+            r = l.rstrip("\n").split("\t")
+            if l[0] == "#" or len(r) < 3: continue
+            edited.add(r[0])
+            if r[1] == "shared" and r[2].startswith("with:"): SW[r[0]] = r[2][5:]
+    def chrom_of(x, d=0):   # a chain's chromosome as far as known: its group's, a call that kept the chromosome only, its shared call,
+                            # or for a chain the D14 edits share with another chain, that chain's
+        k = chrom.get(grp.get(x)) or on.get(x) or SHC.get(x)
+        return k or (chrom_of(SW[x], d + 1) if x in SW and d < 3 else None)
+    for it in range(5):
+        changed = False
+        for u, M in sorted(units.items()):
+            K = {chrom_of(x) for x in M} - {None}
+            how_ch = "cut_unit"
+            if not K:   # nothing of the unit has a chromosome: the chromosomes its unplaced graph component touches, when they are one,
+                        # by --unitLinks links or more (the tangle a satellite arm sits in: graph contacts, as unplaced_components.txt)
+                seen = set(M); todo = list(M); hit = collections.Counter()
+                while todo:
+                    x = todo.pop()
+                    for y in GA[x]:
+                        if y in seen: continue
+                        seen.add(y); k = chrom_of(y)
+                        if k: hit[k] += 1
+                        elif grp.get(y) in ("unassigned", "shared", None): todo.append(y)
+                K = set(hit) if sum(hit.values()) >= a.unitLinks else set(); how_ch = "cut_unit_graph"
+            if len(K) != 1: continue
+            ch = K.pop()
+            for x in sorted(M, key=lambda x: (-L[x], x)):
+                if x in edited: continue
+                if grp.get(x) == "shared" and x not in SHC and SHR:
+                    SHC[x] = ch; changed = True; print(f"# rescue: shared core {x} ({L[x]} bp) takes chromosome {ch} ({how_ch})"); continue
+                if grp.get(x) != "unassigned" or x not in cand or x in on or x in blocked: continue
+                if x in HUB:
+                    out.append((x, L[x], ch, "unassigned", "collapsed", 0, 0.0, a.rounds + 1)); blocked.add(x); on[x] = ch; changed = True; continue
+                if copy_of(x):
+                    out.append((x, L[x], ch, "unassigned", "copy", 0, 0.0, a.rounds + 1)); blocked.add(x); on[x] = ch; changed = True; continue
+                gs = [g for g in groups_of[ch] if not any(grp.get(y) == g for y in allele[x])]
+                if not gs: out.append((x, L[x], ch, "unassigned", "allele_in_every_group", 0, 0.0, a.rounds + 1)); blocked.add(x); changed = True; continue
+                ex = [y for y in allele[x] if grp.get(y) in groups_of[ch] and grp.get(y) not in gs]
+                call = ("allele_of_arbitrary" if ex and all(how.get(y) in ARB for y in ex) else "allele") if len(gs) < len(groups_of[ch]) else None
+                if len(gs) > 1:
+                    gs0 = gs; gs, call = pick(x, gs)
+                    if call == "arbitrary":   # no fork test: the unit says which chromosome, nothing says which haplotype. Follow a placed
+                        call = "cut_arm_arbitrary"   # piece of the unit, as hifiasm's path did, rather than balance the groups
+                        sib = [grp[y] for y in sorted(M, key=lambda y: (-L[y], y)) if y != x and grp.get(y) in gs0]
+                        if sib: gs = [sib[0]]
+                grp[x] = gs[0]; placed_bp[gs[0]] += L[x]; how[x] = call; changed = True
+                out.append((x, L[x], ch, gs[0], call, 0, 0.0, a.rounds + 1))
+        if not changed: break
 if a.dovetails:   # graph calls again once every round is done: chains go longest first, so a shorter chain placed later in the other group
                  # can link to the same chain (in a trial, a chain whose start both haplotypes run into). A graph call that now
                  # links to every group of its chromosome is a fork. Shortest first, as below.
@@ -287,7 +383,23 @@ if BL:   # again once every round is done: a copy placed after the chain can mak
         if all(covered(c, g) >= a.redundant for g in groups_of[x[2]]):
             placed_bp[grp[c]] -= L[c]; grp[c] = "unassigned"; on[c] = x[2]
             out[idx[c]] = (c, x[1], x[2], "unassigned", "redundant", x[5], x[6], x[7])
+# Copies again once every round is done: the copy test reads only chains placed so far, and a chain's longer copy can pass the chromosome
+# test a round later (292: chain0252, 131 kb, placed arbitrarily in round 2; chain0175, 118 kb of it at de 0, in round 3; a displacement
+# had hidden this on main). Weak calls only, shortest first, and a chain unassigned here stops counting as placed, so of two copies of one
+# sequence one stays.
+idx = {x[0]: i for i, x in enumerate(out)}
+for c in sorted((x[0] for x in out if x[3] != "unassigned" and x[4] in WEAK), key=lambda c: (L[c], c)):
+    x = out[idx[c]]
+    if copy_of(c):
+        placed_bp[grp[c]] -= L[c]; grp[c] = "unassigned"; on[c] = x[2]
+        out[idx[c]] = (c, x[1], x[2], "unassigned", "copy", x[5], x[6], x[7])
 shutil.copyfile(a.prefix + ".tsv", a.prefix + ".hic.tsv")
+if SHR and any(r[0] in SHC and r[2] != SHC[r[0]] for r in SHR if r[0][0] != "#"):   # shared cores given their unit's chromosome
+    shutil.copyfile(a.prefix + ".shared.tsv", a.prefix + ".shared.hic.tsv")
+    with open(a.prefix + ".shared.tsv", "w") as o:
+        for r in SHR:
+            if r[0][0] != "#" and r[0] in SHC and r[2] != SHC[r[0]]: r = [r[0], r[1], SHC[r[0]], r[3], ",".join(sorted(groups_of[SHC[r[0]]])), r[5] if len(r) > 5 else "."]
+            o.write("\t".join(r) + "\n")
 with open(a.prefix + ".tsv", "w") as o:
     for h in hdr: o.write("\t".join(h) + "\n")
     for r in rows: o.write("\t".join([r[0], r[1], grp[r[0]]] + r[3:]) + "\n")
