@@ -1337,6 +1337,28 @@ class T(unittest.TestCase):
             open(f"{d}/ge.tsv", "w").write("# D14\nk\tshared\twith:a1\tD14: hub core\n")
             C = calls("--groupEdits", f"{d}/ge.tsv")
             self.assertNotIn("k", C); self.assertEqual(C["m"][1], "arbitrary")
+    def test_hic_group_lends_cut_core(self):
+        # chain x1 was broken into x1 and its shared 2x core x1b; x2's Hi-C goes to the core, with a weaker pull to b1. Without --breaks
+        # x2 joins b1 (the core is left out of clustering); with it the core's rows count for x1, so x2 joins x1's group. A core over
+        # --coreFrac of x1 is not lent. The shared call still reads the core's own rows
+        with tempfile.TemporaryDirectory() as d:
+            L = dict(a1=4000000, a2=4000000, b1=4000000, b2=4000000, x1=3000000, x1b=500000, x2=2000000)
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{n}\n" for c, n in L.items()))
+            dep = dict(a1=40000, a2=40000, b1=40000, b2=40000, x1=30000, x1b=5000, x2=20000)
+            lk = [("a1", "x1", 3000), ("a2", "b2", 100), ("a1", "b1", 100), ("b1", "b2", 50), ("a2", "b1", 50), ("a1", "b2", 50),
+                  ("x2", "x1b", 2000), ("x2", "b1", 300), ("x2", "a1", 100), ("x2", "b2", 50), ("x2", "a2", 50)]
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t{n}\n" for c, n in dep.items()) + "".join(f"{x}\t{y}\t{n}\n" for x, y, n in lk))
+            open(f"{d}/al", "w").write("#a\tb\tbp_a\tbp_b\n" + "".join(f"{x}\t{y}\t{n}\t{n}\t0.0\t1\n" for x, y, n in
+                                       (("a1", "a2", 3000000), ("b1", "b2", 3000000), ("x1", "a2", 1000000), ("x2", "a2", 1000000))))
+            open(f"{d}/sh", "w").write("x1b\n"); open(f"{d}/brk", "w").write("# D04\nx1\t3000000\tD04 hub\n")
+            def groups(o, *extra):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/{o}", "--chroms", "2", "--ploidy", "2", "--hapFirst", "--shared", f"{d}/sh", *extra)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                return {l.split("\t")[0]: l.split("\t")[2].strip() for l in open(f"{d}/{o}.tsv") if l[0] != "#"}
+            G = groups("o0"); self.assertEqual(G["x2"], G["b1"])
+            G = groups("o1", "--breaks", f"{d}/brk"); self.assertEqual(G["x2"], G["x1"]); self.assertEqual(G["x1"], G["a1"])
+            self.assertEqual([l.split("\t")[3] for l in open(f"{d}/o1.shared.tsv") if l[0] != "#"], ["2000"])
+            G = groups("o2", "--breaks", f"{d}/brk", "--coreFrac", "0.1"); self.assertEqual(G["x2"], G["b1"])
     def test_allele_table_dovetails(self):
         # chains A, B, C, D of one unitig each (100 kb). A's end = B's start, identical: a dovetail, set aside. A and C share an identical
         # start on the same strand: parallel alleles (a homozygous start), kept. A's start = D's start on opposite strands: a dovetail.

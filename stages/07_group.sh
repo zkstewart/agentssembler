@@ -5,6 +5,8 @@
 source "$AS_REPO/stages/lib.sh"
 ARGS=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --seedLen "$AS_SEED_LEN" --minWithin "$AS_MIN_WITHIN" --stats 10_groups/chain_stats.tsv --repeat 10_groups/chain_repeat.tsv --hemiDensity "${AS_HEMI_DENSITY:-5}" --flatGate "${AS_FLAT_GATE:-1.7}")
 [ "$AS_HAP_FIRST" = "true" ] && ARGS+=(--hapFirst)
+# a shared core broken out of a chain lends its Hi-C to the rest of that chain for clustering (hic_group.py --breaks)
+[ -s 12_broken/breaks.txt ] && ARGS+=(--breaks 12_broken/breaks.txt $CL)
 # settings.refine_chroms (D05): re-score the chains of oversized or unpaired groups by observed/expected Hi-C against each chromosome
 if [ "${AS_REFINE_CHROMS:-false}" = "true" ]; then
   if [ "$AS_HAP_FIRST" = "true" ]; then ARGS+=(--refineChroms); else echo "refine_chroms is set but hap_first is not: it applies to haplotype-first grouping only, so it is ignored" >&2; fi
