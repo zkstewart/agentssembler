@@ -51,8 +51,11 @@ class NB:
     """log-odds of counts n over means m x rate (a mixture of rates) against mean m, negative binomial with dispersion phi"""
     def __init__(self, phi): self.a = 1.0 / phi
     def logodds(self, n, m, rates):
-        a = self.a; w = np.stack([n * math.log(q) - (n + a) * np.log((a + m * q) / (a + m)) for q in rates]); top = w.max(0)
-        return top + np.log(np.exp(w - top).mean(0))
+        """1-d arrays, in pieces that fit the processor's cache: this is most of the work of a run"""
+        a = np.float32(self.a); out = np.empty(len(n), np.float32); q = np.asarray(rates, np.float32)[:, None]; lq = np.log(q)
+        for k in range(0, len(n), 16384):
+            x = n[k:k + 16384].astype(np.float32)[None]; y = m[k:k + 16384].astype(np.float32)[None]; w = x * lq - (x + a) * np.log((a + y * q) / (a + y)); top = w.max(0); out[k:k + 16384] = top + np.log(np.exp(w - top).mean(0))
+        return out
 
 
 def robust(hc, hh, hs, stray=1e-3, missed=0.03):
@@ -252,9 +255,10 @@ def main():
         if pos[i] >= 0 and pos[j] >= 0: A[pos[i], pos[j]] = A[pos[j], pos[i]] = max(A[pos[i], pos[j]], allele(f, de))
     for i, j in links:
         if pos[i] >= 0 and pos[j] >= 0: G[pos[i], pos[j]] = G[pos[j], pos[i]] = a.linkOdds
-    hide = A > 0; np.fill_diagonal(E, 0); t98 = float(np.quantile(top, 0.98)); grid = lambda t: np.geomspace(1.05, max(t, 1.3), 8); E0 = E.copy(); fc = np.ones(C); spread = 0.0; rates = [grid(t98), grid(max(1.1, t98 ** 0.5)), grid(t98 ** 0.8)]; rng = np.random.default_rng(1)
+    hide = A > 0; np.fill_diagonal(E, 0); t98 = float(np.quantile(top, 0.98)); grid = lambda t: np.geomspace(1.05, max(t, 1.3), 8); E0 = E.copy(); fc = np.ones(C); spread = 0.0; rates = [grid(t98), grid(max(1.1, t98 ** 0.5)), grid(t98 ** 0.8)]; rng = np.random.default_rng(1); up = np.triu(~hide, 1); half = np.flatnonzero(up)
+    def full(v): Q = np.zeros(C * C, np.float32); Q[half] = v; Q = Q.reshape(C, C); return Q + Q.T
     for rnd in range(8):
-        hc, hh, hs = (np.where(hide, 0, v) for v in robust(*(nb.logodds(n, np.maximum(E, 1e-9), q) for q in rates)))
+        x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates)))
         S = np.where(mix, hs + G - A, hc - A + G).astype(np.float32); D = np.where(mix, hs + G - A, hh + A - G).astype(np.float32); np.fill_diagonal(S, 0); np.fill_diagonal(D, 0)
         g = Grouping(S, D, sh, ln[core], a.ploidy, rng); g.agglomerate(); g.settle(); pooled = g.join_pooled(np.where(hide, 0, n), np.where(hide, 0, E), phi, a.poolZ, a.chroms); g.rephase()
         one = np.triu(g.c[:, None] == g.c[None], 1) & (E >= min(10.0, least)) & ~hide; y = g.h[:, None] == g.h[None]; old = rates; rates = []

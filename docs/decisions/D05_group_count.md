@@ -41,7 +41,7 @@ On 13 test builds the repair grouped 8 correctly (from 4 before) and every one o
 
 - **`# WARNING (D05)` and `(D06)` lines**, which the report raises: a set with one haplotype and no alleles (X, Y, or a missing homolog), too few or too many sets, a small set that joined nothing, a part held to its set by a weak score, and a chain whose allele is in another set.
 - **`# weakest seam of cK`**: the least score holding 1 Mb or more to the rest of each set. A wrong merge shows here first; correct sets on human Hi-C were held by 100 or more.
-- **`10_groups/groups.margins.tsv`**: for each chain, what it would lose in the next best set and on the other haplotype. Chains under 3 are unassigned, and `leans_to` says where they would go: place one by `edits/group_edits.tsv` when a graph link or the alleles agree.
+- **`10_groups/groups.margins.tsv`**: for each chain, what it would lose in the next best set and on the other haplotype. On human contacts cut into chains, 7 of 3,929 haplotype calls were wrong, all with a haplotype margin under 45 and none of the 1,872 over 100, so look at the low ones first when a haplotype looks odd. Chains under 3 are unassigned, and `leans_to` says where they would go: place one by `edits/group_edits.tsv` when a graph link or the alleles agree.
 
 **Independent support to report:**
 
