@@ -78,7 +78,7 @@ Two are worth a look:
 
 `group_joint.py` took 0 to 7 s on each citrus build, 1 s on HG002 v1 and 225 s on HG002 v2 (13,643 chains, a 3,000-chain core).
 
-Scores are against the adopted groups (`10_groups/final*`) with `review/flat_grouping/tools/evaladopt.py`: adopted sets recovered, and Mb in a minority set. The 0.3.33 column is the current `hic_group.py` (on `main` and identical on `count-model`), run from the same stage 06 files with each build's settings.
+Scores are against the adopted groups (`10_groups/final*`) with `scripts/review/evaladopt.py` (WORKDIR PREFIX, PREFIX being a grouping run's output prefix): adopted sets recovered, and Mb in a minority set. The 0.3.33 column is the current `hic_group.py` (on `main` and identical on `count-model`), run from the same stage 06 files with each build's settings.
 
 | Build | hic_group.py 0.3.33 | group_joint.py | Warned? |
 |---|---|---|---|
