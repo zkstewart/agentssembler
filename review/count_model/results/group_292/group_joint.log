@@ -1,0 +1,43 @@
+# 476 chains, 683.5 Mb; 125 in the core, 578.3 Mb (15 shared, 5.8 Mb); 941 allele pairs (median divergence 0.0098), 535 links
+# Hi-C background: 0.875 of balanced expectation, spread beyond counting 0.096 (as a fraction); the top 5% of chain pairs at 1.89 x background
+# 8 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.069; median within a haplotype 2.12, between homologs 1.07, of shared chains 1.78; score 2735
+# g01 c0: 54.9 Mb, 20 chains
+# g02 c0: 50.4 Mb, 14 chains
+# g03 c2: 40.0 Mb, 21 chains
+# g04 c1: 39.3 Mb, 18 chains
+# g05 c1: 38.9 Mb, 25 chains
+# g06 c4: 36.3 Mb, 20 chains
+# g07 c3: 32.1 Mb, 4 chains
+# g08 c4: 31.8 Mb, 14 chains
+# g09 c3: 31.2 Mb, 2 chains
+# g10 c5: 30.7 Mb, 14 chains
+# g11 c5: 30.0 Mb, 8 chains
+# g12 c2: 28.6 Mb, 13 chains
+# g13 c6: 26.7 Mb, 53 chains
+# g14 c8: 26.0 Mb, 1 chains
+# g15 c7: 26.0 Mb, 2 chains
+# g16 c6: 25.8 Mb, 38 chains
+# g17 c7: 25.7 Mb, 1 chains
+# g18 c8: 23.7 Mb, 2 chains
+# set c0: 50.4 + 54.9 Mb, shared 0.0 Mb
+# set c1: 39.3 + 38.9 Mb, shared 0.9 Mb
+# set c2: 40.0 + 28.6 Mb, shared 0.7 Mb
+# set c3: 31.2 + 32.1 Mb, shared 0.0 Mb
+# set c4: 31.8 + 36.3 Mb, shared 0.0 Mb
+# set c5: 30.0 + 30.7 Mb, shared 0.0 Mb
+# set c6: 25.8 + 26.7 Mb, shared 4.2 Mb
+# set c7: 25.7 + 26.0 Mb, shared 0.0 Mb
+# set c8: 26.0 + 23.7 Mb, shared 0.0 Mb
+# weakest seam of c0: 21.0 Mb held by 11
+# WARNING (D05): c0: a part of 21.0 Mb is held to the rest by a score of only 11: it may be another chromosome's (chain0036, chain0043, chain0044, chain0046, chain0076, chain0087)
+# weakest seam of c1: 1.3 Mb held by 22
+# WARNING (D05): c1: a part of 1.3 Mb is held to the rest by a score of only 22: it may be another chromosome's (chain0083, chain0144, chain0171)
+# weakest seam of c2: 5.1 Mb held by 25
+# WARNING (D05): c2: a part of 5.1 Mb is held to the rest by a score of only 25: it may be another chromosome's (chain0035)
+# weakest seam of c4: 2.0 Mb held by 20
+# WARNING (D05): c4: a part of 2.0 Mb is held to the rest by a score of only 20: it may be another chromosome's (chain0078, chain0088, chain0251, chain0258)
+# weakest seam of c5: 7.3 Mb held by 39
+# weakest seam of c6: 2.9 Mb held by 53
+# WARNING (D06): chain0059 (2.4 Mb) is in c2 but aligns as an allele to c8 over 1.39 Mb: a translocated or duplicated segment, or it is in the wrong set (margin 7)
+# WARNING (D06): chain8022 (0.1 Mb) is in c2 but aligns as an allele to c8 over 0.11 Mb: a translocated or duplicated segment, or it is in the wrong set (margin 5)
+# assigned 603.8 Mb of 683.5; 2 s

@@ -1,0 +1,49 @@
+#group	flag	what
+g02	link_left_out	chain0002+ chain0002c-: a competing link at one of these ends was used
+g04	uncertain	chain0017-|chain0035+: the best other arrangement loses only 0.2; 0 pairs of 1 expected across it
+g04	uncertain	chain0035+|chain0074-: the best other arrangement loses only 0.2; 0 pairs of 1 expected across it
+g04	uncertain	chain0074-|chain0042+: the best other arrangement loses only 0.4; 0 pairs of 0 expected across it
+g05	few_pairs	chain0054+|chain0011+: 2 Hi-C pairs where neighbours should show 11: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g05	link_left_out	chain0197- chain0245-: a competing link at one of these ends was used
+g05	uncertain	chain0021-|chain0069+: the best other arrangement loses only 0.0; 0 pairs of 0 expected across it
+g05	uncertain	chain0069+|chain0054+: the best other arrangement loses only 0.0; 0 pairs of 0 expected across it
+g05	uncertain	chain0054+|chain0011+: the best other arrangement loses only 0.6; 2 pairs of 11 expected across it
+g06	telomere_against_hic	Hi-C alone prefers another order by 26: the telomeric ends facing out hold this one
+g06	link_left_out	chain0025+ chain0112+: a competing link at one of these ends was used
+g06	link_left_out	chain0025+ chain0191.g06+: a competing link at one of these ends was used
+g06	uncertain	chain0060+|chain0055+: the best other arrangement loses only 0.5; 2 pairs of 0 expected across it
+g06	uncertain	chain0055+|chain0052+: the best other arrangement loses only 0.1; 0 pairs of 1 expected across it
+g06	uncertain	chain0052+|chain0058+: the best other arrangement loses only 0.1; 1 pairs of 1 expected across it
+g06	uncertain	chain0058+|chain0010-: the best other arrangement loses only 0.1; 0 pairs of 1 expected across it
+g07	link_left_out	chain0005.g07- chain0026-: a competing link at one of these ends was used
+g07	link_left_out	chain0109- chain0198+: a competing link at one of these ends was used
+g08	uncertain	chain0053-|chain0085-: the best other arrangement loses only 0.1; 0 pairs of 0 expected across it
+g08	uncertain	chain0085-|chain0072-: the best other arrangement loses only 0.1; 0 pairs of 0 expected across it
+g08	uncertain	chain0072-|chain0004+: the best other arrangement loses only 1.0; 1 pairs of 0 expected across it
+g08	uncertain	chain0208+|chain0080+: the best other arrangement loses only 0.1; 0 pairs of 1 expected across it
+g08	uncertain	chain0080+|chain0037+: the best other arrangement loses only 0.1; 0 pairs of 7 expected across it
+g09	link_against_hic	chain0252+|chain0121+: 7 Hi-C pairs across a linked junction that should show 40
+g09	link_left_out	chain0027- chain0252-: a competing link at one of these ends was used
+g11	link_left_out	chain0028+ chain0191.g11+: a competing link at one of these ends was used
+g11	link_left_out	chain0135+ chain0191.g11-: a competing link at one of these ends was used
+g12	link_against_hic	chain0154-|chain0041+: 2 Hi-C pairs across a linked junction that should show 22
+g12	link_left_out	chain0100b.g12- chain0227.g12-: a competing link at one of these ends was used
+g12	link_left_out	chain0111- chain0263+: a competing link at one of these ends was used
+g12	link_left_out	chain0136- chain0154+: a competing link at one of these ends was used
+g12	link_left_out	chain0138+ chain0209-: a competing link at one of these ends was used
+g14	telomere_against_hic	Hi-C alone prefers another order by 48: the telomeric ends facing out hold this one
+g14	uncertain	chain0235-|chain0164-: the best other arrangement loses only 2.8; 25 pairs of 35 expected across it
+g14	uncertain	chain0164-|chain0048-: the best other arrangement loses only 2.8; 36 pairs of 39 expected across it
+g14	uncertain	chain0157.g14+|chain0040-: the best other arrangement loses only 1.1; 0 pairs of 1 expected across it
+g14	uncertain	chain0040-|chain0031-: the best other arrangement loses only 1.1; 0 pairs of 3 expected across it
+g14	uncertain	chain0031-|chain0013+: the best other arrangement loses only 1.1; 10 pairs of 8 expected across it
+g15	link_left_out	chain0116.g15- chain0131-: a competing link at one of these ends was used
+g16	link_left_out	chain0083.g16+ chain0141+: a competing link at one of these ends was used
+g16	link_left_out	chain0100b.g16- chain0227.g16-: a competing link at one of these ends was used
+g16	link_left_out	chain0103- chain0216+: a competing link at one of these ends was used
+g16	uncertain	chain0089.g16-|chain0171+: the best other arrangement loses only 4.1; 64 pairs of 139 expected across it
+g16	uncertain	chain0171+|chain0093+: the best other arrangement loses only 4.1; 159 pairs of 175 expected across it
+g16	uncertain	chain0241+|chain0250+: the best other arrangement loses only 0.2; 2 pairs of 2 expected across it
+g18	homolog_against	chain0246-|chain0157.g18-: 1 homolog(s) against, 0 for; Hi-C 14 pairs of 10 expected (sees the junction: an SV candidate, D12)
+g18	link_left_out	chain0157.g18- chain0246+: a competing link at one of these ends was used
+g18	link_left_out	chain0166+ chain0173-: a competing link at one of these ends was used

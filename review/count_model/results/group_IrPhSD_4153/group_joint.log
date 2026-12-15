@@ -1,0 +1,47 @@
+# 399 chains, 536.1 Mb; 137 in the core, 482.6 Mb (68 shared, 121.2 Mb); 225 allele pairs (median divergence 0.0094), 381 links
+# Hi-C background: 0.944 of balanced expectation, spread beyond counting 0.032 (as a fraction); the top 5% of chain pairs at 1.45 x background
+# 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.023; median within a haplotype 1.58, between homologs 1.03, of shared chains 1.38; score 3207
+# g01 c0: 44.8 Mb, 5 chains
+# g02 c1: 44.7 Mb, 11 chains
+# g03 c0: 43.3 Mb, 3 chains
+# g04 c2: 38.7 Mb, 15 chains
+# g05 c1: 37.0 Mb, 10 chains
+# g06 c2: 33.5 Mb, 11 chains
+# g07 c6: 28.0 Mb, 6 chains
+# g08 c6: 23.3 Mb, 1 chains
+# g09 c5: 20.2 Mb, 3 chains
+# g10 c5: 19.2 Mb, 3 chains
+# g11 c8: 8.3 Mb, 1 chains
+# g12 c8: 8.1 Mb, 2 chains
+# g13 c3: 7.0 Mb, 13 chains
+# g14 c3: 4.7 Mb, 3 chains
+# g15 c4: 2.2 Mb, 8 chains
+# g16 c4: 2.1 Mb, 3 chains
+# g17 c7: 1.5 Mb, 6 chains
+# g18 c7: 1.0 Mb, 2 chains
+# set c0: 43.3 + 44.8 Mb, shared 2.7 Mb
+# set c1: 44.7 + 37.0 Mb, shared 0.0 Mb
+# set c2: 38.7 + 33.5 Mb, shared 0.9 Mb
+# set c3: 7.0 + 4.7 Mb, shared 27.4 Mb
+# set c4: 2.2 + 2.1 Mb, shared 27.6 Mb
+# set c5: 20.2 + 19.2 Mb, shared 9.7 Mb
+# set c6: 23.3 + 28.0 Mb, shared 3.3 Mb
+# set c7: 1.5 + 1.0 Mb, shared 27.7 Mb
+# set c8: 8.3 + 8.1 Mb, shared 17.7 Mb
+# WARNING (D05): 2 small sets joined nothing, 6.4 Mb, left unassigned: 4.3 Mb (chain0068, chain0076, chain0124); 2.1 Mb (chain0093, chain0095, chain0149)
+# weakest seam of c0: 31.8 Mb held by 29
+# WARNING (D05): c0: a part of 31.8 Mb is held to the rest by a score of only 29: it may be another chromosome's (chain0002)
+# weakest seam of c1: 5.3 Mb held by 26
+# WARNING (D05): c1: a part of 5.3 Mb is held to the rest by a score of only 26: it may be another chromosome's (chain0030)
+# weakest seam of c2: 1.8 Mb held by 23
+# WARNING (D05): c2: a part of 1.8 Mb is held to the rest by a score of only 23: it may be another chromosome's (chain0065, chain0256)
+# weakest seam of c3: 1.3 Mb held by 55
+# weakest seam of c4: 1.2 Mb held by 6
+# WARNING (D05): c4: a part of 1.2 Mb is held to the rest by a score of only 6: it may be another chromosome's (chain0100, chain0118)
+# weakest seam of c5: 6.9 Mb held by 38
+# weakest seam of c6: 2.0 Mb held by 35
+# weakest seam of c7: 1.2 Mb held by 61
+# weakest seam of c8: 1.8 Mb held by 53
+# WARNING (D06): chain0065 (1.7 Mb) is in c2 but aligns as an allele to c1 over 0.72 Mb: a translocated or duplicated segment, or it is in the wrong set (margin 22)
+# WARNING (D05): 4 chains of 500 kb or more unassigned, 4.7 Mb; 0 of them have a set but no clear haplotype (GENOMES/IrPhSD_4153/diag/count_model/group/groups.margins.tsv, leans_to): chain0068 1.5 Mb, chain0076 1.3 Mb, chain0093 1.0 Mb, chain0095 0.9 Mb
+# assigned 484.3 Mb of 536.1; 0 s

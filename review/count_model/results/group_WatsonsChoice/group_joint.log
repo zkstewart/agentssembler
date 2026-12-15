@@ -1,0 +1,40 @@
+# 657 chains, 668.5 Mb; 271 in the core, 571.6 Mb (78 shared, 48.5 Mb); 422 allele pairs (median divergence 0.0105), 760 links
+# Hi-C background: 0.557 of balanced expectation, spread beyond counting 0.284 (as a fraction); the top 5% of chain pairs at 5.12 x background
+# 5 rounds; contact over background, background spread 0.052, pattern between chromosomes 0.169; median within a haplotype 6.57, between homologs 1.15, of shared chains 4.48; score 20957
+# g01 c0: 47.1 Mb, 48 chains
+# g02 c0: 46.9 Mb, 47 chains
+# g03 c3: 42.3 Mb, 20 chains
+# g04 c1: 42.1 Mb, 7 chains
+# g05 c4: 41.9 Mb, 19 chains
+# g06 c5: 41.5 Mb, 15 chains
+# g07 c4: 40.6 Mb, 15 chains
+# g08 c1: 38.2 Mb, 5 chains
+# g09 c3: 35.8 Mb, 21 chains
+# g10 c5: 35.4 Mb, 13 chains
+# g11 c6: 32.0 Mb, 21 chains
+# g12 c6: 30.9 Mb, 25 chains
+# g13 c8: 25.2 Mb, 13 chains
+# g14 c8: 24.8 Mb, 15 chains
+# g15 c7: 22.9 Mb, 10 chains
+# g16 c7: 22.6 Mb, 14 chains
+# g17 c2: 11.4 Mb, 20 chains
+# g18 c2: 10.0 Mb, 12 chains
+# set c0: 47.1 + 46.9 Mb, shared 2.8 Mb
+# set c1: 42.1 + 38.2 Mb, shared 0.6 Mb
+# set c2: 10.0 + 11.4 Mb, shared 26.6 Mb
+# set c3: 35.8 + 42.3 Mb, shared 5.2 Mb
+# set c4: 40.6 + 41.9 Mb, shared 1.1 Mb
+# set c5: 35.4 + 41.5 Mb, shared 0.2 Mb
+# set c6: 32.0 + 30.9 Mb, shared 0.7 Mb
+# set c7: 22.6 + 22.9 Mb, shared 10.9 Mb
+# set c8: 24.8 + 25.2 Mb, shared 0.7 Mb
+# weakest seam of c0: 1.0 Mb held by 128
+# weakest seam of c1: 12.6 Mb held by 41
+# weakest seam of c2: 4.2 Mb held by 458
+# weakest seam of c3: 4.4 Mb held by 187
+# weakest seam of c4: 1.6 Mb held by 92
+# weakest seam of c5: 5.2 Mb held by 61
+# weakest seam of c6: 4.2 Mb held by 273
+# weakest seam of c7: 1.8 Mb held by 238
+# weakest seam of c8: 1.9 Mb held by 124
+# assigned 640.4 Mb of 668.5; 7 s
