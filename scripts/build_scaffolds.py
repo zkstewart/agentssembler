@@ -27,7 +27,8 @@ end): they are left out, whichever way the scaffold runs. PREFIX.overlap_joins.t
 Names and direction are conventions only: names come from the table given with --names, and a pseudochromosome is
 written in the direction of its name's reference when --flip lists it.
 
---tails adds one-sided graph paths from make_tails.py beside the chain end they link to, at a Hi-C gap or a scaffold end.
+--tails adds one-sided graph paths from make_tails.py beside the chain end they link to, at a Hi-C gap or a scaffold end. A tail is cut
+before the first chain the order already places, so no chain is placed twice.
 
 Usage: build_scaffolds.py --order order.tsv --agp chains.agp --links end_links.tsv --choices choices.tsv
          --stats chain_stats.tsv --names names.tsv --unitigs unitigs.fasta --out prefix [--extraUnplaced fasta]
@@ -216,6 +217,15 @@ if a.tails:
         if l[0] != "#":
             r = l.rstrip("\n").split("\t"); tails[r[0]] = r[2].split(",")
 tail_used = collections.Counter()
+inorder = {x["c"] for xs in plan.values() for x in xs}
+def tail_path(end):
+    '''the end's tail, cut before the first chain the order already places: a tail accepted before a later rescue or edit put that chain
+    in a group would otherwise place it twice (292 unit check: chain0096b in g17's order and on chain0096.g18's tail)'''
+    path = tails.get(end, [])
+    for i, z in enumerate(path):
+        if z[:-1] in inorder:
+            print(f"tail at {end}: {z[:-1]} is placed by the order, tail cut to {i} of {len(path)} chains"); return path[:i]
+    return path
 agp = open(a.out + ".agp", "w"); agp.write("##agp-version 2.1\n"); fa = open(a.out + ".fasta", "w")
 oj = open(a.out + ".overlap_joins.tsv", "w"); oj.write("#scaffold\tend_a\tend_b\toverlap\tfirst_unitig\tfirst_base\tlast_unitig\tlast_base\n")
 jt = open(a.out + ".junctions.tsv", "w"); jt.write("#scaffold\tpos\tleft\tright\tkind\toverlap\tspanning_reads\tpath\tleft_join_reads\tright_join_reads\talternatives\n")
@@ -235,12 +245,12 @@ for g in sorted(plan, key=lambda g: names[g]):
     def tail_out(end):
         '''scaffold runs out of this end: add its tail in the path's own direction'''
         prev = end
-        for z in tails.get(end, []):
+        for z in tail_path(end):
             c_, s_ = z[:-1], z[-1]; o_ = max(ov.get(frozenset((prev, c_ + fl[s_])), 0), 0)
             add(trim(oriented(c_, s_), o_, None)); prev = c_ + s_; used_in_bridge[c_] = name; tail_used[end] += 1
     def tail_in(end, c, o):
         '''scaffold runs into this end of (c, o): add its tail reversed, then the chain with the last overlap removed'''
-        path = tails.get(end, [])
+        path = tail_path(end)
         if not path: add(own(c, o)); return
         rp = [(z[:-1], fl[z[-1]]) for z in reversed(path)]
         add(oriented(*rp[0])); used_in_bridge[rp[0][0]] = name

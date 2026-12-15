@@ -1721,6 +1721,22 @@ class T(unittest.TestCase):
                 o = run("build_scaffolds.py", *args)
                 self.assertEqual(o.returncode, 0, o.stderr)
                 self.assertEqual(open(f"{d}/b.fasta").read().split("\n")[1], want)
+    def test_build_tail_chain_placed_once(self):
+        # A's accepted tail runs to S then T; T is also in g2's order (a later rescue placed it): the tail is cut before T, so T is placed once
+        import random; random.seed(3); q = lambda n: "".join(random.choice("ACGT") for _ in range(n))
+        with tempfile.TemporaryDirectory() as d:
+            U = {c: q(100) for c in "AST"}
+            open(f"{d}/u.fa", "w").write("".join(f">u{c}\n{x}\n" for c, x in U.items()))
+            open(f"{d}/c.agp", "w").write("".join(f"{c}\t1\t100\t1\tW\tu{c}\t1\t100\t+\n" for c in "AST"))
+            open(f"{d}/o.tsv", "w").write("#h\ng1\t1\tA\t+\t.\t.\t.\t0\ng2\t1\tT\t+\t.\t.\t.\t0\n")
+            open(f"{d}/l.tsv", "w").write("#h\n"); open(f"{d}/ch.tsv", "w").write("#h\n")
+            open(f"{d}/s.tsv", "w").write("A\t100\t1000\nS\t100\t1000\nT\t100\t1000\n"); open(f"{d}/n.tsv", "w").write("g1\tchr1_h1\tkeep\ng2\tchr1_h2\tkeep\n")
+            open(f"{d}/t.tsv", "w").write("#end\tgroup\tpath\tlabel\tpairs\tbp\nA+\tg1\tS+,T+\tarbitrary\t0\t200\n")
+            o = run("build_scaffolds.py", "--order", f"{d}/o.tsv", "--agp", f"{d}/c.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv",
+                    "--stats", f"{d}/s.tsv", "--names", f"{d}/n.tsv", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", "--tails", f"{d}/t.tsv")
+            self.assertEqual(o.returncode, 0, o.stderr); self.assertIn("tail at A+: T is placed by the order, tail cut to 1 of 2 chains", o.stdout)
+            F = dict(zip(*[iter(x.lstrip(">") for x in open(f"{d}/b.fasta").read().split("\n") if x)] * 2))
+            self.assertEqual((F["chr1_h1"], F["chr1_h2"]), (U["A"] + U["S"], U["T"]))
     def test_build_homolog_gap_evidence(self):
         # two Hi-C gaps; the one an accepted stage 3 proposal created (order_homolog_junctions.tsv) is written with linkage evidence
         # unspecified, the other stays proximity_ligation
