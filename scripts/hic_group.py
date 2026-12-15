@@ -98,6 +98,8 @@ p.add_argument("--noAlleleRepair",action="store_true",help="--hapFirst, ploidy 2
 p.add_argument("--refineChroms",action="store_true",help="--hapFirst: re-score the chains of suspect groups (oversized or unpaired) against each chromosome's other chains, shared ones included, by observed/expected Hi-C (see above)")
 p.add_argument("--suspectSize",type=float,default=1.6,help="a group over this many times the median group bp is suspect"); p.add_argument("--refineRatio",type=float,default=1.3,help="--refineChroms: a chain moves when another chromosome scores this many times its own"); p.add_argument("--refineRounds",type=int,default=10)
 a=p.parse_args()
+VETOES={v.strip() for v in a.mergeVetoes.split(",") if v.strip()}
+if not VETOES<={"foreign","foreignall","bridge","none"} or ("none" in VETOES and len(VETOES)>1): p.error(f"--mergeVetoes {a.mergeVetoes!r}: choose from foreign, foreignall, bridge (comma-separated), or none")
 if a.classDepth and not a.hap: p.error("--classDepth needs --hap")
 if a.refineChroms and not a.hapFirst: p.error("--refineChroms needs --hapFirst")
 L={l.split("\t")[0]:int(l.split("\t")[1]) for l in open(a.fai)}
@@ -371,7 +373,7 @@ def attach_v3(G,unpaired,tag=""):
             call,A,B,R,why=tri_class(G,g,gs[1],u)
             if call=='merge': aw(f"# WARNING (D05): unpaired group c{u[0]} of {s_bp(U)/1e6:.1f} Mb is allelic to c{k} over {sc[0][1]/1e6:.1f} Mb, where a group looks like two chromosomes' haplotypes ({why}); not attached"); continue
         else: why="the set already has other than two groups"
-        n=max(h[1] for h in gs)+1; G[(k,n)]=U; del G[u]; unpaired.discard(u); ADDED.add((k,n))
+        n=max(h[1] for h in gs)+1; G[(k,n)]=U; del G[u]; unpaired.discard(u); EXTRA.discard(u); ADDED.discard(u); ADDED.add((k,n))
         bl=sorted(((ABP[x][y],x,y) for x in U for h in gs[1:] for y in conf[x]&G[h]),reverse=True)
         aw(f"# WARNING (D05): unpaired group of {s_bp(U)/1e6:.1f} Mb{tag} is allelic to c{k} over {sc[0][1]/1e6:.1f} Mb ({why}) and was added to it as group {n+1}: "
            +(f"it could not join the group it is not allelic to because of the conflict {bl[0][1]} x {bl[0][2]} ({bl[0][0]/1e6:.2f} Mb aligned)" if bl else "no conflict keeps it from the other group; Hi-C did not join them")
@@ -424,7 +426,7 @@ def two_block(G,k):
     if not (t[1]>0 and t[3]>0 and t[2]>0): return None
     P1=set().union(*(B[x] for x in I)); P2=set().union(*(B[x] for x in J))
     return (t[0]/t[1])/(t[2]/t[3]),s_bp(P1),s_bp(P2),(P1,P2),t[0],t[2]
-XEFF=[1.25,1.2]; FLAGS=[]; EXTRA=set(); ADDED=set()   # EXTRA: further groups made for a part in conflict with both haplotypes of its new set; ADDED: every further group the repair made
+XEFF=[1.25,1.2]; FLAGS=[]; EXTRA=set(); ADDED=set(); VETOED={}   # EXTRA: further groups made for a part in conflict with both haplotypes of its new set; ADDED: every further group the repair made
 def thresholds(G,stage):
     """X thresholds from the build's cis signal (the median two_block X over its two-group sets; 1.0 with fewer than three): a part is
     foreign to its group under max(1.25, sqrt(cis)), a set is two chromosomes under max(1.2, 0.4 x cis). Fixed on a flat library."""
@@ -473,7 +475,7 @@ def reloc_v3(G,unpaired,stage,dry=False):
                     if dry: warn(f"# WARNING (D05): {nm} in c{k} is allelic to c{m} over {bu/1e6:.2f} Mb and no chain of its group is allelic to the group's pair: the group is probably paired with the wrong set"); continue
                     if bu>=max(1e6,10*inb) and s_bp(B)>=0.5*s_bp(G[g]) and g not in unpaired:
                         # the pairing step joined two leftover groups with next to no alleles between them: undo it, so that each is treated as unpaired
-                        nk=max(h[0] for h in G)+1; G[(nk,0)]=G.pop(g); unpaired.add((nk,0)); n+=1
+                        nk=max(h[0] for h in G)+1; G[(nk,0)]=G.pop(g); unpaired.add((nk,0)); EXTRA.discard(g); ADDED.discard(g); n+=1
                         for h in sibs:
                             if len(sibs)==1: unpaired.add(h)
                         for c in G[(nk,0)]: of_[c]=(nk,0)
@@ -494,7 +496,7 @@ def reloc_v3(G,unpaired,stage,dry=False):
                     inb=g_abp(A,G[p_])
                     if bu<max(1e6,0.25*inb): continue   # too small a part to pair with the unpaired group
                     if X>=XT: continue                  # Hi-C holds it: u is probably a piece of k's other haplotype
-                    t=(m,1); G[t]=set(); unpaired.discard(u); how=f"it is now the pair of the unpaired c{m}"; ot=""
+                    t=(m,max(h[1] for h in us)+1); G[t]=set(); unpaired.discard(u); how=f"it is now the pair of the unpaired c{m}"; ot=""   # not (m,1): u, the sibling of an undone pair, can be (m,1)
                 else:
                     tg=[h for h in us if h!=u and not clash(B,G[h])]
                     if tg: t=max(tg,key=lambda h:avg(B,G[h]-Bal)); tgt=avg(B,G[t]-Bal); how=f"joined the c{m} group it has no conflict with"
@@ -542,7 +544,8 @@ def merge_extra(G,stage):
     HG002 shadow runs, foreign kept every right merge at full depth and blocked 3 of 4 wrong thinned ones; bridge also blocked IrPhSD_3252
     chr03 and every HG002 merge, so it is off by default. The set's groups are renumbered from 0, as split_sets
     and the pairing code expect. Each merge is a D05 warning; a vetoed merge is a note beside the set's D05 warning."""
-    vet={v for v in a.mergeVetoes.split(",") if v and v!="none"}
+    if a.ploidy!=2: return
+    vet=VETOES-{"none"}
     of_={c:g[0] for g,S in G.items() for c in S}
     def foreign(S,O,k):
         for c in sorted(S,key=lambda c:(-L[c],c)):
@@ -570,16 +573,19 @@ def merge_extra(G,stage):
             br=sorted((c for c in O if g_abp({c},E)>=a.minConflict and g_abp({c},H)>=a.minConflict),key=lambda c:(-L[c],c))
             if not br: why.append("no chain of the third group is allelic to both (a phase switch in it is as likely)")
         if vet&{"foreign","foreignall"}:
-            f=foreign(E,O,k) or (foreign(H,O,k) if "foreignall" in vet else None)
+            f=foreign(E,O,k) or (foreign(H,O,k) if "foreignall" in vet else None)   # not also on an added larger piece: tried after the 0.3.33 review, it lost two right merges and blocked no wrong one
             if f: why.append(f"{f[0]} is allelic to c{f[1]} over {f[2]/1e6:.2f} Mb, more than to the third group")
-        if why: print(f"# NOTE ({stage}): c{k}: {names} have no allele conflict, but are not merged: "+"; ".join(why)); continue
+        if why:
+            if VETOED.get(k)!="; ".join(why): print(f"# NOTE ({stage}): c{k}: {names} have no allele conflict, but are not merged: "+"; ".join(why))
+            VETOED[k]="; ".join(why); continue
         al=g_abp(E,O)+g_abp(H,O); hi=avg(E,H); ho=avg(E,O)
         for g in gs: EXTRA.discard(g); ADDED.discard(g)
+        VETOED.pop(k,None)
         G[h]=H|E; del G[e]
         for j,S in enumerate([G.pop(g) for g in sorted(g for g in G if g[0]==k)]): G[(k,j)]=S
-        t=(f"# WARNING (D05): c{k}: {names} have no allele conflict, and each conflicts with the third group ({s_bp(O)/1e6:.1f} Mb, {lead(O)}; {al/1e6:.2f} Mb allelic): "
+        t=(f"# WARNING (D05): c{k}: {names} have no allele conflict, and each conflicts with the third group{tag(o)} ({s_bp(O)/1e6:.1f} Mb, {lead(O)}; {al/1e6:.2f} Mb allelic): "
            f"merged as one haplotype ({stage}). Hi-C did not join them (smaller to larger over smaller to third "+(f"{hi/ho:.2f}" if ho>0 else "n/a")+
-           "), as across a collapsed stretch on a flat library: the alleles chose the haplotype. A phase switch in the third group, or a chain of "
+           "), as across a collapsed stretch: the alleles chose the haplotype. A phase switch in the third group, or a chain of "
            "another chromosome in either group, would make this wrong; check graph links across the stretch")
         FLAGS.append(t); print(t)
 def final_flags(G,unpaired):
@@ -596,7 +602,7 @@ def final_flags(G,unpaired):
             nf=sum(1 for i,x in enumerate(gs) for y in gs[i+1:] if not clash(G[x],G[y]))
             why=("every pair of its groups has an allele conflict, so a piece is kept out of its haplotype (a duplication within one haplotype, a phase error or a misjoin)" if nf==0 else
                  f"{nf} pairs of its groups have no allele conflict, so the alleles do not choose a merge" if nf>1 and n[k]==a.ploidy+1 else
-                 "one pair of its groups has no allele conflict, but the merge was not made (see the NOTE above)" if n[k]==a.ploidy+1 else
+                 f"one pair of its groups has no allele conflict, but the merge was not made ({VETOED.get(k,'see the NOTE above')})" if n[k]==a.ploidy+1 else
                  "a conflict keeps a piece out of its haplotype (a duplication within one haplotype, a phase error or a misjoin)")
             W(f"# WARNING (D05): c{k} has {n[k]} groups for ploidy {a.ploidy} ("+" + ".join(f"{s_bp(G[g])/1e6:.1f}" for g in gs)+f" Mb): {why}; merge or re-phase at D05")
         else:

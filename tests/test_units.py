@@ -2002,6 +2002,45 @@ class T(unittest.TestCase):
             grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
             self.assertEqual(len({grp[c] for c in ("z1a", "z2a", "z2b1")}), 3); self.assertNotIn("merged as one haplotype", r.stdout)
             self.assertRegex(r.stdout, r"has 3 groups for ploidy 2 .*2 pairs of its groups have no allele conflict, so the alleles do not choose a merge")
+    def _hg(self, d, L, al, hic, chroms, *extra, zero_alleles=True):
+        lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk.update(hic)
+        if zero_alleles:
+            for x, y, _ in al: lk[(x, y)] = 0
+        open(f"{d}/fai", "w").write("".join(f"{c}\t{int(round(v * 1e6))}\t0\t0\t0\n" for c, v in L.items()))
+        open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+        open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(round(n * 1e6))}\t{int(round(n * 1e6))}\t0.01\t3\n" for x, y, n in al))
+        r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", str(chroms), "--ploidy", "2", "--hapFirst", "--flatGate", "0", *extra)
+        grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"} if r.returncode == 0 else {}
+        return r, grp
+    def test_allele_repair_extra_group_foreign_veto(self):
+        # The added group (z2b+z2d, 5.5 Mb) is the larger piece, and z2d is allelic to the x set. The default foreign veto screens only the
+        # smaller piece, so it merges; foreignall screens both, keeps the set at three groups, and the D05 warning gives the reason.
+        # (Screening an added larger piece by default was tried after the 0.3.33 review: it lost two right merges and blocked no wrong one.)
+        L = {"x1": 10, "x2": 10, "y1": 10, "y2": 10, "z1": 9, "z2a": 5, "z2b": 4, "z2d": 1.5}
+        al = [("x1", "x2", 10), ("y1", "y2", 10), ("z1", "z2a", 5), ("z1", "z2b", 4), ("z2d", "x1", 1.4)]
+        with tempfile.TemporaryDirectory() as d:
+            r, grp = self._hg(d, L, al, {("z2b", "z2d"): 60}, 3, "--mergeVetoes", "foreignall")
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertNotEqual(grp["z2a"], grp["z2b"]); self.assertEqual(grp["z2b"], grp["z2d"])
+            self.assertIn("are not merged: z2d is allelic to c", r.stdout)
+            self.assertRegex(r.stdout, r"# WARNING \(D05\): c\d+ has 3 groups for ploidy 2 .*but the merge was not made \(z2d is allelic to c\d+ over 1\.40 Mb")
+            r, grp = self._hg(d, L, al, {("z2b", "z2d"): 60}, 3)
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(grp["z2a"], grp["z2b"]); self.assertIn("merged as one haplotype", r.stdout)
+    def test_merge_vetoes_option_checked(self):
+        # A misspelt veto used to switch every veto off without a word.
+        with tempfile.TemporaryDirectory() as d:
+            L = {"x1": 10, "x2": 10}; al = [("x1", "x2", 10)]
+            for v, ok in (("foriegn", False), ("none,bridge", False), ("foreign, bridge", True), ("none", True)):
+                r, _ = self._hg(d, L, al, {}, 1, "--mergeVetoes", v)
+                self.assertEqual(r.returncode == 0, ok, (v, r.stderr))
+    def test_reloc_to_unpaired_sibling_keeps_its_chains(self):
+        # Found by fuzzing (seed 201621, shrunk): a pair is undone, its sibling (c1h2p0) stays unpaired at index 1, and a relocated part made
+        # "the pair of the unpaired" group was written to (m,1), wiping the sibling: a 13.7 Mb chain ended unassigned. It now goes to a new index.
+        L = {"c0h1p0": 18.8, "c0h1p1": 2.5, "c0h2p0": 4.3, "c0h2p1": 17.1, "c1h1p0": 20.9, "c1h1p1": 7.4, "c1h2p0": 13.7, "c1h2p1": 14.6}
+        al = [("c0h1p0", "c0h2p1", 7.7), ("c1h1p0", "c1h2p0", 5.3), ("c1h1p1", "c1h2p1", 6.2), ("c1h2p0", "c1h2p1", 0.4)]
+        with tempfile.TemporaryDirectory() as d:
+            r, grp = self._hg(d, L, al, {("c1h1p0", "c1h1p1"): 18}, 2, zero_alleles=False)
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("pair undone", r.stdout)
+            self.assertNotEqual(grp["c1h2p0"], "unassigned"); self.assertEqual(grp["c1h2p0"], grp["c1h2p1"]); self.assertEqual(grp["c1h1p0"], grp["c1h1p1"])
     def test_split_sets_after_undone_pair(self):
         # Found by fuzzing 0.3.33 (seed 9154, shrunk): a pair undone after the moves leaves a set's groups at (k,1) and a later group at
         # (k,2), and split_sets read (k,0),(k,1) and stopped with a KeyError. 0.3.32 has the same fault.
