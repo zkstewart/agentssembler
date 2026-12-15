@@ -5,19 +5,20 @@ Run 2026-12-15 by Claude (Opus 5.5) from `count-model` at ecb2ca0, with `scripts
 - `order_*`: `report.md`, `flags.tsv`, `junctions.tsv`, `order_count.log`.
 - `group_*`: `report.md`, `group_joint.log`.
 
-**Not run:**
-- **14Q044.** The HPC gate does not list it as a project (`DENIED: project '14Q044' is not listed in PROJECTS`), and there is no local copy of its build.
-- **13Q010.** It is ploidy 3, so `compare_models.py` skips the grouping.
+**14Q044** was added later the same day, once the HPC gate listed it. Its stage 06 to 12 files (108 MB) were downloaded, and its `12_shared/telomeres.tsv` is a link to `16_validate/telomeres.chains.tsv`. Its results are in `results/14Q044/`.
+
+**Not run:** 13Q010. It is ploidy 3, so `compare_models.py` skips the grouping.
 
 ## Ordering
 
 Which workdir holds each hand-corrected order:
 
+- **14Q044 chr4 and chr9:** `agentssembler_workdir`, the adopted build after the D13 swap. g06 = chr9_h1, g12 = chr9_h2, g13 = chr4_h2, g14 = chr4_h1.
 - **17Q015 chr2:** `trial4_workdir`, g12 = chr2_h1 and g16 = chr2_h2.
 - **WatsonsChoice g16 and chr3:** the primary build `agentssembler_workdir`, extracted from its archive. g16 = chr7_h2, g17 = chr3_h1, g18 = chr3_h2.
 - **WatsonsChoice `agentssembler_trial44`:** run as well, because it has three more hand-edited orders. g02 = chr5_h1 (a D12 inversion), g12 = chr1_h2 (a stage 3 proposal), g18 = chr3_h2.
 
-Each run took 6 to 42 s and under 400 MB.
+Each run took 6 to 42 s and under 400 MB, including 14Q044.
 
 ### The hand-edited orders
 
@@ -25,6 +26,10 @@ Junctions are compared on the chains that both orders place, so a chain the cura
 
 | Build | Group | Edit | order_count.py | Which I believe |
 |---|---|---|---|---|
+| 14Q044 | g14 chr4_h1 | the user's block flip (chain0055..chain0115), then the chain0115/chain0118 swap | **Keeps the whole flipped block and the swap.** Differs only in turning chain0099, the 1.0 Mb chain at the telomeric end (chain0055-\|chain0099+, chain0099+\|chain0066+, confidence 0.8, both `uncertain`). Its Hi-C is 1.1 better, on 2 pairs where 3 were expected. | **The edit** for chain0099: 12 of 12 reference neighbours agree, against 10, and the Hi-C cannot tell. |
+| 14Q044 | g13 chr4_h2 | the homolog block flip, and chain0118 added | **Same order.** The raw search was 3,412 below it. | Both agree. |
+| 14Q044 | g06 chr9_h1 | chain0009+chain0096 block flipped to the homolog orientation (the user's request) | **Keeps the flipped block.** Differs only in turning chain0195 (0.11 Mb; confidence 1.7, `uncertain`) and chain0060 (3.1 Mb, aligned to reference chr4; confidence 7.2, 3 and 0 pairs where 2.3 and 2.4 were expected, not flagged). The whole group is 12 better in Hi-C. | **The edit** for chain0195: 6 of 6 reference neighbours agree, against 4. For chain0060 neither is supported: it has almost no Hi-C, and it may not belong on chr9. |
+| 14Q044 | g12 chr9_h2 | none in the order (the D09 flip of g06 follows its homolog here) | Same as the build. | Both agree. |
 | 17Q015 trial4 | g12 chr2_h1 | stage 3 move of block C | **Same order.** The new junctions have confidence 188. | Both agree. |
 | 17Q015 trial4 | g16 chr2_h2 | flip of blocks A and DCB | **Same order.** Junction confidence 4.1, 17.8 and 0.2. | Both agree. |
 | WatsonsChoice primary | g16 chr7_h2 | reverse block chain0103..chain0266 | **Same order.** | Both agree. |
@@ -35,13 +40,15 @@ Junctions are compared on the chains that both orders place, so a chain the cura
 | WatsonsChoice trial44 | g12 chr1_h2 | stage 3 proposal (moves chain0404 and chain0314) | **Differs at all 4 junctions the edit made.** | **The new one.** It is 1,781 better in Hi-C than the edit, which was itself 1,439 below the raw search. 17 of 20 neighbours agree with the reference, against 15 for the edit. chain0404 lands between chain0077 and chain0020b (reference 3.9, 5.3, 5.3 Mb), and chain0314 beside chain0268 and chain0359 (16.8, 16.3, 16.6 Mb). Its two weakest junctions have confidence 9.0 and 12.1. |
 | WatsonsChoice trial44 | g18 chr3_h2 | chain0095 reversed, chain0502 unplaced | **Differs.** It puts chain0095 between chain0178 and chain0523 (confidence 1.0 and 2.7, both `uncertain`). It also scores 20 below the search's own order. | **The edit**, on the same kind of graph and homolog evidence as primary g18. |
 
-So in six of the nine edited groups the new ordering gives the edit's order unaided. In the seventh (trial44 g12) I believe it over the edit. In the two chr3_h2 cases where it is wrong, it flags the place: once at confidence 7.6 with `homolog_against`, and once at confidence 1-3 with `uncertain`.
+14Q044's corrected orders are all found: the chr4 flip and swap in both haplotypes, and the chr9_h1 block flip. What differs there is the orientation of three small or foreign chains next to the edits, two of them flagged.
+
+In the other builds, the new ordering gives the edit's order unaided in six of the nine edited groups. In the seventh (trial44 g12) I believe it over the edit. In the two chr3_h2 cases where it is wrong, it flags the place: once at confidence 7.6 with `homolog_against`, and once at confidence 1-3 with `uncertain`.
 
 **Chains the curators unplaced.** These are chain0507, chain0457, chain0494 and chain0349 in the primary build, and chain0502, chain0463 and chain0350 in trial44. The new ordering places all seven, since it cannot unplace a chain. Every one sits at a junction of confidence 4.1 or less and is flagged `uncertain`, and five also have `few_pairs`.
 
 ### Its search misses, and why
 
-On its own Hi-C objective, in five groups the order `order_count.py` returns scores below the search's (raw) order, with the same chains and the same number of links and telomeres facing out:
+On its own Hi-C objective, in six groups the order `order_count.py` returns scores below the search's (raw) order, with the same chains and the same number of links and telomeres facing out:
 
 | Build | Group | Below raw by | Links used only by raw | Links used only by new | Reference neighbours, raw / new |
 |---|---|---|---|---|---|
@@ -50,8 +57,9 @@ On its own Hi-C objective, in five groups the order `order_count.py` returns sco
 | WatsonsChoice trial44 | g01 | 860 | chain0422+\|chain0493- | chain0248-\|chain0422+ | 47/52 / 46/52 |
 | WatsonsChoice trial44 | g10 | 258 | chain0249.g10-\|chain0364+ | chain0043-\|chain0249.g10- | 27/27 / 23/27 |
 | WatsonsChoice trial44 | g18 | 20 | none | none | 51/54 / 50/54 |
+| 14Q044 | g15 | 1,034 | chain0027+\|chain0174+ | chain0027+\|chain0037- | 8/10 / 7/10 |
 
-**Four of the five are one cause:** two links compete for one chain end. `choose_links` picks one before the search, by hand links, then the count of links, then only the Hi-C across that one junction. The link left out is then never tried. In each of the four, the order built on the other link scores 184 to 860 higher on the whole group, and the reference agrees with it.
+**Five of the six are one cause:** two links compete for one chain end. `choose_links` picks one before the search, by hand links, then the count of links, then only the Hi-C across that one junction. The link left out is then never tried. In each of the five, the order built on the other link scores 184 to 1,034 higher on the whole group, and the reference agrees with it.
 
 A fix that fits the design is to search each choice of a small tangle, which is at most 16 links and already enumerated in `choose_links`, and keep the best whole-group score. Another is to re-score the runs with the alternative link after the search. The fifth miss (20) is an ordinary local optimum.
 
@@ -86,13 +94,14 @@ Scores are against the adopted groups (`10_groups/final*`) with `review/flat_gro
 | IrPhSD_3284 | 9/9, 0 | 9/9, 1.5 | yes |
 | IrPhSD_3252 | 9/9, 0 | 9/9, 0 | |
 | HG002 v1 | 24/24, 0 | **14/22**, 779 (16 sets by the scorer) | warned (17 sets for 23) |
+| 14Q044 | 9/9, 0 | 9/9, 0 | |
 | 13Q010 (ploidy 3) | 9/9, 0 | not run | |
 
 The first five are the ones `hic_group.py` gets wrong:
 - `group_joint.py` fixes IrPhSD_4153 and nearly fixes irma.
 - It is smaller in error on IP21, three times larger on IrPhSD_4346, and fails on HG002 v2.
 
-Of the eight that `hic_group.py` gets right, five get worse: 292, minneola, IrPhSD_3284 and both HG002 builds.
+Of the nine that `hic_group.py` gets right (with 14Q044), five get worse: 292, minneola, IrPhSD_3284 and both HG002 builds.
 
 ### Differences in set from the adopted grouping, and which I believe
 
@@ -102,7 +111,7 @@ Of the eight that `hic_group.py` gets right, five get worse: 292, minneola, IrPh
 - **minneola (9/9, but 10 sets and 19 groups, minority 2.3 Mb against 0).** chain0052 (2.3 Mb) goes from adopted c9 to c0, margin 5.0, warned. One extra small set also forms. **I believe the adopted grouping** (margin 5).
 - **IrPhSD_3284 (9/9, minority 1.5 Mb against 0).** chain0052 (1.5 Mb) goes from c6 to c0, margin 7.8, warned. **I believe the adopted grouping.**
 - **irma (minority 0.2 against 1.6), IrPhSD_4153 (9/9 at 0, against 8/9 at 1.9).** Both are better than 0.3.33. On IrPhSD_4153, the hardest flat build, every adopted set is recovered.
-- **WatsonsChoice, 17Q015, IrPhSD_3252:** all sets recovered, as under 0.3.33.
+- **WatsonsChoice, 17Q015, IrPhSD_3252, 14Q044:** all sets recovered, as under 0.3.33. On 14Q044 it leaves 11.7 Mb unassigned against the adopted 20.7, with allelic Mb inside one group 9.8 against 7.0.
 
 Every set error on the citrus builds carries a warning naming the chain, apart from IrPhSD_4346 chain0033 and IP21 chain0043. Those two are also the hardest cases for `hic_group.py`.
 
