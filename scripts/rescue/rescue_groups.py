@@ -76,6 +76,9 @@ exactly one, by >= --unitLinks contacts (call cut_unit_graph in the log for core
 satellite arm left once its core is cut has no Hi-C signal of its own (IrPhSD_3252 trial: chain0035b 3.7 Mb, chain0046e 2.8 Mb,
 chain0065b 1.6 Mb, 82-96% repeated 31-mers, all left unplaced, and their cores shared with no chromosome; chain0003b, chain0083 and
 chain0094, cores beside placed arms, too). A break that undid a misjoin has no core, so its pieces form no unit.
+The rounds then run again for chains still unassigned, and the unit pass once more after them: a piece placed here can be the only
+grouped chain a candidate's Hi-C reaches (292 unit check: once chain0096b and chain0101c were placed, 8 chains of chr02 found their
+chromosome, all as the reference has them; calls made before stand).
 Shared and high-repeat chains are otherwise left alone. Rewrites prefix.tsv (the original is kept as prefix.hic.tsv) and writes prefix.rescued.tsv.
 Usage: rescue_groups.py groups_prefix rescued_pairs.tsv.gz unique_pairs.tsv.gz alleles.pairs.tsv chain_repeat.tsv
        [--breaks breaks.txt] [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
@@ -269,50 +272,8 @@ placed_bp = collections.Counter(); out = []; blocked = set(); how = {}   # how: 
 moved = set()                                                 # chains in a displacement, either side: never displaced again, so it ends
 on = {}                                                       # chain -> chromosome for collapsed and redundant chains: no haplotype, but their
                                                               # chromosome call stands, so later rounds may still anchor on them
-for rnd in range(1, a.rounds + 1):
-    clen = collections.Counter()
-    for c, g in grp.items():
-        if g in chrom: clen[chrom[g]] += L[c]
-    for c, ch in on.items(): clen[ch] += L[c]
-    new = []
-    for c in sorted(cand, key=lambda c: -L[c]):
-        if grp[c] != "unassigned" or c in blocked or c in REPCUT: continue
-        k = collections.Counter()
-        for o, n in R[c].items():
-            if grp.get(o) in chrom: k[chrom[grp[o]]] += n
-            elif o in on: k[on[o]] += n
-        d = sorted(((n / (clen[ch] / 1e6), n, ch) for ch, n in k.items() if clen[ch]), reverse=True)
-        if not d or d[0][1] < a.minLinks: continue
-        r = d[0][0] / d[1][0] if len(d) > 1 and d[1][0] > 0 else float("inf")
-        if r < a.ratio: continue
-        new.append((c, d[0][2], d[0][1], r, rnd))
-    if not new: break
-    while new:
-        c, ch, n, r, rc = new.pop(0)                         # rc: the round a chain first passed (kept when it is placed again)
-        hit = [] if c in HUB else displace(c, ch)
-        if hit:   # unplace them; c is placed below, then each of them again at once
-            back = [x for x in out if x[0] in hit]; out = [x for x in out if x[0] not in hit]; moved.update(hit + [c])
-            for x in back:
-                placed_bp[x[3]] -= x[1]; grp[x[0]] = "unassigned"; del how[x[0]]
-                print(f"# rescue: {c} ({L[c]} bp) displaces {x[0]} ({x[1]} bp, {x[4]} in {x[3]}, round {x[7]}), which is placed again")
-            new = [(x[0], x[2], x[5], x[6], x[7]) for x in back] + new
-        if c in HUB:
-            out.append((c, L[c], ch, "unassigned", "collapsed", n, r, rc)); blocked.add(c); on[c] = ch; continue
-        if BL and all(covered(c, g) >= a.redundant for g in groups_of[ch]):
-            out.append((c, L[c], ch, "unassigned", "redundant", n, r, rc)); blocked.add(c); on[c] = ch; continue
-        if copy_of(c):
-            out.append((c, L[c], ch, "unassigned", "copy", n, r, rc)); blocked.add(c); on[c] = ch; continue
-        gs = [g for g in groups_of[ch] if not any(grp.get(x) == g for x in allele[c])]
-        if not gs: out.append((c, L[c], ch, "unassigned", "allele_in_every_group", n, r, rc)); blocked.add(c); continue
-        ex = [x for x in allele[c] if grp.get(x) in groups_of[ch] and grp.get(x) not in gs]
-        call = None
-        if len(gs) < len(groups_of[ch]):   # allele exclusion; not independent when every excluding allele was itself placed arbitrarily here
-            call = "allele_of_arbitrary" if ex and all(how.get(x) in ARB for x in ex) else "allele"
-        if len(gs) > 1: gs, call = pick(c, gs)
-        if a.dovetails and call in ("arbitrary", "allele_of_arbitrary") and all(any(grp.get(x) == g for x in GL[c]) for g in groups_of[ch]):
-            out.append((c, L[c], ch, "unassigned", "fork", n, r, rc)); blocked.add(c); on[c] = ch; continue
-        grp[c] = gs[0]; placed_bp[gs[0]] += L[c]; how[c] = call; out.append((c, L[c], ch, gs[0], call, n, r, rc))
-if UNIT:   # pieces of a broken chain (--breaks; see the docstring): one chromosome for the unit, then each 1x piece's haplotype
+def unit_pass(rnd):   # pieces of a broken chain (--breaks; see the docstring): one chromosome for the unit, then each 1x piece's haplotype
+    if not UNIT: return
     units = collections.defaultdict(list)
     for x, u in UNIT.items(): units[u].append(x)
     edited = set(); SW = {}                                    # SW: chain -> the chain its D14 `shared with:` row names
@@ -350,11 +311,11 @@ if UNIT:   # pieces of a broken chain (--breaks; see the docstring): one chromos
                     SHC[x] = ch; changed = True; print(f"# rescue: shared core {x} ({L[x]} bp) takes chromosome {ch} ({how_ch})"); continue
                 if grp.get(x) != "unassigned" or x not in cand or x in on or x in blocked: continue
                 if x in HUB:
-                    out.append((x, L[x], ch, "unassigned", "collapsed", 0, 0.0, a.rounds + 1)); blocked.add(x); on[x] = ch; changed = True; continue
+                    out.append((x, L[x], ch, "unassigned", "collapsed", 0, 0.0, rnd)); blocked.add(x); on[x] = ch; changed = True; continue
                 if copy_of(x):
-                    out.append((x, L[x], ch, "unassigned", "copy", 0, 0.0, a.rounds + 1)); blocked.add(x); on[x] = ch; changed = True; continue
+                    out.append((x, L[x], ch, "unassigned", "copy", 0, 0.0, rnd)); blocked.add(x); on[x] = ch; changed = True; continue
                 gs = [g for g in groups_of[ch] if not any(grp.get(y) == g for y in allele[x])]
-                if not gs: out.append((x, L[x], ch, "unassigned", "allele_in_every_group", 0, 0.0, a.rounds + 1)); blocked.add(x); changed = True; continue
+                if not gs: out.append((x, L[x], ch, "unassigned", "allele_in_every_group", 0, 0.0, rnd)); blocked.add(x); changed = True; continue
                 ex = [y for y in allele[x] if grp.get(y) in groups_of[ch] and grp.get(y) not in gs]
                 call = ("allele_of_arbitrary" if ex and all(how.get(y) in ARB for y in ex) else "allele") if len(gs) < len(groups_of[ch]) else None
                 if len(gs) > 1:
@@ -364,8 +325,59 @@ if UNIT:   # pieces of a broken chain (--breaks; see the docstring): one chromos
                         sib = [grp[y] for y in sorted(M, key=lambda y: (-L[y], y)) if y != x and grp.get(y) in gs0]
                         if sib: gs = [sib[0]]
                 grp[x] = gs[0]; placed_bp[gs[0]] += L[x]; how[x] = call; changed = True
-                out.append((x, L[x], ch, gs[0], call, 0, 0.0, a.rounds + 1))
+                out.append((x, L[x], ch, gs[0], call, 0, 0.0, rnd))
         if not changed: break
+def run_rounds(first):   # rounds from `first` until one places nothing (at most --rounds); returns the last round that placed
+    global out
+    for rnd in range(first, first + a.rounds):
+        clen = collections.Counter()
+        for c, g in grp.items():
+            if g in chrom: clen[chrom[g]] += L[c]
+        for c, ch in on.items(): clen[ch] += L[c]
+        new = []
+        for c in sorted(cand, key=lambda c: -L[c]):
+            if grp[c] != "unassigned" or c in blocked or c in REPCUT: continue
+            k = collections.Counter()
+            for o, n in R[c].items():
+                if grp.get(o) in chrom: k[chrom[grp[o]]] += n
+                elif o in on: k[on[o]] += n
+            d = sorted(((n / (clen[ch] / 1e6), n, ch) for ch, n in k.items() if clen[ch]), reverse=True)
+            if not d or d[0][1] < a.minLinks: continue
+            r = d[0][0] / d[1][0] if len(d) > 1 and d[1][0] > 0 else float("inf")
+            if r < a.ratio: continue
+            new.append((c, d[0][2], d[0][1], r, rnd))
+        if not new: return rnd - 1
+        while new:
+            c, ch, n, r, rc = new.pop(0)                         # rc: the round a chain first passed (kept when it is placed again)
+            hit = [] if c in HUB else displace(c, ch)
+            if hit:   # unplace them; c is placed below, then each of them again at once
+                back = [x for x in out if x[0] in hit]; out = [x for x in out if x[0] not in hit]; moved.update(hit + [c])
+                for x in back:
+                    placed_bp[x[3]] -= x[1]; grp[x[0]] = "unassigned"; del how[x[0]]
+                    print(f"# rescue: {c} ({L[c]} bp) displaces {x[0]} ({x[1]} bp, {x[4]} in {x[3]}, round {x[7]}), which is placed again")
+                new = [(x[0], x[2], x[5], x[6], x[7]) for x in back] + new
+            if c in HUB:
+                out.append((c, L[c], ch, "unassigned", "collapsed", n, r, rc)); blocked.add(c); on[c] = ch; continue
+            if BL and all(covered(c, g) >= a.redundant for g in groups_of[ch]):
+                out.append((c, L[c], ch, "unassigned", "redundant", n, r, rc)); blocked.add(c); on[c] = ch; continue
+            if copy_of(c):
+                out.append((c, L[c], ch, "unassigned", "copy", n, r, rc)); blocked.add(c); on[c] = ch; continue
+            gs = [g for g in groups_of[ch] if not any(grp.get(x) == g for x in allele[c])]
+            if not gs: out.append((c, L[c], ch, "unassigned", "allele_in_every_group", n, r, rc)); blocked.add(c); continue
+            ex = [x for x in allele[c] if grp.get(x) in groups_of[ch] and grp.get(x) not in gs]
+            call = None
+            if len(gs) < len(groups_of[ch]):   # allele exclusion; not independent when every excluding allele was itself placed arbitrarily here
+                call = "allele_of_arbitrary" if ex and all(how.get(x) in ARB for x in ex) else "allele"
+            if len(gs) > 1: gs, call = pick(c, gs)
+            if a.dovetails and call in ("arbitrary", "allele_of_arbitrary") and all(any(grp.get(x) == g for x in GL[c]) for g in groups_of[ch]):
+                out.append((c, L[c], ch, "unassigned", "fork", n, r, rc)); blocked.add(c); on[c] = ch; continue
+            grp[c] = gs[0]; placed_bp[gs[0]] += L[c]; how[c] = call; out.append((c, L[c], ch, gs[0], call, n, r, rc))
+    return first + a.rounds - 1
+last = run_rounds(1)
+if UNIT:   # the unit pass, then the rounds again for chains still unassigned: pieces it placed anchor their neighbours' calls (292:
+           # chain0096b, chain0101c gave 7 chains a chromosome that the reference confirms); calls already made stand
+    unit_pass(last + 1); last = run_rounds(last + 2)
+unit_pass(last + 1)   # again once every round is done: the rounds give more pieces a chromosome
 if a.dovetails:   # graph calls again once every round is done: chains go longest first, so a shorter chain placed later in the other group
                  # can link to the same chain (in a trial, a chain whose start both haplotypes run into). A graph call that now
                  # links to every group of its chromosome is a fork. Shortest first, as below.
@@ -408,4 +420,4 @@ with open(a.prefix + ".rescued.tsv", "w") as o:
     for c, n, ch, g, call, k, r, rnd in out: o.write(f"{c}\t{n}\t{ch}\t{g}\t{call}\t{k}\t{r:.2f}\t{rnd}\n")
 done = [x for x in out if x[3] != "unassigned"]
 left = collections.Counter(x[4] for x in out if x[3] == "unassigned")
-print(f"# rescue: {len(done)} chains, {sum(x[1] for x in done)/1e6:.1f} Mb placed in {rnd} rounds; calls {dict(collections.Counter(x[4] for x in done))}; left unassigned {dict(left) or 0}")
+print(f"# rescue: {len(done)} chains, {sum(x[1] for x in done)/1e6:.1f} Mb placed in {last} rounds; calls {dict(collections.Counter(x[4] for x in done))}; left unassigned {dict(left) or 0}")
