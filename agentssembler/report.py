@@ -244,7 +244,13 @@ def grouping_log_alarms(w, want):
     if ref:
         al.append(f"Chromosome refinement ran (refine_chroms): {ref.group(1)}. The pair lines and unpaired warnings above it in 10_groups/hic_group.log describe the groups before refinement. "
                   "Check each regrouped chromosome's groups for allele pairing and size, and give a reason at D05 for any chain you move back (D05).")
-        for x in re.findall(r"# WARNING \(D05\): (.*)", log): al.append(x + " (10_groups/hic_group.log, D05)")
+    # D05/D06 warnings: sets left over by refinement, and the final flags of the allele repair (hap_first, ploidy 2, allele_repair).
+    # On 13 test builds every wrong grouping the repair left carried one of these, naming the chains or the set to check.
+    fl = re.search(r"# final flags: (\d+)", log)
+    if fl and int(fl.group(1)):
+        al.append(f"Allele repair (allele_repair) left {fl.group(1)} warning{'' if fl.group(1) == '1' else 's'} in 10_groups/hic_group.log: each is a place where the alleles and the Hi-C "
+                  "disagree about a set, and names the chains or set to check; its `# allele relocation` and `# pair undone` lines say what was already moved (D05, D06).")
+    for t, x in re.findall(r"# WARNING \((D0[56])\): (.*)", log): al.append(f"{x} (10_groups/hic_group.log, {t})")
     cw = re.findall(r"# WARNING \(component\): (.*)", log)
     if cw: al.append(f"{len(cw)} unseeded graph component{'' if len(cw) == 1 else 's'} with no Hi-C to any chromosome set (10_groups/hic_group.log): "
                      + "; ".join(cw[:3]) + (f"; and {len(cw) - 3} more" if len(cw) > 3 else "") + ". Each is a collapsed chromosome, or part of one. "

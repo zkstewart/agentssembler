@@ -1858,6 +1858,231 @@ class T(unittest.TestCase):
                 self.assertIn("# suspect groups (over 1.6 x the median 2.0 Mb, or unpaired): none", r.stdout); out[x] = open(f"{d}/o.tsv").read()
             self.assertIn("# refine chroms: no suspect group", r.stdout)
             self.assertEqual(out[()], out[("--refineChroms",)])
+    def test_refine_chroms_unpaired_set(self):
+        # Three chromosomes, one haplotype chain each (x1/x2, y1/y2, z1/z2), plus u, a piece allelic to both z chains. The clustering puts
+        # x1 with y1 (Hi-C 40), leaving y2 unpaired as a set of its own group, and y2 has strong Hi-C (300) only to its allele partner y1:
+        # mis-mapped reads. With nothing left once its own group is excluded, y2 used to score against 0 and move to any set with Hi-C,
+        # making a 41.5 Mb chromosome of four haplotypes. It is now placed like a shared chain, best set over the runner-up with its
+        # allele partners left out, so it stays apart from the x and z chromosomes.
+        with tempfile.TemporaryDirectory() as d:
+            L = {"x1": 10, "x2": 10, "y1": 9, "y2": 9.5, "z1": 8, "z2": 8, "u": 3}
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            lk = {(a, b): 10 for i, a in enumerate(L) for b in list(L)[i + 1:]}
+            lk.update({("x1", "y1"): 40, ("y1", "y2"): 300, ("x1", "x2"): 30, ("z1", "z2"): 30, ("z1", "u"): 0, ("z2", "u"): 0})
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t{int(v * 1000)}\n" for c, v in L.items()) + "".join(f"{a}\t{b}\t{n}\n" for (a, b), n in lk.items()))
+            al = [("x1", "x2", 8e6), ("y1", "y2", 8e6), ("z1", "z2", 7e6), ("z1", "u", 2.5e6), ("z2", "u", 2.5e6)]
+            open(f"{d}/al", "w").write("".join(f"{a}\t{b}\t{int(n)}\t{int(n)}\t0.01\t3\n" for a, b, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--refineChroms", "--noAlleleRepair")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("unpaired group of 9.5 Mb", r.stdout)
+            self.assertNotIn("refined chromosome c0: 41.5 Mb", r.stdout)
+            grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            chrom = dict(l.split() for l in open(f"{d}/o.chroms.tsv"))
+            cy2 = chrom[grp["y2"]]
+            self.assertNotEqual(cy2, chrom[grp["x2"]]); self.assertNotEqual(cy2, chrom[grp["z1"]])
+    def test_refine_then_allele_repair(self):
+        # refine_chroms regroups (or empties) chromosomes that held unpaired groups. Those groups used to stay listed as unpaired, and
+        # the allele repair then read a group that no longer existed (KeyError in 0.3.31; a thinned IrPhSD-like library hit it). A small
+        # case found by random search: eight unpaired groups after clustering, three chromosomes regrouped by refine.
+        with tempfile.TemporaryDirectory() as d:
+            L = {"a0": 10, "b0": 8, "c0": 2, "a1": 10, "b1": 10, "c1": 3, "a2": 12, "b2": 6, "c2": 2, "a3": 12, "b3": 6}
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}
+            lk.update({("a0", "b0"): 0, ("a0", "c2"): 300, ("b0", "a1"): 80, ("c0", "c1"): 300, ("a1", "b1"): 0, ("a1", "c1"): 0,
+                       ("a1", "b3"): 300, ("a2", "b2"): 0, ("a2", "c2"): 0})
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t{int(v * 1000)}\n" for c, v in L.items()) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("")
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "4", "--ploidy", "2", "--hapFirst", "--refineChroms")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("# refined chromosome", r.stdout); self.assertIn("# final flags:", r.stdout)
+            self.assertEqual({l.split()[0] for l in open(f"{d}/o.tsv") if l[0] != "#"}, set(L))
+    def test_allele_repair(self):
+        # Two chromosomes, each haplotype two seeds (a1+a3 / a2+a4, b1+b3 / b2+b4), alleles a1-a2, a3-a4, b1-b2, b3-b4. The library is
+        # flat: b3 has Hi-C 11 to its own haplotype's b1 and 14 to a1 (background 10), so clustering puts b3 with a1 and a3. Its alleles
+        # are in the b set, and Hi-C does not hold it (X 1.2, its Hi-C to a1+a3 under 1.10 x that to b1): the repair moves it to b1.
+        # With b3-a1 at 18 Hi-C holds it (X 1.4): it stays, and the final flags name it and its allele partner. --noAlleleRepair
+        # leaves b3 with a1 and prints no flags.
+        L = {"a1": 10, "a3": 10, "a2": 10, "a4": 10, "b1": 10, "b3": 5, "b2": 10, "b4": 5}
+        al = [("a1", "a2", 10e6), ("a3", "a4", 10e6), ("b1", "b2", 10e6), ("b3", "b4", 5e6)]
+        def go(d, ba, *extra):
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}
+            lk.update({("a1", "a3"): 50, ("a2", "a4"): 50, ("b2", "b4"): 50, ("b1", "b3"): 11, ("a1", "b3"): ba})
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "2", "--ploidy", "2", "--hapFirst", "--flatGate", "0", *extra)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            return r.stdout, grp
+        with tempfile.TemporaryDirectory() as d:
+            log, grp = go(d, 14)
+            self.assertIn("# allele relocation (after clustering): b3 (5.00 Mb) in c0 is allelic to c1", log)
+            self.assertEqual(grp["b3"], grp["b1"]); self.assertEqual(grp["a1"], grp["a3"]); self.assertEqual(grp["a2"], grp["a4"]); self.assertEqual(grp["b2"], grp["b4"])
+            self.assertIn("# final flags: 0", log)
+            log, grp = go(d, 14, "--noAlleleRepair")
+            self.assertEqual(grp["b3"], grp["a1"]); self.assertNotIn("final flags", log); self.assertNotIn("allele repair", log)
+            log, grp = go(d, 18)
+            self.assertEqual(grp["b3"], grp["a1"]); self.assertNotIn("# allele relocation", log)
+            self.assertIn("# WARNING (D06): b3 (5.00 Mb) in c0 is allelic to c1", log); self.assertIn("its allele partner b4 in c1", log)
+            self.assertIn("# final flags: 1", log)
+    def test_allele_repair_split_and_alarm(self):
+        # x and y are two chromosomes whose haplotypes link equally within and across (60): clustering merges x1+y1 and x2+y2, so they
+        # pair as one set. z's second haplotype is three pieces with no Hi-C between them (z2a-c): one pairs with z1 and the other two
+        # are unpaired, and the repair adds them to the z set (its alleles name it). That leaves two sets for three chromosomes, and the
+        # x+y set's allele blocks (x1-x2, y1-y2) have no more Hi-C between them within a group than across (two_block X 1.0): it is
+        # split into two sets. The final flags name the four-group z set, and the 07 report lists them.
+        sys.path.insert(0, R); from agentssembler import report
+        L = {"x1": 10, "y1": 10, "x2": 10, "y2": 10, "z1": 9, "z2a": 3, "z2b": 3, "z2c": 3}
+        al = [("x1", "x2", 10e6), ("y1", "y2", 10e6), ("z1", "z2a", 3e6), ("z1", "z2b", 3e6), ("z1", "z2c", 3e6)]
+        with tempfile.TemporaryDirectory() as d:
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}
+            lk.update({("x1", "y1"): 60, ("x1", "y2"): 60, ("x2", "y1"): 60, ("x2", "y2"): 60})
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("# WARNING (D05): set split: 2 sets for 3 chromosomes", r.stdout)
+            grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            chrom = dict(l.split() for l in open(f"{d}/o.chroms.tsv"))
+            cs = {c: chrom[grp[c]] for c in L}
+            self.assertEqual(len(set(cs.values())), 3); self.assertEqual(cs["x1"], cs["x2"]); self.assertEqual(cs["y1"], cs["y2"]); self.assertNotEqual(cs["x1"], cs["y1"])
+            self.assertEqual(len({cs[c] for c in ("z1", "z2a", "z2b", "z2c")}), 1)
+            self.assertRegex(r.stdout, r"# WARNING \(D05\): c\d+ has 4 groups for ploidy 2")
+            os.makedirs(f"{d}/10_groups"); open(f"{d}/10_groups/hic_group.log", "w").write(r.stdout)
+            al_ = report.grouping_log_alarms(d, 6)
+            self.assertTrue(any(x.startswith("Allele repair (allele_repair) left") for x in al_), al_)
+            self.assertTrue(any("set split" in x and x.endswith("(10_groups/hic_group.log, D05)") for x in al_), al_)
+            self.assertFalse(any("D05 note" in x for x in al_), al_)
+    def test_allele_repair_merges_extra_group(self):
+        # z's second haplotype is two pieces with no Hi-C between them (z2a, z2b, background only): z2b is left unpaired and the repair adds
+        # it to the z set as a third group. Of the three pairs only z2a-z2b has no allele conflict, and z1 is allelic to both (a bridge),
+        # so they merge, and the merge is a D05 warning that the 07 report lists. With an allele between z2a and z2b too, no pair is
+        # conflict-free and the set stays at three groups for D05. --mergeVetoes none and the default give the same merge here.
+        sys.path.insert(0, R); from agentssembler import report
+        def go(d, L, al, hic=(), *extra):
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk.update(dict(hic))
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0", *extra)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout, {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+        L = {"x1": 10, "x2": 10, "y1": 10, "y2": 10, "z1": 9, "z2a": 5, "z2b": 4}
+        al = [("x1", "x2", 10e6), ("y1", "y2", 10e6), ("z1", "z2a", 5e6), ("z1", "z2b", 4e6)]
+        with tempfile.TemporaryDirectory() as d:
+            for extra in ((), ("--mergeVetoes", "none")):
+                log, grp = go(d, L, al, (), *extra)
+                self.assertIn("was added to it as group 3", log)
+                self.assertEqual(grp["z2a"], grp["z2b"]); self.assertNotEqual(grp["z1"], grp["z2a"]); self.assertEqual(len(set(grp.values())), 6)
+                self.assertRegex(log, r"# WARNING \(D05\): c\d+: the 4\.0 Mb group \(added by the allele repair\) \(z2b\) and the 5\.0 Mb group \(z2a\) have no allele conflict.*merged as one haplotype")
+                self.assertNotRegex(log, r"has 3 groups for ploidy 2")
+            os.makedirs(f"{d}/10_groups"); open(f"{d}/10_groups/hic_group.log", "w").write(log)
+            self.assertTrue(any("merged as one haplotype" in x and x.endswith("(10_groups/hic_group.log, D05)") for x in report.grouping_log_alarms(d, 6)))
+            log, grp = go(d, L, al + [("z2a", "z2b", 1e6)])
+            self.assertNotEqual(grp["z2a"], grp["z2b"]); self.assertNotIn("merged as one haplotype", log)
+            self.assertRegex(log, r"# WARNING \(D05\): c\d+ has 3 groups for ploidy 2 .*every pair of its groups has an allele conflict")
+    def test_allele_repair_extra_group_two_free_pairs(self):
+        # z1 is two chains (z1a+z1b, Hi-C 60); z2a conflicts with both. z2b (two chains, 6 Mb, attached by its summed alleles) is allelic to
+        # z1 below the per-pair conflict threshold, so it has no conflict with z1 or z2a: two pairs are conflict-free and the alleles do not
+        # choose. 0.3.33 as first written tested only the smallest group (z2a), saw one conflict-free partner and merged it into z2b.
+        L = {"x1": 10, "x2": 10, "y1": 10, "y2": 10, "z1a": 4.5, "z1b": 4.5, "z2a": 4, "z2b1": 3, "z2b2": 3}
+        al = [("x1", "x2", 10e6), ("y1", "y2", 10e6), ("z1a", "z2a", 2e6), ("z1b", "z2a", 2e6)] + [(x, y, 0.29e6) for x in ("z1a", "z1b") for y in ("z2b1", "z2b2")]
+        with tempfile.TemporaryDirectory() as d:
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk.update({("z1a", "z1b"): 60, ("z2b1", "z2b2"): 60})
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0", "--mergeVetoes", "none")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            self.assertEqual(len({grp[c] for c in ("z1a", "z2a", "z2b1")}), 3); self.assertNotIn("merged as one haplotype", r.stdout)
+            self.assertRegex(r.stdout, r"has 3 groups for ploidy 2 .*2 pairs of its groups have no allele conflict, so the alleles do not choose a merge")
+    def _hg(self, d, L, al, hic, chroms, *extra, zero_alleles=True):
+        lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk.update(hic)
+        if zero_alleles:
+            for x, y, _ in al: lk[(x, y)] = 0
+        open(f"{d}/fai", "w").write("".join(f"{c}\t{int(round(v * 1e6))}\t0\t0\t0\n" for c, v in L.items()))
+        open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+        open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(round(n * 1e6))}\t{int(round(n * 1e6))}\t0.01\t3\n" for x, y, n in al))
+        r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", str(chroms), "--ploidy", "2", "--hapFirst", "--flatGate", "0", *extra)
+        grp = {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"} if r.returncode == 0 else {}
+        return r, grp
+    def test_allele_repair_extra_group_foreign_veto(self):
+        # The added group (z2b+z2d, 5.5 Mb) is the larger piece, and z2d is allelic to the x set. The default foreign veto screens only the
+        # smaller piece, so it merges; foreignall screens both, keeps the set at three groups, and the D05 warning gives the reason.
+        # (Screening an added larger piece by default was tried after the 0.3.33 review: it lost two right merges and blocked no wrong one.)
+        L = {"x1": 10, "x2": 10, "y1": 10, "y2": 10, "z1": 9, "z2a": 5, "z2b": 4, "z2d": 1.5}
+        al = [("x1", "x2", 10), ("y1", "y2", 10), ("z1", "z2a", 5), ("z1", "z2b", 4), ("z2d", "x1", 1.4)]
+        with tempfile.TemporaryDirectory() as d:
+            r, grp = self._hg(d, L, al, {("z2b", "z2d"): 60}, 3, "--mergeVetoes", "foreignall")
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertNotEqual(grp["z2a"], grp["z2b"]); self.assertEqual(grp["z2b"], grp["z2d"])
+            self.assertIn("are not merged: z2d is allelic to c", r.stdout)
+            self.assertRegex(r.stdout, r"# WARNING \(D05\): c\d+ has 3 groups for ploidy 2 .*but the merge was not made \(z2d is allelic to c\d+ over 1\.40 Mb")
+            r, grp = self._hg(d, L, al, {("z2b", "z2d"): 60}, 3)
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(grp["z2a"], grp["z2b"]); self.assertIn("merged as one haplotype", r.stdout)
+    def test_merge_vetoes_option_checked(self):
+        # A misspelt veto used to switch every veto off without a word.
+        with tempfile.TemporaryDirectory() as d:
+            L = {"x1": 10, "x2": 10}; al = [("x1", "x2", 10)]
+            for v, ok in (("foriegn", False), ("none,bridge", False), ("foreign, bridge", True), ("none", True)):
+                r, _ = self._hg(d, L, al, {}, 1, "--mergeVetoes", v)
+                self.assertEqual(r.returncode == 0, ok, (v, r.stderr))
+    def test_reloc_to_unpaired_sibling_keeps_its_chains(self):
+        # Found by fuzzing (seed 201621, shrunk): a pair is undone, its sibling (c1h2p0) stays unpaired at index 1, and a relocated part made
+        # "the pair of the unpaired" group was written to (m,1), wiping the sibling: a 13.7 Mb chain ended unassigned. It now goes to a new index.
+        L = {"c0h1p0": 18.8, "c0h1p1": 2.5, "c0h2p0": 4.3, "c0h2p1": 17.1, "c1h1p0": 20.9, "c1h1p1": 7.4, "c1h2p0": 13.7, "c1h2p1": 14.6}
+        al = [("c0h1p0", "c0h2p1", 7.7), ("c1h1p0", "c1h2p0", 5.3), ("c1h1p1", "c1h2p1", 6.2), ("c1h2p0", "c1h2p1", 0.4)]
+        with tempfile.TemporaryDirectory() as d:
+            r, grp = self._hg(d, L, al, {("c1h1p0", "c1h1p1"): 18}, 2, zero_alleles=False)
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("pair undone", r.stdout)
+            self.assertNotEqual(grp["c1h2p0"], "unassigned"); self.assertEqual(grp["c1h2p0"], grp["c1h2p1"]); self.assertEqual(grp["c1h1p0"], grp["c1h1p1"])
+    def test_split_sets_after_undone_pair(self):
+        # Found by fuzzing 0.3.33 (seed 9154, shrunk): a pair undone after the moves leaves a set's groups at (k,1) and a later group at
+        # (k,2), and split_sets read (k,0),(k,1) and stopped with a KeyError. 0.3.32 has the same fault.
+        L = {"c0h1p0": 1.8, "c0h1p1": 4.7, "c0h1p2": 4.5, "c0h1p3": 3.1, "c0h2p0": 1.7, "c0h2p1": 12.4, "c1h1p0": 2.0, "c1h1p1": 1.3, "c1h1p2": 8.9,
+             "c1h1p3": 4.8, "c1h2p0": 0.3, "c1h2p1": 16.8, "c2h1p0": 6.9, "c2h1p1": 3.4, "c2h1p2": 6.1, "c2h2p0": 6.6, "c2h2p1": 9.8}
+        hic = {("c0h1p0", "c0h1p3"): 23, ("c0h1p0", "c2h2p1"): 2, ("c0h1p1", "c0h2p0"): 30, ("c0h1p2", "c0h1p3"): 17, ("c0h1p3", "c0h2p0"): 22,
+               ("c0h1p3", "c1h1p2"): 1, ("c0h2p0", "c0h2p1"): 22, ("c0h2p0", "c1h1p3"): 5, ("c0h2p0", "c1h2p1"): 6, ("c0h2p0", "c2h1p0"): 5,
+               ("c0h2p0", "c2h2p0"): 4, ("c0h2p1", "c1h1p1"): 4, ("c0h2p1", "c1h1p2"): 0, ("c0h2p1", "c1h2p1"): 0, ("c0h2p1", "c2h1p2"): 2,
+               ("c0h2p1", "c2h2p1"): 5, ("c1h1p0", "c1h1p3"): 18, ("c1h1p1", "c1h1p3"): 22, ("c1h1p1", "c2h2p1"): 3, ("c1h2p1", "c2h1p2"): 6,
+               ("c1h2p1", "c2h2p0"): 5, ("c2h1p0", "c2h1p2"): 11, ("c2h1p1", "c2h1p2"): 21, ("c2h2p0", "c2h2p1"): 24}
+        al = [("c0h1p0", "c0h2p0", 1.3), ("c0h1p1", "c0h2p1", 2.5), ("c0h1p2", "c0h2p1", 3.3), ("c0h1p2", "c2h1p0", 0.6), ("c0h1p3", "c0h2p1", 2.6),
+              ("c1h1p0", "c2h1p0", 1.1), ("c1h1p1", "c1h2p1", 0.7), ("c1h1p3", "c1h2p1", 3.9), ("c2h1p0", "c2h2p0", 3.8)]
+        with tempfile.TemporaryDirectory() as d:
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk.update(hic)
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(round(v * 1e6))}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(round(n * 1e6))}\t{int(round(n * 1e6))}\t0.01\t3\n" for x, y, n in al))
+            r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("pair undone (after moves)", r.stdout); self.assertIn("# WARNING (D05): set split", r.stdout)
+    def test_allele_repair_extra_group_bridge_veto(self):
+        # The third group is two chains held together by Hi-C (z1a+z1b, 60): z1a is allelic to z2a only and z1b to z2b only. z2a and z2b
+        # have no conflict, but no single chain of the third group is allelic to both, so a phase switch inside it is as likely as one
+        # haplotype either side of a collapsed stretch (IrPhSD_3252 thinned to 25%). --mergeVetoes bridge vetoes the merge; none makes it.
+        L = {"x1": 10, "x2": 10, "y1": 10, "y2": 10, "z1a": 5, "z1b": 4, "z2a": 5, "z2b": 4}
+        al = [("x1", "x2", 10e6), ("y1", "y2", 10e6), ("z1a", "z2a", 5e6), ("z1b", "z2b", 4e6)]
+        with tempfile.TemporaryDirectory() as d:
+            lk = {(x, y): 10 for i, x in enumerate(L) for y in list(L)[i + 1:]}; lk[("z1a", "z1b")] = 60
+            for x, y, _ in al: lk[(x, y)] = 0
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{int(v * 1e6)}\t0\t0\t0\n" for c, v in L.items()))
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t1000\n" for c in L) + "".join(f"{x}\t{y}\t{n}\n" for (x, y), n in lk.items()))
+            open(f"{d}/al", "w").write("".join(f"{x}\t{y}\t{int(n)}\t{int(n)}\t0.01\t3\n" for x, y, n in al))
+            out = {}
+            for v in ("bridge,foreign", "none"):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/o", "--chroms", "3", "--ploidy", "2", "--hapFirst", "--flatGate", "0", "--mergeVetoes", v)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                out[v] = (r.stdout, {l.split()[0]: l.split()[2] for l in open(f"{d}/o.tsv") if l[0] != "#"})
+            log, grp = out["bridge,foreign"]
+            self.assertNotEqual(grp["z2a"], grp["z2b"]); self.assertIn("no chain of the third group is allelic to both", log)
+            self.assertRegex(log, r"has 3 groups for ploidy 2 .*one pair of its groups has no allele conflict, but the merge was not made")
+            log, grp = out["none"]
+            self.assertEqual(grp["z2a"], grp["z2b"]); self.assertIn("merged as one haplotype", log)
     def test_refine_chroms_alarm(self):
         # The 07 report names refine_chroms when hic_group.log has suspect groups and refinement did not run, and reports the run when it did
         sys.path.insert(0, R); from agentssembler import report

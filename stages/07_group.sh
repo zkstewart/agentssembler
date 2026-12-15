@@ -9,6 +9,9 @@ ARGS=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --seedLen "$AS_SEED_LEN" --min
 if [ "${AS_REFINE_CHROMS:-false}" = "true" ]; then
   if [ "$AS_HAP_FIRST" = "true" ]; then ARGS+=(--refineChroms); else echo "refine_chroms is set but hap_first is not: it applies to haplotype-first grouping only, so it is ignored" >&2; fi
 fi
+# settings.allele_repair (D05, D06): with hap_first at ploidy 2, parts of groups whose alleles lie in another set are moved where Hi-C
+# does not hold them, unpaired groups join the set their alleles name, and a set holding two chromosomes is split; final warnings either way
+[ "${AS_ALLELE_REPAIR:-true}" = "true" ] || ARGS+=(--noAlleleRepair)
 # depth keeps collapsed (2x) chains out of the hemizygous-like call; when collapsed it also sets shared chains' dosage
 [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ] && ARGS+=(--classDepth 11_ont_chains/chain_class.tsv --hap "$AS_HAP")
 if collapsed; then
