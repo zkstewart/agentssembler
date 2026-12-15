@@ -37,6 +37,12 @@ On 13 test builds the repair grouped 8 correctly (from 4 before) and every one o
 
 **A collapsed chromosome with no seed** (from 0.3.29). Haplotype-first grouping seeds only on haplotype-specific chains, so a chromosome that is nearly all shared has none, and the groups split another chromosome to reach the target (IrPhSD_4153: chromosome 7, 78% shared). The unitig graph still holds it together: grouping looks for chain-graph components with no seed and prints `# WARNING (component)` for each one whose Hi-C names no set, and the 07 report raises it. With `found_sets` (on by default for collapsed diploids) the component becomes a set of its own, on its largest allele pair. Check that set: its two groups hold only the pair until shared chains and ordering fill them, so read its shared chains in `groups.shared.tsv` (call `component`) and order it at D09. A component Hi-C places on a set (`# unseeded component ... Hi-C places it with ...`) is part of that chromosome, not a missing one. On a flat library (the `# flatness index` line under `flat_gate`) `refine_chroms` made IrPhSD_4153 worse (16 to 31 Mb in a wrong set): prefer `found_sets` and the balanced scores. Translocations show as components that join two sets; their shared chains are left for D14.
 
+**With `group_method: joint`** (`group_joint.py`), the number of sets is a result, and nothing is merged to reach the target except as a warned last resort. `hic_group.log` has none of the merge scores, suspect groups or repair lines above. Read instead:
+
+- **`# WARNING (D05)` and `(D06)` lines**, which the report raises: a set with one haplotype and no alleles (X, Y, or a missing homolog), too few or too many sets, a small set that joined nothing, a part held to its set by a weak score, and a chain whose allele is in another set.
+- **`# weakest seam of cK`**: the least score holding 1 Mb or more to the rest of each set. A wrong merge shows here first; correct sets on human Hi-C were held by 100 or more.
+- **`10_groups/groups.margins.tsv`**: for each chain, what it would lose in the next best set and on the other haplotype. Chains under 3 are unassigned, and `leans_to` says where they would go: place one by `edits/group_edits.tsv` when a graph link or the alleles agree.
+
 **Independent support to report:**
 
 - With `hap_first`, a cliff in merge scores right after the target (WatsonsChoice: 117.6 to 39.8 on the 0.3.10 rebuild, 114.8 to 38.9 on the first build). Groups pair clearly by allelic bp (7.4-30.7 Mb against at most 0.1 Mb for the next group).

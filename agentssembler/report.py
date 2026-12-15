@@ -547,9 +547,28 @@ def r_order(w, c, s):
         tie = [ g for g, _, mg in Q if mg in ("0.0", "-0.0") ]
         out.append(f"Order search (12_shared/by_chrom/*.log): {len(Q)} groups; escapes improved the first climb in {len(esc)}" + (f": {', '.join(esc)}" if esc else "")
                    + f". Groups whose best single block move ties the order (margin 0): {len(tie)}" + (f" ({', '.join(tie[:12])})" if tie else "") + ".")
-    o3, a3 = stage3_report(w)
+    o3, a3 = count_report(w) if os.path.exists(f"{w}/12_shared/order_flags.tsv") else stage3_report(w)
     ro, ra = run_orientation_alarms(w)
     return out + o3 + ro, al + a3 + ra
+def count_report(w):
+    """order_count.py (settings.order_method: count, D09): its flags, its uncertain junctions, and proposals from the homologs"""
+    F = list(rows(f"{w}/12_shared/order_flags.tsv")); J = [r for r in rows(f"{w}/12_shared/order_junctions.tsv") if r[1] == "current"]; P = list(rows(f"{w}/12_shared/order_proposals.tsv"))
+    acc = {r[2] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 5 and r[1] == "order"}; by = collections.defaultdict(list); al = []
+    for g, k, t in (r[:3] for r in F): by[k].append(f"{g}: {t}")
+    val = [float(r[5]) for r in J if r[5] not in (".", "inf")]
+    out = [f"Order by pair counts (order_method: count; 12_shared/order_count.log): {len(J)} junctions between runs, {sum(v < 5 for v in val)} with confidence under 5, {sum(5 <= v < 10 for v in val)} from 5 to 10. "
+           f"{len(F)} flags (12_shared/order_flags.tsv), {len(P)} proposals from the homologs (12_shared/order_proposals.tsv)."]
+    say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
+               hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
+               telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
+    for k, v in by.items():
+        if k in say: al.append(f"{say[k]} ({len(v)}): " + "; ".join(v[:8]) + (f"; {len(v) - 8} more in 12_shared/order_flags.tsv" if len(v) > 8 else "") + " (D09).")
+        else: out.append(f"- {k.replace('_', ' ')} ({len(v)}): " + "; ".join(v[:12]) + ("; ..." if len(v) > 12 else ""))
+    for r in P:
+        out.append(f"- Proposal {r[0]} ({'accepted in edits/order_edits.tsv' if r[0] in acc else 'not accepted'}): move runs {r[2]}; homolog-supported junctions {r[3]} -> {r[4]}; created {r[5].replace(';', '; ')}.")
+        if r[0] not in acc: al.append(f"The homologs support another order for {r[0]} that Hi-C cannot tell from the one found (12_shared/order_proposals.tsv). Accept it by copying its row from "
+                                      "12_shared/order_proposals.edits.tsv into edits/order_edits.tsv, then `reset 09_order --keepDecision`; or record at D09 why not. D09.")
+    return out, al
 def stage3_report(w):
     """stage 3 of hic_order.py (D09): proposals from the homologs where Hi-C is blind, and junctions a homolog contradicts"""
     out = []; al = []; st = f"{w}/12_shared/order_stage3.txt"

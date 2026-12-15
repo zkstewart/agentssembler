@@ -2121,4 +2121,124 @@ class T(unittest.TestCase):
             r = run("apply_group_edits.py", f"{d}/in", f"{d}/e.tsv", f"{d}/out"); self.assertEqual(r.returncode, 0, r.stderr)
             W = [l.rstrip("\n").split("\t") for l in open(f"{d}/out.with_moved.tsv") if l[0] != "#"]
             self.assertEqual(W, [["s", "shared", "x", "c0", "c1"]]); self.assertIn("WARNING: s shared with:x", r.stderr)
+class CountModel(unittest.TestCase):
+    """group_joint.py, order_count.py and compare_models.py (settings group_method: joint, order_method: count)"""
+    def genome(self, d, seed=1, chroms=3):
+        """chains cut from made-up chromosomes, two haplotypes each (the last chromosome has one), one shared chain; Hi-C pairs fall as 1/distance.
+        -> {chain: (chromosome, haplotype, start, end, strand)}"""
+        import numpy as np, gzip
+        rg = np.random.default_rng(seed); C = {}; n = 0
+        for k in range(chroms):
+            for h in (0, 1):
+                if k == chroms - 1 and h: continue
+                p = 0
+                while p < 30e6:
+                    e = min(p + int(rg.uniform(3e6, 7e6)), 30_000_000); e = 30_000_000 if 30e6 - e < 1e6 else e
+                    if k == 0 and h == 0 and p == 0: C["s0"] = (k, 2, 0, 4_000_000, "+"); p = 4_000_000; continue
+                    if k == 0 and h == 1 and p == 0: p = 4_000_000; continue
+                    C[f"c{n}"] = (k, h, p, e, "+-"[int(rg.integers(2))]); n += 1; p = e
+        S = {(k, h): sorted((v[2], c) for c, v in C.items() if v[0] == k and v[1] in (h, 2)) for k in range(chroms) for h in ((0, 1) if k < chroms - 1 else (0,))}
+        def at(k, h, x):
+            st = np.array([a for a, _ in S[(k, h)]]); return [S[(k, h)][i][1] for i in np.searchsorted(st, x, side="right") - 1]
+        P = []
+        def put(k, h, x, k2, h2, y):
+            for c, u, e, v in zip(at(k, h, x), x, at(k2, h2, y), y):
+                f = lambda c, u: int(u - C[c][2] + 1 if C[c][4] == "+" else C[c][3] - u); P.append((c, f(c, u), e, f(e, v)))
+        for k, h in S:
+            x = rg.uniform(0, 30e6, 25000); y = x + 10 ** rg.uniform(4, 7.47, 25000) * rg.choice([-1, 1], 25000); q = (y > 0) & (y < 30e6); put(k, h, x[q], k, h, y[q])
+        K = list(S)
+        for a in K:
+            for b in K:
+                if a <= b: m = 900 if a[0] == b[0] and a != b else 300; put(*a, rg.uniform(0, 30e6, m), *b, rg.uniform(0, 30e6, m))
+        with gzip.open(f"{d}/pairs.tsv.gz", "wt") as o: o.writelines("\t".join(map(str, r)) + "\n" for r in P)
+        T = {}; L = {}
+        for a, _, b, _ in P:
+            T[a] = T.get(a, 0) + 1; T[b] = T.get(b, 0) + 1
+            if a != b: e = tuple(sorted((a, b))); L[e] = L.get(e, 0) + 1
+        w = lambda f, t: self.write(f"{d}/{f}", t)
+        w("links.tsv", "".join(f"{c}\t.\t{n}\n" for c, n in T.items()) + "".join(f"{a}\t{b}\t{n}\n" for (a, b), n in L.items())); w("fai", "".join(f"{c}\t{v[3] - v[2]}\n" for c, v in C.items())); w("shared", "s0\n")
+        al = "#\n"
+        for a, v in C.items():
+            for b, u in C.items():
+                ov = min(v[3], u[3]) - max(v[2], u[2])
+                if v[0] == u[0] and v[1] == 0 and u[1] == 1 and ov > 2e5: al += f"{a}\t{b}\t{int(ov * .8)}\t{int(ov * .8)}\t0.01\t3\n"
+        w("alleles", al); return C
+    def write(self, f, t):
+        with open(f, "w") as o: o.write(t)
+    def rows(self, f):
+        with open(f) as fh: return [l.rstrip("\n").split("\t") for l in fh if l[0] != "#"]
+    def py(self, *a):
+        o = subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True); self.assertEqual(o.returncode, 0, o.stderr); return o.stdout + o.stderr
+
+    def test_group_joint(self):
+        """sets and haplotypes of a small genome, its shared chain on both haplotypes, and the chromosome with one haplotype called so"""
+        with tempfile.TemporaryDirectory() as d:
+            C = self.genome(d); log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 3, "--ploidy", 2, "--shared", f"{d}/shared")
+            G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; ch = dict(self.rows(f"{d}/g.chroms.tsv")); self.assertEqual(G.pop("s0"), "shared")
+            self.assertEqual(len(ch), 5); by = {}
+            for c, g in G.items(): by.setdefault(g, set()).add(C[c][:2])
+            self.assertTrue(all(len(v) == 1 for v in by.values()), by); self.assertEqual(len({next(iter(v)) for v in by.values()}), 5)
+            for g, v in by.items(): self.assertEqual({next(iter(by[x]))[0] for x in by if ch[x] == ch[g]}, {next(iter(v))[0]})
+            sh = self.rows(f"{d}/g.shared.tsv")[0]; self.assertEqual({next(iter(by[g])) for g in sh[4].split(",")}, {(0, 0), (0, 1)}); self.assertEqual(sh[2], ch[sh[4].split(",")[0]])
+            self.assertEqual(len([l for l in log.splitlines() if l.startswith("# WARNING (D05)") and "one haplotype with no homolog" in l]), 1, log)
+            log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 2, "--shared", f"{d}/shared"); self.assertIn("3 chromosome sets for 4 chromosomes", log)
+
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_order_count(self):
+        """the true order from Hi-C alone; a false link kept and flagged, since links outrank Hi-C; a telomere faces out; --scoreOrders"""
+        F = {"+": "-", "-": "+"}
+        with tempfile.TemporaryDirectory() as d:
+            C = self.genome(d, 3); g1 = sorted((v[2], c, v[4]) for c, v in C.items() if v[0] == 1 and v[1] == 0); self.write(f"{d}/groups", "#\n" + "".join(f"{c}\t{v[3] - v[2]}\t{'g01' if any(c == x[1] for x in g1) else 'unassigned'}\n" for c, v in C.items()))
+            true = [c + o for _, c, o in g1]; back = [x[:-1] + F[x[-1]] for x in reversed(true)]; n = len(true); self.assertGreater(n, 4)
+            def order(links="#\n", tel="#\n"):
+                self.write(f"{d}/l", links); self.write(f"{d}/t", tel); self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/pairs.tsv.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, "--junctionsOut", f"{d}/j", "--flagsOut", f"{d}/f")
+                return [r[2] + r[3] for r in self.rows(f"{d}/o") if r[1] != "."]
+            self.assertIn(order(), (true, back)); J = self.rows(f"{d}/j"); self.assertEqual(len(J), n - 1); self.assertGreater(min(float(r[5]) for r in J), 3)
+            x, y = true[0], true[-1]; o = order(links=f"#\n{x}\t{y[:-1]}{F[y[-1]]}\tdirect\n"); self.assertTrue(any({a, b} == {x, y} or {a, b} == {x[:-1] + F[x[-1]], y[:-1] + F[y[-1]]} for a, b in zip(o, o[1:])), o)
+            self.assertIn("link_against_hic", {r[1] for r in self.rows(f"{d}/f")})
+            m = true[2]; t = "T-" if m[-1] == "+" else "-T"; o = order(tel=f"#\n{m[:-1]}\t1\t.\t.\t{t}\n"); self.assertIn(m if o[0][:-1] == m[:-1] else m[:-1] + F[m[-1]], (o[0], o[-1])); self.assertIn("telomere_against_hic", {r[1] for r in self.rows(f"{d}/f")})
+            self.write(f"{d}/q", "".join(f"{k}\tg01\t{','.join(v)}\n" for k, v in (("t", true), ("b", back), ("w", true[1:] + true[:1])))); self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/pairs.tsv.gz", f"{d}/fai", f"{d}/sc", "--kernelDir", d, "--scoreOrders", f"{d}/q")
+            sc = {r[0]: float(r[3]) for r in self.rows(f"{d}/sc")}; self.assertAlmostEqual(sc["t"], sc["b"], delta=0.2); self.assertGreater(sc["t"], sc["w"] + 10)
+
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_order_search(self):
+        """the C search against whole sums: every move it can make, the climb's end, and the search on lumps (Wide) against the plain one"""
+        import ctypes, numpy as np
+        sys.path.insert(0, f"{R}/scripts"); import order_count as oc, itertools
+        with tempfile.TemporaryDirectory() as d:
+            lib = oc.library(d); rg = np.random.default_rng(5); kn = 12 * 18; sep = np.concatenate([2.0 ** (16 + o) * (1 + np.arange(18) / 16) - 65536 for o in range(12)])
+            def made(n, noise):
+                ln = rg.integers(200000, 3000000, n); S = 2 * n; T = np.zeros((S * (S - 1) // 2, kn), np.float32); p = np.r_[0, np.cumsum(ln + 20000)]
+                for q in range(S):
+                    for r in range(q):
+                        u, v = r // 2, q // 2
+                        if u != v: true = (r % 2 == 1 and q % 2 == 0); s0 = p[v] - p[u] - ln[u]; T[q * (q - 1) // 2 + r] = (1.0 if true else 0.4) * 40 / (1 + sep / 1e6 + s0 / 3e6) - 6 + rg.normal(0, noise)
+                return oc.Search(lib, T, kn, ln, 20000, np.zeros(S))
+            S = made(5, 8.0); o = (oc.I_(rg.permutation(5)), oc.I_(rg.integers(0, 2, 5))); v, t, _, done = S.climb(o, 100); self.assertTrue(done); self.assertAlmostEqual(v, S.total(t), places=2)
+            for ty in range(5):                                                                # no move of any kind beats the order the climb ended at
+                for i, j, k in itertools.combinations(range(6), 3): self.assertLess(S.total(S.apply(t, (ty, i, j, k))), v + 0.02)
+            jl = S.losses(t)[0]; best = min(v - S.total(S.apply(t, (ty, i, j, k))) for ty in range(1, 5) for i, j, k in itertools.combinations(range(6), 3) if 2 in (i, j, k)); self.assertLessEqual(jl[2], best + 0.02)
+            S = made(36, 1.0); W = oc.Wide(S); W.WIN, W.LUMPS = 14, 12; o = (oc.I_(np.arange(36)), oc.I_(np.zeros(36)))
+            P = W.packed(o, [0, 5, 6, 20, 36]); a = P.total((oc.I_([0, 1, 2, 3]), oc.I_([0, 0, 0, 0]))); b = P.total((oc.I_([2, 0, 1, 3]), oc.I_([1, 0, 0, 0]))); S.bonus(S.tb)
+            o2 = W.unpack(o, [0, 5, 6, 20, 36], (oc.I_([2, 0, 1, 3]), oc.I_([1, 0, 0, 0]))); self.assertAlmostEqual(b - a, S.total(o2) - S.total(o), delta=1e-2 * abs(b - a) + 0.5)
+            start = (oc.I_(np.r_[np.arange(20, 30), np.arange(0, 20), np.arange(30, 36)]), oc.I_(np.zeros(36))); f = S.climb(start, 200); w = W.climb(start, 200); self.assertAlmostEqual(f[0], w[0], delta=0.05); self.assertEqual(oc.canon(f[1]), oc.canon(w[1]))
+
+    def test_choose_links(self):
+        """competing links at one end: the hand-made one, then more links, then more Hi-C"""
+        sys.path.insert(0, f"{R}/scripts"); import order_count as oc
+        e = lambda a, b: tuple(sorted(((a[:-1], a[-1]), (b[:-1], b[-1])))); hic = {e("a+", "b-"): 1.0, e("a+", "c-"): 9.0}; jn = lambda x, y: hic.get(tuple(sorted((x, y))), 0.0)
+        ch, out = oc.choose_links({k: False for k in hic}, jn); self.assertEqual(set(ch), {e("a+", "c-")}); self.assertEqual(set(out), {e("a+", "b-")})
+        ch, _ = oc.choose_links({e("a+", "b-"): True, e("a+", "c-"): False}, jn); self.assertEqual(set(ch), {e("a+", "b-")})
+
+    def test_method_settings(self):
+        """a method that does not exist stops the run; the stages name both scripts; compare_models.py will not write inside WORK"""
+        sys.path.insert(0, R); from agentssembler import cli
+        self.assertEqual((cli.DEFAULTS["group_method"], cli.DEFAULTS["order_method"]), ("cluster", "search"))
+        for k, v in cli.METHODS.items(): self.assertIn(cli.DEFAULTS[k], v)
+        with open(f"{R}/stages/07_group.sh") as f: self.assertIn("group_joint.py", f.read())
+        with open(f"{R}/stages/09_order.sh") as f: self.assertIn("order_count.py", f.read())
+        with tempfile.TemporaryDirectory() as d:
+            o = subprocess.run([sys.executable, f"{R}/scripts/review/compare_models.py", d, f"{d}/out"], capture_output=True, text=True); self.assertNotEqual(o.returncode, 0); self.assertIn("outside WORK", o.stderr)
+
+
 if __name__ == "__main__": unittest.main(verbosity=1)
