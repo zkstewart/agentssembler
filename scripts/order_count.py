@@ -5,16 +5,18 @@
 Order and orient the chains of every haplotype group: the replacement for hic_order.py (settings.order_method: count). All groups in one
 process, so the pairs are read once.
 
-1. Links first. A chain end with one link partner is joined to it for good. Where an end has several, the choice is the set of links that
-   honours the most (hand-made ones before others), and between equal sets the one with the most Hi-C across its junctions. Chains joined
-   this way form rigid runs. Hi-C never breaks a link; a link Hi-C speaks against is flagged.
+1. Links first. A chain end with one link partner is joined to it for good: Hi-C never breaks such a link, and one it speaks against is flagged.
+   Where links compete for an end, at least one is false. Each set of them that can stand together is tried, and the one whose best order of the
+   whole group scores highest is used (hand-made links before others; each link honoured counts as --tie). The Hi-C across the one junction is
+   not enough to choose by: a short chain between two long ones fits both. Chains joined by links form rigid runs.
 2. Hi-C orders and turns the runs. The score of an order is the log-likelihood of the pair counts (hic_model.py): for each pair seen, the
    log of the rate expected at the distance the order gives it, minus the number of pairs the order expects in all. The second term is what
    hic_order.py lacks. Without it, an order is never charged for contacts it predicts and Hi-C does not show, so pushing a chain that Hi-C
    sees badly out of the way always looks good.
 3. A telomeric end faces out, as far as a scaffold's two ends allow; if Hi-C disagrees it is flagged.
 4. Every junction between runs gets a confidence: the score lost by the best other arrangement that breaks it, divided by phi (hic_model.py).
-   An arrangement here is any move of a block of runs, either way round, and any one or two turns in place.
+   An arrangement here is any move of a block of runs, either way round, any one or two turns in place, and any other choice of competing
+   links: a junction is no surer than the links it rests on.
 5. --alleleBlocks: among the arrangements Hi-C cannot tell from the best one (confidence under --tie), the one the homologs' joined runs
    support best is proposed, never applied (D09).
 
@@ -175,13 +177,12 @@ def canon(o):
     f = tuple(zip(o[0].tolist(), o[1].tolist())); return min(f, tuple((u, 1 - t) for u, t in reversed(f)))
 
 
-def choose_links(edges, junction):
-    """edges: {(end, end): hand}. One partner per end: every link that nothing competes with, and in each tangle of competing links the set with the
-    most hand links, then the most links, then the most Hi-C (junction(end, end), a log-likelihood). Returns (chosen, left out)."""
+def tangles(edges):
+    """(links that nothing competes with, [the links of each tangle, where every one shares a chain end with another])"""
     by = collections.defaultdict(list)
     for e in edges:
         for x in set(e): by[x].append(e)
-    seen = set(); keep = []; out = []
+    seen = set(); one = []; many = []
     for e0 in sorted(edges):
         if e0 in seen: continue
         comp = []; st = [e0]; seen.add(e0)
@@ -190,24 +191,44 @@ def choose_links(edges, junction):
             for x in e:
                 for f in by[x]:
                     if f not in seen: seen.add(f); st.append(f)
-        if len(comp) == 1: keep += comp; continue
-        comp.sort(); val = {e: (int(edges[e]), 1, junction(*e)) for e in comp}
-        if len(comp) <= 16:
-            best = [None, ()]
-            def rec(k, used, chosen, v):
-                if k == len(comp):
-                    if best[0] is None or v > best[0]: best[:] = [v, tuple(chosen)]
-                    return
-                e = comp[k]
-                if not (e[0] in used or e[1] in used): rec(k + 1, used | set(e), chosen + [e], tuple(x + y for x, y in zip(v, val[e])))
-                rec(k + 1, used, chosen, v)
-            rec(0, frozenset(), [], (0, 0, 0.0)); pick = set(best[1])
-        else:
-            pick = set(); used = set()
-            for e in sorted(comp, key=lambda e: (-val[e][0], -val[e][2], e)):
-                if not used & set(e): pick.add(e); used |= set(e)
-        keep += [e for e in comp if e in pick]; out += [e for e in comp if e not in pick]
-    return keep, out
+        if len(comp) == 1: one += comp
+        else: many.append(sorted(comp))
+    return one, many
+
+
+def choices(comp, val, most=16):
+    """The sets of links of a tangle that can stand together and leave no room for another of its links, best by val {link: tuple} first. Above
+    `most` links only the greedy set."""
+    if len(comp) > most:
+        pick = []; used = set()
+        for e in sorted(comp, key=lambda e: (tuple(-v for v in val[e]), e)):
+            if not used & set(e): pick.append(e); used |= set(e)
+        return [tuple(sorted(pick))]
+    out = []
+    def rec(k, used, chosen):
+        if k == len(comp):
+            if all(used & set(e) for e in comp): out.append(tuple(chosen))
+            return
+        e = comp[k]
+        if not used & set(e): rec(k + 1, used | set(e), chosen + [e])
+        rec(k + 1, used, chosen)
+    rec(0, frozenset(), []); return sorted(out, key=lambda c: (tuple(-sum(val[e][q] for e in c) for q in range(3)), c))
+
+
+def swapped(comp, now, e, val):
+    """the set `now` of a large tangle with link e put in, what it competes with taken out, and what then fits added"""
+    pick = [f for f in now if not set(f) & set(e)] + [e]; used = {x for f in pick for x in f}
+    for f in sorted(comp, key=lambda f: (tuple(-v for v in val[f]), f)):
+        if not used & set(f): pick.append(f); used |= set(f)
+    return tuple(sorted(pick))
+
+
+def choose_links(edges, junction):
+    """edges: {(end, end): hand}. One partner per end: every link that nothing competes with, and a first choice in each tangle of competing links:
+    the set with the most hand links, then the most links, then the most Hi-C (junction(end, end), a log-likelihood). Returns (chosen, left out)."""
+    one, many = tangles(edges); keep = list(one)
+    for comp in many: keep += choices(comp, {e: (int(edges[e]), 1, junction(*e)) for e in comp})[0]
+    k = set(keep); return keep, [e for c in many for e in c if e not in k]
 
 
 def make_runs(chains, links, weakest):
@@ -229,6 +250,92 @@ def make_runs(chains, links, weakest):
         if c in done: continue
         ring, _ = walk(c, "+"); E = [((a, oa), (b, FL[ob])) for (a, oa), (b, ob) in zip(ring, ring[1:] + ring[:1])]; w = weakest(E); cut.append(E[w]); runs.append(ring[w + 1:] + ring[:w + 1])
     return runs, cut
+
+
+class Relink:
+    """Competing links, chosen by the whole order each choice allows. The units here are the runs of the links nothing competes with, so one table
+    serves every choice: a choice is a way to lump units. A set of links is worth the total of the best order found with it, plus `bonus` for each
+    link it honours. A set with fewer hand-made links is never taken.
+
+    A climb costs about n^4 and packing a table n^2, so each choice is tried on FEW lumps, cut at the runs it changes and at the weakest junctions, and
+    on MORE where that comes close. In a large group the tangles are taken in batches, each on one packed table of MID lumps or so."""
+    FEW = 30; MORE = 60; MID = 90; FULL = 110
+    def __init__(self, S, units, many, val, bonus, climbs):
+        self.S, self.units, self.val, self.bonus, self.climbs = S, units, val, bonus, climbs; self.loc = {c: (u, q, o) for u, r in enumerate(units) for q, (c, o) in enumerate(r)}; self.end = {}; self.tries = 0
+        for u, r in enumerate(units): self.end[(r[0][0], FL[r[0][1]])] = (u, "-"); self.end[r[-1]] = (u, "+")
+        self.many = [c for c in ([e for e in c if e[0] in self.end and e[1] in self.end] for c in many) if len(c) > 1]; self.sets = []; self.known = {}; self.alts = []
+        for c in self.many:
+            A = choices(c, val) if len(c) <= 16 else None; k = dict.fromkeys(A[:4]) if A else {}
+            if A:
+                for e in c: k.update(dict.fromkeys([t for t in A if e in t][:2]))              # every link in two sets at least, where it can be
+            self.sets.append(list(k) if A else None)
+    def units_of(self, v):
+        """an order of oriented chains as (units, turned)"""
+        u = [(self.loc[c][0], int(self.loc[c][2] != o)) for c, o in v]; w = [x for q, x in enumerate(u) if not q or x != u[q - 1]]; return I_([x for x, _ in w]), I_([t for _, t in w])
+    def chains(self, o): return [(c, q if not t else FL[q]) for u, t in zip(*(x.tolist() for x in o)) for c, q in (self.units[u] if not t else reversed(self.units[u]))]
+    def lined_up(self, S, end, o, M):
+        """the runs that the links M make of the units, in the order o as nearly as may be: (order, [where each run starts], links that a ring cost)"""
+        n = len(o[0]); at = np.empty(n, int); at[o[0]] = np.arange(n); turn = np.empty(n, int); turn[o[0]] = o[1]; back = {tuple(sorted((end[e[0]], end[e[1]]))): self.val[e] for e in M}; ln = S.keep[1]; R = []
+        v = lambda t: back[tuple(sorted(t))]; runs, cut = make_runs(o[0].tolist(), [(end[e[0]], end[e[1]]) for e in M], lambda E: min(range(len(E)), key=lambda q: (v(E[q])[0], v(E[q])[2])))
+        for r in runs:
+            a, d = max(r, key=lambda x: (ln[x[0]], -x[0])); R.append((at[a], [(u, FL[q]) for u, q in reversed(r)] if (d == "-") != bool(turn[a]) else r))
+        R = [r for _, r in sorted(R, key=lambda t: t[0])]; return (I_([u for r in R for u, _ in r]), I_([q == "-" for r in R for _, q in r])), np.r_[0, np.cumsum([len(r) for r in R])].tolist(), len(cut)
+    def near(self, o, cuts, hot, most, wide=2):
+        """`most` of the cuts, if so many: those by the units `hot`, and then the weakest junctions"""
+        if len(cuts) - 1 <= most: return cuts
+        m = len(cuts) - 1; run = np.searchsorted(cuts, np.flatnonzero(np.isin(o[0], list(hot))), side="right") - 1; k = {q for x in run.tolist() for q in range(x + 1 - wide, x + wide + 1) if 0 < q < m}; r = np.zeros(len(o[0]) + 1)
+        self.lib.oc_rough(len(o[0]), P_(o[0]), P_(o[1]), 6, P_(r))
+        for q in (1 + np.argsort(r[cuts[1:-1]], kind="stable")).tolist():
+            if len(k) >= most - 1: break
+            k.add(q)
+        return [cuts[q] for q in sorted(k | {0, m})]
+    @property
+    def lib(self): return self.S.lib
+    def best(self, S, end, o, M, touched, floor=None):
+        """(worth, order) of the best order found with the links M, from order o. At `floor` or above it is worth a closer look"""
+        o, cuts, lost = self.lined_up(S, end, o, M); W = Wide(S); extra = self.bonus * (len(M) - lost); hot = {end[x][0] for e in touched for x in e}; self.tries += 1
+        def climb(cuts): m = len(cuts) - 1; P = W.packed(o, cuts); _, q, _, _ = P.climb((I_(np.arange(m)), I_(np.zeros(m))), self.climbs); S.bonus(S.tb); w = W.unpack(o, cuts, q); return S.total(w) + extra, w
+        few = self.near(o, cuts, hot, self.FEW); w = climb(few)
+        if len(cuts) - 1 <= self.FEW or (floor is not None and w[0] < floor): return w
+        return max(w, climb(self.near(o, cuts, hot, self.MORE)), key=lambda t: t[0])
+    def round(self, S, end, o, M, batch, whole):
+        """tries every other set of the batch's tangles; whole(o): the order in the group's units. Returns (links, order, whether any was taken)"""
+        hand = lambda A: sum(self.val[e][0] for e in A); far = 40 * self.bonus; won = False; cur, o = self.best(S, end, o, M, M)
+        for x in batch:
+            c, A = self.many[x], self.sets[x]; now = tuple(e for e in c if e in M)
+            for t in A if A is not None else [swapped(c, now, e, self.val) for e in c if e not in M]:
+                k = (now, t)
+                if set(t) == set(now): continue
+                if self.known.get(k, (0,))[0] <= far:                                          # what lost more is not tried again while its tangle stays as it is
+                    N = (M - set(now)) | set(t); w, q = self.best(S, end, o, N, set(t) ^ set(now), cur - 6 * self.bonus); h = hand(t) - hand(now)
+                    if h >= 0 and (h > 0 or w > cur + 1e-2 + 1e-9 * abs(cur)): M, o, cur, now, won = N, q, w, tuple(sorted(t)), True; continue
+                    self.known[k] = (cur - w, whole(q))
+        return M, o, won
+    def improve(self, v, M):
+        """(changed, links, order) after trying every other set of each tangle in the order v, with links M. self.alts: what each one loses"""
+        S = self.S; S.bonus(S.tb); M = {e for c in self.many for e in c} & set(M); o = self.units_of(v); changed = False; far = 40 * self.bonus
+        for _ in range(4):
+            won = False; todo = [x for x, c in enumerate(self.many) if self.open(c, self.sets[x], M, far)]
+            if len(o[0]) <= self.FULL:
+                if todo: M, o, won = self.round(S, self.end, o, M, todo, lambda q: q)
+            while todo and len(o[0]) > self.FULL:
+                o, cuts, _ = self.lined_up(S, self.end, o, M); at = {u: p for p, u in enumerate(o[0].tolist())}; run = lambda x: {int(np.searchsorted(cuts, at[self.end[y][0]], side="right")) for e in self.many[x] for y in e}
+                batch = [todo.pop(0)]; hot = run(batch[0])
+                while todo and len(hot | run(todo[0])) <= self.MID // 5: hot |= run(todo[0]); batch.append(todo.pop(0))
+                E = {e for x in batch for e in self.many[x]}; inner = [max(at[self.end[e[0]][0]], at[self.end[e[1]][0]]) for e in M & E if abs(at[self.end[e[0]][0]] - at[self.end[e[1]][0]]) == 1]
+                cuts = sorted(set(self.near(o, cuts, {self.end[y][0] for e in E for y in e}, self.MID)) | set(inner)); W = Wide(S); P = W.packed(o, cuts); m = len(cuts) - 1; end = {}; e2 = {w: y for y, w in self.end.items()}
+                for q in range(m):
+                    for p, sd in ((cuts[q], "-"), (cuts[q + 1] - 1, "+")):
+                        y = e2.get((int(o[0][p]), sd if not o[1][p] else FL[sd]))
+                        if y: end[y] = (q, sd)
+                was = o; whole = lambda q, was=was, cuts=cuts: W.unpack(was, cuts, q); part = M & E; got, q, w = self.round(P, end, (I_(np.arange(m)), I_(np.zeros(m))), part, batch, whole)
+                M = (M - part) | got; o = whole(q); won |= w; S.bonus(S.tb)
+            changed |= won
+            if not won: break
+        self.alts = [(loss, set(t), set(now), sum(self.val[e][0] for e in t) < sum(self.val[e][0] for e in now), q) for (now, t), (loss, q) in self.known.items() if set(now) <= M]; return changed, M, self.chains(o)
+    def open(self, c, A, M, far):
+        """whether a tangle has a set of links still worth trying"""
+        now = tuple(e for e in c if e in M); return any(set(t) != set(now) and self.known.get((now, t), (0,))[0] <= far for t in (A if A is not None else [swapped(c, now, e, self.val) for e in c if e not in M]))
 
 
 def main():
@@ -335,30 +442,61 @@ def main():
             return J[e][2]
         chosen, out = choose_links(mine, jn); linked = {x[0] for e in chosen for x in e}
         use = cs if len(cs) == 1 else [c for c in cs if c in linked or c in tel or (L[c] >= a.minLen and cnt[ix[c]] >= a.minPairs)]; us = set(use); rest = [c for c in cs if c not in us]
-        runs, cut = make_runs(use, chosen, lambda E: min(range(len(E)), key=lambda q: (bool(mine.get(tuple(sorted(E[q])))), jn(*E[q]))))
+        single, many = tangles(mine); free = set(single); many = [c for c in ([e for e in c if e[0][0] in us and e[1][0] in us] for c in many) if len(c) > 1]
+        weak = lambda E: min(range(len(E)), key=lambda q: (bool(mine.get(tuple(sorted(E[q])))), tuple(sorted(E[q])) in free, jn(*E[q])))
+        def facing_out(runs):
+            """(bonus of each run's two ends, flags)"""
+            tb = np.zeros(2 * len(runs)); fl = []
+            for u, r in enumerate(runs):
+                for q, (c, o) in enumerate(r):
+                    t = tel.get(c, "--"); t = t if o == "+" else t[::-1]
+                    if t[0] == "T":
+                        if q == 0: tb[2 * u] = BIG
+                        else: fl.append(("telomere_inside", f"{c}{o} has a telomere at a linked end, inside a run: the link or the telomere call is wrong"))
+                    if t[1] == "T":
+                        if q == len(r) - 1: tb[2 * u + 1] = BIG
+                        elif t[0] != "T" or q: fl.append(("telomere_inside", f"{c}{o} has a telomere at a linked end, inside a run: the link or the telomere call is wrong"))
+            return tb, fl
+        Q = None; begin = None; scans = back = tried = switched = 0; lead = []; rg = np.random.default_rng(7)
+        kicked = False
+        for again in range(8):
+            runs, cut = make_runs(use, chosen, weak); S, mass = build(g, runs); n = len(runs); tb, inside = facing_out(runs); S.bonus(tb)
+            if begin is None:
+                order = (I_([]), I_([]))
+                for u in sorted(range(n), key=lambda u: (-mass[u], u)): order = S.insert(order, u)
+            else:
+                at = {c: (u, o) for u, r in enumerate(runs) for c, o in r}; w = [(at[c][0], int(at[c][1] != o)) for c, o in begin]; w = [x for q, x in enumerate(w) if not q or x[0] != w[q - 1][0]]; order = (I_([u for u, _ in w]), I_([t for _, t in w]))
+                if len(w) != n: sys.exit(f"order_count: {g}: the runs do not fit the order they came from: a bug, please report it")
+            H = Wide(S) if n > Wide.FULL else S; cap = 60 + 4 * n; cur, order, k, ok = H.climb(order, cap); scans += k; back = tried = 0; last = len(lead)
+            kicks = 0 if n < 3 else max(3, int(a.kicks * min(1.0, (60 / n) ** 2)))
+            while tried < kicks and (kicked or not many):
+                u, o = order[0].copy(), order[1].copy()
+                for _ in range(2 if n > 4 else 1):                                             # swap two neighbouring blocks and turn each at random
+                    x, y, z = np.sort(rg.choice(n + 1, 3, replace=False)); u2, o2 = S.apply((u, o), (int(rg.integers(1, 5)), x, y, z)); u, o = u2, o2
+                v, t, sc, k2 = H.climb((u, o), cap); tried += 1; scans += sc
+                if v > cur + 1e-2 + 1e-9 * abs(cur): lead.append(v - cur); cur, order, ok = v, t, k2; back = 0
+                elif canon(t) == canon(order): back += 1
+            if not many or (kicked and len(lead) == last and Q): break
+            if Q is None:
+                units, _ = make_runs(use, single, weak); F, _ = build(g, units); F.bonus(facing_out(units)[0]); Q = Relink(F, units, many, {e: (int(mine[e]), 1, jn(*e)) for c in many for e in c}, a.tie * M.phi, cap)
+            new, pick, begin = Q.improve([(c, o if not t else FL[o]) for u, t in zip(*(x.tolist() for x in order)) for c, o in (runs[u] if not t else reversed(runs[u]))], chosen); S.bonus(tb)
+            if new: chosen = single + sorted(pick); switched += 1
+            elif kicked: break
+            kicked = not new or again > 4
+        k = set(chosen); out = [e for e in sorted(mine) if e not in k]; flags += inside
         for e in cut: flags.append(("ring", f"links close a ring; opened at {e[0][0]}{e[0][1]} {e[1][0]}{e[1][1]}, where Hi-C supports it least"))
-        S, mass = build(g, runs); n = len(runs); tb = np.zeros(2 * n)
-        for u, r in enumerate(runs):
-            for q, (c, o) in enumerate(r):
-                t = tel.get(c, "--"); t = t if o == "+" else t[::-1]
-                if t[0] == "T":
-                    if q == 0: tb[2 * u] = BIG
-                    else: flags.append(("telomere_inside", f"{c}{o} has a telomere at a linked end, inside a run: the link or the telomere call is wrong"))
-                if t[1] == "T":
-                    if q == len(r) - 1: tb[2 * u + 1] = BIG
-                    elif t[0] != "T" or q: flags.append(("telomere_inside", f"{c}{o} has a telomere at a linked end, inside a run: the link or the telomere call is wrong"))
-        S.bonus(tb); order = (I_([]), I_([]))
-        for u in sorted(range(n), key=lambda u: (-mass[u], u)): order = S.insert(order, u)
-        H = Wide(S) if n > Wide.FULL else S; cap = 60 + 4 * n; cur, order, scans, ok = H.climb(order, cap); start = cur; back = tried = 0; rg = np.random.default_rng(7); lead = []
-        kicks = 0 if n < 3 else max(3, int(a.kicks * min(1.0, (60 / n) ** 2)))
-        while tried < kicks:
-            u, o = order[0].copy(), order[1].copy()
-            for _ in range(2 if n > 4 else 1):                                                 # swap two neighbouring blocks and turn each at random
-                x, y, z = np.sort(rg.choice(n + 1, 3, replace=False)); u2, o2 = S.apply((u, o), (int(rg.integers(1, 5)), x, y, z)); u, o = u2, o2
-            v, t, sc, k2 = H.climb((u, o), cap); tried += 1; scans += sc
-            if v > cur + 1e-2 + 1e-9 * abs(cur): lead.append(v - cur); cur, order, ok = v, t, k2; back = 0
-            elif canon(t) == canon(order): back += 1
         thr = a.tie * M.phi; jl, _, ul, _ = H.losses(order); S.bonus(np.zeros(2 * n)); hj, _, hu, ties = H.losses(order, thr, 100000); S.bonus(tb)
+        left = {}
+        if Q:                                                                                  # a junction is no surer than the choice of links it rests on
+            v = [(c, o if not t else FL[o]) for u, t in zip(*(x.tolist() for x in order)) for c, o in (runs[u] if not t else reversed(runs[u]))]; pos = np.cumsum([0] + [len(runs[u]) for u in order[0].tolist()])
+            for loss, t, now, less, q in Q.alts:
+                w = Q.chains(q); has = {frozenset((x, (y[0], FL[y[1]]))) for x, y in zip(w, w[1:])}
+                for e in t - now:
+                    if e not in left or (less, loss) < left[e][:2]: left[e] = (less, loss, now - t)
+                if not less:
+                    for m in range(1, n):
+                        x, y = v[pos[m] - 1], v[pos[m]]
+                        if loss < jl[m] and frozenset((x, (y[0], FL[y[1]]))) not in has: jl[m] = max(loss, 0.0)
         if not ok: flags.append(("not_converged", f"the climb stopped after {cap} scans without reaching an order no move improves"))
         if tried >= 4 and back * 4 < tried: flags.append(("hard_search", f"only {back} of {tried} climbs from disturbed orders came back to the best one: other orders score nearly as well, or are hard to leave"))
         facing = lambda q: int(tb[2 * q[0][0] + q[1][0]] > 0) + int(tb[2 * q[0][-1] + 1 - q[1][-1]] > 0)
@@ -368,8 +506,8 @@ def main():
         if n > 1 and (tb > 0).any():
             b = int(np.argmin(hj[1:n])) + 1
             if hj[b] < -10 * M.phi: flags.append(("telomere_against_hic", f"Hi-C alone prefers another order by {-hj[b] / M.phi:.0f}: the telomeric ends facing out hold this one"))
-        return dict(order=[(int(u), int(o)) for u, o in zip(*order)], runs=runs, rest=rest, jl=jl / M.phi, hu=hu / M.phi, ul=ul / M.phi, cnt={c: int(cnt[ix[c]]) for c in cs}, flags=flags, chosen=chosen, out=out, ties=[(x / M.phi, m) for x, m in ties],
-                    hand={e for e, h in mine.items() if h}, stat=f"{len(use)} chains in {n} runs ({len(chosen)} links used, {len(out)} competing ones left out), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; {time.time() - t1:.1f} s")
+        return dict(order=[(int(u), int(o)) for u, o in zip(*order)], runs=runs, rest=rest, jl=jl / M.phi, hu=hu / M.phi, ul=ul / M.phi, cnt={c: int(cnt[ix[c]]) for c in cs}, flags=flags, chosen=chosen, out=out, ties=[(x / M.phi, m) for x, m in ties], left={e: (x, y / M.phi, z) for e, (x, y, z) in left.items()},
+                    hand={e for e, h in mine.items() if h}, stat=f"{len(use)} chains in {n} runs ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; {time.time() - t1:.1f} s")
     todo = sorted(gs, key=lambda g: -len(gr[g])); res = {}
     if a.threads > 1 and len(todo) > 1:
         global _solve; _solve = solve
@@ -552,7 +690,11 @@ def write(a, gs, res, flat, junc, hom, prop, L, M, gr):
             for g in gs:
                 R = res[g]; arr = R["order"]
                 for k, t in R["flags"]: o.write(f"{g}\t{k}\t{t}\n")
-                for e in R["out"]: o.write(f"{g}\tlink_left_out\t{sgn(e[0])} {sgn(e[1])}: a competing link at one of these ends was used{' (this one is hand-made)' if e in R['hand'] else ''}\n")
+                for e in R["out"]:                                                             # only the ones worth a look: a close call, a hand-made link, and one Hi-C wants
+                    less, loss, now = R["left"].get(e, (False, math.inf, ())); hand = " (this one is hand-made)" if e in R["hand"] else ""
+                    if loss >= 2 * a.tie and not hand: continue
+                    over = " and ".join(f"{sgn(x[0])} {sgn(x[1])}" for x in sorted(now)) or "another link"; tail_ = "not tried" if math.isinf(loss) else f"Hi-C prefers this one by {-loss:.1f}, but a hand-made link would be lost" if less and loss < 0 else f"this one loses only {loss:.1f}" if loss < 2 * a.tie else f"this one loses {loss:.0f}"
+                    o.write(f"{g}\tlink_left_out\t{sgn(e[0])} {sgn(e[1])}{hand}: it competes with {over}, which the order uses; {tail_}\n")
                 for q in range(1, len(arr)):
                     if R["jl"][q] < a.tie:
                         x, y = flat(g, [arr[q - 1]])[-1], flat(g, [arr[q]])[0]; j = junc(g, x, y); o.write(f"{g}\tuncertain\t{sgn(x)}|{sgn(y)}: the best other arrangement loses only {R['jl'][q]:.1f}; {j['seen']:.0f} pairs of {j['exp']:.0f} expected across it\n")

@@ -20,13 +20,14 @@ Shared chains take part from the start: where a chromosome is mostly collapsed t
 raises the score, and no further, so the number of sets is a result. Then single chains move, sets are cut in two where that raises the
 score, sets merge again, and haplotypes are phased from many starts. Only while there are more sets than --chroms, two sets also join when
 all the Hi-C between them, taken together, is clearly above the background (--poolZ); a join on less than that is a warning. Nothing is
-joined or cut to get up to --chroms.
+joined or cut to get up to --chroms. With fewer sets than that, the rates are fitted again from higher starting floors: where chains are whole
+chromosomes, few pairs share one, and the first fit can mistake the strongest pairs of different chromosomes for contact within one.
 
 A set with almost no alleles (under --hemiAllelic of its bp) is given one haplotype: without alleles nothing contrasts the two, and Hi-C would
 split it by distance. That is X or Z in a heterogametic sample, a chromosome with no homolog, or a wrong set: a D05 warning either way.
 
 Each chain's margin is the score it loses in its best other set, and on the other haplotype. Under --minMargin it is unassigned, with the
-set or haplotype it leans to in OUT.margins.tsv. Those rows, and the warnings, are what the agent has to decide.
+set or haplotype it leans to in OUT.margins.tsv. So is a chain that is an allele of a longer chain on its own haplotype (--ownAllele). Those rows, and the warnings, are what the agent has to decide.
 
 Chains under --coreLen, satellite chains (--repeat) and the ones with least Hi-C when there are over --maxCore are placed at the end against the
 finished sets: they follow the grouping and cannot change it.
@@ -56,6 +57,15 @@ class NB:
         for k in range(0, len(n), 16384):
             x = n[k:k + 16384].astype(np.float32)[None]; y = m[k:k + 16384].astype(np.float32)[None]; w = x * lq - (x + a) * np.log((a + y * q) / (a + y)); top = w.max(0); out[k:k + 16384] = top + np.log(np.exp(w - top).mean(0))
         return out
+
+
+def empty_level(e, empty, far):
+    """The background where most pairs of chains have so few Hi-C pairs that the middle one says nothing: the level at which as many pairs of
+    chains would have none as do. e: expected counts at level 1; empty: which have none; far: the share of them on different chromosomes."""
+    lo, hi = 1e-4, 10.0
+    for _ in range(50):
+        m = math.sqrt(lo * hi); lo, hi = (m, hi) if far * np.exp(-e * m).sum() > empty.sum() else (lo, m)
+    return math.sqrt(lo * hi)
 
 
 def robust(hc, hh, hs, stray=1e-3, missed=0.03):
@@ -205,7 +215,7 @@ def main():
     p.add_argument("--minAllele", type=int, default=20000, help="bp under which an alignment between two chains says nothing")
     p.add_argument("--alleleOdds", type=float, default=12.0, help="log-odds that two chains aligned over 40%% or more of the shorter are alleles; in proportion below that")
     p.add_argument("--linkOdds", type=float, default=3.5, help="log-odds that a graph or read link joins chains of one haplotype (3.5: 3%% of links are false)")
-    p.add_argument("--poolZ", type=float, default=5.0, help="standard errors over background at which two sets join by their pooled Hi-C"); p.add_argument("--minMargin", type=float, default=3.0); p.add_argument("--coreLen", type=int, default=100000); p.add_argument("--maxCore", type=int, default=3000); p.add_argument("--hemiAllelic", type=float, default=0.1)
+    p.add_argument("--poolZ", type=float, default=5.0, help="standard errors over background at which two sets join by their pooled Hi-C"); p.add_argument("--minMargin", type=float, default=3.0); p.add_argument("--coreLen", type=int, default=100000); p.add_argument("--maxCore", type=int, default=3000); p.add_argument("--hemiAllelic", type=float, default=0.1); p.add_argument("--ownAllele", type=float, default=0.4, help="share of a chain aligned as an allele to longer chains of its own haplotype at which it is left out")
     a = p.parse_args(); t0 = time.time()
     if a.ploidy not in (1, 2): p.error("ploidy 1 and 2 only; use hic_group.py (settings.group_method: cluster)")
     L = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai) if l.strip()}; names = sorted(L, key=lambda c: (-L[c], c)); ix = {c: i for i, c in enumerate(names)}; N = len(names); ln = np.array([L[c] for c in names], dtype=float)
@@ -246,30 +256,47 @@ def main():
     if C < 2: sys.exit("group_joint: fewer than two chains with enough Hi-C")
     pos = np.full(N, -1); pos[core] = np.arange(C); b = balanced(T); n = np.zeros((C, C)); k = (pos[li] >= 0) & (pos[lj] >= 0); n[pos[li[k]], pos[lj[k]]] = lv[k]; n += n.T
     E = np.outer(b[core], b[core]); iu = np.triu_indices(C, 1); e, r = E[iu], n[iu] / np.maximum(E[iu], 1e-12); least = min(20.0, np.quantile(e, 0.9)); k = e >= least; e, r = e[k], r[k]
-    q = max(0.05, 0.5 * (1 - 1.0 / a.chroms)); th = max(float(np.quantile(r, q)), 1e-3); k = r <= th; phi = float(np.clip(np.mean((r[k] / th - 1) ** 2 - 1 / (e[k] * th)), 1e-3, 1.0)); b *= math.sqrt(th); E *= th; nb = NB(phi); top = r / th
+    q = max(0.05, 0.5 * (1 - 1.0 / a.chroms)); th = float(np.quantile(r, q)); sparse = th * float(np.median(e)) < 3
+    if sparse: th = empty_level(e, r == 0, 1 - 1.0 / a.chroms)
+    k = r <= th; phi = 0.01 if sparse else float(np.clip(np.mean((r[k] / th - 1) ** 2 - 1 / (e[k] * th)), 1e-3, 1.0)); b *= math.sqrt(th); E *= th; nb = NB(phi); top = r / th
     print(f"# {N} chains, {ln.sum() / 1e6:.1f} Mb; {C} in the core, {ln[core].sum() / 1e6:.1f} Mb ({int(shared[core].sum())} shared, {ln[core][shared[core]].sum() / 1e6:.1f} Mb); {len(al)} allele pairs (median divergence {md:.4f}), {len(links)} links")
-    print(f"# Hi-C background: {th:.3f} of balanced expectation, spread beyond counting {math.sqrt(phi):.3f} (as a fraction); the top 5% of chain pairs at {np.quantile(top, 0.95):.2f} x background")
-    sh = shared[core]; mix = sh[:, None] | sh[None]; A = np.zeros((C, C)); G = np.zeros((C, C))
+    print(f"# Hi-C background: {th:.3f} of balanced expectation{' (from the pairs of chains with no Hi-C: few have enough to show it)' if sparse else ''}, spread beyond counting {math.sqrt(phi):.3f} (as a fraction); the top 5% of chain pairs at {np.quantile(top, 0.95):.2f} x background")
+    sh = shared[core]; mix = sh[:, None] | sh[None]; A = np.zeros((C, C)); AB = np.zeros((C, C)); G = np.zeros((C, C))
     def allele(f, de): return a.alleleOdds * min(1.0, f / 0.4) * (1.0 if de <= lo else lo / de)
     for i, j, bp, f, de in al:
-        if pos[i] >= 0 and pos[j] >= 0: A[pos[i], pos[j]] = A[pos[j], pos[i]] = max(A[pos[i], pos[j]], allele(f, de))
+        if pos[i] >= 0 and pos[j] >= 0: AB[pos[i], pos[j]] = AB[pos[j], pos[i]] = max(AB[pos[i], pos[j]], bp); A[pos[i], pos[j]] = A[pos[j], pos[i]] = max(A[pos[i], pos[j]], allele(f, de))
     for i, j in links:
         if pos[i] >= 0 and pos[j] >= 0: G[pos[i], pos[j]] = G[pos[j], pos[i]] = a.linkOdds
-    hide = A > 0; np.fill_diagonal(E, 0); t98 = float(np.quantile(top, 0.98)); grid = lambda t: np.geomspace(1.05, max(t, 1.3), 8); E0 = E.copy(); fc = np.ones(C); spread = 0.0; rates = [grid(t98), grid(max(1.1, t98 ** 0.5)), grid(t98 ** 0.8)]; rng = np.random.default_rng(1); up = np.triu(~hide, 1); half = np.flatnonzero(up)
+    hide = A > 0; np.fill_diagonal(E, 0); t98 = float(np.quantile(top, 0.98)); E0 = E.copy(); up = np.triu(~hide, 1); half = np.flatnonzero(up)
     def full(v): Q = np.zeros(C * C, np.float32); Q[half] = v; Q = Q.reshape(C, C); return Q + Q.T
-    for rnd in range(8):
-        x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates)))
-        S = np.where(mix, hs + G - A, hc - A + G).astype(np.float32); D = np.where(mix, hs + G - A, hh + A - G).astype(np.float32); np.fill_diagonal(S, 0); np.fill_diagonal(D, 0)
-        g = Grouping(S, D, sh, ln[core], a.ploidy, rng); g.agglomerate(); g.settle(); pooled = g.join_pooled(np.where(hide, 0, n), np.where(hide, 0, E), phi, a.poolZ, a.chroms); g.rephase()
-        one = np.triu(g.c[:, None] == g.c[None], 1) & (E >= min(10.0, least)) & ~hide; y = g.h[:, None] == g.h[None]; old = rates; rates = []
-        for o, m in zip(old, (one & y & ~mix, one & ~y & ~mix, one & mix)): rates.append(np.maximum(np.quantile(n[m] / E[m], np.linspace(0.05, 0.95, 10)), 1.0) if m.sum() >= 20 else o)
-        # the background again, level and spread, from chains now in different sets: the first guess took the lower half of all pairs, and what
-        # lies above it (noise has two sides) must not read as contact within a chromosome
-        apart = (g.c[:, None] != g.c[None]) & ~hide; np.fill_diagonal(apart, False); shift = 1.0; far = np.triu(apart, 1) & (E >= min(10.0, least))
-        if far.sum() >= 200:
-            f, pat = background(n, E0, apart, rng); E1 = E0 * np.outer(f, f) * np.exp(pat); v = n[far] / E1[far]; v = np.minimum(v, np.quantile(v, 0.99)); w = E1[far]; phi = float(np.clip(np.mean((v - 1) ** 2 - 1 / w), 1e-3, 1.0))
-            shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; E = E1; fc = f; nb = NB(phi); spread = float(np.std(pat[far])); rates = [np.maximum(q / shift, 1.0) for q in rates]
-        if abs(shift - 1) < 0.005 and max(abs(np.log(x).mean() - np.log(z).mean()) for x, z in zip(old, rates)) < 0.01: break
+    first = (E, nb, phi)
+    def fit(low):
+        """the grouping and its parameters, refitted in turn. low: contact within a chromosome is never taken to be under this, x background"""
+        E, nb, phi = first; fc = np.ones(C); spread = 0.0; rng = np.random.default_rng(1); grid = lambda t: np.geomspace(max(1.05, low), max(t, 1.3 * max(low, 1.0)), 8); rates = [grid(t98), grid(max(1.1, t98 ** 0.5)), grid(t98 ** 0.8)]
+        for rnd in range(8):
+            x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates)))
+            S = np.where(mix, hs + G - A, hc - A + G).astype(np.float32); D = np.where(mix, hs + G - A, hh + A - G).astype(np.float32); np.fill_diagonal(S, 0); np.fill_diagonal(D, 0)
+            g = Grouping(S, D, sh, ln[core], a.ploidy, rng); g.agglomerate(); g.settle(); pooled = g.join_pooled(np.where(hide, 0, n), np.where(hide, 0, E), phi, a.poolZ, a.chroms); g.rephase()
+            one = np.triu(g.c[:, None] == g.c[None], 1) & (E >= min(10.0, least)) & ~hide; y = g.h[:, None] == g.h[None]; old = rates; rates = []
+            for o, m in zip(old, (one & y & ~mix, one & ~y & ~mix, one & mix)): rates.append(np.maximum(np.quantile(n[m] / E[m], np.linspace(0.05, 0.95, 10)), 1.0) if m.sum() >= 20 else o)
+            # the background again, level and spread, from chains now in different sets: the first guess took the lower half of all pairs, and what
+            # lies above it (noise has two sides) must not read as contact within a chromosome
+            apart = (g.c[:, None] != g.c[None]) & ~hide; np.fill_diagonal(apart, False); shift = 1.0; far = np.triu(apart, 1) & (E >= min(10.0, least))
+            if far.sum() >= 200:
+                f, pat = background(n, E0, apart, rng); E1 = E0 * np.outer(f, f) * np.exp(pat); v = n[far] / E1[far]; v = np.minimum(v, np.quantile(v, 0.99)); w = E1[far]; phi = float(np.clip(np.mean((v - 1) ** 2 - 1 / w), 1e-3, 1.0))
+                shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; E = E1; fc = f; nb = NB(phi); spread = float(np.std(pat[far])); rates = [np.maximum(q / shift, max(low, 1.0)) for q in rates]
+            if abs(shift - 1) < 0.005 and max(abs(np.log(x).mean() - np.log(z).mean()) for x, z in zip(old, rates)) < 0.01: break
+        return g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd
+    # Where chains are whole chromosomes or arms, few pairs of them lie on one chromosome, and the first guess of contact within one is diluted by
+    # the strongest pairs of different ones. Merging those then confirms it. So with too few sets the fit is repeated with a floor under that
+    # contact, well clear of the spread between chromosomes, and taken where two floors in turn agree on more sets
+    def substantial(g): z = np.bincount(g.c, ln[core]); return int((z >= 0.2 * np.median(np.sort(z)[::-1][:a.chroms])).sum())
+    best = fit(0.0); was = substantial(best[0])
+    if was < a.chroms:
+        steps = [(v, fit(v)) for v in (1 + k * math.sqrt(first[2]) for k in (2, 3, 4, 6))]; sets = [substantial(f[0]) for _, f in steps]; ok = [x for x in range(3) if sets[x] == sets[x + 1] and was < sets[x] <= a.chroms]
+        print(f"# {was} sets for {a.chroms} chromosomes, so fitted again with contact within a chromosome held over " + ", ".join(f"{v:.2f} ({m} sets)" for (v, _), m in zip(steps, sets)) + " x background")
+        if ok: x = max(ok, key=lambda x: (sets[x], -x)); best = steps[x][1]; print(f"# the fit over {steps[x][0]:.2f} x background is used")
+    g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd = best
     print(f"# {rnd + 1} rounds; contact over background, background spread {math.sqrt(phi):.3f}, pattern between chromosomes {spread:.3f}; median within a haplotype {np.median(rates[0]):.2f}, between homologs {np.median(rates[1]):.2f}, of shared chains {np.median(rates[2]):.2f}; score {g.total():.0f}")
     forced = g.join_pooled(np.where(hide, 0, n), np.where(hide, 0, E), phi, 0.8 * a.poolZ, a.chroms)
     if forced: g.rephase()
@@ -282,8 +309,8 @@ def main():
         if size[k] < 0.2 * ref: continue
         big.append(k); u = m[~sh[m]]
         if a.ploidy < 2 or not len(u): continue
-        share = lc[u][(A[np.ix_(u, m)] > 0).any(1)].sum() / lc[u].sum()
-        if lc[u].sum() >= 0.5 * lc[m].sum() and share < a.hemiAllelic: g.h[m] = 0; hemi[k] = share
+        share = np.minimum(AB[np.ix_(u, m)].sum(1), lc[u]).sum() / lc[u].sum()               # by aligned bp: one small allele on X does not give it two haplotypes
+        if lc[u].sum() >= 0.5 * lc[m].sum() and share < a.hemiAllelic: g.h[m] = 0; hemi[k] = share; k2 = np.ix_(m, m); g.S[k2] = np.where(A[k2] > 0, 0, g.S[k2]); g.D[k2] = np.where(A[k2] > 0, 0, g.D[k2])   # and its few alleles hold nobody apart
     Z = g.table(); x = np.arange(C); cur = Z[x, g.c, g.h]; alt = Z.max(2); alt[x, g.c] = -np.inf; cm = cur - alt.max(1); hm = cur - Z[x, g.c, 1 - g.h] if a.ploidy > 1 else np.full(C, np.inf); hm[sh] = np.inf; hm[np.isin(g.c, list(hemi))] = np.inf
     # ---- the other chains, against the finished sets
     isbig = np.isin(g.c, big); setof = {}; row = {}
@@ -304,7 +331,7 @@ def main():
             v = np.zeros(C)
             for w, t in ni[u]: v[w] = t
             m = np.maximum(b[u] * np.median(fc) * b[core] * fc, 1e-9); AA = np.zeros(C); GG = np.zeros(C)
-            for w, t in ax[u].items(): AA[w] = t
+            for w, t in ax[u].items(): AA[w] = 0 if int(g.c[w]) in hemi else t
             for w in gx[u]: GG[w] = a.linkOdds
             hc, hh, hs = (np.where(AA > 0, 0, t) for t in robust(*(nb.logodds(v, m, q) for q in rates))); mx = sh | shared[u]; s = np.where(mx, hs + GG - AA, hc - AA + GG) @ Hs; d = np.where(mx, hs + GG - AA, hh + AA - GG) @ Hs
             z = np.stack([s[0::2] + d[1::2], s[1::2] + d[0::2]], 1)
@@ -315,7 +342,14 @@ def main():
             k, y = (int(t) for t in np.unravel_index(int(z.argmax()), z.shape)); o = np.delete(z.max(1), k); best = float(z[k, y]); margin = best - max(float(o.max()) if len(o) else -np.inf, 0.0)
             hmar = np.inf if shared[u] or k in hemi or a.ploidy < 2 else best - float(z[k, 1 - y]); setof[u] = (k, y); row[u] = (k, y, margin, hmar)
     # ---- write
-    assigned = {u: s for u, s in setof.items() if s is not None and row[u][2] >= a.minMargin and row[u][3] >= a.minMargin}; gb = collections.Counter(); has = collections.defaultdict(set)
+    assigned = {u: s for u, s in setof.items() if s is not None and row[u][2] >= a.minMargin and row[u][3] >= a.minMargin}
+    # a chain that aligns as an allele to longer chains of its own haplotype would put the same sequence there twice: it is left out, and named
+    own = collections.Counter(); twice = {}
+    for i, j, bp, f, de in al:
+        if i in assigned and j in assigned and assigned[i] == assigned[j] and not shared[i] and not shared[j] and assigned[i][0] not in hemi and de <= lo: own[max(i, j)] += bp   # chains are numbered by length
+    for u, bp in own.items():
+        if bp >= a.ownAllele * ln[u]: twice[u] = bp; del assigned[u]
+    gb = collections.Counter(); has = collections.defaultdict(set)
     for u, (k, y) in assigned.items():
         if not shared[u]: gb[(k, y)] += ln[u]; has[k].add(y)
     for k in {s[0] for u, s in assigned.items() if shared[u]}:                                  # shared chains are on both haplotypes, so both exist, if only as copies
@@ -347,7 +381,7 @@ def main():
         o.write("#chain\tlength\tgroup\tleans_to\tset_margin\thaplotype_margin\tplaced\n"); f1 = lambda v: "." if not math.isfinite(v) else f"{v:.1f}"
         for u in range(N):
             if u not in row: o.write(f"{names[u]}\t{int(ln[u])}\tunassigned\t.\t.\t.\tno Hi-C\n"); continue
-            k, y, s, t = row[u]; lean = cid.get(k, "small_set") + ("" if shared[u] else f":{gid.get((k, y), '.')}"); o.write(f"{names[u]}\t{int(ln[u])}\t{('shared' if shared[u] else gid[(k, y)]) if u in assigned else 'unassigned'}\t{lean}\t{f1(s)}\t{f1(t)}\t{'core' if pos[u] >= 0 else 'after'}\n")
+            k, y, s, t = row[u]; lean = cid.get(k, "small_set") + ("" if shared[u] else f":{gid.get((k, y), '.')}"); o.write(f"{names[u]}\t{int(ln[u])}\t{('shared' if shared[u] else gid[(k, y)]) if u in assigned else 'unassigned'}\t{lean}\t{f1(s)}\t{f1(t)}\t{'own_allele' if u in twice else 'core' if pos[u] >= 0 else 'after'}\n")
     # ---- what the agent has to look at
     for x_, y_, q, z, w in forced: warn("D05", f"two sets of {x_:.1f} and {y_:.1f} Mb were joined ({cid.get(int(g.c[w]), 'a small set')}) because there were more sets than chromosomes: their Hi-C is {q:.2f} x background, only {z:.1f} standard errors above it")
     for t in order: print(f"# {gid[t]} {cid[t[0]]}: {gb[t] / 1e6:.1f} Mb, {sum(1 for u, s in assigned.items() if s == t and not shared[u])} chains")
@@ -372,7 +406,8 @@ def main():
             if cs[x_ - 1] >= 1e6 and cs[-1] - cs[x_ - 1] >= 1e6: v = P[:x_, x_:].sum(); best = (v, x_) if best is None or v < best[0] else best
         if best:
             part = o[:best[1]] if cs[best[1] - 1] <= cs[-1] / 2 else o[best[1]:]; per = best[0]; mb = lc[m][part].sum() / 1e6; print(f"# weakest seam of {cid[k]}: {mb:.1f} Mb held by {per:.0f}")
-            if per < 10 * a.minMargin: warn("D05", f"{cid[k]}: a part of {mb:.1f} Mb is held to the rest by a score of only {per:.0f}: it may be another chromosome's ({nm(m[part])})")
+            if per < (4 if len(ck) >= a.chroms else 10) * a.minMargin: warn("D05", f"{cid[k]}: a part of {mb:.1f} Mb is held to the rest by a score of only {per:.0f}: it may be another chromosome's ({nm(m[part])})")
+    if twice: warn("D06", f"{len(twice)} chains, {sum(ln[u] for u in twice) / 1e6:.1f} Mb, align as alleles to longer chains of the haplotype they were placed on and are left unassigned (own_allele in {a.out}.margins.tsv): a duplication, alleles on both haplotypes, or a longer chain on the wrong one: " + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in sorted(twice)[:8]))
     # alleles in another set
     hit = collections.Counter()
     for i, j, bp, f, de in al:

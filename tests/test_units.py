@@ -2183,6 +2183,64 @@ class CountModel(unittest.TestCase):
             self.assertEqual(len([l for l in log.splitlines() if l.startswith("# WARNING (D05)") and "one haplotype with no homolog" in l]), 1, log)
             log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 2, "--shared", f"{d}/shared"); self.assertIn("3 chromosome sets for 4 chromosomes", log)
 
+    def model(self, d, spans, depth, seed=1, trans=0.002, uneven=0.0, extra=""):
+        """a grouping case by expected counts: spans [(chromosome, haplotype, start, end)] in Mb. Contact on one haplotype falls as 1/distance, a
+        tenth of it shows on the homolog, and `trans` per Mb^2 everywhere, which varies by e^`uneven` between pairs of chains. extra: more lines for the allele table. -> chains"""
+        import numpy as np
+        rg = np.random.default_rng(seed); N = len(spans); C = [f"c{i:03d}" for i in range(N)]; T = [0] * N; L = []
+        F = lambda x: x * np.log(x) - x if x > 0 else 0.0
+        for i, (k, h, s, e) in enumerate(spans):
+            for j in range(i):
+                k2, h2, s2, e2 = spans[j]; m = trans * (e - s) * (e2 - s2) * float(np.exp(rg.normal(0, uneven)))
+                if k == k2: a, b, c, g = (s, e, s2, e2) if s <= s2 else (s2, e2, s, e); m += (1.0 if h == h2 else 0.1) * (F(max(g - a, 0.1)) - F(max(g - b, 0.1)) - F(max(c - a, 0.1)) + F(max(c - b, 0.1)) if c >= b else 3.0 * (min(b, g) - c))
+                n = int(rg.poisson(max(m, 0) * depth))
+                if n: L.append(f"{C[j]}\t{C[i]}\t{n}\n"); T[i] += n; T[j] += n
+        al = [f"{C[j]}\t{C[i]}\t{int(o * 8e5)}\t{int(o * 8e5)}\t0.01\n" for i, (k, h, s, e) in enumerate(spans) for j, (k2, h2, s2, e2) in enumerate(spans[:i]) for o in [min(e, e2) - max(s, s2)] if k == k2 and h != h2 and o > 0.1]
+        self.write(f"{d}/links.tsv", "".join(f"{c}\t.\t{n}\n" for c, n in zip(C, T)) + "".join(L)); self.write(f"{d}/fai", "".join(f"{c}\t{int((v[3] - v[2]) * 1e6)}\n" for c, v in zip(C, spans))); self.write(f"{d}/alleles", "#\n" + "".join(al) + extra); return C
+    def grouped(self, d, spans, C, chroms):
+        """runs group_joint.py; checks that no set or group mixes chromosomes or haplotypes -> (groups by chain, sets, log)"""
+        log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", chroms, "--ploidy", 2); G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; ch = dict(self.rows(f"{d}/g.chroms.tsv")); sets = {}; of = {}
+        for c, v in zip(C, spans):
+            if G[c] in ch: sets.setdefault(ch[G[c]], set()).add(v[0]); of.setdefault(G[c], set()).add(v[:2])
+        self.assertTrue(all(len(v) == 1 for v in sets.values()), (sets, log)); self.assertTrue(all(len(v) == 1 for v in of.values()), (of, log)); return G, sets, log
+
+    def test_group_joint_sparse(self):
+        """a fragmented assembly where most pairs of chains have no Hi-C: the background is read from how many, not taken to be nothing"""
+        spans = [(k, h, 2.0 * x, 2.0 * x + 2) for k in range(5) for h in (0, 1) for x in range(20)]
+        with tempfile.TemporaryDirectory() as d:
+            C = self.model(d, spans, 25, trans=0.004); G, sets, log = self.grouped(d, spans, C, 5); self.assertIn("from the pairs of chains with no Hi-C", log); self.assertEqual(len(sets), 5, log); self.assertLess(sum(g == "unassigned" for g in G.values()), 20)
+
+    def test_group_joint_whole_chromosomes(self):
+        """chains that are whole chromosomes or arms; X keeps its one haplotype though a small chain is its allele"""
+        import numpy as np
+        rg = np.random.default_rng(3); spans = []
+        for k in range(16):
+            n = float(rg.uniform(50, 150))
+            for h in ((0, 1) if k < 15 else (0,)): c = float(rg.uniform(0.3, 0.7)) * n; spans += [(k, h, 0.0, c), (k, h, c, n)] if rg.random() < 0.6 or k == 15 else [(k, h, 0.0, n)]
+        x = [i for i, v in enumerate(spans) if v[0] == 15]; spans += [(15, 0, 5.0, 5.2)]; n = len(spans)
+        with tempfile.TemporaryDirectory() as d:
+            C = self.model(d, spans, 40, trans=0.02, uneven=0.3, extra=f"c{x[0]:03d}\tc{n - 1:03d}\t60000\t60000\t0.01\n"); G, sets, log = self.grouped(d, spans, C, 16); self.assertEqual(len(sets), 16, log)
+            self.assertEqual(len({G[C[i]] for i in x}), 1, log); self.assertNotIn(G[C[x[0]]], ("unassigned", "shared"), log); self.assertIn("one haplotype with no homolog", log)
+
+    def test_group_joint_own_allele(self):
+        """a chain that Hi-C holds to a haplotype where a longer chain is its allele is left out and named, its allele on the other
+        haplotype notwithstanding; nothing else is"""
+        spans = [(k, h, 10.0 * x, 10.0 * x + 10) for k in range(4) for h in (0, 1) for x in range(5)] + [(0, 0, 20.0, 23.0)]; n = len(spans)
+        with tempfile.TemporaryDirectory() as d:
+            C = self.model(d, spans, 100, extra=f"c002\tc{n - 1:03d}\t2700000\t2700000\t0.01\n")
+            G, sets, log = self.grouped(d, spans, C, 4); self.assertEqual(len(sets), 4, log); self.assertEqual([c for c in C if G[c] == "unassigned"], [C[-1]], log); self.assertIn("own_allele", log)
+            self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}[C[-1]], "own_allele")
+
+
+    def test_evaladopt(self):
+        """a chromosome left out is not a chromosome recovered, and swapped haplotypes are counted"""
+        with tempfile.TemporaryDirectory() as d:
+            for x in ("12_broken", "10_groups"): os.makedirs(f"{d}/{x}")
+            C = [(f"{k}{h}{i}", f"g{k}{h}", f"c{k}") for k in range(3) for h in "ab" for i in range(2)]; w = self.write; w(f"{d}/12_broken/chains.fasta.fai", "".join(f"{c}\t1000000\n" for c, _, _ in C)); w(f"{d}/10_groups/final.chroms.tsv", "".join(sorted({f"{g}\t{k}\n" for _, g, k in C})))
+            w(f"{d}/10_groups/final.tsv", "".join(f"{c}\t1000000\t{g}\n" for c, g, _ in C)); w(f"{d}/10_groups/final.shared.tsv", "#\n"); w(f"{d}/r.chroms.tsv", "g0a\tc7\ng0b\tc7\ng1a\tc8\ng1b\tc8\n")
+            w(f"{d}/r.tsv", "".join(f"{c}\t1000000\t{'unassigned' if k == 'c2' else 'g1b' if c == '1a0' else g}\n" for c, g, k in C)); o = self.py(f"{R}/scripts/review/evaladopt.py", d, f"{d}/r")
+            for t in ("recovered 2/3", "left out 4.0 Mb", "other haplotype 1.0 Mb", "c2:0.00"): self.assertIn(t, o)
+
     @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
     def test_order_count(self):
         """the true order from Hi-C alone; a false link kept and flagged, since links outrank Hi-C; a telomere faces out; --scoreOrders"""
@@ -2229,6 +2287,19 @@ class CountModel(unittest.TestCase):
         e = lambda a, b: tuple(sorted(((a[:-1], a[-1]), (b[:-1], b[-1])))); hic = {e("a+", "b-"): 1.0, e("a+", "c-"): 9.0}; jn = lambda x, y: hic.get(tuple(sorted((x, y))), 0.0)
         ch, out = oc.choose_links({k: False for k in hic}, jn); self.assertEqual(set(ch), {e("a+", "c-")}); self.assertEqual(set(out), {e("a+", "b-")})
         ch, _ = oc.choose_links({e("a+", "b-"): True, e("a+", "c-"): False}, jn); self.assertEqual(set(ch), {e("a+", "b-")})
+
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_competing_links(self):
+        """a link that skips a chain has more Hi-C across it than the true one, and is still not used; the junctions are then all true"""
+        import numpy as np, gzip
+        F = {"+": "-", "-": "+"}; rg = np.random.default_rng(2); cut = [0, 6e6, 6.3e6, 12e6, 17e6, 21e6, 24e6]; n = len(cut) - 1; S = "+-++-+"
+        with tempfile.TemporaryDirectory() as d:
+            x = rg.uniform(0, 24e6, 60000); y = x + 10 ** rg.uniform(3.5, 7.3, 60000); k = y < 24e6; x, y = x[k], y[k]; a, b = (np.searchsorted(cut, v, side="right") - 1 for v in (x, y)); k = ((a != 1) | (rg.random(len(x)) < 0.3)) & ((b != 1) | (rg.random(len(x)) < 0.3))
+            f = lambda c, u: int(u - cut[c] + 1 if S[c] == "+" else cut[c + 1] - u)
+            with gzip.open(f"{d}/p.gz", "wt") as o: o.writelines(f"c{i}\t{f(i, u)}\tc{j}\t{f(j, v)}\n" for i, u, j, v in zip(a[k], x[k], b[k], y[k]))
+            self.write(f"{d}/groups", "#\n" + "".join(f"c{i}\t.\tg01\n" for i in range(n))); self.write(f"{d}/fai", "".join(f"c{i}\t{int(cut[i + 1] - cut[i])}\n" for i in range(n))); e = lambda i, j: f"c{i}{S[i]}\tc{j}{F[S[j]]}\tdirect\n"
+            self.write(f"{d}/l", "#\n" + e(0, 1) + e(0, 2)); self.write(f"{d}/t", "#\n"); log = self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, "--junctionsOut", f"{d}/j", "--flagsOut", f"{d}/f")
+            o = [r[2] + r[3] for r in self.rows(f"{d}/o") if r[1] != "."]; true = [f"c{i}{S[i]}" for i in range(n)]; self.assertIn(o, (true, [v[:-1] + F[v[-1]] for v in reversed(true)]), log); self.assertIn("changed 1 times", log)
 
     def test_method_settings(self):
         """a method that does not exist stops the run; the stages name both scripts; compare_models.py will not write inside WORK"""

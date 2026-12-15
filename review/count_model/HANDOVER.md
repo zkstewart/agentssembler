@@ -1,27 +1,66 @@
 # Replacements for hic_order.py and hic_group.py: hand-over
 
-Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15 by Claude (Fable 5.2) for whoever runs the real builds. No data from any of your genomes was used: everything below is from simulations and public human Hi-C. What is needed now is your results.
+Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15, with a second round on 2026-12-16, by Claude (Fable 5.2) for whoever runs the real builds. No data from any of your genomes was used: everything measured here is from simulations and public human Hi-C.
 
 **Nothing changes until you ask for it.** Both scripts sit beside the current ones and are off by default. `settings.order_method: count` turns on `order_count.py`, and `settings.group_method: joint` turns on `group_joint.py`. Output files keep their names and columns, so every later stage runs unchanged.
 
-## What to run
+## Second round (2026-12-16)
 
-On a finished build whose `12_broken/` and `12_shared/` files are still there:
+Your results ([RESULTS.md](RESULTS.md)) showed five faults. Each is changed in the scripts, and each has a test in `CountModel` that fails on the first version. **None of it has been tried on your data.** The two HG002 failures were reproduced here from public human Hi-C (IMR90), with chains the size of whole chromosomes for v1 and with few pairs per chain for v2.
 
-```bash
-python3 scripts/review/compare_models.py WORK OUT --threads 8
-```
+| Fault you found | Cause | Change |
+|---|---|---|
+| Competing links chosen wrongly (5 of 6 ordering misses), and wrong junctions with high confidence | The choice was made before the search, on one junction. A short chain between two long ones fits both, so the false link that skips it can have more Hi-C | Every choice is tried, and the one whose best order of the whole group scores highest is used. A junction's confidence now counts the other choices |
+| `link_left_out` 19 to 30 times a build | Every unused link was listed | Only the close calls (the order would lose under 10), each with that figure, and hand-made links |
+| HG002 v2: 1 set of 23 | Most pairs of chains have no Hi-C, so the background came out as 0.001. Your diagnosis was right | Where the middle pair has too few to say, the background is the level at which as many pairs would be empty as are |
+| HG002 v1: 17 sets of 23 | With few chains per chromosome the first guess of contact within a chromosome was set by the strongest pairs of *different* ones, and merging those confirmed it | With too few sets, the fit is repeated with that contact held above a floor, and used only where two floors in turn agree on more sets |
+| HG002 v1: X unassigned | One small chain with an allele gave X two haplotypes | Alleles are counted by aligned bp, and a one-haplotype set's few alleles hold nobody apart |
+| More allelic Mb inside one group than the adopted builds | **Not found.** My cases have 0 Mb of it, so I could not trace it here | A chain of which 40% or more aligns as an allele to longer chains of its own haplotype is now left out and named (`own_allele`). This treats the symptom |
 
-It writes only to `OUT`, takes minutes, and needs a C compiler. `OUT/report.md` has a summary table for grouping and one for ordering, then every chain and junction where the new result differs from the search's and from your edited files, each with its confidence and its place on the reference.
+`evaladopt.py` is changed too. It scored 21 of 21 for a grouping I made with 764 Mb unassigned and the haplotypes drawn at random. It now also gives the Mb left out and the Mb on the other haplotype, and an adopted set with none of its chains grouped counts as not recovered.
 
-Suggested order:
+### What to run
 
-1. **Ordering: 14Q044, 17Q015, WatsonsChoice.** Each has an order that was corrected by hand: 14Q044 chr4 and chr9, 17Q015 chr2, WatsonsChoice g16 and chr3. Does `order_count.py` find the corrected order unaided, and if not, does it flag the place?
-2. **Grouping: the 13 test builds**, with `--only group`. The five that `hic_group.py` got wrong matter most, then whether any of the eight correct ones gets worse. IrPhSD_4153 is the hardest: flat Hi-C, and chromosome 7 is 78% shared.
-3. **Run time: HG002 and soy123.** HG002's 402-chain group took the current search 15 minutes.
-4. If those look right, one build from stage 07 on with both settings, in a second work directory, compared with `agentssembler compare`.
+1. **Ordering again on the four work directories** (14Q044, 17Q015 trial4, WatsonsChoice primary and trial44). Of the five competing-link misses (17Q015 g15 and g18, trial44 g01 and g10, 14Q044 g15), how many now score at or above the raw order? Does any group that was right get worse?
+2. **Ordering on 292**, which the first round left out. `docs/RECORD.md` says the weight of shared pairs decided an order there (211 against 221 of 223), which is question 1 at the end.
+3. **Run time on HG002's 402-chain group and on soy123.** The first round did not run these. Trying the link choices costs time in large groups, so this matters more now.
+4. **Grouping again on the 13 test builds**, `hic_group.py` and `group_joint.py` both, scored with the new `evaladopt.py`. The first round's "9/9, 0" for 17Q015 left 33.7 Mb out, which the score did not show.
+5. **The alleles inside one group.** For minneola, irma and IrPhSD_4346, list the `own_allele` chains and the pairs still inside one group, with their margins. For the largest few, is it a duplication, a chain on the wrong haplotype, or a paralog in the allele table? Does the rule leave out any chain the adopted build places with good reason? That is what I need to find the cause.
 
-**Please send back** `report.md`, `flags.tsv`, `junctions.tsv`, `group_joint.log` and `order_count.log` for each, and for every difference from an edited file, which of the two you believe and why. A build where the new one is wrong is worth more than one where it agrees.
+**Please send back**, for each build: `report.md`, `flags.tsv`, `junctions.tsv`, `order_count.log`, `group_joint.log`, **`groups.margins.tsv`** and the full `evaladopt.py` output of both scripts. If something could not be run, say so in RESULTS.md.
+
+### What it measured here
+
+Ordering, with false links added that compete with true ones (half to two thirds as many as the true ones). True neighbours found, two sets of false links each:
+
+| Case | First version | Now | Time, first | Time, now |
+|---|---|---|---|---|
+| IMR90, 250 kb chains | 85, 86 of 101 | 95, 95 | 5, 5 s | 9, 14 s |
+| IMR90, 500 kb chains | 333, 340 of 342 | 340, 338 | 31, 29 s | 73, 56 s |
+| IMR90, 670 chains in one group, 220 kb | 725, 739 of 770 | 754, 756 | 66, 89 s | 155, 131 s |
+| K562, 1 Mb chains | 344, 351 of 351 | 351, 351 | 20, 21 s | 22, 21 s |
+| The same at a tenth of the pairs | 341, 347 of 351 | 346, 347 | 15, 15 s | 17, 15 s |
+| IMR90, whole genome, 2.8 M pairs | 924, 927 of 929 | 927, 927 | 13, 14 s | 15, 16 s |
+
+One case is worse: 340 to 338 of 342, on IMR90 with 500 kb chains, where a false link scores 0.1 better than the true one and is flagged as a close call.
+
+With no competing links, the 30 simulated cases give exactly the orders of the first version. **High confidence is still not proof:** on the 670-chain case, 11 of 503 junctions with confidence over 30 are wrong (8 of 500 with the other set of false links).
+
+Grouping (true sets found; Mb in a wrong set):
+
+| Case | First version | Now |
+|---|---|---|
+| IMR90 as whole chromosomes and arms, 6 random cuts | 16 to 18 of 23; 451 to 773 Mb | 23 of 23; 0 Mb, all 6 |
+| The same with a small allele on X, 3 cuts | one arm of X (37 to 70 Mb) unassigned in all 3 | all of X on one haplotype in all 3; the 100 kb allele itself is unassigned |
+| Human-sized simulation, 5% and 2% of the pairs | 1 of 23 | 23 of 23; 0 and 0.2 Mb |
+| IMR90, one X, 2,358 chains, 2% of the pairs | 1 of 23 | 23 of 23; 0 Mb, 26.5 Mb on the wrong haplotype |
+
+The earlier grouping cases (the simulations, IMR90 and K562 at full depth, 4,604 chains) score the same as in the first round.
+
+Still open:
+
+- **Two whole chromosomes held together by one noisy pair.** In 3 of 8 runs (two made-up genomes of 16 whole chromosomes, each at four levels of uneven background), one wrong merge is left. The log says there are too few sets, and the lowest `weakest seam` names the right chains (held by 5 to 8, the correct sets by 15 or more). It is not cut automatically.
+- **K562, 6 chromosomes:** still 5 sets, with chr9 split and 16 Mb unassigned, as before. Thinned to a fiftieth of its pairs, 72 Mb is in a wrong set, and IMR90's 6 chromosomes at a twentieth also have one wrong merge.
 
 ## What is different
 
@@ -36,7 +75,7 @@ Suggested order:
 
 **Grouping.** `hic_group.py` merges clusters and then repairs the result. `group_joint.py` gives a grouping one score, the sum over chain pairs of the log-odds from Hi-C, alleles and links, and looks for the best one. Shared chains take part from the start. The rates and the between-chromosome background are fitted to the library, so there is no flatness gate, and the number of sets is a result.
 
-## What was measured
+## What was measured in the first round
 
 All on one slow laptop (Ryzen 3500U, 8 threads). "Real contacts" are public human Hi-C (GSE63525) cut into artificial chains, so the true order and groups are known. IMR90 is a normal line. K562 is a leukaemia line with rearranged chromosomes, used as a stress test.
 
@@ -93,7 +132,7 @@ On the *current* script's groups, which had chr9 in three pieces, the current or
 - **Very noisy flat libraries.** In simulations with a spread of 35% between chain pairs, neither script finds all the chromosomes. The new one leaves pieces apart and says so. I think real libraries are far from this, but your flat ones are the test.
 - **Alleles from mapping.** My allele tables are cleaner than a real `alleles.pairs.tsv`. Paralogs, homeologs and duplications count against a grouping only through their coverage and divergence.
 - **Fixed numbers.** Grouping: `--alleleOdds 12`, `--linkOdds 3.5`, `--minMargin 3`, `--poolZ 5`, and two in `robust()` (1 pair in 1,000 is a stray contact, 3% of homolog pairs are mis-mapped). Ordering: `--tie 5`. I set them by reasoning and simulation, not on real builds. Do not tune one to fix a build before we have looked at why it failed.
-- **False links.** A link outranks Hi-C and is never broken, as your evidence order says. A false link therefore stays, with a `link_against_hic` flag if Hi-C can see it.
+- **False links.** A link outranks Hi-C and is never broken, as your evidence order says. A false link therefore stays, with a `link_against_hic` flag if Hi-C can see it, unless another link competes with it.
 - **Ploidy above 2.** Grouping falls back to `hic_group.py` with a warning. Ordering has been tried on one or two haplotypes only.
 - **Memory.** Grouping took 1.7 GB at 3,000 core chains, the most it uses as a core (`--maxCore`). Ordering needs about 1 GB for a group of 800 runs, for each such group running at once.
 
@@ -102,6 +141,16 @@ On the *current* script's groups, which had chr9 in three pieces, the current or
 1. Pairs between two shared copies count as one share in each haplotype (a half in a diploid). `hic_order.py` counts them fully and cross-checks at half. Is there a build where that choice decided an order?
 2. Is there a correct build where a true link has almost no Hi-C across it? `link_against_hic` would be a false alarm there.
 3. Which alarms did agents act on in practice, and which were noise? The flags are meant to be few: `few_pairs` raised 10 on the 23 scaffolds of the whole-genome IMR90 case, 9 of them at reference gaps of over 2 Mb.
+
+## How to run it
+
+On a finished build whose `12_broken/` and `12_shared/` files are still there:
+
+```bash
+python3 scripts/review/compare_models.py WORK OUT --threads 8
+```
+
+It writes only to `OUT` and needs a C compiler; `--only group` or `--only order` runs one half. `OUT/report.md` has a summary table for each, then every chain and junction where the new result differs from the search's and from your edited files, with its confidence and its place on the reference. `python3 scripts/review/evaladopt.py WORK OUT/groups` scores the grouping.
 
 ## If it holds up
 
