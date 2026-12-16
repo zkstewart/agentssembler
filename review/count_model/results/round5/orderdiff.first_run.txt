@@ -1,0 +1,163 @@
+== g01=g01: 14 vs 9 chains, 8 common; junctions on common chains 7, same 7
+   only in trial order   chain0147 276 kb
+   only in trial order   chain0148 271 kb
+   only in trial order   chain0153 251 kb
+   only in trial order   chain0173 172 kb
+   only in trial order   chain8024 125 kb
+   only in trial order   chain8033 116 kb
+   only in adopted order chain0155 245 kb
+== g02=g02: 17 vs 8 chains, 8 common; junctions on common chains 7, same 7
+   only in trial order   chain0155 245 kb
+   only in trial order   chain0164 210 kb
+   only in trial order   chain8007 152 kb
+   only in trial order   chain0189 126 kb
+   only in trial order   chain8060 90 kb
+   only in trial order   chain8084 67 kb
+   only in trial order   chain8087 63 kb
+   only in trial order   chain8094 35 kb
+   only in trial order   chain0209 22 kb
+== g03=g03: 21 vs 17 chains, 16 common; junctions on common chains 15, same 11
+   trial only   chain0038b+|chain0135+
+   trial only   chain0044-|chain0107+
+   trial only   chain0067+|chain0077+
+   trial only   chain0067-|chain0100-
+   adopted only chain0038b+|chain0044+
+   adopted only chain0067+|chain0135+
+   adopted only chain0067-|chain0077+
+   adopted only chain0100+|chain0107+
+   only in trial order   chain0127 459 kb
+   only in trial order   chain8030 118 kb
+   only in trial order   chain8044 103 kb
+   only in trial order   chain8069 82 kb
+   only in trial order   chain8081 70 kb
+   only in adopted order chain0101 1027 kb
+== g04=g06: 11 vs 9 chains, 9 common; junctions on common chains 8, same 4
+   trial only   chain0009-|chain0060+
+   trial only   chain0036-|chain0060-
+   trial only   chain0106+|chain0195-
+   trial only   chain0120-|chain0195+
+   adopted only chain0009-|chain0060-
+   adopted only chain0036-|chain0060+
+   adopted only chain0106+|chain0195+
+   adopted only chain0120-|chain0195-
+   only in trial order   chain0161 231 kb
+   only in trial order   chain0207 25 kb
+== g05=g05: 15 vs 9 chains, 9 common; junctions on common chains 8, same 8
+   only in trial order   chain0134 392 kb
+   only in trial order   chain8005 154 kb
+   only in trial order   chain8038 108 kb
+   only in trial order   chain8039 108 kb
+   only in trial order   chain8066 85 kb
+   only in trial order   chain0202 35 kb
+== g06=g04: 6 vs 5 chains, 5 common; junctions on common chains 4, same 4
+   only in trial order   chain8015 141 kb
+== g07=g08: 10 vs 7 chains, 6 common; junctions on common chains 5, same 5
+   only in trial order   chain0133 396 kb
+   only in trial order   chain0162 224 kb
+   only in trial order   chain8051 97 kb
+   only in trial order   chain8065 85 kb
+   only in adopted order chain0132 411 kb
+== g08=g07: 5 vs 4 chains, 4 common; junctions on common chains 3, same 3
+   only in trial order   chain0215 14 kb
+== g09=g13: 14 vs 10 chains, 10 common; junctions on common chains 9, same 9
+   only in trial order   chain0095 1094 kb
+   only in trial order   chain8016 136 kb
+   only in trial order   chain8029 119 kb
+   only in trial order   chain0206 25 kb
+== g10=g14: 18 vs 13 chains, 13 common; junctions on common chains 12, same 9
+   trial only   chain0055-|chain0066+
+   trial only   chain0099+|chain0141+
+   trial only   chain0099-|chain0143-
+   adopted only chain0055-|chain0099-
+   adopted only chain0066-|chain0099+
+   adopted only chain0141-|chain0143-
+   only in trial order   chain8010 145 kb
+   only in trial order   chain8042 103 kb
+   only in trial order   chain8078 72 kb
+   only in trial order   chain0208 25 kb
+   only in trial order   chain8097 8 kb
+== g11=g12: 17 vs 10 chains, 9 common; junctions on common chains 8, same 8
+   only in trial order   chain8003 158 kb
+   only in trial order   chain8004 155 kb
+   only in trial order   chain0185 141 kb
+   only in trial order   chain0186 134 kb
+   only in trial order   chain8021 128 kb
+   only in trial order   chain8056 96 kb
+   only in trial order   chain8070 81 kb
+   only in trial order   chain8083 67 kb
+   only in adopted order chain0165 204 kb
+== g12=g09: 11 vs 7 chains, 6 common; junctions on common chains 5, same 5
+   only in trial order   chain0132 411 kb
+   only in trial order   chain0160 233 kb
+   only in trial order   chain8014 141 kb
+   only in trial order   chain8075 74 kb
+   only in trial order   chain8096 19 kb
+   only in adopted order chain0133 396 kb
+== g13=g10: 8 vs 5 chains, 5 common; junctions on common chains 4, same 4
+   only in trial order   chain8017 136 kb
+   only in trial order   chain8093 43 kb
+   only in trial order   chain0204 29 kb
+== g14=g11: 6 vs 5 chains, 5 common; junctions on common chains 4, same 4
+   only in trial order   chain0203 33 kb
+== g15=g15: 19 vs 11 chains, 8 common; junctions on common chains 7, same 6
+   trial only   chain0056+|chain0117-
+   adopted only chain0056-|chain0117-
+   only in trial order   chain0111 729 kb
+   only in trial order   chain8002 167 kb
+   only in trial order   chain0180 155 kb
+   only in trial order   chain0182 147 kb
+   only in trial order   chain8012 143 kb
+   only in trial order   chain8028 120 kb
+   only in trial order   chain8031 117 kb
+   only in trial order   chain8037 109 kb
+   only in trial order   chain0196 108 kb
+   only in trial order   chain8047 100 kb
+   only in trial order   chain8058 91 kb
+   only in adopted order chain0128 451 kb
+   only in adopted order chain0174 166 kb
+   only in adopted order chain0181 154 kb
+== g16=g16: 10 vs 6 chains, 5 common; junctions on common chains 4, same 4
+   only in trial order   chain0128 451 kb
+   only in trial order   chain0137 374 kb
+   only in trial order   chain0181 154 kb
+   only in trial order   chain8091 60 kb
+   only in trial order   chain0199 46 kb
+   only in adopted order chain0111 729 kb
+== g17=g17: 19 vs 14 chains, 9 common; junctions on common chains 8, same 7
+   trial only   chain0026-|chain0139-
+   adopted only chain0026-|chain0091+
+   only in trial order   chain0151 256 kb
+   only in trial order   chain0152 256 kb
+   only in trial order   chain0157 237 kb
+   only in trial order   chain0168 192 kb
+   only in trial order   chain0169 188 kb
+   only in trial order   chain0170 183 kb
+   only in trial order   chain0171 174 kb
+   only in trial order   chain0183 147 kb
+   only in trial order   chain0191 125 kb
+   only in trial order   chain8079 72 kb
+   only in adopted order chain0144 297 kb
+   only in adopted order chain0156 241 kb
+   only in adopted order chain0172 172 kb
+   only in adopted order chain0176 166 kb
+   only in adopted order chain0190 126 kb
+== g18=g18: 19 vs 13 chains, 9 common; junctions on common chains 8, same 6
+   trial only   chain0022+|chain0175-
+   trial only   chain0146-|chain0175+
+   adopted only chain0022+|chain0175+
+   adopted only chain0146-|chain0175-
+   only in trial order   chain0144 297 kb
+   only in trial order   chain0156 241 kb
+   only in trial order   chain0172 172 kb
+   only in trial order   chain0176 166 kb
+   only in trial order   chain8013 143 kb
+   only in trial order   chain8020 129 kb
+   only in trial order   chain0190 126 kb
+   only in trial order   chain8032 116 kb
+   only in trial order   chain8055 96 kb
+   only in trial order   chain0205 26 kb
+   only in adopted order chain0151 256 kb
+   only in adopted order chain0152 256 kb
+   only in adopted order chain0168 192 kb
+   only in adopted order chain0171 174 kb
+# total junctions on common chains 126, same 111

@@ -1,0 +1,33 @@
+decision: D18
+by: agent
+when: '2026-12-16T23:53:43'
+reason: 'Audit: 2 read joins (reads_overlap, corrected reads), both pass with 83 and
+  62 clean q20 raw reads through (C.murc_hap1_03_h2:18152912, C.murc_hap1_08_h1:18389010);
+  no flags; kept, no join_decisions. Gap sites with a raw q20 spanner 8 of 39 (adopted
+  6 of 30), corrected 4. C.murc_hap1_06_h2:22908787 has 627 raw q20 spanners but is
+  the known chr6 tandem array: adjacency confirmed, length not, gap left. Gap tails:
+  C.murc_hap1_01_h2:11078122 left edge 3 of 5 q20 tails into unplaced_chain0188, MAPQ
+  0, into the identical repeat family already rejected at D11: not a join. Controls
+  1092 of 1195 with a raw q20 spanner, median 37. Separate check (diag/count_model/junction_reads.py,
+  MAPQ 20, identity 0.75, 2 kb each side) at all 184 chain junctions: 55 spanned by
+  3 or more reads, 3 contradicted (0 spanners, 3+ reads clipped by 5 kb or more),
+  the rest weak; the adopted build 39 of 139 and 2. Contradicted: the two chr7 satellite
+  edges (chain0001|chain0035, chain0008|chain0094; about 3000 clipped reads each,
+  the same in the adopted build) and C.murc_hap1_01_h2 chain0030|chain8091 (3 clipped
+  reads, the chain0188 repeat edge above). None of the junctions where this build
+  differs from the adopted one (g03, g04 chain0060, g10 chain0099 and chain0143|chain8042)
+  has any q20 read evidence either way, so raw reads neither confirm nor refute the
+  count-model order.'
+set: null
+edits:
+  accepted_tails.tsv: 69254b0f98b4424f80e489953dad0907
+  chain_breaks.txt: 325825f1e46430645663e315b70697d9
+  fill_retry.tsv: d54b11db39144bdc9d3f2080c329a85f
+  flip.txt: c76459d7f24de901bfe3ea552950eda9
+  group_edits.tsv: 113143837c72b67ee72d837ab100c68d
+  join_breaks.txt: c041eaf7e0b29413ac935275f872e134
+  join_decisions.tsv: 436c6b29b7e3bea1d472477dbe7a2b0d
+  names.tsv: b57ce58033c66c12a6a4cf0dfecb6c53
+  order_edits.tsv: fd225b4d9dbe3693f61ec8a48a8ec3f4
+  order_links.tsv: 30ae5638cbe373ff24b94a7e603a530d
+  shared.txt: 3e7bb7759b4c339137475d6193905f8d

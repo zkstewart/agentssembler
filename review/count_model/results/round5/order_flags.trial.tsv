@@ -1,0 +1,51 @@
+#group	flag	what
+g01	link_against_hic	chain0148-|chain0147-: 0 Hi-C pairs across a linked junction that should show 12
+g01	link_against_hic	chain0147-|chain0011+: 1 Hi-C pairs across a linked junction that should show 14
+g02	link_against_hic	chain8007+|chain0046-: 0 Hi-C pairs across a linked junction that should show 10
+g02	link_against_hic	chain0029-|chain0189+: 0 Hi-C pairs across a linked junction that should show 17
+g03	pile_up	chain0100 and chain0135: 667 pairs lie where no order of the two could put them, and were left out: they carry copies of one sequence (is one a duplicate?), or one is misjoined
+g03	telomere_against_hic	Hi-C alone prefers another order by 85: the telomeric ends facing out hold this one
+g03	link_against_hic	chain0078+|chain8069+: 0 Hi-C pairs across a linked junction that should show 10
+g03	link_against_hic	chain8069+|chain0089-: 0 Hi-C pairs across a linked junction that should show 13
+g03	few_pairs	chain0077-|chain0067-: 2 Hi-C pairs where neighbours should show 14: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g04	telomere_against_hic	Hi-C alone prefers another order by 20: the telomeric ends facing out hold this one
+g04	homolog_against	chain0161+|chain0195-: 1 homolog(s) against, 0 for; Hi-C 8 pairs of 11 expected (sees the junction: an SV candidate, D12)
+g04	uncertain	chain0161+|chain0195-: the best other arrangement loses only 2.7; 8 pairs of 11 expected across it
+g04	uncertain	chain0195-|chain0120+: the best other arrangement loses only 2.7; 70 pairs of 23 expected across it
+g05	link_against_hic	chain0086-|chain8005+: 0 Hi-C pairs across a linked junction that should show 10
+g05	link_against_hic	chain8005+|chain0082+: 0 Hi-C pairs across a linked junction that should show 10
+g06	link_against_hic	chain8015+|chain0065-: 0 Hi-C pairs across a linked junction that should show 11
+g08	link_left_out	chain0016+ chain0215+: it competes with chain0008+ chain0016+, which the order uses; this one loses only 8.1
+g09	telomere_against_hic	Hi-C alone prefers another order by 138: the telomeric ends facing out hold this one
+g09	uncertain	chain0087+|chain0118-: the best other arrangement loses only 1.0; 0 pairs of 1 expected across it
+g09	uncertain	chain0093+|chain0095-: the best other arrangement loses only 1.0; 0 pairs of 0 expected across it
+g10	telomere_against_hic	Hi-C alone prefers another order by 103: the telomeric ends facing out hold this one
+g10	uncertain	chain8097-|chain0099+: the best other arrangement loses only 0.3; 0 pairs of 0 expected across it
+g10	uncertain	chain0099+|chain8042+: the best other arrangement loses only 0.3; 0 pairs of 1 expected across it
+g11	link_against_hic	chain0088+|chain0186-: 0 Hi-C pairs across a linked junction that should show 13
+g11	link_against_hic	chain8056+|chain0185-: 0 Hi-C pairs across a linked junction that should show 10
+g11	link_against_hic	chain0023-|chain8021-: 0 Hi-C pairs across a linked junction that should show 12
+g11	link_against_hic	chain8021-|chain0072+: 0 Hi-C pairs across a linked junction that should show 10
+g11	link_left_out	chain0185+ chain8070-: it competes with chain0185+ chain8056+, which the order uses; this one loses only 0.7
+g12	homolog_against	chain0003+|chain0024+: 2 homolog(s) against, 1 for; Hi-C 235 pairs of 224 expected (sees the junction: an SV candidate, D12)
+g12	link_left_out	chain0125- chain8014-: it competes with chain0125- chain8096-, which the order uses; this one loses only 1.9
+g12	uncertain	chain0074+|chain0073-: the best other arrangement loses only 1.9; 22 pairs of 23 expected across it
+g12	uncertain	chain8014-|chain8096-: the best other arrangement loses only 1.9; 0 pairs of 1 expected across it
+g13	link_against_hic	chain0092-|chain8017-: 0 Hi-C pairs across a linked junction that should show 10
+g13	link_against_hic	chain8017-|chain0068+: 0 Hi-C pairs across a linked junction that should show 12
+g13	link_left_out	chain0068- chain0092-: it competes with chain0068- chain8017- and chain0092- chain8017+, which the order uses; Hi-C prefers this one by 4.3, but fewer links would be honoured
+g14	homolog_against	chain0007+|chain0033-: 1 homolog(s) against, 0 for; Hi-C 444 pairs of 339 expected (sees the junction: an SV candidate, D12); a linked junction
+g15	link_against_hic	chain8012-|chain0056+: 0 Hi-C pairs across a linked junction that should show 11
+g15	link_left_out	chain0150- chain8037+: it competes with chain0150- chain8047-, which the order uses; this one loses only 1.8
+g15	link_left_out	chain0182+ chain8031-: it competes with chain8002- chain8031-, which the order uses; this one loses only 0.9
+g15	link_left_out	chain8002+ chain8058-: it competes with chain0182- chain8058-, which the order uses; this one loses only 3.5
+g15	link_left_out	chain8047+ chain8058+: it competes with chain0196- chain8058+, which the order uses; this one loses only 2.9
+g15	uncertain	chain8002+|chain0182-: the best other arrangement loses only 0.3; 0 pairs of 1 expected across it
+g15	uncertain	chain8037+|chain8047-: the best other arrangement loses only 1.8; 0 pairs of 1 expected across it
+g15	uncertain	chain0150+|chain0037+: the best other arrangement loses only 0.3; 0 pairs of 6 expected across it
+g16	telomere_against_hic	Hi-C alone prefers another order by 18: the telomeric ends facing out hold this one
+g17	link_left_out	chain0154+ chain0170+: it competes with chain0091+ chain0154+, which the order uses; this one loses only 9.5
+g18	link_against_hic	chain0061+|chain8020+: 0 Hi-C pairs across a linked junction that should show 13
+g18	link_against_hic	chain8020+|chain0022+: 0 Hi-C pairs across a linked junction that should show 22
+g18	link_against_hic	chain8013-|chain0103-: 0 Hi-C pairs across a linked junction that should show 19
+g18	link_left_out	chain0022- chain0061+: it competes with chain0022- chain8020+ and chain0061+ chain8020-, which the order uses; Hi-C prefers this one by 23.6, but fewer links would be honoured
