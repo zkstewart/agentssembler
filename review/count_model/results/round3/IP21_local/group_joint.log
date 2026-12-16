@@ -1,0 +1,53 @@
+# 398 chains, 694.0 Mb; 100 in the core, 607.8 Mb (6 shared, 3.5 Mb); 385 allele pairs (median divergence 0.0089), 466 links
+# Hi-C background: 0.932 of balanced expectation, spread beyond counting 0.032 (as a fraction); the top 5% of chain pairs at 1.51 x background
+# 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.019; median within a haplotype 1.68, between homologs 1.05, of shared chains 1.34; score 1865
+# g01 c0: 56.4 Mb, 6 chains
+# g02 c1: 45.7 Mb, 6 chains
+# g03 c3: 40.0 Mb, 7 chains
+# g04 c2: 39.8 Mb, 15 chains
+# g05 c0: 39.6 Mb, 4 chains
+# g06 c1: 37.8 Mb, 2 chains
+# g07 c4: 35.1 Mb, 3 chains
+# g08 c6: 35.0 Mb, 17 chains
+# g09 c6: 34.0 Mb, 9 chains
+# g10 c2: 33.7 Mb, 11 chains
+# g11 c4: 32.0 Mb, 1 chains
+# g12 c3: 31.6 Mb, 14 chains
+# g13 c5: 29.9 Mb, 4 chains
+# g14 c5: 29.7 Mb, 6 chains
+# g15 c7: 26.6 Mb, 18 chains
+# g16 c8: 25.6 Mb, 1 chains
+# g17 c7: 24.4 Mb, 27 chains
+# g18 c8: 22.6 Mb, 3 chains
+# set c0: 56.4 + 39.6 Mb, shared 0.0 Mb
+# set c1: 37.8 + 45.7 Mb, shared 0.0 Mb
+# set c2: 39.8 + 33.7 Mb, shared 0.6 Mb
+# set c3: 31.6 + 40.0 Mb, shared 0.7 Mb
+# set c4: 32.0 + 35.1 Mb, shared 0.0 Mb
+# set c5: 29.9 + 29.7 Mb, shared 0.0 Mb
+# set c6: 34.0 + 35.0 Mb, shared 0.0 Mb
+# set c7: 26.6 + 24.4 Mb, shared 2.2 Mb
+# set c8: 25.6 + 22.6 Mb, shared 0.0 Mb
+# WARNING (D05): 1 small sets joined nothing, 8.1 Mb, left unassigned: 8.1 Mb (chain0049, chain0070, chain0077)
+# weakest seam of c0: 27.2 Mb held by 12
+# WARNING (D05): c0: a part of 27.2 Mb is held to the rest by a score of only 12: it may be another chromosome's (chain0009, chain0022)
+# weakest seam of c1: 16.4 Mb held by 31
+# weakest seam of c2: 4.5 Mb held by 16
+# weakest seam of c3: 2.0 Mb held by 23
+# weakest seam of c4: 24.7 Mb held by 32
+# weakest seam of c5: 14.2 Mb held by 31
+# weakest seam of c6: 3.5 Mb held by 11
+# WARNING (D05): c6: a part of 3.5 Mb is held to the rest by a score of only 11: it may be another chromosome's (chain0048)
+# weakest seam of c7: 1.5 Mb held by 21
+# weakest phase of c0: 27.2 Mb would lose 7.7 by changing haplotype together
+# weakest phase of c1: 16.4 Mb would lose 24.5 by changing haplotype together
+# weakest phase of c2: 8.4 Mb would lose 19.5 by changing haplotype together
+# weakest phase of c3: 16.7 Mb would lose 10.2 by changing haplotype together
+# weakest phase of c4: 24.7 Mb would lose 48.1 by changing haplotype together
+# weakest phase of c5: 14.2 Mb would lose 5.9 by changing haplotype together
+# weakest phase of c6: 3.5 Mb would lose 8.7 by changing haplotype together
+# weakest phase of c7: 1.3 Mb would lose 3.9 by changing haplotype together
+# weakest phase of c8: 14.1 Mb would lose 53.5 by changing haplotype together
+# WARNING (D06): 32 chains, 3.5 Mb, align as alleles to longer chains of the haplotype they were placed on and are left unassigned (own_allele in GENOMES/IP21/diag/count_model/round3/IP21_local/groups.margins.tsv): a duplication, alleles on both haplotypes, or a longer chain on the wrong one: chain0174 0.2 Mb, chain0183 0.2 Mb, chain0194 0.2 Mb, chain8005 0.2 Mb, chain0221 0.2 Mb, chain8011 0.2 Mb, chain8015 0.2 Mb, chain8017 0.2 Mb
+# WARNING (D05): 12 chains of 500 kb or more unassigned, 14.7 Mb; 2 of them have a set but no clear haplotype (GENOMES/IP21/diag/count_model/round3/IP21_local/groups.margins.tsv, leans_to): chain0048 3.5 Mb, chain0049 3.5 Mb, chain0070 1.3 Mb, chain0077 0.9 Mb, chain0078 0.8 Mb, chain0080 0.8 Mb, chain0081 0.8 Mb, chain0082 0.8 Mb
+# assigned 623.0 Mb of 694.0; 0 s
