@@ -1,12 +1,12 @@
 # Replacements for hic_order.py and hic_group.py: hand-over
 
-Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15, with a second round on 2026-12-16, by Claude (Fable 5.2) for whoever runs the real builds. No data from any of your genomes was used: everything measured here is from simulations and public human Hi-C.
+Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15, with second and third rounds on 2026-12-16, by Claude (Fable 5.2) for whoever runs the real builds. Everything measured in this file is from simulations and public human Hi-C. Results on real builds are in [RESULTS.md](RESULTS.md) (first round) and **[RESULTS2.md](RESULTS2.md) (the scripts as they are now, on ten builds and soy123)**.
 
 **Nothing changes until you ask for it.** Both scripts sit beside the current ones and are off by default. `settings.order_method: count` turns on `order_count.py`, and `settings.group_method: joint` turns on `group_joint.py`. Output files keep their names and columns, so every later stage runs unchanged.
 
 ## Second round (2026-12-16)
 
-Your results ([RESULTS.md](RESULTS.md)) showed five faults. Each is changed in the scripts, and each has a test in `CountModel` that fails on the first version. **None of it has been tried on your data.** The two HG002 failures were reproduced here from public human Hi-C (IMR90), with chains the size of whole chromosomes for v1 and with few pairs per chain for v2.
+Your results ([RESULTS.md](RESULTS.md)) showed five faults. Each is changed in the scripts, and each has a test in `CountModel` that fails on the first version. It had not been tried on real data then; the third round below has done that. The two HG002 failures were reproduced here from public human Hi-C (IMR90), with chains the size of whole chromosomes for v1 and with few pairs per chain for v2.
 
 | Fault you found | Cause | Change |
 |---|---|---|
@@ -19,17 +19,20 @@ Your results ([RESULTS.md](RESULTS.md)) showed five faults. Each is changed in t
 
 `evaladopt.py` is changed too. It scored 21 of 21 for a grouping I made with 764 Mb unassigned and the haplotypes drawn at random. It now also gives the Mb left out and the Mb on the other haplotype, and an adopted set with none of its chains grouped counts as not recovered.
 
-### What to run
+### Third round: tried on real builds
 
-1. **Ordering again on the four work directories** (14Q044, 17Q015 trial4, WatsonsChoice primary and trial44). Of the five competing-link misses (17Q015 g15 and g18, trial44 g01 and g10, 14Q044 g15), how many now score at or above the raw order? Does any group that was right get worse?
-2. **Ordering on 292**, which the first round left out. `docs/RECORD.md` says the weight of shared pairs decided an order there (211 against 221 of 223), which is question 1 at the end.
-3. **Run time on HG002's 402-chain group and on soy123.** The first round did not run these. Trying the link choices costs time in large groups, so this matters more now.
-4. **Grouping again on the 13 test builds**, `hic_group.py` and `group_joint.py` both, scored with the new `evaladopt.py`. The first round's "9/9, 0" for 17Q015 left 33.7 Mb out, which the score did not show.
-5. **The alleles inside one group.** For minneola, irma and IrPhSD_4346, list the `own_allele` chains and the pairs still inside one group, with their margins. For the largest few, is it a duplication, a chain on the wrong haplotype, or a paralog in the allele table? Does the rule leave out any chain the adopted build places with good reason? That is what I need to find the cause.
+The author then ran the scripts on the ten builds that the HPC holds, and ordering on soy123 as well. That answered most of what this section used to ask, and showed eleven more faults, all changed since: [RESULTS2.md](RESULTS2.md) lists them.
 
-**Please send back**, for each build: `report.md`, `flags.tsv`, `junctions.tsv`, `order_count.log`, `group_joint.log`, **`groups.margins.tsv`** and the full `evaladopt.py` output of both scripts. If something could not be run, say so in RESULTS.md.
+**What is left to run:**
 
-### What it measured here
+1. **Ordering and grouping on 17Q015 trial4, WatsonsChoice (primary and trial44) and 292**, which are not on the HPC. Of the four competing-link misses there (17Q015 g15 and g18, trial44 g01 and g10), how many now score at or above the raw order? On 292, did the weight of shared pairs decide an order (`docs/RECORD.md`; question 1 at the end)?
+2. **One build taken through the later stages** with `order_method: count` and `group_method: joint`, in a second work directory, compared with `agentssembler compare`.
+
+Please send back `report.md`, `flags.tsv`, `junctions.tsv`, `order_count.log`, `group_joint.log`, `groups.margins.tsv` and the full `evaladopt.py` output.
+
+### What the second round measured here
+
+The scripts have changed since. On these cases the third round gives the same or a little better: IMR90 with 250 kb chains 95 and 97, and the 670-chain group 756 and 756, taking 11% longer than the second round on the same day.
 
 Ordering, with false links added that compete with true ones (half to two thirds as many as the true ones). True neighbours found, two sets of false links each:
 

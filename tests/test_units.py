@@ -2219,7 +2219,7 @@ class CountModel(unittest.TestCase):
             for h in ((0, 1) if k < 15 else (0,)): c = float(rg.uniform(0.3, 0.7)) * n; spans += [(k, h, 0.0, c), (k, h, c, n)] if rg.random() < 0.6 or k == 15 else [(k, h, 0.0, n)]
         x = [i for i, v in enumerate(spans) if v[0] == 15]; spans += [(15, 0, 5.0, 5.2)]; n = len(spans)
         with tempfile.TemporaryDirectory() as d:
-            C = self.model(d, spans, 40, trans=0.02, uneven=0.3, extra=f"c{x[0]:03d}\tc{n - 1:03d}\t60000\t60000\t0.01\n"); G, sets, log = self.grouped(d, spans, C, 16); self.assertEqual(len(sets), 16, log)
+            C = self.model(d, spans, 200, trans=0.005, uneven=0.2, extra=f"c{x[0]:03d}\tc{n - 1:03d}\t60000\t60000\t0.01\n"); G, sets, log = self.grouped(d, spans, C, 16); self.assertEqual(len(sets), 16, log)
             self.assertEqual(len({G[C[i]] for i in x}), 1, log); self.assertNotIn(G[C[x[0]]], ("unassigned", "shared"), log); self.assertIn("one haplotype with no homolog", log)
 
     def test_group_joint_own_allele(self):
@@ -2300,6 +2300,78 @@ class CountModel(unittest.TestCase):
             self.write(f"{d}/groups", "#\n" + "".join(f"c{i}\t.\tg01\n" for i in range(n))); self.write(f"{d}/fai", "".join(f"c{i}\t{int(cut[i + 1] - cut[i])}\n" for i in range(n))); e = lambda i, j: f"c{i}{S[i]}\tc{j}{F[S[j]]}\tdirect\n"
             self.write(f"{d}/l", "#\n" + e(0, 1) + e(0, 2)); self.write(f"{d}/t", "#\n"); log = self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, "--junctionsOut", f"{d}/j", "--flagsOut", f"{d}/f")
             o = [r[2] + r[3] for r in self.rows(f"{d}/o") if r[1] != "."]; true = [f"c{i}{S[i]}" for i in range(n)]; self.assertIn(o, (true, [v[:-1] + F[v[-1]] for v in reversed(true)]), log); self.assertIn("changed 1 times", log)
+
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_links_outrank_hic(self):
+        """c1 lies between c0 and c2 by two links, and Hi-C hardly sees it outside itself; a third link skips it. The two are kept, and the rival is listed"""
+        import numpy as np, gzip
+        rg = np.random.default_rng(5); cut = [0, 6e6, 6.4e6, 12e6, 17e6, 21e6]; n = len(cut) - 1
+        with tempfile.TemporaryDirectory() as d:
+            x = rg.uniform(0, 21e6, 60000); y = x + 10 ** rg.uniform(3.5, 7.3, 60000); k = y < 21e6; x, y = x[k], y[k]; a, b = (np.searchsorted(cut, v, side="right") - 1 for v in (x, y)); k = (a == b) | ((a != 1) & (b != 1))
+            f = lambda c, u: int(u - cut[c] + 1)
+            with gzip.open(f"{d}/p.gz", "wt") as o: o.writelines(f"c{i}\t{f(i, u)}\tc{j}\t{f(j, v)}\n" for i, u, j, v in zip(a[k], x[k], b[k], y[k]))
+            self.write(f"{d}/groups", "#\n" + "".join(f"c{i}\t.\tg01\n" for i in range(n))); self.write(f"{d}/fai", "".join(f"c{i}\t{int(cut[i + 1] - cut[i])}\n" for i in range(n)))
+            self.write(f"{d}/l", "#\nc0+\tc1-\tdirect\nc1+\tc2-\tdirect\nc0+\tc2-\tdirect\n"); self.write(f"{d}/t", "#\n"); log = self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, "--junctionsOut", f"{d}/j", "--flagsOut", f"{d}/f")
+            o = [r[2] for r in self.rows(f"{d}/o") if r[1] != "."]; true = [f"c{i}" for i in range(n)]; self.assertIn(o, (true, true[::-1]), log); self.assertIn("but fewer links would be honoured", open(f"{d}/f").read())
+
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_rival_not_ordered(self):
+        """a link whose only rival goes to a chain too thin to be ordered is a link like any other, also where another tangle has the links chosen again and Hi-C would break it"""
+        import numpy as np, gzip
+        rg = np.random.default_rng(6); cut = [0, 5e6, 9e6, 14e6, 17e6, 21e6]; n = len(cut) - 1
+        with tempfile.TemporaryDirectory() as d:
+            x = rg.uniform(0, 21e6, 60000); y = x + 10 ** rg.uniform(3.5, 7.3, 60000); k = y < 21e6; x, y = x[k], y[k]; a, b = (np.searchsorted(cut, v, side="right") - 1 for v in (x, y)); f = lambda c, u: int(u - cut[c] + 1)
+            with gzip.open(f"{d}/p.gz", "wt") as o: o.writelines(f"c{i}\t{f(i, u)}\tc{j}\t{f(j, v)}\n" for i, u, j, v in zip(a, x, b, y))
+            self.write(f"{d}/groups", "#\n" + "".join(f"c{i}\t.\tg01\n" for i in range(n + 1))); self.write(f"{d}/fai", "".join(f"c{i}\t{int(cut[i + 1] - cut[i])}\n" for i in range(n)) + "c5\t9000\n")
+            # c1+ c3- is made by hand against Hi-C, its rival c1+ c5- goes to the thin chain; c4 has two links to choose from
+            self.write(f"{d}/l", "#\nc1+\tc3-\tcurated\nc1+\tc5-\tbridge\nc4-\tc0-\tbridge\nc4-\tc2+\tbridge\n"); self.write(f"{d}/t", "#\n")
+            log = self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d)
+            o = [r[2] for r in self.rows(f"{d}/o") if r[1] != "."]; self.assertEqual(sorted(o), [f"c{i}" for i in range(n)], log); self.assertEqual(abs(o.index("c1") - o.index("c3")), 1, (o, log))
+
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_pile_up(self):
+        """two chains carry copies of one stretch, and the reads of it fall on both: thousands of pairs along a diagonal, where no order could put them, must not draw the chains together"""
+        import numpy as np, gzip
+        rg = np.random.default_rng(8); cut = [0, 5e6, 9e6, 14e6, 17e6, 21e6]; n = len(cut) - 1
+        with tempfile.TemporaryDirectory() as d:
+            x = rg.uniform(0, 21e6, 60000); y = x + 10 ** rg.uniform(3.5, 7.3, 60000); k = y < 21e6; x, y = x[k], y[k]; a, b = (np.searchsorted(cut, v, side="right") - 1 for v in (x, y)); f = lambda c, u: int(u - cut[c] + 1)
+            t = rg.uniform(0, 3e5, 6000); e = rg.normal(0, 3000, 6000)
+            with gzip.open(f"{d}/p.gz", "wt") as o:
+                o.writelines(f"c{i}\t{f(i, u)}\tc{j}\t{f(j, v)}\n" for i, u, j, v in zip(a, x, b, y)); o.writelines(f"c0\t{int(6e5 + u)}\tc3\t{int(6e5 + u + v)}\n" for u, v in zip(t, e))
+            self.write(f"{d}/groups", "#\n" + "".join(f"c{i}\t.\tg01\n" for i in range(n))); self.write(f"{d}/fai", "".join(f"c{i}\t{int(cut[i + 1] - cut[i])}\n" for i in range(n))); self.write(f"{d}/l", "#\n"); self.write(f"{d}/t", "#\n")
+            log = self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, "--flagsOut", f"{d}/f")
+            o = [r[2] for r in self.rows(f"{d}/o") if r[1] != "."]; true = [f"c{i}" for i in range(n)]; self.assertIn(o, (true, true[::-1]), log); self.assertIn("pile_up\tc0 and c3", open(f"{d}/f").read())
+
+    def test_worker_message(self):
+        """a worker process that exits must hand over its message: the pool would wait for it for ever"""
+        sys.path.insert(0, f"{R}/scripts"); import order_count as oc
+        oc._solve = lambda g: sys.exit("why"); self.addCleanup(delattr, oc, "_solve"); self.assertEqual(oc._run("g01"), ("g01", "why"))
+
+    def test_phase_blocks(self):
+        """two runs of chains phased apart: no chain gains by turning alone, and the search still finds the order that is worth more"""
+        import numpy as np
+        sys.path.insert(0, f"{R}/scripts"); import group_joint as gj; n = 24; W = np.zeros((n, n))
+        for i in range(n):
+            for j in range(i):
+                if i - j <= 3: W[i, j] = W[j, i] = 1.0 if {i, j} & {11, 12} == {11, 12} or (i < 12) != (j < 12) else 8.0
+        z = np.where(np.arange(n) < 12, 1.0, -1.0); self.assertTrue(((W * z[:, None] * z[None]).sum(1) > 0).all()); v, b = min(gj.blocks(W, z), key=lambda t: t[0]); self.assertLess(v, 0); self.assertEqual(len(b), 12)
+        self.assertEqual(len(set(gj.phase(W, z, np.random.default_rng(1), 0).tolist())), 1)
+
+    def test_group_joint_x_and_y(self):
+        """X and Y align over their shared ends only. They are two haplotypes, not one: Hi-C does not hold them together as it does the arms of X"""
+        spans = [(k, h, x * 70.0, (x + 1) * 70.0) for k in range(5) for h in (0, 1) for x in range(2)] + [(5, 0, 0.0, 80.0), (5, 0, 80.0, 155.0), (6, 0, 0.0, 60.0)]; n = len(spans)
+        with tempfile.TemporaryDirectory() as d:
+            C = self.model(d, spans, 100, trans=0.005, uneven=0.1, extra=f"c{n - 3:03d}\tc{n - 1:03d}\t3700000\t3700000\t0.0125\n")
+            log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 6, "--ploidy", 2); G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; x1, x2, y = (G[c] for c in C[-3:])
+            self.assertEqual(x1, x2, log); self.assertNotIn("unassigned", (x1, y), log); self.assertNotEqual(x1, y, log); self.assertIn("right for X with Y", log)
+
+    def test_group_joint_small_shared_stretch(self):
+        """two chromosomes share a short duplication: it must not switch off the Hi-C that keeps them apart. And arms that only a little Hi-C phases
+        to each other are said to be so"""
+        spans = [(k, h, x * 50.0 / (1 + h), (x + 1) * 50.0 / (1 + h)) for k in range(6) for h in (0, 1) for x in range(2 * (1 + h))]; at = lambda k, h: next(i for i, v in enumerate(spans) if v[:2] == (k, h))
+        with tempfile.TemporaryDirectory() as d:
+            dup = "".join(f"c{min(at(k, h), at(k + 1, g)):03d}\tc{max(at(k, h), at(k + 1, g)):03d}\t300000\t300000\t0.005\n" for k in (0, 2) for h in (0, 1) for g in (0, 1))
+            C = self.model(d, spans, 40, trans=0.02, uneven=0.2, extra=dup); G, sets, log = self.grouped(d, spans, C, 6); self.assertEqual(len(sets), 6, log); self.assertIn("# weakest phase of c0", log); self.assertEqual(len(self.rows(f"{d}/g.margins.tsv")[0]), 8)
 
     def test_method_settings(self):
         """a method that does not exist stops the run; the stages name both scripts; compare_models.py will not write inside WORK"""

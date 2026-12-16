@@ -57,6 +57,7 @@ def grouping(w, o, c, s, rep):
     for f, k in (("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks")):
         if os.path.exists(f"{w}/10_groups/{f}"): A += [k, f"{w}/10_groups/{f}"]
     if str(s.get("collapsed", "false")).lower() == "true" and os.path.exists(f"{w}/10_groups/shared.txt"): A += ["--shared", f"{w}/10_groups/shared.txt"]
+    elif rows(f"{w}/10_groups/shared.txt"): rep += ["**This build has shared chains, but its settings do not say `collapsed: true`, so the grouping below was made without them.** That setting is in `decisions/`: is the folder here?", ""]
     sec = run([f"{S}/group_joint.py", *need, f"{o}/groups", *A], f"{o}/group_joint.log"); L = {r[0]: int(r[1]) for r in rows(need[2])}
     def read(p):
         ch = {r[0]: r[1] for r in rows(p + ".chroms.tsv")}; g = {r[0]: r[2] for r in rows(p + ".tsv")}; sh = {r[0]: r[2] for r in rows(p + ".shared.tsv")}
