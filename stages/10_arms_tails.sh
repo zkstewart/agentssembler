@@ -21,6 +21,7 @@ else
   [ -s $D/choices.tsv ] || cp $T/bridges/choices.tsv $D/choices.tsv
 fi
 BA=(--order "$O" --agp $D/chains.agp --links $D/end_links.tsv --choices $D/choices.tsv --stats $D/chain_stats.tsv --names $T/names.tsv --telomeres $D/telomeres.tsv --unitigs 00_inputs/unitigs.fasta --extraUnplaced $T/repeat_chains.fasta --minWithin "$AS_MIN_WITHIN")
+[ "${AS_ORDER_METHOD:-search}" = "count" ] && BA+=(--minConf 20)   # its confidences are on their own scale (D09)
 [ -s 12_broken/connector_chains.tsv ] && BA+=(--connectors 12_broken/connector_chains.tsv)
 grep -q $'\toverlap:' $D/order_links.tsv 2>/dev/null && BA+=(--curated $D/order_links.tsv)   # hand-made overlap joins (D10)
 has_rows $D/order_homolog_junctions.tsv && BA+=(--homologJunctions $D/order_homolog_junctions.tsv)   # gaps placed by an accepted stage 3 proposal (D09)

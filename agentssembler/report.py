@@ -603,6 +603,17 @@ def stage3_report(w):
     if seen: out.append("Junctions Hi-C confirms that a homolog contradicts (SV candidates for D12, no order change): " + "; ".join(seen) + ".")
     if gated: out.append("Not proposed because a moved run is one Hi-C can see (--maxInformative): " + "; ".join(gated) + ".")
     return out, al
+def left_out(w, p, minBp=200000):
+    """Chains that have a place in the order and that the builder leaves out for want of evidence for it (build_scaffolds.py, Placement). One that an
+    order edit moved has no confidence of its own (apply_order_edits.py), so only Hi-C density, a link or a telomere keeps it: named, as the edit did nothing"""
+    P = {r[0]: int(r[1]) for r in rows(f"{w}/{p}") if len(r) > 4 and r[4] == "unplaced:hic_not_decisive"}
+    if not P: return [], []
+    O = {r[2]: r for r in rows(f"{w}/12_shared/order.tsv") if len(r) > 7}; E = list(rows(f"{w}/edits/order_edits.tsv")); G = {r[2] for r in E if len(r) > 2 and r[1] == "order"}; A = {r[0] for r in E if len(r) > 1 and r[1] in ("append", "prepend")}
+    v = sorted(P, key=lambda x: -P[x]); hand = [x for x in v if x in O and (x in A or (O[x][0] in G and O[x][6] == O[x][7] == "0"))]
+    out = [f"Ordered, but left out because too little says where they belong ({p}): {len(v)} chains, {Mb(sum(P.values()))}: " + ", ".join(f"{x} {P[x] / 1e6:.2f} Mb" for x in v[:12]) + ("; ..." if len(v) > 12 else "") + "."]
+    big = [x for x in hand if P[x] >= minBp]
+    return out, [f"{len(big)} chains that edits/order_edits.tsv moved are left out of the build: " + ", ".join(f"{x} {P[x] / 1e6:.2f} Mb" for x in big) + ". A chain moved by hand has no Hi-C confidence, and these have no link or telomere and "
+                 "little Hi-C. If the evidence for the place is good, hold it with a hand-made link in edits/order_links.tsv in place of the order row; if not, leave it out, and say so at D13 (D09)."] if big else []
 def r_arms(w, c, s):
     T = list(rows(f"{w}/12_shared/tails.tsv")); C = list(rows(f"{w}/12_shared/tail_checks.tsv")); L = collections.Counter(r[3] for r in T); placed = sum(int(r[2]) - int(r[1]) + 1 for r in rows(f"{w}/12_shared/pre/{c['sample']}.agp") if r[4] == "W"); out = [f"Pre-build placed {Mb(placed)}."]
     out.append(f"Tail candidates: {len(T)}, {Mb(sum(int(r[5]) for r in T))}; labels {dict(L)}. Tests: 12_shared/tail_checks.tsv; passing {sum(r[-1] == 'pass' for r in C)}.")
@@ -619,6 +630,7 @@ def r_arms(w, c, s):
     A = list(rows(f"{w}/12_shared/arm_report.tsv"))
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
     al = direction_alarms(w, "12_shared/homolog_direction.tsv")
+    lo, la = left_out(w, f"12_shared/pre/{c['sample']}.placement.tsv"); out += lo; al += la
     al += swap_alarms(f"{w}/12_shared/rescue_swaps.tsv", pre=True)
     al += [f"{r[0]}:{r[1]}: arm phase conflict by raw reads, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (12_shared/phase_reads.pre.tsv). "
            "Look before D15: the arm's choice may be the other haplotype's." for r in PH if r[-1] == "conflict"]
@@ -632,8 +644,8 @@ def r_arms(w, c, s):
     return out, al
 def r_build(w, c, s):
     p = f"{w}/13_scaffold/{c['sample']}.graph"; L = fai(p + ".fasta.fai"); J = collections.Counter(r[4] for r in rows(p + ".junctions.tsv") if len(r) > 4)
-    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv")
-    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}.", "Build log: 13_scaffold/build.log."], al + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
+    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}.", "Build log: 13_scaffold/build.log."] + lo, al + la + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
 def direction_alarms(w, p):
     """Homologs written in opposite directions (review/homolog_direction.py), less those edits/flip.txt already lists."""
     fl = {r[0] for r in rows(f"{w}/edits/flip.txt")}

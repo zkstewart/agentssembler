@@ -8,6 +8,8 @@ Placement: a chain stays in its pseudochromosome if it has informative Hi-C (wit
 or, having little, Hi-C still places it decisively without a link (position LLR >= --minLLR), or its telomere faces
 outwards at a scaffold end (--telomeres), or a graph/read link connects it to such a chain. Other chains become labelled unplaced scaffolds: being in a group says little when
 there are few pairs, and a default position would be a false claim.
+--minConf is for an order by order_count.py (order_method: count), whose confidences are on another scale and are never raised by a link: they say
+what the order would lose if the whole linked run were elsewhere. So they take the place of --minLLR, and speak for a linked piece as for one chain.
 
 Junctions:
   direct   graph link between facing chain ends: merged, overlap removed, no gap
@@ -31,6 +33,7 @@ import argparse, collections
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in ("order", "agp", "links", "choices", "stats", "names", "unitigs", "out"): p.add_argument("--" + x, required=True)
 p.add_argument("--minWithin", type=float, default=700); p.add_argument("--minLLR", type=float, default=500)
+p.add_argument("--minConf", type=float, help="instead of --minLLR: the order is order_count.py's, and a piece with a position confidence this high stays")
 p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--minReads", type=int, default=3)
 p.add_argument("--gap", type=int, default=100)
 p.add_argument("--telomeres", help="telomeres.py output for the chains")
@@ -142,7 +145,7 @@ for g, xs in order.items():
     comp.append(cur)
     keep = []
     for cp in comp:
-        ok = any(within.get(x["c"], 0) >= a.minWithin or (len(cp) == 1 and x["pllr"] >= a.minLLR) or tel_out(x, xs) for x in cp)
+        ok = any(within.get(x["c"], 0) >= a.minWithin or (x["pllr"] >= a.minConf if a.minConf is not None else len(cp) == 1 and x["pllr"] >= a.minLLR) or tel_out(x, xs) for x in cp)
         for x in cp:
             status[x["c"]] = "placed" if ok else "unplaced:hic_not_decisive"
             if ok: keep.append(x)

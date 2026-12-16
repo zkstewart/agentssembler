@@ -2339,6 +2339,46 @@ class CountModel(unittest.TestCase):
             self.write(f"{d}/l", "#\nc0+\tc1-\tdirect\nc1+\tc2-\tdirect\nc0+\tc2-\tdirect\n"); self.write(f"{d}/t", "#\n"); log = self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, "--junctionsOut", f"{d}/j", "--flagsOut", f"{d}/f")
             o = [r[2] for r in self.rows(f"{d}/o") if r[1] != "."]; true = [f"c{i}" for i in range(n)]; self.assertIn(o, (true, true[::-1]), log); self.assertIn("but fewer links would be honoured", open(f"{d}/f").read())
 
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_flags_of_a_chain_hic_hardly_sees(self):
+        """no pairs across the links of a chain whose reads place nowhere is no evidence against them, as it is for one Hi-C sees; and a chain with
+        too few pairs to show which way round it lies is flagged"""
+        import numpy as np, gzip
+        cut = [0, 6e6, 6.6e6, 12e6, 17e6, 21e6]; n = len(cut) - 1; L = "#\nc0+\tc1-\tdirect\nc1+\tc2-\tdirect\n"
+        with tempfile.TemporaryDirectory() as d:
+            def flags(keep, links, seed=5, tie=5):
+                """c1 keeps this share of its pairs with itself, and with the others. Turning a chain is in doubt under twice the tie"""
+                rg = np.random.default_rng(seed); x = rg.uniform(0, 21e6, 60000); y = x + 10 ** rg.uniform(3.5, 7.3, 60000); k = y < 21e6; x, y = x[k], y[k]; a, b = (np.searchsorted(cut, v, side="right") - 1 for v in (x, y))
+                r = rg.random(len(x)); k = np.where((a == 1) & (b == 1), r < keep[0], ((a != 1) & (b != 1)) | (r < keep[1])); f = lambda c, u: int(u - cut[c] + 1)
+                with gzip.open(f"{d}/p.gz", "wt") as o: o.writelines(f"c{i}\t{f(i, u)}\tc{j}\t{f(j, v)}\n" for i, u, j, v in zip(a[k], x[k], b[k], y[k]))
+                self.write(f"{d}/groups", "#\n" + "".join(f"c{i}\t.\tg01\n" for i in range(n))); self.write(f"{d}/fai", "".join(f"c{i}\t{int(cut[i + 1] - cut[i])}\n" for i in range(n))); self.write(f"{d}/l", links); self.write(f"{d}/t", "#\n")
+                self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, "--junctionsOut", f"{d}/j", "--flagsOut", f"{d}/f", "--tie", tie); return self.rows(f"{d}/f")
+            self.assertNotIn("link_against_hic", {r[1] for r in flags((0.0, 0.001), L)})
+            self.assertIn("link_against_hic", {r[1] for r in flags((1.0, 1.0), L.replace("c1-", "c4+").replace("c1+\tc2-", "c3-\tc2-"))})
+            self.assertEqual([r for r in flags((1.0, 1.0), "#\n") if r[1] == "uncertain_turn"], []); F = [r for r in flags((0.1, 0.03), "#\n", 8, 6) if r[1] == "uncertain_turn"]; self.assertEqual([r[2][:2] for r in F], ["c1"], F)
+
+    def test_build_count_confidence(self):
+        """order_count.py's confidences: a piece stays at --minConf, linked or not; without it the old rule holds, which a linked piece cannot meet"""
+        with tempfile.TemporaryDirectory() as d:
+            w = lambda f, t: self.write(f"{d}/{f}", t); C = "ABCDEF"; conf = dict(A="inf", B="33.2", C="33.2", D="132.3", E="3.6", F="612.0"); dense = dict(A=1000, F=1000)
+            w("u.fa", "".join(f">u{c}\n{'ACGT' * 5000}\n" for c in C)); w("c.agp", "".join(f"{c}\t1\t20000\t1\tW\tu{c}\t1\t20000\t+\n" for c in C))
+            w("o.tsv", "#h\n" + "".join(f"g1\t{i + 1}\t{c}\t+\t20000\t9\t50\t{conf[c]}\tno\n" for i, c in enumerate(C))); w("l.tsv", "#h\nB+\tC-\t0\t0\t6000\n"); w("ch.tsv", "#h\n")
+            w("s.tsv", "".join(f"{c}\t20000\t{dense.get(c, 5)}\n" for c in C)); w("n.tsv", "g1\tchr1_h1\tkeep\n")
+            def out(*a):
+                o = run("build_scaffolds.py", "--order", f"{d}/o.tsv", "--agp", f"{d}/c.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv", "--stats", f"{d}/s.tsv", "--names", f"{d}/n.tsv", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", *a); self.assertEqual(o.returncode, 0, o.stderr)
+                return "".join(r[0] for r in self.rows(f"{d}/b.placement.tsv") if r[4] == "unplaced:hic_not_decisive")
+            self.assertEqual(out(), "BCDE"); self.assertEqual(out("--minConf", "20"), "E")
+
+    def test_left_out_report(self):
+        """the chains the builder leaves out are listed, and those an order edit moved raise an alarm"""
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            for x in ("12_shared", "13_scaffold", "edits"): os.makedirs(f"{d}/{x}")
+            self.write(f"{d}/13_scaffold/p", "#h\n" + "".join(f"{c}\t{n}\tg1\tx\t{t}\n" for c, n, t in (("A", 1037113, "unplaced:hic_not_decisive"), ("B", 300000, "unplaced:hic_not_decisive"), ("C", 5000000, "placed"))))
+            self.write(f"{d}/12_shared/order.tsv", "#h\ng1\t1\tC\t+\t5000000\t9\t50\t60\t.\ng1\t2\tA\t-\t1037113\t64\t0\t0\tedit\ng1\t3\tB\t+\t300000\t5\t3.3\t2.8\tno\n")
+            out, al = report.left_out(d, "13_scaffold/p"); self.assertIn("2 chains, 1.3 Mb: A 1.04 Mb, B 0.30 Mb.", out[0]); self.assertEqual(al, [])
+            self.write(f"{d}/edits/order_edits.tsv", "#h\n.\torder\tg1\tC+,A-,B+\t.\twhy\n"); out, al = report.left_out(d, "13_scaffold/p"); self.assertEqual(len(al), 1); self.assertIn("A 1.04 Mb.", al[0]); self.assertNotIn("B 0.30", al[0])
+
     def test_compare_reads_identity(self):
         """a read crosses a gap at q20 only if most of its aligned bases match"""
         import gzip

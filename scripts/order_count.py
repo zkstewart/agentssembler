@@ -565,13 +565,21 @@ def main():
     def flat(g, arr=None):
         R = res[g]; return [(c, o if not t else FL[o]) for u, t in (arr or R["order"]) for c, o in (R["runs"][u] if not t else reversed(R["runs"][u]))]
     ctl = control(M, cuts, a.window)
+    # how much of a chain Hi-C sees: its pairs per bp against a typical long chain's. Reads of a satellite, or of a connector that repeats its
+    # neighbours, place nowhere uniquely, so that no pairs across its junctions is what there would be in any order
+    rate = sorted((res[g]["cnt"][c] / L[c], L[c]) for g in gs for c, _ in flat(g) if L[c] >= 1e6) or sorted((res[g]["cnt"][c] / L[c], L[c]) for g in gs for c, _ in flat(g)); half = sum(n for _, n in rate) / 2; mid = 0.0
+    for r, n in rate:
+        mid = r; half -= n
+        if half <= 0: break
+    vis = lambda g, c: min(1.0, res[g]["cnt"][c] / L[c] / mid) if mid > 0 else 1.0
     Jn = {}
     def junc(g, x, y):
         """x, y: oriented chains, x first"""
         k = (g, x, (y[0], FL[y[1]]))
         if k not in Jn:
             lk = tuple(sorted((x, (y[0], FL[y[1]])))) in set(res[g]["chosen"]); s, e, _ = junction_counts(g, x, (y[0], FL[y[1]]), 0 if lk else a.gap)
-            Jn[k] = dict(seen=s, exp=e, blind=e < 5, against=e >= 10 and s < ctl * e and tail(s, e) < 1e-3, for_=e >= 5 and s >= 0.5 * e, link=lk)
+            unseen = e * vis(g, x[0]) * vis(g, y[0]) < 3 and s < 0.5 * e                                         # at the rate these two show anywhere, none is no surprise
+            Jn[k] = dict(seen=s, exp=e, blind=e < 5 or unseen, against=not unseen and e >= 10 and s < ctl * e and tail(s, e) < 1e-3, for_=e >= 5 and s >= 0.5 * e, link=lk)
         return Jn[k]
     for g in gs:
         v = flat(g)
@@ -738,6 +746,9 @@ def write(a, gs, res, flat, junc, hom, prop, L, M, gr):
             for g in gs:
                 R = res[g]; arr = R["order"]
                 for k, t in R["flags"]: o.write(f"{g}\t{k}\t{t}\n")
+                for q in range(len(arr)):                                                      # a junction under --tie is flagged below, and says as much
+                    if len(arr) > 1 and R["ul"][q][0] < 2 * a.tie and (q == 0 or R["jl"][q] >= a.tie) and (q + 1 == len(arr) or R["jl"][q + 1] >= a.tie):
+                        v = flat(g, [arr[q]]); o.write(f"{g}\tuncertain_turn\t{sgn(v[0])}" + (f"..{sgn(v[-1])}" if len(v) > 1 else "") + f" ({sum(L[c] for c, _ in v) / 1e6:.2f} Mb): turned round in place it loses only {R['ul'][q][0]:.1f}\n")
                 for e in R["out"]:                                                             # only the ones worth a look: a close call, a hand-made link, and one Hi-C wants
                     less, loss, now = R["left"].get(e, (False, math.inf, ())); hand = " (this one is hand-made)" if e in R["hand"] else ""
                     if (loss >= (0 if less else 2 * a.tie)) and not hand: continue             # one that costs a link is never taken, so it is news only if Hi-C wants it
