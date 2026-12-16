@@ -17,6 +17,7 @@
 
 **Also check:**
 
+- **`raw_spanq20` and `corr_spanq20` in `cmp.sites.tsv` count reads at MAPQ 20 or more with at least 60% matching bases.** They once went by MAPQ alone, and on 14Q044 4 of the 6 gaps "crossed" by a raw read had only alignments with 1-57% matching bases. Hold any count of your own to both. `raw_span` is still every read. Rows with `ctl` are control sites every 500 kb, not junctions; those are in `13_scaffold/S.graph.junctions.tsv`.
 - A raw-read fill keeps about 1% error, with no polishing here. Say so for each.
 - Low-quality raw reads can look like disagreement: at chr7_h1:11467902 two reads at 80% identity looked like an 83% conflict, and the fill was correct.
 - Do not read pooled depth ratios: use medians per flank. Two arrays inflated the pooled figure from about 50% to 17-23% in my first report. Pooled spanner counts mislead too: on Busk, every q20 raw spanner at a gap (37) was at one array.

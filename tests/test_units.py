@@ -2339,6 +2339,15 @@ class CountModel(unittest.TestCase):
             self.write(f"{d}/l", "#\nc0+\tc1-\tdirect\nc1+\tc2-\tdirect\nc0+\tc2-\tdirect\n"); self.write(f"{d}/t", "#\n"); log = self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, "--junctionsOut", f"{d}/j", "--flagsOut", f"{d}/f")
             o = [r[2] for r in self.rows(f"{d}/o") if r[1] != "."]; true = [f"c{i}" for i in range(n)]; self.assertIn(o, (true, true[::-1]), log); self.assertIn("but fewer links would be honoured", open(f"{d}/f").read())
 
+    def test_compare_reads_identity(self):
+        """a read crosses a gap at q20 only if most of its aligned bases match"""
+        import gzip
+        with tempfile.TemporaryDirectory() as d:
+            gz = lambda f, t: gzip.open(f"{d}/{f}", "wt").write(t); self.write(f"{d}/a.agp", "s_h1\t1\t50000\t1\tW\tu1\t1\t50000\t+\ns_h1\t50001\t50100\t2\tU\t100\tscaffold\tyes\tproximity_ligation\ns_h1\t50101\t100100\t3\tW\tu2\t1\t50000\t+\n"); self.write(f"{d}/fai", "s_h1\t100100\n")
+            gz("r.gz", "r1\t30000\t20\nr2\t30000\t20\n"); gz("cl.gz", "r1\t30000\n"); al = lambda n, m: f"{n}\t30000\t0\t30000\t+\ts_h1\t100100\t35000\t65000\t{m}\t30000\t60\n"; gz("raw.gz", al("r1", 27000) + al("r2", 1500)); gz("cor.gz", al("r1", 29000))
+            o = run("rawreads/compare_reads.py", f"{d}/x", f"{d}/r.gz", f"{d}/cl.gz", f"{d}/a.agp,{d}/fai,{d}/raw.gz,{d}/cor.gz"); self.assertEqual(o.returncode, 0, o.stderr)
+            r = [l.rstrip("\n").split("\t") for l in open(f"{d}/x.sites.tsv")]; g = dict(zip(r[0], r[1])); self.assertEqual((g["kind"], g["raw_span"], g["raw_spanq20"], g["corr_spanq20"]), ("gap", "2", "1", "1"))
+
     @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
     def test_rival_not_ordered(self):
         """a link whose only rival goes to a chain too thin to be ordered is a link like any other, also where another tangle has the links chosen again and Hi-C would break it"""

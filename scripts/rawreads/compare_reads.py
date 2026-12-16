@@ -5,10 +5,12 @@
 reads.tsv.gz: id, length, mean Q. corrected.lens.tsv.gz: id (optional :N for a split fragment), length.
 Each SET is agp,fai,raw.paf.gz,corrected.paf.gz, in the coordinates of that AGP; give one per mapping target.
 usage: compare_reads.py outprefix reads.tsv.gz corrected.lens.tsv.gz SET [SET ...]
-Corrected spans are keyed by (id, read length) so the two halves of a split read never count as one read."""
+Corrected spans are keyed by (id, read length) so the two halves of a split read never count as one read.
+raw_spanq20, corr_spanq20: MAPQ >= 20 and matching bases >= MINID of the alignment. MAPQ alone passes long alignments of junk: on 14Q044 4 of the 6 gaps
+that a raw read "crossed" had only alignments with 1-57% matching bases, where most reads have over 75% and the two kinds part near 55%."""
 import gzip, sys, bisect, collections, statistics as st
 out, readsTab, corrTab, *sets = sys.argv[1:]
-SLACK, ANCH, WIN = 1000, 5000, 60000
+SLACK, ANCH, WIN, MINID = 1000, 5000, 60000, 0.6
 DIST = ((0,1000),(1000,2000),(2000,5000),(5000,10000),(10000,20000),(20000,50000))
 corr = collections.defaultdict(list)
 for l in gzip.open(corrTab, 'rt'):
@@ -63,7 +65,7 @@ def load(paf, sites):
             if ts < b+WIN and te > a-WIN:
                 ql, qs, qe = int(s[1]), int(s[2]), int(s[3])
                 oqs, oqe = (qs, qe) if s[4] == '+' else (ql-qe, ql-qs)
-                R[(t, a, b)][(s[0], ql)].append((ts, te, s[4], int(s[11]), oqs, oqe))
+                R[(t, a, b)][(s[0], ql)].append((ts, te, s[4], int(s[11]), oqs, oqe, int(s[9]) >= MINID * int(s[10])))
     return R
 rows = []; cov = collections.Counter(); 
 for agp, fai, rawpaf, corpaf in (x.split(',') for x in sets):
@@ -92,12 +94,12 @@ for agp, fai, rawpaf, corpaf in (x.split(',') for x in sets):
                                 lo, hi = (x0-d1, x0-d0) if sg < 0 else (x0+d0, x0+d1)
                                 ov = min(a[1], hi)-max(a[0], lo)
                                 if ov > 0: cov[(kind, src, d0)] += ov
-                span, spanq = set(thru), {k for k in thru if thru[k][3] >= 20}
+                span, spanq = set(thru), {k for k in thru if thru[k][3] >= 20 and thru[k][6]}
                 for k in set(L) & set(Rr):
                     a, b = L[k], Rr[k]
                     if a[2] == b[2]:
                         span.add(k)
-                        if a[3] >= 20 and b[3] >= 20: spanq.add(k)
+                        if a[3] >= 20 and b[3] >= 20 and a[6] and b[6]: spanq.add(k)
                 row[src+'_span'], row[src+'_spanq20'], row[src+'_L'], row[src+'_R'] = len(span), len(spanq), len(L), len(Rr)
                 edge[src] = (L, Rr, span)
             if kind == 'gap':
