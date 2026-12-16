@@ -1,6 +1,6 @@
 # Replacements for hic_order.py and hic_group.py: hand-over
 
-Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15, with second and third rounds on 2026-12-16, by Claude (Fable 5.2) for whoever runs the real builds. Everything measured in this file is from simulations and public human Hi-C. Results on real builds are in [RESULTS.md](RESULTS.md) (first round) and **[RESULTS2.md](RESULTS2.md) (the scripts as they are now, on ten builds and soy123)**.
+Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15, with second and third rounds on 2026-12-16, by Claude (Fable 5.2) for whoever runs the real builds. Everything measured in this file is from simulations and public human Hi-C. Results on real builds are in [RESULTS.md](RESULTS.md) (first round), [RESULTS2.md](RESULTS2.md) (ten builds and soy123), [RESULTS3.md](RESULTS3.md) (the builds only the first agent has) and **[RESULTS4.md](RESULTS4.md) (grouping as it is now, on 14 builds)**.
 
 **Nothing changes until you ask for it.** Both scripts sit beside the current ones and are off by default. `settings.order_method: count` turns on `order_count.py`, and `settings.group_method: joint` turns on `group_joint.py`. Output files keep their names and columns, so every later stage runs unchanged.
 
@@ -23,10 +23,9 @@ Your results ([RESULTS.md](RESULTS.md)) showed five faults. Each is changed in t
 
 The author then ran the scripts on the ten builds that the HPC holds, and ordering on soy123 as well. That answered most of what this section used to ask, and showed eleven more faults, all changed since: [RESULTS2.md](RESULTS2.md) lists them.
 
-**What is left to run:**
+The third round's runs on 17Q015, WatsonsChoice and 292 are done ([RESULTS3.md](RESULTS3.md)), and the grouping faults they showed are changed in the fourth ([RESULTS4.md](RESULTS4.md)).
 
-1. **Ordering and grouping on 17Q015 trial4, WatsonsChoice (primary and trial44) and 292**, which are not on the HPC. Of the four competing-link misses there (17Q015 g15 and g18, trial44 g01 and g10), how many now score at or above the raw order? On 292, did the weight of shared pairs decide an order (`docs/RECORD.md`; question 1 at the end)?
-2. **One build taken through the later stages** with `order_method: count` and `group_method: joint`, in a second work directory, compared with `agentssembler compare`.
+**What is left to run:** **one build taken through the later stages** with `order_method: count` and `group_method: joint`, in a second work directory, compared with `agentssembler compare`.
 
 Please send back `report.md`, `flags.tsv`, `junctions.tsv`, `order_count.log`, `group_joint.log`, `groups.margins.tsv` and the full `evaladopt.py` output.
 

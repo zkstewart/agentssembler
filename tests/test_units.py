@@ -2183,16 +2183,18 @@ class CountModel(unittest.TestCase):
             self.assertEqual(len([l for l in log.splitlines() if l.startswith("# WARNING (D05)") and "one haplotype with no homolog" in l]), 1, log)
             log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 2, "--shared", f"{d}/shared"); self.assertIn("3 chromosome sets for 4 chromosomes", log)
 
-    def model(self, d, spans, depth, seed=1, trans=0.002, uneven=0.0, extra=""):
+    def model(self, d, spans, depth, seed=1, trans=0.002, uneven=0.0, extra="", arms=None):
         """a grouping case by expected counts: spans [(chromosome, haplotype, start, end)] in Mb. Contact on one haplotype falls as 1/distance, a
-        tenth of it shows on the homolog, and `trans` per Mb^2 everywhere, which varies by e^`uneven` between pairs of chains. extra: more lines for the allele table. -> chains"""
+        tenth of it shows on the homolog, and `trans` per Mb^2 everywhere, which varies by e^`uneven` between pairs of chains. extra: more lines for the allele table. arms (where, a, b): the arms of
+        chromosome 0, which meet there, touch only a x background, and chromosomes 1 and 2 touch b x. -> chains"""
         import numpy as np
         rg = np.random.default_rng(seed); N = len(spans); C = [f"c{i:03d}" for i in range(N)]; T = [0] * N; L = []
         F = lambda x: x * np.log(x) - x if x > 0 else 0.0
         for i, (k, h, s, e) in enumerate(spans):
             for j in range(i):
                 k2, h2, s2, e2 = spans[j]; m = trans * (e - s) * (e2 - s2) * float(np.exp(rg.normal(0, uneven)))
-                if k == k2: a, b, c, g = (s, e, s2, e2) if s <= s2 else (s2, e2, s, e); m += (1.0 if h == h2 else 0.1) * (F(max(g - a, 0.1)) - F(max(g - b, 0.1)) - F(max(c - a, 0.1)) + F(max(c - b, 0.1)) if c >= b else 3.0 * (min(b, g) - c))
+                far = arms and k == k2 == 0 and (s >= arms[0]) != (s2 >= arms[0]); m *= arms[1] if far else arms[2] if arms and {k, k2} == {1, 2} else 1.0
+                if k == k2 and not far: a, b, c, g = (s, e, s2, e2) if s <= s2 else (s2, e2, s, e); m += (1.0 if h == h2 else 0.1) * (F(max(g - a, 0.1)) - F(max(g - b, 0.1)) - F(max(c - a, 0.1)) + F(max(c - b, 0.1)) if c >= b else 3.0 * (min(b, g) - c))
                 n = int(rg.poisson(max(m, 0) * depth))
                 if n: L.append(f"{C[j]}\t{C[i]}\t{n}\n"); T[i] += n; T[j] += n
         al = [f"{C[j]}\t{C[i]}\t{int(o * 8e5)}\t{int(o * 8e5)}\t0.01\n" for i, (k, h, s, e) in enumerate(spans) for j, (k2, h2, s2, e2) in enumerate(spans[:i]) for o in [min(e, e2) - max(s, s2)] if k == k2 and h != h2 and o > 0.1]
@@ -2209,6 +2211,29 @@ class CountModel(unittest.TestCase):
         spans = [(k, h, 2.0 * x, 2.0 * x + 2) for k in range(5) for h in (0, 1) for x in range(20)]
         with tempfile.TemporaryDirectory() as d:
             C = self.model(d, spans, 25, trans=0.004); G, sets, log = self.grouped(d, spans, C, 5); self.assertIn("from the pairs of chains with no Hi-C", log); self.assertEqual(len(sets), 5, log); self.assertLess(sum(g == "unassigned" for g in G.values()), 20)
+
+    def test_group_joint_split_chromosome(self):
+        """too many sets: the two arms that clearly touch are joined, not the two whole chromosomes that touch a little, though those have four times
+        the contacts; with the arms left in two sets the report says so"""
+        spans = [(k, h, 10.0 * x, 10.0 * x + 10) for k in range(7) for h in (0, 1) for x in range(8)]
+        def sets(seed, uneven, arms, chroms):   # the arms are not phased to each other here, so only the sets are checked
+            with tempfile.TemporaryDirectory() as d:
+                C = self.model(d, spans, 60, seed=seed, uneven=uneven, arms=arms); log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", chroms, "--ploidy", 2)
+                G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; ch = dict(self.rows(f"{d}/g.chroms.tsv")); out = {}
+                for c, v in zip(C, spans): out.setdefault(ch.get(G[c]), set()).add(v[0])
+                return sorted(map(sorted, out.values())), log
+        got, log = sets(2, 0.5, (40.0, 1.7, 1.4), 7); self.assertEqual(got, [[k] for k in range(7)], log)
+        got, log = sets(1, 0.2, (40.0, 2.2, 1.0), 8); self.assertEqual(got, [[0], [0]] + [[k] for k in range(1, 7)], log); self.assertIn("look like one chromosome in two sets", log)
+        got, log = sets(1, 0.2, (40.0, 2.2, 1.0), 7); self.assertEqual(got, [[k] for k in range(7)], log); self.assertNotIn("look like one chromosome", log)
+
+    def test_group_joint_identical_copies(self):
+        """a chain identical to a longer one of its own haplotype goes to the other haplotype where that lacks the sequence, and is left out where it has it"""
+        for gap in (True, False):
+            spans = [(k, h, 10.0 * x, 10.0 * x + 10) for k in range(4) for h in (0, 1) for x in range(5) if not (gap and (k, h, x) == (0, 1, 2))] + [(0, 0, 20.0, 23.0)]; n = len(spans); last = f"c{n - 1:03d}"
+            with tempfile.TemporaryDirectory() as d:
+                C = self.model(d, spans, 100, extra=f"c002\t{last}\t2700000\t2700000\t0.00001\n"); log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 2)
+                G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; M = {r[0]: r for r in self.rows(f"{d}/g.margins.tsv")}; other = C[spans.index((0, 1, 10.0, 20.0))]
+                self.assertEqual((G[last], M[last][6]), (G[other], "identical") if gap else ("unassigned", "own_allele"), log)
 
     def test_group_joint_whole_chromosomes(self):
         """chains that are whole chromosomes or arms; X keeps its one haplotype though a small chain is its allele"""
