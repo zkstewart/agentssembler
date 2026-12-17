@@ -92,3 +92,4 @@ if has_rows edits/order_edits.tsv; then
 else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv $D/order_edit_check.*; fi
 has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp 03_unitig_align/unitigs_vs_ref.paf.gz > $D/eval_order.txt || true
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"
+python3 "$S/review/written_twice.py" $D/order.tsv $D/order_links.tsv $D/end_links.tsv $D/chains.fasta.fai > $D/written_twice.tsv || echo "written_twice.py failed"

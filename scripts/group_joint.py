@@ -255,7 +255,7 @@ class Grouping:
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for x in "links alleles fai out".split(): p.add_argument(x)
-    p.add_argument("--chroms", type=int, required=True); p.add_argument("--ploidy", type=int, required=True); p.add_argument("--shared"); p.add_argument("--endLinks"); p.add_argument("--repeat")
+    p.add_argument("--chroms", type=int, required=True); p.add_argument("--ploidy", type=int, required=True); p.add_argument("--shared"); p.add_argument("--endLinks"); p.add_argument("--repeat"); p.add_argument("--connectors", help="connector_chains.tsv: chains restored as bridge paths, which are never put in a group: one can serve both haplotypes")
     p.add_argument("--maxRepeat", type=float, default=0.5); p.add_argument("--maxUnique", type=float, default=5e6, help="a chain over --maxRepeat is still no satellite if it has this much that is not repeated, as a whole human Y has"); p.add_argument("--minOverlap", type=int, default=5000, help="graph links with a shorter overlap and under 3 reads are ignored, as in make_order_links.py")
     p.add_argument("--minAllele", type=int, default=20000, help="bp under which an alignment between two chains says nothing")
     p.add_argument("--alleleOdds", type=float, default=12.0, help="log-odds that two chains aligned over 40%% or more of the shorter are alleles; in proportion below that, and half as much again for each doubling of the aligned length over 1 Mb")
@@ -279,32 +279,38 @@ def main():
         for l in open(a.shared):
             if l.strip() and l[0] != "#" and l.split()[0] in ix: shared[ix[l.split()[0]]] = True
     if a.ploidy == 1: shared[:] = False
+    conn = np.zeros(N, bool)
+    if a.connectors:
+        for l in open(a.connectors):
+            if l.strip() and l[0] != "#" and l.split()[0] in ix: conn[ix[l.split()[0]]] = True
+    links = set()
+    if a.endLinks:
+        for l in open(a.endLinks):
+            s = l.rstrip("\n").split("\t")
+            if l[0] == "#" or len(s) < 5 or s[0][:-1] not in ix or s[1][:-1] not in ix: continue
+            e = tuple(sorted((ix[s[0][:-1]], ix[s[1][:-1]])))
+            if e[0] != e[1] and not conn[list(e)].any() and (int(s[4]) >= a.minOverlap or int(s[2]) >= 3): links.add(e)
     al = []
     for l in open(a.alleles):
         if l[0] == "#" or not l.strip(): continue
         s = l.rstrip("\n").split("\t")
-        if s[0] in ix and s[1] in ix and not sat[ix[s[0]]] and not sat[ix[s[1]]]:
+        if s[0] in ix and s[1] in ix and not (sat | conn)[[ix[s[0]], ix[s[1]]]].any():
             i, j = ix[s[0]], ix[s[1]]; bp = min(int(s[2]), int(s[3])); de = float(s[4]) if len(s) > 4 and s[4] != "nan" else 0.0
             if bp >= a.minAllele: al.append((i, j, bp, bp / min(ln[i], ln[j]), de))
     # alleles far more divergent than this genome's own are paralogs or homeologs: their weight falls with the excess
     good = [(x[4], x[2]) for x in al if x[3] >= 0.4 and x[2] >= 100000]; md = float("nan")
     if good:
         v = sorted(good); w = np.cumsum([b for _, b in v]); md = v[int(np.searchsorted(w, w[-1] / 2))][0]
-    lo = max(3 * md, 0.02) if good else math.inf; links = set()
-    if a.endLinks:
-        for l in open(a.endLinks):
-            s = l.rstrip("\n").split("\t")
-            if l[0] == "#" or len(s) < 5 or s[0][:-1] not in ix or s[1][:-1] not in ix: continue
-            if (int(s[4]) >= a.minOverlap or int(s[2]) >= 3) and s[0][:-1] != s[1][:-1]: links.add(tuple(sorted((ix[s[0][:-1]], ix[s[1][:-1]]))))
+    lo = max(3 * md, 0.02) if good else math.inf
     # ---- the core, and the Hi-C background
-    ok = np.where((ln >= a.coreLen) & ~sat & (T >= 20))[0]; core = np.sort(ok[np.argsort(-T[ok], kind="stable")][:a.maxCore]); C = len(core); rest = np.setdiff1d(np.arange(N), core)
+    ok = np.where((ln >= a.coreLen) & ~sat & ~conn & (T >= 20))[0]; core = np.sort(ok[np.argsort(-T[ok], kind="stable")][:a.maxCore]); C = len(core); rest = np.setdiff1d(np.flatnonzero(~conn), core)
     if C < 2: sys.exit("group_joint: fewer than two chains with enough Hi-C")
     pos = np.full(N, -1); pos[core] = np.arange(C); b = balanced(T); n = np.zeros((C, C)); k = (pos[li] >= 0) & (pos[lj] >= 0); n[pos[li[k]], pos[lj[k]]] = lv[k]; n += n.T
     E = np.outer(b[core], b[core]); iu = np.triu_indices(C, 1); e, r = E[iu], n[iu] / np.maximum(E[iu], 1e-12); least = min(20.0, np.quantile(e, 0.9)); k = e >= least; e, r = e[k], r[k]
     q = max(0.05, 0.5 * (1 - 1.0 / a.chroms)); th = float(np.quantile(r, q)); sparse = th * float(np.median(e)) < 3
     if sparse: th = empty_level(e, r == 0, 1 - 1.0 / a.chroms)
     k = r <= th; phi = 0.01 if sparse else float(np.clip(np.mean((r[k] / th - 1) ** 2 - 1 / (e[k] * th)), 1e-3, 1.0)); b *= math.sqrt(th); E *= th; nb = NB(phi); top = r / th
-    print(f"# {N} chains, {ln.sum() / 1e6:.1f} Mb; {C} in the core, {ln[core].sum() / 1e6:.1f} Mb ({int(shared[core].sum())} shared, {ln[core][shared[core]].sum() / 1e6:.1f} Mb); {len(al)} allele pairs (median divergence {md:.4f}), {len(links)} links")
+    print(f"# {N} chains, {ln.sum() / 1e6:.1f} Mb; {C} in the core, {ln[core].sum() / 1e6:.1f} Mb ({int(shared[core].sum())} shared, {ln[core][shared[core]].sum() / 1e6:.1f} Mb); {len(al)} allele pairs (median divergence {md:.4f}), {len(links)} links" + (f"; {int(conn.sum())} connectors left for the bridges" if conn.any() else ""))
     print(f"# Hi-C background: {th:.3f} of balanced expectation{' (from the pairs of chains with no Hi-C: few have enough to show it)' if sparse else ''}, spread beyond counting {math.sqrt(phi):.3f} (as a fraction); the top 5% of chain pairs at {np.quantile(top, 0.95):.2f} x background")
     sh = shared[core]; mix = sh[:, None] | sh[None]; A = np.zeros((C, C)); AB = np.zeros((C, C)); G = np.zeros((C, C))
     def allele(f, de, bp): return a.alleleOdds * min(1.0, f / 0.4) * (1.0 if de <= lo else lo / de) * (1 + 0.5 * math.log2(max(1.0, bp / 1e6)))   # a long one is hardly ever a stray copy
@@ -393,6 +399,7 @@ def main():
     # ---- the other chains, against the finished sets
     isbig = np.isin(g.c, big); setof = {}; row = {}
     for i in range(C): setof[int(core[i])] = (int(g.c[i]), int(g.h[i])) if isbig[i] else None; row[int(core[i])] = (int(g.c[i]), int(g.h[i]), float(cm[i]), float(hm[i]))
+    by_links = 0
     if len(rest):
         by = np.full(N, -1); by[rest] = np.arange(len(rest)); ni = collections.defaultdict(list); ax = collections.defaultdict(dict); gx = collections.defaultdict(set)
         for s, t, v in zip(li.tolist(), lj.tolist(), lv.tolist()):
@@ -406,6 +413,7 @@ def main():
                 if by[u] >= 0 and pos[w] >= 0: gx[u].add(pos[w])
         Hs = np.zeros((C, 2 * K)); Hs[x, 2 * g.c + g.h] = 1
         for u in rest.tolist():
+            if not T[u] and not ax[u] and gx[u]: by_links += 1; continue                      # links alone: it may serve both haplotypes, as a connector does, so it is left for the bridges
             v = np.zeros(C)
             for w, t in ni[u]: v[w] = t
             m = np.maximum(b[u] * np.median(fc) * b[core] * fc, 1e-9); AA = np.zeros(C); GG = np.zeros(C)
@@ -464,7 +472,7 @@ def main():
     with open(a.out + ".margins.tsv", "w") as o:
         o.write("#chain\tlength\tgroup\tleans_to\tset_margin\thaplotype_margin\tplaced\tturn_margin\n"); f1 = lambda v: "." if not math.isfinite(v) else f"{v:.1f}"
         for u in range(N):
-            if u not in row: o.write(f"{names[u]}\t{int(ln[u])}\tunassigned\t.\t.\t.\tno Hi-C\t.\n"); continue
+            if u not in row: o.write(f"{names[u]}\t{int(ln[u])}\tunassigned\t.\t.\t.\t{'connector' if conn[u] else 'no Hi-C'}\t.\n"); continue
             k, y, s, t = row[u]; lean = cid.get(k, "small_set") + ("" if shared[u] else f":{gid.get((k, y), '.')}"); o.write(f"{names[u]}\t{int(ln[u])}\t{('shared' if shared[u] else gid[(k, y)]) if u in assigned else 'unassigned'}\t{lean}\t{f1(s)}\t{f1(t)}\t{'own_allele' if u in twice else 'identical' if u in swapped else 'core' if pos[u] >= 0 else 'after'}\t{f1(sw[pos[u]]) if pos[u] >= 0 else '.'}\n")
     # ---- what the agent has to look at
     for q, i, j in split: warn("D05", f"{cid.get(i, 'a small set')} and {cid.get(j, 'a small set')} look like one chromosome in two sets: their Hi-C is {q:.2f} x a background fitted without them (within a haplotype {inside:.2f}); where the number of sets is right, two other chromosomes are in one set")
@@ -497,6 +505,7 @@ def main():
         if k in seam:
             v, m = seam[k]; mb = lc[m].sum() / 1e6; print(f"# weakest phase of {cid[k]}: {mb:.1f} Mb would lose {v:.1f} by changing haplotype together")
             if v < a.minMargin: warn("D06", f"{cid[k]}: which haplotype {mb:.1f} Mb belongs to is not known: turning it over together would lose only {v:.1f} ({nm(m)})")
+    if by_links: print(f"# {by_links} chains have graph links but no Hi-C and no allele: unassigned, for the bridges")
     if swapped: print(f"# {len(swapped)} chains, {sum(ln[u] for u in swapped) / 1e6:.1f} Mb, are identical to a longer chain of the haplotype Hi-C gave them, and the other haplotype lacks their sequence: put there ('identical' in {a.out}.margins.tsv)")
     if twice: warn("D06", f"{len(twice)} chains, {sum(ln[u] for u in twice) / 1e6:.1f} Mb, align as alleles to longer chains of the haplotype they were placed on and are left unassigned (own_allele in {a.out}.margins.tsv): a duplication, alleles on both haplotypes, or a longer chain on the wrong one: " + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in sorted(twice)[:8]))
     # alleles in another set

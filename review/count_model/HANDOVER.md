@@ -1,6 +1,6 @@
 # Replacements for hic_order.py and hic_group.py: hand-over
 
-Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15, with second and third rounds on 2026-12-16, by Claude (Fable 5.2) for whoever runs the real builds. Everything measured in this file is from simulations and public human Hi-C. Results on real builds are in [RESULTS.md](RESULTS.md) (first round), [RESULTS2.md](RESULTS2.md) (ten builds and soy123), [RESULTS3.md](RESULTS3.md) (the builds only the first agent has) [RESULTS4.md](RESULTS4.md) (grouping as it is now, on 14 builds), [RESULTS5.md](RESULTS5.md) (a trial build of 14Q044) and **[RESULTS6.md](RESULTS6.md) (the faults that trial showed, and what to run next)**.
+Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15, with second and third rounds on 2026-12-16, by Claude (Fable 5.2) for whoever runs the real builds. Everything measured in this file is from simulations and public human Hi-C. Results on real builds are in [RESULTS.md](RESULTS.md) (first round), [RESULTS2.md](RESULTS2.md) (ten builds and soy123), [RESULTS3.md](RESULTS3.md) (the builds only the first agent has) [RESULTS4.md](RESULTS4.md) (grouping as it is now, on 14 builds), [RESULTS5.md](RESULTS5.md) (a trial build of 14Q044) [RESULTS6.md](RESULTS6.md) (the faults that trial showed), [RESULTS7.md](RESULTS7.md) (its rebuild) and **[RESULTS8.md](RESULTS8.md) (overlaps written twice, and what to run next)**.
 
 **Nothing changes until you ask for it.** Both scripts sit beside the current ones and are off by default. `settings.order_method: count` turns on `order_count.py`, and `settings.group_method: joint` turns on `group_joint.py`. Output files keep their names and columns, so every later stage runs unchanged.
 
@@ -25,7 +25,7 @@ The author then ran the scripts on the ten builds that the HPC holds, and orderi
 
 The third round's runs on 17Q015, WatsonsChoice and 292 are done ([RESULTS3.md](RESULTS3.md)), and the grouping faults they showed are changed in the fourth ([RESULTS4.md](RESULTS4.md)).
 
-The trial build of 14Q044 is done ([RESULTS5.md](RESULTS5.md)). **What is left to run** is at the end of [RESULTS6.md](RESULTS6.md).
+The trial build of 14Q044 is done ([RESULTS5.md](RESULTS5.md)). It was rebuilt in round 7 ([RESULTS7.md](RESULTS7.md)), which showed a fault in `group_joint.py`: connectors in groups. **What is left to run** is at the end of [RESULTS8.md](RESULTS8.md).
 
 Please send back `report.md`, `flags.tsv`, `junctions.tsv`, `order_count.log`, `group_joint.log`, `groups.margins.tsv` and the full `evaladopt.py` output.
 

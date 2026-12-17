@@ -234,6 +234,19 @@ def choose_links(edges, junction):
     k = set(keep); return keep, [e for c in many for e in c if e not in k]
 
 
+def without_stubs(edges, seen):
+    """the links {(end, end): hand} but for those to a stub that compete with another: a chain Hi-C does not see, with links at one end only. It leads
+    nowhere, and between two chains that the graph joins it would have their overlap written twice"""
+    sides = collections.defaultdict(set); at = collections.Counter()
+    for e in edges:
+        for c, s in e: sides[c].add(s)
+    stub = lambda e, i: not edges[e] and len(sides[e[i][0]]) == 1 and not seen(e[i][0])
+    for e in edges:
+        for i in (0, 1):
+            if not stub(e, 1 - i): at[e[i]] += 1                                                # links at this end that do not lead to a stub
+    return {e: h for e, h in edges.items() if not any(stub(e, 1 - i) and at[e[i]] for i in (0, 1))}
+
+
 def make_runs(chains, links, weakest):
     """chains joined by links ((chain, side), (chain, side)), as [(chain, orientation), ...]; a ring is opened at weakest(its links)"""
     at = {}
@@ -472,9 +485,10 @@ def main():
             e = tuple(sorted((x, y)))
             if e not in J: J[e] = junction_counts(g, *e)
             return J[e][2]
-        chosen, out = choose_links(mine, jn); linked = {x[0] for e in mine for x in e}; seen = lambda c: c in tel or (L[c] >= a.minLen and cnt[ix[c]] >= a.minPairs)
+        seen = lambda c: c in tel or (L[c] >= a.minLen and cnt[ix[c]] >= a.minPairs); live = without_stubs(mine, seen)
+        chosen, out = choose_links(live, jn); linked = {x[0] for e in live for x in e}
         use = cs if len(cs) == 1 else [c for c in cs if c in linked or seen(c)]; us = set(use); rest = [c for c in cs if c not in us]      # a chain Hi-C hardly sees is ordered by its links, so it takes part until they are chosen
-        single, many = tangles(mine); free = set(single)
+        single, many = tangles(live); free = set(single)
         met = set()                                                                            # the junctions of the order in hand: a ring is opened where it already is
         weak = lambda E: min(range(len(E)), key=lambda q: (frozenset(E[q]) in met, tuple(sorted(E[q])) in free, bool(mine.get(tuple(sorted(E[q])))), jn(*E[q])))
         def facing_out(runs):

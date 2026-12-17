@@ -26,6 +26,7 @@ if [ ! -s 10_groups/groups.tsv ]; then
   if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && [ "$AS_PLOIDY" -le 2 ]; then
     JA=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.tsv); collapsed && JA+=(--shared 10_groups/shared.txt)
     [ -s 10_groups/end_links.tsv ] && JA+=(--endLinks 10_groups/end_links.tsv)
+    [ -s 12_broken/connector_chains.tsv ] && JA+=(--connectors 12_broken/connector_chains.tsv)
     python3 "$S/group_joint.py" "${IN[@]}" "${JA[@]}" | tee 10_groups/hic_group.log
   else
     python3 "$S/hic_group.py" "${IN[@]}" "${ARGS[@]}" | tee 10_groups/hic_group.log

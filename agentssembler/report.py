@@ -302,6 +302,13 @@ def r_group(w, c, s):
     conn = {r[0] for r in rows(f"{w}/12_broken/connector_chains.tsv")}
     Un = [r[0] for r in rows(f"{w}/10_groups/groups.tsv") if r[2] == "unassigned" and r[0] not in conn]
     if conn: out.append(f"Connector chains (restored as possible bridge paths, not in any group): {len(conn)}.")
+    cg = [r[0] for r in rows(f"{w}/10_groups/groups.tsv") if r[0] in conn and r[2] != "unassigned"]
+    if cg: al.append(f"{len(cg)} connector chains are in a group ({', '.join(cg[:6])}{', ...' if len(cg) > 6 else ''}). A connector can serve both haplotypes: in a group it is lost to the other, which then gets a gap with the overlap written on both sides. Run stage 07 again with the current code.")
+    of = {r[0]: (r[2], int(r[1])) for r in rows(f"{w}/10_groups/groups.tsv")}; none = ("unassigned", 0)
+    same = [(int(r[2]), r[0], r[1]) for r in rows(f"{w}/10_groups/alleles.pairs.tsv") if float(r[4]) <= 0.0005 and int(r[2]) >= 100000 and (p := (of.get(r[0], none), of.get(r[1], none))) and int(r[2]) >= 0.9 * min(p[0][1], p[1][1])
+            and p[0][0] != p[1][0] and all(re.match(r"g\d+$", x[0]) for x in p)]
+    if same: out.append(f"Identical alleles (under 0.05% different over 90% of the shorter, 100 kb or more), one in each of two groups: {len(same)}: " + ", ".join(f"{x}/{y} {n / 1e3:.0f} kb" for n, x, y in sorted(same, reverse=True)[:8]) + (", ..." if len(same) > 8 else "")
+                        + ". Their own sequence cannot say which haplotype holds which. Two builds that differ only in that do not differ in sequence.")
     ut = [f"{u} ({tel[u]})" for u in Un if "T" in tel.get(u, "--")]
     if ut and any(T[k] < 2 for k in gs): al.append(f"Groups with under 2 telomeric ends, and unassigned chains with a telomere: {', '.join(ut)}. Test them against those groups (D06).")
     # Long overlaps pull a hub chain's median depth down, so its class can read 1x. The middle third is the fairer figure.
@@ -470,6 +477,12 @@ def r_order(w, c, s):
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
+    WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3]))
+    if WT:
+        al.append(f"This order writes {len(WT)} graph overlap{'s' if len(WT) != 1 else ''} twice, {sum(int(r[3]) for r in WT) / 1e3:,.0f} kb (12_shared/written_twice.tsv): two chains whose facing ends are the same sequence, "
+                  "not joined by a link. Genes there will count as duplicated, and the size and gap count are too high. "
+                  + "; ".join(f"{r[0]} {r[1]}|{r[2]} {int(r[3]) / 1e3:.0f} kb" + (f" ({r[4]} between, {int(r[5]) / 1e3:.0f} kb)" if r[4] != "0" else "") for r in WT[:10]) + ("; ..." if len(WT) > 10 else "")
+                  + ". A chain between them is usually the other arm of a bubble, or belongs elsewhere: unplace it, or join the two in edits/order_links.tsv. Neighbours with nothing between have lost a bridge, often because a chain that should serve both haplotypes was put in one group (D09).")
     XC = list(rows(f"{w}/12_shared/order_crosscheck.tsv"))
     HJ = collections.defaultdict(dict)   # stage 3's homolog-contradicted junctions, keyed as order_crosscheck.py writes them
     for r in rows(f"{w}/12_shared/order_junctions.tsv"):
@@ -645,7 +658,7 @@ def r_arms(w, c, s):
 def r_build(w, c, s):
     p = f"{w}/13_scaffold/{c['sample']}.graph"; L = fai(p + ".fasta.fai"); J = collections.Counter(r[4] for r in rows(p + ".junctions.tsv") if len(r) > 4)
     al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
-    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}.", "Build log: 13_scaffold/build.log."] + lo, al + la + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}.", "Build log: 13_scaffold/build.log."] + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo, al + la + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
 def direction_alarms(w, p):
     """Homologs written in opposite directions (review/homolog_direction.py), less those edits/flip.txt already lists."""
     fl = {r[0] for r in rows(f"{w}/edits/flip.txt")}

@@ -2167,6 +2167,7 @@ class CountModel(unittest.TestCase):
         with open(f, "w") as o: o.write(t)
     def rows(self, f):
         with open(f) as fh: return [l.rstrip("\n").split("\t") for l in fh if l[0] != "#"]
+    def rows_of(self, t): return [l.split("\t") for l in t.splitlines() if l and l[0] != "#"]
     def py(self, *a):
         o = subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True); self.assertEqual(o.returncode, 0, o.stderr); return o.stdout + o.stderr
 
@@ -2364,10 +2365,11 @@ class CountModel(unittest.TestCase):
             w("u.fa", "".join(f">u{c}\n{'ACGT' * 5000}\n" for c in C)); w("c.agp", "".join(f"{c}\t1\t20000\t1\tW\tu{c}\t1\t20000\t+\n" for c in C))
             w("o.tsv", "#h\n" + "".join(f"g1\t{i + 1}\t{c}\t+\t20000\t9\t50\t{conf[c]}\tno\n" for i, c in enumerate(C))); w("l.tsv", "#h\nB+\tC-\t0\t0\t6000\n"); w("ch.tsv", "#h\n")
             w("s.tsv", "".join(f"{c}\t20000\t{dense.get(c, 5)}\n" for c in C)); w("n.tsv", "g1\tchr1_h1\tkeep\n")
+            last = []
             def out(*a):
-                o = run("build_scaffolds.py", "--order", f"{d}/o.tsv", "--agp", f"{d}/c.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv", "--stats", f"{d}/s.tsv", "--names", f"{d}/n.tsv", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", *a); self.assertEqual(o.returncode, 0, o.stderr)
+                o = run("build_scaffolds.py", "--order", f"{d}/o.tsv", "--agp", f"{d}/c.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv", "--stats", f"{d}/s.tsv", "--names", f"{d}/n.tsv", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", *a); last[:] = o.args[2:]; self.assertEqual(o.returncode, 0, o.stderr)
                 return "".join(r[0] for r in self.rows(f"{d}/b.placement.tsv") if r[4] == "unplaced:hic_not_decisive")
-            self.assertEqual(out(), "BCDE"); self.assertEqual(out("--minConf", "20"), "E")
+            self.assertEqual(out(), "BCDE"); self.assertEqual(out("--minConf", "20"), "E"); log = run("build_scaffolds.py", *last).stdout; self.assertIn("B+C 0.04 Mb (confidence 33), D 0.02 Mb (confidence 132)", log); self.assertNotIn("A 0.02 Mb", log)
 
     def test_left_out_report(self):
         """the chains the builder leaves out are listed, and those an order edit moved raise an alarm"""
@@ -2387,6 +2389,35 @@ class CountModel(unittest.TestCase):
             gz("r.gz", "r1\t30000\t20\nr2\t30000\t20\n"); gz("cl.gz", "r1\t30000\n"); al = lambda n, m: f"{n}\t30000\t0\t30000\t+\ts_h1\t100100\t35000\t65000\t{m}\t30000\t60\n"; gz("raw.gz", al("r1", 27000) + al("r2", 1500)); gz("cor.gz", al("r1", 29000))
             o = run("rawreads/compare_reads.py", f"{d}/x", f"{d}/r.gz", f"{d}/cl.gz", f"{d}/a.agp,{d}/fai,{d}/raw.gz,{d}/cor.gz"); self.assertEqual(o.returncode, 0, o.stderr)
             r = [l.rstrip("\n").split("\t") for l in open(f"{d}/x.sites.tsv")]; g = dict(zip(r[0], r[1])); self.assertEqual((g["kind"], g["raw_span"], g["raw_spanq20"], g["corr_spanq20"]), ("gap", "2", "1", "1"))
+
+    def test_joint_leaves_connectors(self):
+        """a connector joined to both haplotypes, whose overlap with one reads as an allele, is in no group, nor is a chain with graph links alone; no other chain moves"""
+        with tempfile.TemporaryDirectory() as d:
+            C = self.genome(d); h = {k: sorted((v[2], c, v[4]) for c, v in C.items() if v[:2] == (1, k)) for k in (0, 1)}; go = lambda *a: self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 3, "--ploidy", 2, "--shared", f"{d}/shared", "--endLinks", f"{d}/e", *a)
+            ends = lambda k: (h[k][0][1] + h[k][0][2], h[k][1][1] + {"+": "-", "-": "+"}[h[k][1][2]]); E = ["#"]
+            for n in ("chain8001", "x1"): E += [f"{ends(0)[0]}\t{n}-\t0\tNA\t90000", f"{ends(0)[1]}\t{n}+\t0\tNA\t80000"]
+            E += [f"{ends(1)[0]}\tchain8001-\t0\tNA\t90000", f"{ends(1)[1]}\tchain8001+\t0\tNA\t80000"]; self.write(f"{d}/e", "\n".join(E) + "\n"); self.write(f"{d}/conn", "chain8001\tu1\n")
+            with open(f"{d}/fai", "a") as o: o.write("chain8001\t150000\nx1\t150000\n")
+            with open(f"{d}/alleles", "a") as o: o.write(f"{ends(0)[0][:-1]}\tchain8001\t90000\t90000\t0.0\t1\n")
+            go(); G0 = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertNotEqual(G0["chain8001"], "unassigned")     # not told that it is one, its overlap puts it in a group
+            log = go("--connectors", f"{d}/conn"); G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual((G["chain8001"], G["x1"]), ("unassigned", "unassigned")); self.assertIn("1 connectors left for the bridges", log); self.assertIn("1 chains have graph links but no Hi-C", log)
+            self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}["chain8001"], "connector"); part = lambda G: {frozenset(c for c in C if G[c] == g) for g in set(G.values())} - {frozenset()}; self.assertEqual(part(G), part(G0))
+
+    def test_stub_links(self):
+        """a chain Hi-C does not see, linked at one end only, does not compete with a link between two others; one that leads on, is seen, or is joined by hand does"""
+        sys.path.insert(0, f"{R}/scripts"); import order_count as oc
+        e = lambda a, b: tuple(sorted(((a[:-1], a[-1]), (b[:-1], b[-1])))); ab, ax, xb, bc, cy = e("a+", "b-"), e("a+", "x-"), e("x+", "b-"), e("b+", "c-"), e("c+", "y-"); seen = lambda c: c in "abc"
+        self.assertEqual(set(oc.without_stubs({ab: False, ax: False, bc: False, cy: False}, seen)), {ab, bc, cy})             # y is a stub with no rival: it stays
+        for L, s in (({ab: False, ax: False, xb: False}, seen), ({ab: False, ax: True}, seen), ({ab: False, ax: False}, lambda c: True)): self.assertEqual(set(oc.without_stubs(L, s)), set(L))
+
+    def test_written_twice(self):
+        """overlaps between facing ends that the order does not join: with a chain between, beside a Hi-C gap, and through a short chain; not a linked one, nor ends that face away"""
+        with tempfile.TemporaryDirectory() as d:
+            w = lambda f, t: self.write(f"{d}/{f}", t); w("fai", "".join(f"{c}\t{n}\n" for c, n in dict(A=10 ** 6, B=10 ** 6, C=10 ** 6, D=10 ** 6, x=30000, k=100000).items()))
+            w("e", "#\nA+\tB-\t0\tNA\t70000\nB+\tC+\t0\tNA\t60000\nC-\tk-\t0\tNA\t80000\nD-\tk+\t0\tNA\t50000\nA-\tD+\t0\tNA\t90000\n"); w("l", "#\nB+\tC+\tdirect\n")
+            def out(o, l="l"): w("o", "#\n" + "".join(f"g1\t{i + 1}\t{c[0]}\t{c[1]}\t1\n" for i, c in enumerate(o.split()))); return [r[1:] for r in self.rows_of(self.py(f"{R}/scripts/review/written_twice.py", f"{d}/o", f"{d}/{l}", f"{d}/e", f"{d}/fai"))]
+            self.assertEqual(out("A+ x+ B+ C- D+"), [["A+", "B+", "70000", "1", "30000"], ["C-", "D+", "30000", "0", "0"]]); w("l2", "#\nB+\tC+\tdirect\nA+\tB-\tdirect\nC-\tD-\tbridge\n"); self.assertEqual(out("A+ B+ C- D+", "l2"), [])
+            sys.path.insert(0, R); from agentssembler import report; os.makedirs(f"{d}/12_shared"); w("12_shared/written_twice.tsv", "#h\ng1\tA+\tB+\t70000\t1\t30000\n"); al = report.r_order(d, {}, {})[1]; self.assertTrue(any("writes 1 graph overlap twice, 70 kb" in x and "A+|B+ 70 kb (1 between, 30 kb)" in x for x in al), al)
 
     @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
     def test_rival_not_ordered(self):

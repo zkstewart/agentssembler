@@ -136,7 +136,7 @@ def trim(rs, k, what):
     return rs
 
 # Keep linked components that contain a chain placed with confidence
-plan = {}
+plan = {}; by_conf = []
 for g, xs in order.items():
     comp = []; cur = [xs[0]]
     for u, v in zip(xs, xs[1:]):
@@ -146,6 +146,8 @@ for g, xs in order.items():
     keep = []
     for cp in comp:
         ok = any(within.get(x["c"], 0) >= a.minWithin or (x["pllr"] >= a.minConf if a.minConf is not None else len(cp) == 1 and x["pllr"] >= a.minLLR) or tel_out(x, xs) for x in cp)
+        if ok and a.minConf is not None and not any(within.get(x["c"], 0) >= a.minWithin or tel_out(x, xs) for x in cp):
+            by_conf.append("+".join(x["c"] for x in cp) + f" {sum(clen[x['c']] for x in cp) / 1e6:.2f} Mb (confidence {max(x['pllr'] for x in cp):.0f})")
         for x in cp:
             status[x["c"]] = "placed" if ok else "unplaced:hic_not_decisive"
             if ok: keep.append(x)
@@ -241,5 +243,6 @@ with open(a.out + ".unplaced.fasta", "w") as o, open(a.out + ".placement.tsv", "
 if a.tails:
     miss = [e for e in tails if not tail_used[e]]
     print("tails placed:", len(tails) - len(miss), "not placed:", miss)
+if by_conf: print(f"# placed on the order's confidence, with few pairs, no overlap with a better placed chain and no telomere (about 1 in 8 is misplaced; inf is a hand-made link or a telomere further on; D09): {', '.join(by_conf)}")
 print("pseudochromosomes:", len(out), f"{sum(out.values())/1e6:.1f} Mb")
 for n_ in sorted(out): print(f"  {n_}\t{out[n_]/1e6:.2f}")
