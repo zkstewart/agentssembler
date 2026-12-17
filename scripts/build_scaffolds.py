@@ -19,7 +19,7 @@ Junctions:
 
 --curated (12_shared/order_links.tsv) adds hand-made links of type overlap:N (edits/order_links.tsv, D10): an end overlap
 of N bp that the graph lacks, such as an identical dovetail from alleles.dovetails.tsv. It joins as direct only if the
-N bp match at >= 99.8% identity without gaps; otherwise the log says so and the junction stays a gap.
+N bp match at >= 99.8% identity, an indel counted as one difference per 100 bp; otherwise the log says so and the junction stays a gap.
 
 Names and direction are conventions only: names come from the table given with --names, and a pseudochromosome is
 written in the direction of its name's reference when --flip lists it.
@@ -110,6 +110,37 @@ tr = str.maketrans("ACGTNacgtn", "TGCANtgcan"); rc = lambda s: s.translate(tr)[:
 
 def chain_seq(c, o):
     return "".join(U[r[0]][r[1] - 1:r[2]] if r[3] == "+" else rc(U[r[0]][r[1] - 1:r[2]]) for r in (rows[c] if o == "+" else [[r[0], r[1], r[2], fl[r[3]]] for r in reversed(rows[c])]))
+def end_align(x, y, most, shift):
+    '''Align all of x with the start of y: (fewest differences, bases of y used), an indel counting once per 100 bp. None with more than `most`
+    differences, or more than `shift` bp of net indels.'''
+    def run(i, j):   # first place at or after i where x and y differ on this diagonal
+        n = min(len(x) - i, len(y) - j); s = 0; w = 4096
+        while s < n and w:
+            h = min(w, n - s)
+            if x[i + s:i + s + h] == y[j + s:j + s + h]: s += h
+            else: w = h // 2
+        return i + s
+    far = {0: run(0, 0)}   # diagonal -> furthest base of x reached with d differences
+    first = None
+    for d in range(most + 1):
+        done = [k for k, i in far.items() if i == len(x)]
+        exact = [k for k in done if x[-30:] == y[max(0, len(x) + k - 30):len(x) + k]]   # x may also run out by skipping its last bases: the cut in y is then wrong
+        if exact: return d, len(x) + min(exact, key=abs)
+        if done and not first: first = d, len(x) + min(done, key=abs)
+        new = {k: i + 1 for k, i in far.items()}                   # a substitution
+        for way in (1, -1):                                        # an indel: from up to 100 diagonals below, bases only in y, or above, only in x
+            q = collections.deque()                                # falling values, so the first is the best in reach
+            for k in range(-shift * way, (shift + 1) * way, way):
+                while q and abs(k - q[0][0]) > 100: q.popleft()
+                if q and q[0][1] - (k if way < 0 else 0) > new.get(k, -1): new[k] = q[0][1] - (k if way < 0 else 0)
+                if k in far:
+                    v = far[k] + (k if way < 0 else 0)
+                    while q and q[-1][1] <= v: q.pop()
+                    q.append((k, v))
+        far = {k: run(i, i + k) for k, i in new.items() if i <= len(x) and 0 <= i + k <= len(y)}
+        if not far: break
+    return first
+cut_at = collections.defaultdict(dict)   # chain end -> {junction: bp to take off it} for curated overlaps
 if a.curated:
     for l in open(a.curated):
         if l[0] == "#" or not l.strip(): continue
@@ -117,10 +148,11 @@ if a.curated:
         if len(s) < 3 or not s[2].startswith("overlap:"): continue
         x, y, n = s[0], s[1], int(s[2].split(":")[1]); k = frozenset((x, y))
         if ov.get(k, -1) >= a.minOverlap: continue
-        left = chain_seq(x[:-1], x[-1])[-n:]; right = chain_seq(y[:-1], fl[y[-1]])[:n]
-        same = sum(p == q for p, q in zip(left.upper(), right.upper())) / n if len(left) == len(right) == n else 0
-        print(f"curated overlap {x} {y} {n} bp: identity {same:.4f}", "joined" if same >= 0.998 else "not joined, left as a gap")
-        if same >= 0.998: ov[k] = n; curated.add(k)
+        left = chain_seq(x[:-1], x[-1])[-n:].upper(); right = chain_seq(y[:-1], fl[y[-1]])[:n + n // 50 + 100].upper()
+        hit = end_align(left, right, n // 500, max(300, n // 100)) if len(left) == n else None; same = 1 - hit[0] / n if hit else 0
+        print(f"curated overlap {x} {y} {n} bp: identity " + (f"{same:.5f}" if hit else "under 0.998") + (f", {hit[0]} differences" + (f", {abs(hit[1] - n)} bp {'longer' if hit[1] > n else 'shorter'} in {y[:-1]}" if hit[1] != n else "") if hit else ""),
+              "joined" if hit else "not joined, left as a gap")
+        if hit: ov[k] = n; curated.add(k); cut_at[x][k] = n; cut_at[y][k] = hit[1]   # an indel makes the overlap a different length on each chain
 
 def oriented(c, o):
     if o == "+": return [r[:] for r in rows[c]]
@@ -197,7 +229,7 @@ for g in sorted(plan, key=lambda g: names[g]):
         kind, pth = junction(c1, o1, c2, o2); e1 = c1 + o1; e2 = c2 + fl[o2]; k = frozenset((e1, e2))
         if kind == "direct":
             jt.write(f"{name}\t{pos}\t{c1}{o1}\t{c2}{o2}\tdirect\t{ov[k]}\t{rd.get(k, 0)}\t.\t.\t.\t.\n")
-            add(trim(oriented(c2, o2), ov[k], k))
+            add(trim(oriented(c2, o2), cut_at[e2].get(k, ov[k]), k))
         elif kind == "bridge":
             prev = e1; info = bridge_info[k]
             jt.write(f"{name}\t{pos}\t{c1}{o1}\t{c2}{o2}\tbridge\t.\t.\t{','.join(z + s for z, s in pth)}\t{info[4]}\t{info[5]}\t{info[8]}\n")

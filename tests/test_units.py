@@ -2403,6 +2403,20 @@ class CountModel(unittest.TestCase):
             log = go("--connectors", f"{d}/conn"); G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual((G["chain8001"], G["x1"]), ("unassigned", "unassigned")); self.assertIn("1 connectors left for the bridges", log); self.assertIn("1 chains have graph links but no Hi-C", log)
             self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}["chain8001"], "connector"); part = lambda G: {frozenset(c for c in C if G[c] == g) for g in set(G.values())} - {frozenset()}; self.assertEqual(part(G), part(G0))
 
+    def test_build_curated_overlap_indels(self):
+        """the same end on two chains with a few differences: joined with each chain cut by its own length, whichever way the scaffold runs; unrelated or allelic ends stay a gap"""
+        import random; random.seed(3); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+        x, sh, y = q(3000), q(20000), q(3000); sh2 = sh[:4000] + sh[4003:9000] + q(150) + sh[9000:15000] + rc(sh[15000]) + sh[15001:]; far = "".join(c if random.random() > 0.01 else rc(c) for c in sh)
+        with tempfile.TemporaryDirectory() as d:
+            for b, joins in ((sh2, True), (q(20147), False), (far, False)):
+                nb = len(b); la, lb = 23000, nb + 3000; self.write(f"{d}/u.fa", f">uA\n{x + sh}\n>uB\n{rc(b + y)}\n"); self.write(f"{d}/c.agp", f"A\t1\t{la}\t1\tW\tuA\t1\t{la}\t+\nB\t1\t{lb}\t1\tW\tuB\t1\t{lb}\t+\n")
+                self.write(f"{d}/l", "#h\n"); self.write(f"{d}/s", f"A\t{la}\t1000\nB\t{lb}\t1000\n"); self.write(f"{d}/n", "g1\tchr1\tkeep\n")   # B lies reversed in its file, so its + end is the shared one
+                for order, row, want in (("A+ B-", f"A+\tB+\toverlap:20000", (x + sh + y, None)), ("B+ A-", "A+\tB+\toverlap:20000", (None, rc(x + b + y))), ("A+ B-", f"B+\tA+\toverlap:{nb}", (x + sh + y, None))):
+                    self.write(f"{d}/o", "#h\n" + "".join(f"g1\t{i + 1}\t{c[0]}\t{c[1]}\t.\t.\t.\t0\n" for i, c in enumerate(order.split()))); self.write(f"{d}/cur", row + "\tx\n")
+                    o = self.py(f"{R}/scripts/build_scaffolds.py", "--order", f"{d}/o", "--agp", f"{d}/c.agp", "--links", f"{d}/l", "--choices", f"{d}/l", "--stats", f"{d}/s", "--names", f"{d}/n", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", "--curated", f"{d}/cur")
+                    got = open(f"{d}/b.fasta").read().split("\n")[1]; self.assertEqual("N" not in got, joins, o); self.assertIn("joined" if joins else "not joined", o)
+                    if joins: self.assertEqual(got, next(z for z in want if z), (order, row, o))
+
     def test_stub_links(self):
         """a chain Hi-C does not see, linked at one end only, does not compete with a link between two others; one that leads on, is seen, or is joined by hand does"""
         sys.path.insert(0, f"{R}/scripts"); import order_count as oc
@@ -2416,8 +2430,14 @@ class CountModel(unittest.TestCase):
             w = lambda f, t: self.write(f"{d}/{f}", t); w("fai", "".join(f"{c}\t{n}\n" for c, n in dict(A=10 ** 6, B=10 ** 6, C=10 ** 6, D=10 ** 6, x=30000, k=100000).items()))
             w("e", "#\nA+\tB-\t0\tNA\t70000\nB+\tC+\t0\tNA\t60000\nC-\tk-\t0\tNA\t80000\nD-\tk+\t0\tNA\t50000\nA-\tD+\t0\tNA\t90000\n"); w("l", "#\nB+\tC+\tdirect\n")
             def out(o, l="l"): w("o", "#\n" + "".join(f"g1\t{i + 1}\t{c[0]}\t{c[1]}\t1\n" for i, c in enumerate(o.split()))); return [r[1:] for r in self.rows_of(self.py(f"{R}/scripts/review/written_twice.py", f"{d}/o", f"{d}/{l}", f"{d}/e", f"{d}/fai"))]
-            self.assertEqual(out("A+ x+ B+ C- D+"), [["A+", "B+", "70000", "1", "30000"], ["C-", "D+", "30000", "0", "0"]]); w("l2", "#\nB+\tC+\tdirect\nA+\tB-\tdirect\nC-\tD-\tbridge\n"); self.assertEqual(out("A+ B+ C- D+", "l2"), [])
+            self.assertEqual(out("A+ x+ B+ C- D+"), [["A+", "B+", "70000", "1", "30000", "graph"], ["C-", "D+", "30000", "0", "0", "chain"]]); w("l2", "#\nB+\tC+\tdirect\nA+\tB-\tdirect\nC-\tD-\tbridge\n"); self.assertEqual(out("A+ B+ C- D+", "l2"), [])
             sys.path.insert(0, R); from agentssembler import report; os.makedirs(f"{d}/12_shared"); w("12_shared/written_twice.tsv", "#h\ng1\tA+\tB+\t70000\t1\t30000\n"); al = report.r_order(d, {}, {})[1]; self.assertTrue(any("writes 1 graph overlap twice, 70 kb" in x and "A+|B+ 70 kb (1 between, 30 kb)" in x for x in al), al)
+            # the same sequence at both ends without a graph link: a row to join neighbours, also where a plain hand link holds them, but not where the builder already merges them
+            w("dv", "A\t930000\t1000000\tB\t0\t70003\t0.0\t+\nC\t0\t40000\tD\t0\t40000\t0.0\t-\nA\t0\t60000\tC\t940000\t1000000\t0.0\t+\nB\t500000\t560000\tD\t940000\t1000000\t0.0\t+\n"); w("e0", "#\n")
+            def seq(o, l): w("o", "#\n" + "".join(f"g1\t{i + 1}\t{c[0]}\t{c[1]}\t1\n" for i, c in enumerate(o.split()))); w("l3", l); t = self.rows_of(self.py(f"{R}/scripts/review/written_twice.py", f"{d}/o", f"{d}/l3", f"{d}/e0", f"{d}/fai", "--dovetails", f"{d}/dv", "--proposals", f"{d}/pr")); return [r[1:] for r in t], [l.split("\t")[:3] for l in open(f"{d}/pr") if l[0] != "#"]
+            self.assertEqual(seq("A+ B+ x+ C- D+", "#\nC-\tD-\tcurated\n"), ([["A+", "B+", "70000", "0", "0", "sequence"], ["C-", "D+", "40000", "0", "0", "sequence"]], [["A+", "B-", "overlap:70000"], ["C-", "D-", "overlap:40000"]]))
+            self.assertEqual(seq("B- A- x+ D+", "#\n"), ([["B-", "A-", "70000", "0", "0", "sequence"]], [["B-", "A+", "overlap:70003"]])); self.assertEqual(seq("A+ B+", "#\nA+\tB-\toverlap:70000\n"), ([], [])); self.assertEqual(seq("A+ x+ B+", "#\n"), ([["A+", "B+", "70000", "1", "30000", "sequence"]], []))
+            w("12_shared/written_twice.tsv", "#h\ng1\tA+\tB+\t70000\t0\t0\tsequence\n"); al = report.r_order(d, {}, {})[1]; self.assertTrue(any("1 pair of neighbours has the same sequence" in x and "overlap_joins.edits.tsv" in x for x in al), al); self.assertFalse(any("graph overlap" in x for x in al), al)
 
     @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
     def test_rival_not_ordered(self):

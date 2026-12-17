@@ -12,6 +12,8 @@ Written 2026-12-17 by Claude (Fable 5.2), the author of both scripts, after chec
 | Trial, rounds 5 and 7 | 30 | 1,152 |
 | Trial's inputs with this round's code | 1 | 19 |
 
+(Graph overlaps only. Ends that match without a graph link were not seen until [RESULTS10.md](RESULTS10.md), and the adopted build has seven.)
+
 So nearly all of the 1.2 Mb by which the trial is larger than the adopted build is sequence held twice, and many of its extra gaps are at these places.
 
 **Cause 1, 26 of the 30.** A connector is a short chain restored as a possible bridge (`chain8xxx`), and one can serve both haplotypes. `hic_group.py` never groups them. `group_joint.py` did: 49 of 97 here, with no Hi-C, from graph links, and from an overlap that reads as an allele when it covers most of a short chain. The haplotype that did not get the connector lost its bridge, and where both arms of a bubble were in one group, both were placed, one after the other. My comparisons of groupings did not show this, since the adopted groupings have no connectors to compare with.

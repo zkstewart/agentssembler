@@ -477,12 +477,17 @@ def r_order(w, c, s):
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
-    WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3]))
+    WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3])); SQ = [r for r in WT if r[6:] == ["sequence"]]; WT = [r for r in WT if r not in SQ]
+    tw = lambda v: "; ".join(f"{r[0]} {r[1]}|{r[2]} {int(r[3]) / 1e3:.0f} kb" + (f" ({r[4]} between, {int(r[5]) / 1e3:.0f} kb)" if r[4] != "0" else "") for r in v[:10]) + ("; ..." if len(v) > 10 else "")
     if WT:
         al.append(f"This order writes {len(WT)} graph overlap{'s' if len(WT) != 1 else ''} twice, {sum(int(r[3]) for r in WT) / 1e3:,.0f} kb (12_shared/written_twice.tsv): two chains whose facing ends are the same sequence, "
-                  "not joined by a link. Genes there will count as duplicated, and the size and gap count are too high. "
-                  + "; ".join(f"{r[0]} {r[1]}|{r[2]} {int(r[3]) / 1e3:.0f} kb" + (f" ({r[4]} between, {int(r[5]) / 1e3:.0f} kb)" if r[4] != "0" else "") for r in WT[:10]) + ("; ..." if len(WT) > 10 else "")
+                  "not joined by a link. Genes there will count as duplicated, and the size and gap count are too high. " + tw(WT)
                   + ". A chain between them is usually the other arm of a bubble, or belongs elsewhere: unplace it, or join the two in edits/order_links.tsv. Neighbours with nothing between have lost a bridge, often because a chain that should serve both haplotypes was put in one group (D09).")
+    nb = [r for r in SQ if r[4] == "0"]; far = [r for r in SQ if r[4] != "0"]
+    if nb:
+        al.append(f"{len(nb)} pair{'s' if len(nb) != 1 else ''} of neighbours {'have' if len(nb) != 1 else 'has'} the same sequence at the facing ends with no graph link between them, {sum(int(r[3]) for r in nb) / 1e3:,.0f} kb (12_shared/written_twice.tsv): {tw(nb)}. "
+                  "As it stands, the build holds each on both sides of a gap. Most are one stretch that both chains reach into. 12_shared/overlap_joins.edits.tsv has the row that joins each: check it, then copy it into edits/order_links.tsv (D10).")
+    if far: out.append(f"The same sequence at two facing ends, with chains between and no graph link (12_shared/written_twice.tsv): {tw(far)}. Often a repeat; a small chain between may belong elsewhere (D09).")
     XC = list(rows(f"{w}/12_shared/order_crosscheck.tsv"))
     HJ = collections.defaultdict(dict)   # stage 3's homolog-contradicted junctions, keyed as order_crosscheck.py writes them
     for r in rows(f"{w}/12_shared/order_junctions.tsv"):
