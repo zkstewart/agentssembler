@@ -1,0 +1,21 @@
+decision: D10
+by: agent
+when: '2026-12-17T10:22:22'
+reason: 'Round 7: one hand-made link, chain0055- chain0099+ (curated, homolog allele
+  order: chain0099 is the allele of chain0093, which g09 places between the alleles
+  of chain0055 and chain0066). It replaces the round-5 g10 order row so that the builder
+  keeps chain0099 (an order row sets its confidence to 0). The search honours it and
+  the rest of g10 is unchanged.'
+set: null
+edits:
+  accepted_tails.tsv: 69254b0f98b4424f80e489953dad0907
+  chain_breaks.txt: 325825f1e46430645663e315b70697d9
+  fill_retry.tsv: d54b11db39144bdc9d3f2080c329a85f
+  flip.txt: c76459d7f24de901bfe3ea552950eda9
+  group_edits.tsv: 113143837c72b67ee72d837ab100c68d
+  join_breaks.txt: c041eaf7e0b29413ac935275f872e134
+  join_decisions.tsv: 436c6b29b7e3bea1d472477dbe7a2b0d
+  names.tsv: b57ce58033c66c12a6a4cf0dfecb6c53
+  order_edits.tsv: 6da7641461f2959b4244496368aa724f
+  order_links.tsv: f5c75183220aee3e6e23cefbcf3c869e
+  shared.txt: 3e7bb7759b4c339137475d6193905f8d

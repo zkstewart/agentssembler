@@ -1,0 +1,34 @@
+decision: D09
+by: agent
+when: '2026-12-17T10:22:22'
+reason: 'Round 7 rebuild with agentssembler 367aa03, after reset 09_order. Count-model
+  order, 44 junctions between runs, 30 flags, each checked. The order is the same
+  as round 5 for every group (12_shared/order.tsv columns 1-4 identical). Edits: the
+  g10 order row is replaced by a hand-made link chain0055- chain0099+ (edits/order_links.tsv,
+  homolog allele order, as agreed with the user from RESULTS6); the search gives g10
+  the same order unaided, chain0099 between chain0055 and chain0066 at confidence
+  inf. g04 homolog proposal row kept (links 4 to 4, Hi-C -4); chain8097 unplace row
+  kept. Flags: link_against_hic now 0 (was 19, all noise). few_pairs 1: g03 chain0077|chain0067
+  (2 of 14), the g03 repeat stretch, decided by Hi-C only; for Juicebox before D13.
+  uncertain_turn 1, new: g04 chain0060+ (3.10 Mb) loses only 7.1 turned round, Hi-C
+  blind, no homolog; orientation not known, for Juicebox. homolog_against 3: g04 resolved
+  by the proposal; g12 chain0003+|chain0024+ and g14 chain0007+|chain0033- to D12
+  as SV candidates. pile_up 1: g03 chain0100 and chain0135, a duplicated array, left
+  as is. telomere_against_hic 4 (g03, g04, g09, g16): telomeric chains at both ends
+  in all; the g10 one is gone with the link. uncertain 9: g04 two by the proposal,
+  the rest Hi-C blind junctions at satellites or connector bubbles. link_left_out
+  11: other arms of connector bubbles, plus g10 chain0143+ chain8097+ (chain8097 unplaced
+  on purpose); none taken.'
+set: null
+edits:
+  accepted_tails.tsv: 69254b0f98b4424f80e489953dad0907
+  chain_breaks.txt: 325825f1e46430645663e315b70697d9
+  fill_retry.tsv: d54b11db39144bdc9d3f2080c329a85f
+  flip.txt: c76459d7f24de901bfe3ea552950eda9
+  group_edits.tsv: 113143837c72b67ee72d837ab100c68d
+  join_breaks.txt: c041eaf7e0b29413ac935275f872e134
+  join_decisions.tsv: 436c6b29b7e3bea1d472477dbe7a2b0d
+  names.tsv: b57ce58033c66c12a6a4cf0dfecb6c53
+  order_edits.tsv: 6da7641461f2959b4244496368aa724f
+  order_links.tsv: f5c75183220aee3e6e23cefbcf3c869e
+  shared.txt: 3e7bb7759b4c339137475d6193905f8d
