@@ -1,0 +1,30 @@
+| Metric | trial_count_model_workdir | agentssembler_workdir |
+|---|---|---|
+| assembly | scaffolds=18 size=616.2Mb gaps=32 gap_bp=3200 contigs=50 ctgN50=21.67 scafN50=35.81 | scaffolds=18 size=615.0Mb gaps=30 gap_bp=3000 contigs=48 ctgN50=22.44 scafN50=35.81 **(diff)** |
+| telomeres | Telomeric ends 35 of 36; telomere to telomere 17 of 18. | Telomeric ends 35 of 36; telomere to telomere 17 of 18. |
+| compleasm h1 | S:98.93%, 2775 D:0.64%, 18 F:0.14%, 4 I:0.00%, 0 M:0.29%, 8 N:2805 | S:98.68%, 2768 D:0.75%, 21 F:0.14%, 4 I:0.00%, 0 M:0.43%, 12 N:2805 **(diff)** |
+| compleasm h2 | S:98.61%, 2766 D:0.82%, 23 F:0.18%, 5 I:0.00%, 0 M:0.39%, 11 N:2805 | S:98.68%, 2768 D:0.68%, 19 F:0.18%, 5 I:0.00%, 0 M:0.46%, 13 N:2805 **(diff)** |
+| compleasm unplaced | S:0.50%, 14 D:0.00%, 0 F:0.18%, 5 I:0.00%, 0 M:99.32%, 2786 N:2805 | S:0.93%, 26 D:0.00%, 0 F:0.25%, 7 I:0.00%, 0 M:98.82%, 2772 N:2805 **(diff)** |
+| complete per haplotype | 99.57%, 99.43%; not complete in all sets 28. | 99.43%, 99.36%; not complete in all sets 34. **(diff)** |
+| gene copies short | 28 of 5610 (0.50%), in 19 genes; 3 of them complete in unplaced; absent from all scaffolds 9. | 34 of 5610 (0.61%), in 25 genes; 9 of them complete in unplaced; absent from all scaffolds 9. **(diff)** |
+| specific-pair homolog fraction | 0.1284 | 0.1285 **(diff)** |
+| inverted blocks | 3 | 4 **(diff)** |
+| unplaced | 93 seqs, 12.17 Mb | 99 seqs, 13.80 Mb **(diff)** |
+| len C.murc_hap1_01_h1 | 27.41 Mb, 2 gaps, tel TT | 27.31 Mb, 3 gaps, tel TT **(diff)** |
+| len C.murc_hap1_01_h2 | 25.98 Mb, 3 gaps, tel TT | 26.01 Mb, 2 gaps, tel TT **(diff)** |
+| len C.murc_hap1_02_h1 | 38.02 Mb, 4 gaps, tel TT | 39.12 Mb, 4 gaps, tel TT **(diff)** |
+| len C.murc_hap1_02_h2 | 37.29 Mb, 1 gaps, tel TT | 37.29 Mb, 1 gaps, tel TT |
+| len C.murc_hap1_03_h1 | 32.67 Mb, 0 gaps, tel TT | 32.67 Mb, 0 gaps, tel TT |
+| len C.murc_hap1_03_h2 | 32.03 Mb, 0 gaps, tel TT | 32.03 Mb, 0 gaps, tel TT |
+| len C.murc_hap1_04_h1 | 35.11 Mb, 2 gaps, tel TT | 33.86 Mb, 2 gaps, tel TT **(diff)** |
+| len C.murc_hap1_04_h2 | 33.86 Mb, 2 gaps, tel TT | 34.06 Mb, 2 gaps, tel TT **(diff)** |
+| len C.murc_hap1_05_h1 | 46.35 Mb, 1 gaps, tel TT | 46.35 Mb, 1 gaps, tel TT |
+| len C.murc_hap1_05_h2 | 45.06 Mb, 1 gaps, tel TT | 45.06 Mb, 1 gaps, tel TT |
+| len C.murc_hap1_06_h1 | 24.48 Mb, 2 gaps, tel T- | 24.39 Mb, 3 gaps, tel T- **(diff)** |
+| len C.murc_hap1_06_h2 | 24.31 Mb, 4 gaps, tel TT | 23.80 Mb, 2 gaps, tel TT **(diff)** |
+| len C.murc_hap1_07_h1 | 37.29 Mb, 1 gaps, tel TT | 37.29 Mb, 1 gaps, tel TT |
+| len C.murc_hap1_07_h2 | 35.89 Mb, 1 gaps, tel TT | 35.89 Mb, 1 gaps, tel TT |
+| len C.murc_hap1_08_h1 | 35.81 Mb, 1 gaps, tel TT | 35.81 Mb, 1 gaps, tel TT |
+| len C.murc_hap1_08_h2 | 33.62 Mb, 2 gaps, tel TT | 33.46 Mb, 2 gaps, tel TT **(diff)** |
+| len C.murc_hap1_09_h1 | 38.11 Mb, 4 gaps, tel TT | 37.60 Mb, 3 gaps, tel TT **(diff)** |
+| len C.murc_hap1_09_h2 | 32.95 Mb, 1 gaps, tel TT | 32.95 Mb, 1 gaps, tel TT |

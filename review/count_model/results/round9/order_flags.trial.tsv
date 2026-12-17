@@ -1,0 +1,16 @@
+#group	flag	what
+g03	telomere_against_hic	Hi-C alone prefers another order by 20: the telomeric ends facing out hold this one
+g03	homolog_against	chain0161+|chain0195-: 1 homolog(s) against, 0 for; Hi-C 8 pairs of 11 expected (sees the junction: an SV candidate, D12)
+g03	uncertain_turn	chain0060+ (3.10 Mb): turned round in place it loses only 7.1
+g03	uncertain	chain0161+|chain0195-: the best other arrangement loses only 2.7; 8 pairs of 11 expected across it
+g03	uncertain	chain0195-|chain0120+: the best other arrangement loses only 2.7; 70 pairs of 23 expected across it
+g04	pile_up	chain0100 and chain0135: 667 pairs lie where no order of the two could put them, and were left out: they carry copies of one sequence (is one a duplicate?), or one is misjoined
+g04	telomere_against_hic	Hi-C alone prefers another order by 69: the telomeric ends facing out hold this one
+g04	few_pairs	chain0067+|chain0077+: 2 Hi-C pairs where neighbours should show 14: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g04	homolog_against	chain0038b-|chain0039-: 1 homolog(s) against, 0 for; Hi-C 74 pairs of 62 expected (sees the junction: an SV candidate, D12); a linked junction
+g04	uncertain_turn	chain0067+ (2.72 Mb): turned round in place it loses only 6.9
+g09	telomere_against_hic	Hi-C alone prefers another order by 140: the telomeric ends facing out hold this one
+g09	uncertain	chain0087+|chain0118-: the best other arrangement loses only 0.2; 0 pairs of 1 expected across it
+g09	uncertain	chain0093+|chain0095-: the best other arrangement loses only 0.2; 0 pairs of 0 expected across it
+g11	homolog_against	chain0003+|chain0024+: 2 homolog(s) against, 1 for; Hi-C 235 pairs of 224 expected (sees the junction: an SV candidate, D12)
+g16	telomere_against_hic	Hi-C alone prefers another order by 14: the telomeric ends facing out hold this one

@@ -1,0 +1,34 @@
+decision: D12
+by: agent
+when: '2026-12-18T00:02:29'
+reason: 'Round 9: the round-7 rows re-tested on the rebuild and written as new tables
+  (16_validate/sv/sv_calls.tsv 11 rows, curation_targets.tsv 11 rows; generator diag/count_model/r9/d12/make_tables.py).
+  Candidates: sv_candidates 5 rows and inverted homolog blocks 3, at the round-7 coordinates
+  except the chr2_h1 satellite block, which moves with chain0067 (2.20-2.26 to 5.82-5.88).
+  High: chr5_h2 21.77-23.47 h2-specific inversion (utg000197l 53/39 reads; Hi-C 401/76,
+  511/122). Medium: chr1_h2 8.05-8.52 (utg000027l 34/45 reads). Not supported: the
+  chr2_h1 5.82-5.88 satellite block in chain0067; chr7_h1 27.85-29.34 and chr9_h1
+  27.62-28.67 Murcott chr4 repeat windows; chr2_h1 16.65 chain0038b|chain0039, a new
+  homolog_against flag at a bridge the adopted build shares; chr3_h2 18.06, a bridge
+  now (82 raw spanners); the adopted build low candidates on chr1_h1 and the chr6_h1
+  end; the dosage runs. Undetermined: chr8_h2 18.29 chain0003|chain0024 (0 raw spanners).
+  New curation targets: 103 kb held twice on chr1_h2 (chain0174 end identical to chain0137
+  start, with 299899at71240 duplicated; chain0174 and chain0196 sit on the other haplotypes
+  from the adopted build), which written_twice.tsv cannot see as there is no graph
+  link; the chr2_h1 satellite stretch with the one written_twice row; chain0120 placed
+  on Hi-C alone with 4 genes; the chr5 rescue swaps, kept unswapped as in the adopted
+  build. Unplaced tangle of 6 chains (chain0101 satellite and partners, 3.11 Mb),
+  not placed.'
+set: null
+edits:
+  accepted_tails.tsv: 69254b0f98b4424f80e489953dad0907
+  chain_breaks.txt: 325825f1e46430645663e315b70697d9
+  fill_retry.tsv: d54b11db39144bdc9d3f2080c329a85f
+  flip.txt: c76459d7f24de901bfe3ea552950eda9
+  group_edits.tsv: 0eb83789f2ee24d5301fe3aa140bf50b
+  join_breaks.txt: c041eaf7e0b29413ac935275f872e134
+  join_decisions.tsv: 436c6b29b7e3bea1d472477dbe7a2b0d
+  names.tsv: b57ce58033c66c12a6a4cf0dfecb6c53
+  order_edits.tsv: 54f74a53b0af6f18ca5c3b13f388c5f5
+  order_links.tsv: f5c75183220aee3e6e23cefbcf3c869e
+  shared.txt: 3e7bb7759b4c339137475d6193905f8d
