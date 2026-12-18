@@ -79,3 +79,55 @@ Both causes RESULTS13 found are on `main`, so they are not this branch's to fix.
 - No build has been run with 0.3.37. Unit tests pass.
 - The new columns have not been read on a real build.
 - Stage 13's overlap-join step has not run inside a whole stage 13, nor on a collapsed genome.
+
+## The new columns on 14Q044 (checked by Claude, Opus 5.5)
+
+Written 2026-12-19, at the request above. This answers the first two bullets of "Not done" for one build.
+
+**What was run.** `scripts/rawreads/compare_reads.py` from e4a0994, in round 13's `main` copy of 14Q044, with the arguments that `stages/13_rawreads.sh` gives it. That build is not collapsed, so there is one set: the scaffold AGP, its `.fai`, `17_raw_reads/raw_vs_target.paf.gz` and `14_readfill/ont_vs_target.paf.gz`. The output prefix was a new folder beside the copy, not inside `17_raw_reads/`. It was one job on one CPU and took 2 min 45 s. Its log matches stage 13's `compare.log` line for line. Nothing in the copy was changed. Files: [new sites table](results/round14/14Q044/cmp.sites.e4a0994.tsv), [check output](results/round14/14Q044/check.out), [tools](results/round14/tools/).
+
+### 1. Against `main`'s output in the same copy
+
+| File | Result |
+|---|---|
+| `cmp.sites.tsv` | 1,109 rows on each side (1,078 control sites, 30 gaps, and the header). The first 19 columns are identical row by row. |
+| `cmp.spanners.tsv` | 2,244 rows on each side, the same rows taken as a set. The order differs, as expected: `main` wrote them from a set, and e4a0994 sorts them. |
+| `cmp.by_length.tsv`, `cmp.by_q.tsv`, `cmp.taper.tsv` | Identical byte for byte. |
+
+So on this build the counts are `main`'s again, and the only change is the four new columns.
+
+### 2. The six gaps with a raw q20 read across them
+
+| Gap | `raw_spanq20` | `raw_spanq20_match` | `raw_match_med` | `corr_spanq20` | `corr_spanq20_match` | `corr_match_med` |
+|---|---|---|---|---|---|---|
+| chr2_h1 9.21 Mb | 5 | 0.226 | 0.062 | 0 | . | 0.992 |
+| chr4_h2 17.13 Mb | 1 | 0.026 | 0.821 | 0 | . | 0.944 |
+| chr6_h2 23.37 Mb | 627 | 0.942 | 0.942 | 43 | 0.952 | 0.997 |
+| chr8_h1 17.50 Mb | 3 | 0.767 | 0.728 | 1 | 0.783 | 0.797 |
+| chr8_h2 18.29 Mb | 3 | 0.566 | 0.868 | 0 | . | 0.972 |
+| chr9_h2 27.81 Mb | 5 | 0.298 | 0.375 | 0 | . | 0.263 |
+
+How the best read compares with what is usual at each gap:
+- **Two gaps stand out.**
+  - **chr4_h2:** the best read matches far worse than usual there (0.03 against 0.82). This is the fold-back read that D18 set aside.
+  - **chr8_h2:** the best read matches clearly worse than usual (0.57 against 0.87).
+- **chr2_h1:** the best read matches *better* than usual there (0.23 against 0.06). Raw reads near this gap match very poorly, which fits a satellite array beside it. But the corrected reads there match at 0.99, so the low usual figure is a raw-read figure only.
+- **chr9_h2:** the best read is close to usual (0.30 against 0.38). Corrected reads are low there too (0.26), so the whole neighbourhood is repetitive.
+- **chr6_h2 and chr8_h1:** the best read matches as usual.
+
+The four best-read figures that RESULTS14 took from round 6 (0.23, 0.03, 0.57, 0.30) agree with these to two places.
+
+### 3. What is usual at the 1,078 control sites
+
+| Column | Median | 5th percentile | Under 0.6 | Under 0.5 | Under 0.4 |
+|---|---|---|---|---|---|
+| `raw_match_med` | 0.944 | 0.39 | 130 | 127 | 76 |
+| `corr_match_med` | 0.998 | 0.447 | 129 | 116 | 19 |
+
+- **Low sites are nearly the same set for both kinds of read.** All 129 control sites with corrected reads under 0.6 also have raw reads under 0.6. Between 0.5 and 0.9 lie 91 sites for raw reads but only 17 for corrected reads.
+- **They are mostly round 13's emptied sites.** Of the 110 control sites where round 13's 60% rule removed over 90% of the raw q20 spanners, 105 have a raw `raw_match_med` under 0.6.
+- **The other 5 are ordinary sites with one poor read.** Their usual figure is 0.80-0.95, and their best read matches at 0.04-0.55.
+- **Read against what is usual, the best read is close at most controls.** Of the 965 control sites with a raw q20 read across them, the best read matches at a median 0.033 *above* usual there. It is more than 0.2 below usual at only 5 sites, against 2 of the 6 gaps above (chr4_h2 and chr8_h2).
+- **At the gaps,** 8 of the 30 have a raw `raw_match_med` under 0.6, and 7 a corrected one.
+
+**What this does not show.** These columns say whether a read matches as its neighbours do. They do not say which copy of a repeat it came from. That stays with D18 and `audit_joins.py`, as RESULTS14 says.
