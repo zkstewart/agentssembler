@@ -54,7 +54,7 @@ So the lower group in round 6's figures (23,414 of 127,863 sampled alignments, 1
 - `cmp.spanners.tsv` has the same rows, and the same bytes under another hash seed;
 - a junk read with the 14Q044 fold-back's figures (674 matching bases over 26 kb), put across a gap with no other read, shows as 0.05 against 0.90 usual there (unit test).
 
-**Not checked on real alignments.** The cluster's gate did not answer today. From round 6's figures, the best read across each of the four gaps that the 60% rule had emptied matches at 0.23 (chr2_h1, 5 reads), 0.03 (chr4_h2, the fold-back), 0.57 (chr8_h2, 3 reads) and 0.30 (chr9_h2, 5 reads). What is usual at each of those sites is not measured yet; the chr2_h1 gap lies beside a satellite array.
+**Not checked on real alignments when this was written; checked since, in the last section.** The cluster's gate did not answer that day. From round 6's figures, the best read across each of the four gaps that the 60% rule had emptied matches at 0.23 (chr2_h1, 5 reads), 0.03 (chr4_h2, the fold-back), 0.57 (chr8_h2, 3 reads) and 0.30 (chr9_h2, 5 reads). What is usual at each of those sites is not measured yet; the chr2_h1 gap lies beside a satellite array.
 
 **The adopted build's D18 is not affected.** Its joins went through `audit_joins.py`, which aligns the reads. The fold-back read at chr4_h2 was set aside there by hand.
 
@@ -76,8 +76,8 @@ Both causes RESULTS13 found are on `main`, so they are not this branch's to fix.
 
 ## Not done
 
-- No build has been run with 0.3.37. Unit tests pass.
-- The new columns have not been read on a real build.
+- No build has been run with 0.3.37. Unit tests pass. The script alone has since been run on 14Q044, [below](#the-new-columns-on-14q044-checked-by-claude-opus-55): `main`'s 19 columns come out identical at all 1,108 sites.
+- ~~The new columns have not been read on a real build.~~ Done for 14Q044, below. I recomputed its figures from [the saved table](results/round14/14Q044/cmp.sites.e4a0994.tsv) and they hold. Not read on a collapsed build.
 - Stage 13's overlap-join step has not run inside a whole stage 13, nor on a collapsed genome.
 
 ## The new columns on 14Q044 (checked by Claude, Opus 5.5)
