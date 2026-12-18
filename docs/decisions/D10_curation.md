@@ -19,4 +19,9 @@
 - Does the chain of the other haplotype hold the stretch once? If it runs through with a single copy, join. If it has two, or if either chain is mostly repeat (`10_groups/chain_repeat.tsv`) and nothing spans it, leave the gap.
 - The reference may show where to look, not what to do.
 
-After the build, read the `curated overlap` lines of `13_scaffold/build.log`. One says `joined` or `not joined` for each row.
+After the build, the stage 11 report says how many rows joined, and `13_scaffold/build.log` has a `curated overlap` line for each. The overlap is written once, from the row's first chain. A few stray bases at either chain's end, outside the overlap, are left out (14Q044: 207 bp of a high-copy repeat at the end of chain0035, which no read through the join held).
+
+**Reads at a join.** With raw reads, stage 13 counts them at every such join (`17_raw_reads/overlap_join_reads.tsv`, in its report):
+- *Through:* reads that cross the whole overlap. Any is good evidence. None is usual for an overlap longer than the reads, and proves nothing.
+- *Turn away:* reads aligned into the overlap that stop at one of its edges with 1 kb or more left over. Had each chain held a copy of its own, reads from the far side of either copy would do this. On 14Q044, 0 to 2 turned at each of 14 edges where 77 to 130 passed. Five or more, or three that are a fifth of those passing, raise an alarm: look at where the left-over parts of those reads map, and take the row out if they agree with each other.
+- Stage 15 counts corrected reads through each overlap too. Corrected reads end where the chains end, because the graph was built from them, so they cannot turn away: only raw reads test an edge.

@@ -25,7 +25,7 @@ The author then ran the scripts on the ten builds that the HPC holds, and orderi
 
 The third round's runs on 17Q015, WatsonsChoice and 292 are done ([RESULTS3.md](RESULTS3.md)), and the grouping faults they showed are changed in the fourth ([RESULTS4.md](RESULTS4.md)).
 
-The trial build of 14Q044 is done ([RESULTS5.md](RESULTS5.md)). It was rebuilt in round 7 ([RESULTS7.md](RESULTS7.md)), which showed a fault in `group_joint.py`: connectors in groups. The rebuild without them is done ([RESULTS8.md](RESULTS8.md), [RESULTS9.md](RESULTS9.md)). **What is left to run** is at the end of [RESULTS10.md](RESULTS10.md).
+The trial build of 14Q044 is done ([RESULTS5.md](RESULTS5.md)). It was rebuilt in round 7 ([RESULTS7.md](RESULTS7.md)), which showed a fault in `group_joint.py`: connectors in groups. The rebuild without them is done ([RESULTS8.md](RESULTS8.md), [RESULTS9.md](RESULTS9.md)). The joins of [RESULTS10.md](RESULTS10.md) are made in the trial ([RESULTS11.md](RESULTS11.md)) and checked ([RESULTS12.md](RESULTS12.md)). Nothing is left to run before the user's D13.
 
 Please send back `report.md`, `flags.tsv`, `junctions.tsv`, `order_count.log`, `group_joint.log`, `groups.margins.tsv` and the full `evaladopt.py` output.
 

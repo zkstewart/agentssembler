@@ -2404,18 +2404,27 @@ class CountModel(unittest.TestCase):
             self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}["chain8001"], "connector"); part = lambda G: {frozenset(c for c in C if G[c] == g) for g in set(G.values())} - {frozenset()}; self.assertEqual(part(G), part(G0))
 
     def test_build_curated_overlap_indels(self):
-        """the same end on two chains with a few differences: joined with each chain cut by its own length, whichever way the scaffold runs; unrelated or allelic ends stay a gap"""
-        import random; random.seed(3); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
-        x, sh, y = q(3000), q(20000), q(3000); sh2 = sh[:4000] + sh[4003:9000] + q(150) + sh[9000:15000] + rc(sh[15000]) + sh[15001:]; far = "".join(c if random.random() > 0.01 else rc(c) for c in sh)
+        """the same end on two chains, with a few differences and stray bases at both chain ends: written once, from the row's first chain, the same whichever way the scaffold runs; unrelated or allelic ends stay a gap; and the reads that test the join"""
+        import random, gzip; random.seed(3); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+        x, sh, y, sa, sb = q(3000), q(20000), q(4000), q(207), q(60); sh2 = sh[:4000] + sh[4003:9000] + q(150) + sh[9000:15000] + rc(sh[15000]) + sh[15001:]; far = "".join(c if random.random() > 0.01 else rc(c) for c in sh)
         with tempfile.TemporaryDirectory() as d:
             for b, joins in ((sh2, True), (q(20147), False), (far, False)):
-                nb = len(b); la, lb = 23000, nb + 3000; self.write(f"{d}/u.fa", f">uA\n{x + sh}\n>uB\n{rc(b + y)}\n"); self.write(f"{d}/c.agp", f"A\t1\t{la}\t1\tW\tuA\t1\t{la}\t+\nB\t1\t{lb}\t1\tW\tuB\t1\t{lb}\t+\n")
+                A, B = x + sh + sa, sb + b + y; la, lb = len(A), len(B); self.write(f"{d}/u.fa", f">uA\n{A}\n>uB\n{rc(B)}\n"); self.write(f"{d}/c.agp", f"A\t1\t{la}\t1\tW\tuA\t1\t{la}\t+\nB\t1\t{lb}\t1\tW\tuB\t1\t{lb}\t+\n")
                 self.write(f"{d}/l", "#h\n"); self.write(f"{d}/s", f"A\t{la}\t1000\nB\t{lb}\t1000\n"); self.write(f"{d}/n", "g1\tchr1\tkeep\n")   # B lies reversed in its file, so its + end is the shared one
-                for order, row, want in (("A+ B-", f"A+\tB+\toverlap:20000", (x + sh + y, None)), ("B+ A-", "A+\tB+\toverlap:20000", (None, rc(x + b + y))), ("A+ B-", f"B+\tA+\toverlap:{nb}", (x + sh + y, None))):
+                for order, row, want in (("A+ B-", "A+\tB+\toverlap:20207", x + sh + y), ("B+ A-", "A+\tB+\toverlap:20207", rc(x + sh + y)), ("A+ B-", f"B+\tA+\toverlap:{len(b) + 60}", x + b + y), ("B+ A-", f"B+\tA+\toverlap:{len(b) + 60}", rc(x + b + y))):
                     self.write(f"{d}/o", "#h\n" + "".join(f"g1\t{i + 1}\t{c[0]}\t{c[1]}\t.\t.\t.\t0\n" for i, c in enumerate(order.split()))); self.write(f"{d}/cur", row + "\tx\n")
                     o = self.py(f"{R}/scripts/build_scaffolds.py", "--order", f"{d}/o", "--agp", f"{d}/c.agp", "--links", f"{d}/l", "--choices", f"{d}/l", "--stats", f"{d}/s", "--names", f"{d}/n", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", "--curated", f"{d}/cur")
-                    got = open(f"{d}/b.fasta").read().split("\n")[1]; self.assertEqual("N" not in got, joins, o); self.assertIn("joined" if joins else "not joined", o)
-                    if joins: self.assertEqual(got, next(z for z in want if z), (order, row, o))
+                    got = open(f"{d}/b.fasta").read().split("\n")[1]; self.assertEqual("N" not in got, joins, o); self.assertIn("joined" if joins else "not joined", o); oj = self.rows_of(open(f"{d}/b.overlap_joins.tsv").read()); self.assertEqual(len(oj), joins)
+                    if not joins: break
+                    self.assertEqual(got, want, (order, row, o))
+                    if row.startswith("A+"):   # the overlap in the scaffold, and reads: 2 through it, 3 that stop at its last base with 4 kb left over, 1 at its first, and a short repeat hit that counts for nothing
+                        lo = 3000 if order == "A+ B-" else 4000; hi = lo + 20000; P = lambda n, ql, qs, qe, st, ts, te: "".join(f"r{i}\t{ql}\t{qs}\t{qe}\t{st}\tchr1\t27000\t{ts}\t{te}\t9\t9\t60\ttp:A:P\n" for i in range(n))
+                        with gzip.open(f"{d}/p.gz", "wt") as f: f.write(P(2, 25500, 0, 25500, "+", lo - 2500, hi + 2500) + P(3, 12000, 0, 8010, "+", hi - 8000, hi + 10) + P(1, 9000, 0, 6050, "-", lo - 50, lo + 6000) + P(50, 9000, 0, 154, "+", lo, lo + 154))
+                        self.py(f"{R}/scripts/validate/join_reads.py", f"{d}/b.agp", f"{d}/jr", f"{d}/p.gz", "--overlaps", f"{d}/b.overlap_joins.tsv", "--overlapsOut", f"{d}/ojr")
+                        self.assertEqual(self.rows_of(open(f"{d}/ojr").read()), [["chr1", str(lo + 1), str(hi), "A+", "B+", "20207", "2", "0", "2", "2", "1", "3", "turns"]])
+            sys.path.insert(0, R); from agentssembler import report; os.makedirs(f"{d}/17_raw_reads"); os.makedirs(f"{d}/13_scaffold"); shutil.copy(f"{d}/ojr", f"{d}/17_raw_reads/overlap_join_reads.tsv")
+            out, al = report.r_raw(d, {"sample": "s"}, {}); self.assertTrue(any("A+|B+ 20 kb: 2 through, 2 and 2 pass its edges, 1 and 3 turn away" in z for z in out), out); self.assertTrue(any("turn away at an edge" in z and "3 at" in z for z in al), al)
+            self.write(f"{d}/13_scaffold/build.log", "curated overlap A+ B+ 20207 bp: identity under 0.998, not joined, left as a gap\n"); self.assertTrue(any("did not pass the sequence check" in z for z in report.r_build(d, {"sample": "s"}, {})[1]))
 
     def test_stub_links(self):
         """a chain Hi-C does not see, linked at one end only, does not compete with a link between two others; one that leads on, is seen, or is joined by hand does"""

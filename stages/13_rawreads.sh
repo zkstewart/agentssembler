@@ -19,6 +19,13 @@ else
   map_stream $A/raw_vs_target.paf.gz $T/target.fasta "$tab"
   SETS+=("$AGP,$T/$AS_SAMPLE.graph.fasta.fai,$A/raw_vs_target.paf.gz,$R/ont_vs_target.paf.gz")
 fi
+# Joins made by an overlap:N row (D10): raw reads through each, and raw reads that turn away at its edges. Stage 15 counts corrected reads,
+# which end where the chains end and so cannot turn away.
+OJ=$T/$AS_SAMPLE.graph.overlap_joins.tsv
+if has_rows $OJ && [ ! -s $A/overlap_join_reads.tsv ]; then
+  if collapsed; then for h in $(haps_of $AGP); do cat $R/$h/in.agp; done > $A/overlap_joins.agp; else cp $AGP $A/overlap_joins.agp; fi
+  python3 "$S/validate/join_reads.py" $A/overlap_joins.agp $A/overlap_joins.merged.tsv $A/raw_vs_target*.paf.gz --overlaps $OJ --overlapsOut $A/overlap_join_reads.tsv > $A/overlap_joins.log 2>&1 || echo "join_reads.py failed for the overlap joins: $A/overlap_joins.log"
+fi
 [ -s $A/cmp.by_length.tsv ] || python3 "$S/rawreads/compare_reads.py" $A/cmp $A/reads.tsv.gz $A/corrected.lens.tsv.gz "${SETS[@]}" > $A/compare.log 2>&1
 # reads near gaps only, in a small FASTA
 if [ ! -s $A/neargap.fasta ]; then

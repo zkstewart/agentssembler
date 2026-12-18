@@ -31,7 +31,7 @@ for c, s, e, d, u, v, de, st in rows(a.dovetails) if a.dovetails else ():
             for end, other in (("+", "-" if st == "+" else "+"), ("-", "+" if st == "+" else "-")):
                 # bp of each chain from the inner edge of the overlap to the chain's end, and bp the overlap stops short of that end
                 nx, sx = (L[x] - s, L[x] - e) if end == "+" else (e, s); ny, sy = (L[y] - u, L[y] - v) if other == "+" else (v, u); k = frozenset((x + end, y + other))
-                if max(sx, sy) <= a.endTol and e - s >= a.minOverlap and k not in ov: ov[k] = nx + sy; ide[k] = (de, {x + end: nx + sy, y + other: ny + sx}); how[k] = "sequence"
+                if max(sx, sy) <= a.endTol and e - s >= a.minOverlap and k not in ov: ov[k] = e - s; ide[k] = (de, {x + end: nx, y + other: ny}); how[k] = "sequence"   # N runs to the chain's end: the builder leaves stray end bases out
 linked = set(); merged = set()                        # merged: links the builder joins without a gap, or with the sequence of a graph path
 for r in rows(a.links):
     linked.add(frozenset(r[:2]))
