@@ -769,6 +769,11 @@ def r_raw(w, c, s):
             R = [int(g["raw_spanq20"]) for g in x]; O = [int(g["corr_spanq20"]) for g in x]
             out.append(f"{k}: {len(x)} sites; with a q20 spanning read: raw {sum(r > 0 for r in R)}, corrected {sum(o > 0 for o in O)}; "
                        f"median q20 spanners per site raw {st.median(R):g}, corrected {st.median(O):g}.")
+        # MAPQ 20 does not make a read fit: how well the best raw read across each gap matches, beside what is usual for reads there (D18)
+        G = [g for g in S if g["kind"] == "gap" and int(g["raw_spanq20"]) and g.get("raw_spanq20_match", ".") != "."]
+        if G: out.append("Gaps with a raw q20 spanning read, and how well its best one matches (matching bases per aligned base; usual for reads there in brackets): "
+                         + "; ".join(f"{g['t']}:{int(g['gs']) + 1} {g['raw_spanq20']} reads, {float(g['raw_spanq20_match']):.2f} ({float(g['raw_match_med']):.2f})" for g in G)
+                         + ". A read far under what is usual there is not evidence for the join (D18).")
     al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv")
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))
     if ph:

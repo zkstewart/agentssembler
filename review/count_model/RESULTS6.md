@@ -46,7 +46,7 @@ More is placed, so there are more gaps. The genes have not been counted again.
 
 ## Raw reads across gaps
 
-RESULTS5 asks for an identity filter in its own junction counts. **Stage 13's table has the same fault, with either order method.** In the adopted 14Q044 build 6 of 30 gaps had a raw read across them at MAPQ 20. At 4 of those (chr2_h1, chr4_h2, chr8_h2, chr9_h2) every such alignment has 1-57% matching bases. Over all the raw alignments most have more than 75%, and the two kinds part near 55%, so `compare_reads.py` now asks for 60%. The joins accepted at D18 were not affected: `audit_joins.py` already tests identity.
+RESULTS5 asks for an identity filter in its own junction counts. **Stage 13's table has the same fault, with either order method.** In the adopted 14Q044 build 6 of 30 gaps had a raw read across them at MAPQ 20. At 4 of those (chr2_h1, chr4_h2, chr8_h2, chr9_h2) every such alignment has 1-57% matching bases. Over all the raw alignments most have more than 75%, and the two kinds part near 55%, so `compare_reads.py` now asks for 60%. **Corrected 2026-12-19 ([RESULTS14](RESULTS14.md)): that reading was wrong, and the 60% rule is withdrawn.** The low group is reads in repeats, where the figure is low for well-placed reads too, not a second kind of read. The counts go by MAPQ alone again, and the table now shows each gap's best read beside what is usual there. The joins accepted at D18 were not affected: `audit_joins.py` already tests identity.
 
 ## What the trial does and does not show
 

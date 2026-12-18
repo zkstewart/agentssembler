@@ -2382,13 +2382,20 @@ class CountModel(unittest.TestCase):
             self.write(f"{d}/edits/order_edits.tsv", "#h\n.\torder\tg1\tC+,A-,B+\t.\twhy\n"); out, al = report.left_out(d, "13_scaffold/p"); self.assertEqual(len(al), 1); self.assertIn("A 1.04 Mb.", al[0]); self.assertNotIn("B 0.30", al[0])
 
     def test_compare_reads_identity(self):
-        """a read crosses a gap at q20 only if most of its aligned bases match"""
+        """the q20 count is by MAPQ alone; the table says how well the best read across a gap matches, beside what is usual there"""
         import gzip
         with tempfile.TemporaryDirectory() as d:
             gz = lambda f, t: gzip.open(f"{d}/{f}", "wt").write(t); self.write(f"{d}/a.agp", "s_h1\t1\t50000\t1\tW\tu1\t1\t50000\t+\ns_h1\t50001\t50100\t2\tU\t100\tscaffold\tyes\tproximity_ligation\ns_h1\t50101\t100100\t3\tW\tu2\t1\t50000\t+\n"); self.write(f"{d}/fai", "s_h1\t100100\n")
             gz("r.gz", "r1\t30000\t20\nr2\t30000\t20\n"); gz("cl.gz", "r1\t30000\n"); al = lambda n, m: f"{n}\t30000\t0\t30000\t+\ts_h1\t100100\t35000\t65000\t{m}\t30000\t60\n"; gz("raw.gz", al("r1", 27000) + al("r2", 1500)); gz("cor.gz", al("r1", 29000))
             o = run("rawreads/compare_reads.py", f"{d}/x", f"{d}/r.gz", f"{d}/cl.gz", f"{d}/a.agp,{d}/fai,{d}/raw.gz,{d}/cor.gz"); self.assertEqual(o.returncode, 0, o.stderr)
-            r = [l.rstrip("\n").split("\t") for l in open(f"{d}/x.sites.tsv")]; g = dict(zip(r[0], r[1])); self.assertEqual((g["kind"], g["raw_span"], g["raw_spanq20"], g["corr_spanq20"]), ("gap", "2", "1", "1"))
+            r = [l.rstrip("\n").split("\t") for l in open(f"{d}/x.sites.tsv")]; g = dict(zip(r[0], r[1])); self.assertEqual((g["kind"], g["raw_span"], g["raw_spanq20"], g["corr_spanq20"], g["raw_spanq20_match"], g["corr_spanq20_match"]), ("gap", "2", "2", "1", "0.9", "0.967"))
+            gz("raw.gz", al("r2", 1500) + "".join(f"n{i}\t30000\t0\t30000\t+\ts_h1\t100100\t{a}\t{a + 30000}\t27000\t30000\t60\n" for i in range(12) for a in (1000 + 500 * i, 69000 - 500 * i)))
+            o = run("rawreads/compare_reads.py", f"{d}/y", f"{d}/r.gz", f"{d}/cl.gz", f"{d}/a.agp,{d}/fai,{d}/raw.gz,{d}/cor.gz"); self.assertEqual(o.returncode, 0, o.stderr)
+            r = [l.rstrip("\n").split("\t") for l in open(f"{d}/y.sites.tsv")]; g = dict(zip(r[0], r[1]))   # one read across, at 5% where reads beside the gap give 90%
+            self.assertEqual((g["raw_spanq20"], g["raw_spanq20_match"], g["raw_match_med"]), ("1", "0.05", "0.9"))
+            os.makedirs(f"{d}/w/17_raw_reads"); shutil.copy(f"{d}/y.sites.tsv", f"{d}/w/17_raw_reads/cmp.sites.tsv"); self.write(f"{d}/w/17_raw_reads/audit.tsv", "#gap\tscaffold\tpos\tverdict\n")
+            from agentssembler import report
+            self.assertIn("s_h1:50001 1 reads, 0.05 (0.90)", " ".join(report.r_raw(f"{d}/w", {}, {})[0]))
 
     def test_joint_leaves_connectors(self):
         """a connector joined to both haplotypes, whose overlap with one reads as an allele, is in no group, nor is a chain with graph links alone; no other chain moves"""

@@ -17,7 +17,10 @@
 
 **Also check:**
 
-- **`raw_spanq20` and `corr_spanq20` in `cmp.sites.tsv` count reads at MAPQ 20 or more with at least 60% matching bases.** They once went by MAPQ alone, and on 14Q044 4 of the 6 gaps "crossed" by a raw read had only alignments with 1-57% matching bases. Hold any count of your own to both. `raw_span` is still every read. Rows with `ctl` are control sites every 500 kb, not junctions; those are in `13_scaffold/S.graph.junctions.tsv`.
+- **`raw_spanq20` and `corr_spanq20` in `cmp.sites.tsv` count reads across a site at MAPQ 20 or more, and MAPQ does not make a read fit.** On 14Q044 one gap's only such read was a fold-back, with 674 matching bases over 26 kb. So the table gives two more figures for each kind of read, in matching bases per aligned base: `raw_spanq20_match` for the best read across the site, and `raw_match_med` for what is usual for reads around it. The report lists both for every gap with a raw read across it.
+  - **Compare the two, never one with a fixed value.** minimap2 estimates the figure from seeds, and repeats have few: reads placed rightly in a satellite give 0.2-0.45, in unique sequence 0.5-0.97. A fixed cut at 0.6 (0.3.34 to 0.3.36) removed every such read, raw and corrected, from 110 of 14Q044's 1,078 control sites.
+  - **A read that matches as its neighbours do, inside a repeat, shows that the read lies in the repeat.** It does not show which copy, so it is not evidence that the two chains meet. `audit.tsv` tests the joins themselves, by alignment.
+  - `raw_span` is every read. Rows with `ctl` are control sites every 500 kb, not junctions; those are in `13_scaffold/S.graph.junctions.tsv`.
 - A raw-read fill keeps about 1% error, with no polishing here. Say so for each.
 - Low-quality raw reads can look like disagreement: at chr7_h1:11467902 two reads at 80% identity looked like an 83% conflict, and the fill was correct.
 - Do not read pooled depth ratios: use medians per flank. Two arrays inflated the pooled figure from about 50% to 17-23% in my first report. Pooled spanner counts mislead too: on Busk, every q20 raw spanner at a gap (37) was at one array.

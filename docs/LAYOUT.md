@@ -191,7 +191,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 
 - `reads.tsv.gz` (name, length, quality of every raw read), `corrected.lens.tsv.gz`.
 - `raw_vs_target.paf.gz` **[N]**, or `raw_vs_target.hK.paf.gz` and `raw.hK.paf.gz` **[C]**.
-- `cmp.by_length.tsv`, `cmp.by_q.tsv`, `cmp.sites.tsv`, `cmp.spanners.tsv`, `cmp.taper.tsv`, `compare.log`.
+- `cmp.by_length.tsv`, `cmp.by_q.tsv`, `cmp.sites.tsv`, `cmp.spanners.tsv`, `cmp.taper.tsv`, `compare.log`. In `cmp.sites.tsv`, `raw_spanq20_match` beside `raw_match_med` says how well the best read across a site matches, against what is usual there ([D18](decisions/D18_raw_read_joins.md)).
 - `neargap.ids`, `neargap.fasta`: the only raw reads written to disk.
 - `fill/in.fasta`, `fill/in.fasta.fai`, `fill/candidate.agp`, `fill/candidate.fasta`, `fill/candidate.fasta.fai`, `fill/fills.fasta`.
 - **[N]** `fill/raw.paf.gz`, `fill/fill.*` (the six files), `fill/fill.log`, `fill/audit.paf.gz`.
