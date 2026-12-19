@@ -44,7 +44,7 @@ All on genomes from `CountModel.polygenome` in the unit tests: 3 chromosomes of 
 
 ## Found on the way, in `main`
 
-**A chain that is a whole collapsed chromosome joins another chromosome's set.** At ploidy 2, with one chromosome's two haplotypes as a single 30 Mb shared chain, `main`'s script put it in the largest other set in 3 of 4 made-up genomes (set margin 6.9 to 13.8) and left it unassigned in the fourth. Such a chain has almost no contact outside itself, so its balanced expectation is too low and every other chain looks close to it. The background is fitted again after the first grouping, but the grouping is not redone when the rates have already settled. Cut into six chains, the same chromosome is grouped correctly. Not fixed here: the fix would change diploid results, and needs the saved builds to check.
+**A chain that is a whole collapsed chromosome joins another chromosome's set.** At ploidy 2, with one chromosome's two haplotypes as a single 30 Mb shared chain, `main`'s script put it in the largest other set in 3 of 4 made-up genomes (set margin 6.9 to 13.8) and left it unassigned in the fourth. Such a chain has almost no contact outside itself, so its balanced expectation is too low and every other chain looks close to it. The background is fitted again after the first grouping, but the grouping is not redone when the rates have already settled. Cut into six chains, the same chromosome is grouped correctly. Not fixed in this round. **Fixed in [round 16](RESULTS16.md)**, which also found it wider than this: any chain alone in its set was left unassigned.
 
 ## Not done
 

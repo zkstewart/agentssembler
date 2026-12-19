@@ -2501,6 +2501,25 @@ class CountModel(unittest.TestCase):
             arb = {c for c, r in D.items() if r[-1] == "arbitrary"}; self.assertLessEqual(arb, {"s0", "s1", "s3", "s4"}); self.assertTrue(arb); self.assertFalse(set(S["s0"][4].split(",")) & set(S["s3"][4].split(","))); self.assertFalse(set(S["s1"][4].split(",")) & set(S["s4"][4].split(",")))
             self.assertIn("by_shared", {r[6] for r in M.values()}); self.assertTrue(all(float(r[5]) >= 3 for r in M.values() if r[6] == "by_shared"))
             for c, r in D.items(): self.assertEqual(int(r[4]), len(C[c][1]))
+    def test_joint_whole_chromosome_chain(self):
+        """a chain that is a whole chromosome is a set of its own: with both haplotypes in it (all its Hi-C to other chains is background, and
+        against a balance of totals it stood several times over every chain and joined the largest set), and at ploidy 1 with every
+        chromosome in one chain (each was left unassigned, having nothing in its set to lose). Few, long chains: the background is still fitted"""
+        sys.path.insert(0, f"{R}/scripts"); import group_joint
+        far = np.zeros((7, 7), bool); far[np.ix_([0, 1, 2], [3, 4])] = True; far |= far.T                 # two sets and two chains apart from them
+        self.assertEqual([(a.tolist(), sorted(b.tolist())) for a, b in group_joint.two_sides(far)], [([0, 1, 2], [3, 4])])
+        far[3, 4] = far[4, 3] = True; self.assertEqual(group_joint.two_sides(far), [])                    # three sides: every factor is fixed
+        for ch, kw in ((6, {}), (9, dict(cmin=2e7, cmax=3.1e7))):
+            with tempfile.TemporaryDirectory() as d:
+                C = self.polygenome(d, 2, ch, seed=7, collapsed=[(0, 0, 30_000_000, (0, 1))], **kw); G, M, S, D, log = self.polygroups(d, C, 2, ch)
+                sets = dict(self.rows(f"{d}/g.chroms.tsv")); mine = S["s0"][2]; self.assertNotEqual(mine, "unassigned"); self.assertEqual(len(set(sets.values())), ch)
+                self.assertFalse([c for c, g in G.items() if sets.get(g) == mine], "the whole chromosome's set holds no other chain"); self.assertIn(f"{mine} is shared chains only", log)
+        with tempfile.TemporaryDirectory() as d:
+            C = self.polygenome(d, 1, 6, seed=7, cmin=3.1e7, cmax=3.2e7); self.assertEqual(len(C), 6); G, M, S, D, log = self.polygroups(d, C, 1, 6)
+            self.assertEqual(len(set(G.values())), 6); self.assertNotIn("unassigned", G.values())
+        with tempfile.TemporaryDirectory() as d:                                                    # two chains to a haplotype or one: under 200 pairs of chains
+            C = self.polygenome(d, 2, 6, seed=6201, cmin=2e7, cmax=3.1e7); G, M, S, D, log = self.polygroups(d, C, 2, 6); self.assertNotIn("unassigned", G.values()); self.assertEqual(len(set(G.values())), 12)
+
     def test_joint_many_parts(self):
         """the pieces: the best matching of two sets' haplotypes; phasing into three, which never uses more haplotypes than it is given;
         and the number of haplotypes a set's alleles ask for"""

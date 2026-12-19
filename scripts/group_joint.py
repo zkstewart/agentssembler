@@ -25,12 +25,20 @@ all the Hi-C between them, taken together, is clearly above the background (--po
 joined or cut to get up to --chroms. With fewer sets than that, the rates are fitted again from higher starting floors: where chains are whole
 chromosomes, few pairs share one, and the first fit can mistake the strongest pairs of different chromosomes for contact within one.
 
+The background is refitted from the chains now in different sets: its level and spread, each chain's own level, and what chromosomes show
+each other beyond that. A chain that is a whole chromosome has nearly all its contact inside itself, so against the first guess (a balance
+of each chain's total) it stands several times over every other chain and joins the largest set. Where a chain turns out at over twice or
+under half its level, the grouping made on the old level is not kept. Where the pairs of chains with Hi-C enough are under 200, spread and
+pattern stay as first guessed, and the chains' levels are still fitted if the pairs are few because the chains are: an assembly of whole
+chromosomes and arms. Not solved: all chromosomes but one as single chains, which join each other in one set.
+
 A set with almost no alleles (under --hemiAllelic of its bp) is given one haplotype if Hi-C holds its halves together: without alleles nothing
 contrasts the two, and Hi-C would split it by distance. That is X or Z in a heterogametic sample, a chromosome with no homolog, or a wrong set.
 If Hi-C does not hold them, they stay two haplotypes: X with Y, which share only their ends. A D05 warning either way.
 
 Each chain's margin is the score it loses in its best other set, and on the other haplotype. Under --minMargin it is unassigned, with the
-set or haplotype it leans to in OUT.margins.tsv. So is a chain that is an allele of a longer
+set or haplotype it leans to in OUT.margins.tsv. A chain alone in a set of a chromosome's size is kept whatever its margin: it is a whole
+chromosome in one chain and joins nothing, so there is nothing to refuse. A small margin there is a D05 warning. So is a chain that is an allele of a longer
 chain on its own haplotype (--ownAllele). turn_margin there is what a chain loses by changing haplotype together with a block of others: two arms
 can each be phased well and not to each other, and no chain's own margin shows it. Those rows, and the warnings, are what the agent has to decide.
 
@@ -97,6 +105,19 @@ def robust(hc, hh, hs, stray=1e-3, missed=0.03):
     return cap(hc), cap(hh), cap(hs)
 
 
+def two_sides(far):
+    """[(chains of one side, chains of the other)] for each connected part of the pairs `far` that joins chains of two sides only: two sets,
+    or three with the pairs between two of them left out. Any other part is left out of the list."""
+    N = len(far); side = np.full(N, -1); out = []
+    for s in np.flatnonzero(far.any(1)).tolist():
+        if side[s] >= 0: continue
+        side[s] = 0; front = np.array([s]); c = 0; part = [[s], []]; two = True
+        while len(front):
+            nb = far[front].any(0); two &= not (nb & (side == c)).any(); front = np.flatnonzero(nb & (side < 0)); c = 1 - c; side[front] = c; part[c].extend(front.tolist())
+        if two: out.append((np.array(part[0]), np.array(part[1], int)))
+    return out
+
+
 def background(n, E, far, rng, rank=3):
     """(factor per chain, log-factor per pair): what chains on different chromosomes (far) show above a flat background. Chromosomes are not
     mixed at random in a nucleus: gene-rich, small ones lie together, and in human IMR90 show each other several times the mean contact.
@@ -105,6 +126,11 @@ def background(n, E, far, rng, rank=3):
     by what it has over noise, so that a library without one gets none."""
     N = len(n); f = np.ones(N); o = (n * far).sum(1); e0 = E * far
     for _ in range(30): f *= np.sqrt((o + 5) / (f * (e0 @ f) + 5))
+    # Between two sides only, any factor on one side with its inverse on the other fits the far pairs as well, and where the fit lands is an
+    # accident; but it sets what is expected within each side. The factors are then taken as near 1 as they can be (least sum of |log|),
+    # which a few chains with a level of their own do not move
+    for s, t in two_sides(far):
+        if len(t): k = math.exp(float(np.median(np.concatenate([-np.log(f[s]), np.log(f[t])])))); f[s] *= k; f[t] /= k
     G = E * np.outer(f, f); Z = np.where(far, np.clip((n - G) / (G + 10), -1, 3), 0.0)
     def top(M, V):
         for _ in range(12): V = np.linalg.qr(M @ V)[0]
@@ -518,11 +544,32 @@ def main():
             for o, m in zip(old, (one & y & ~mix, one & ~y & ~mix, one & mix)): rates.append(np.maximum(np.quantile(n[m] / E[m], np.linspace(0.05, 0.95, 10)), 1.0) if m.sum() >= 20 else o)
             # the background again, level and spread, from chains now in different sets: the first guess took the lower half of all pairs, and what
             # lies above it (noise has two sides) must not read as contact within a chromosome
-            apart = (g.c[:, None] != g.c[None]) & ~hide; np.fill_diagonal(apart, False); shift = 1.0; far = np.triu(apart, 1) & (E >= min(10.0, least))
+            apart = (g.c[:, None] != g.c[None]) & ~hide; np.fill_diagonal(apart, False); shift = 1.0; far = np.triu(apart, 1) & (E >= min(10.0, least)); moved = False
+            # moved: a chain with enough Hi-C to chains of other sets stands at over twice, or under half, the level it was grouped at. A chain
+            # that is a whole chromosome does: nearly all its contact is inside itself, so what it has with other chains is all background,
+            # and against a balance that takes most of every chain's contact to be within a chromosome it stands several times over every
+            # one of them. The grouping made on the old level is then not kept, though the mean over all chains may not have moved at all
+            def off(f): w = f * ((E0 * apart) @ f) >= 50; return bool(w.any()) and float(abs(np.log(f[w] / fc[w])).max()) > math.log(2)
+            def relearn(E1):
+                """the rates on a background where a chain has moved. One shift for all three, taken over the pairs with Hi-C enough, is then
+                that chain's own (its pairs are the largest): among small chains it divided contact within a haplotype by 5.7, and 100 Mb
+                of a made-up genome of 360 went to the wrong haplotype. So each kind of pair is read again, or shifted by its own pairs"""
+                out = []; base = np.triu(g.c[:, None] == g.c[None], 1) & ~hide
+                for o, k in zip(old, (y & ~mix, ~y & ~mix, mix)):
+                    m = one & k; w = base & k
+                    out.append(np.maximum(np.quantile(n[m] / E1[m], np.linspace(0.05, 0.95, 10)), 1.0) if m.sum() >= 20 else o / float(np.exp(np.log(E1[w] / E[w]).mean())) if w.any() else o)
+                return out
             if far.sum() >= 200:
-                f, pat = background(n, E0, apart, rng); E1 = E0 * np.outer(f, f) * np.exp(pat); v = n[far] / E1[far]; v = np.minimum(v, np.quantile(v, 0.99)); w = E1[far]; phi = float(np.clip(np.mean((v - 1) ** 2 - 1 / w), 1e-3, 1.0))
-                shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; E = E1; fc = f; nb = NB(phi); spread = float(np.std(pat[far])); rates = [np.maximum(q / shift, f) for q, f in zip(rates, lows)]
-            if abs(shift - 1) < 0.005 and max(abs(np.log(x).mean() - np.log(z).mean()) for x, z in zip(old, rates)) < 0.01: break
+                f, pat = background(n, E0, apart, rng); moved = off(f); E1 = E0 * np.outer(f, f) * np.exp(pat); v = n[far] / E1[far]; v = np.minimum(v, np.quantile(v, 0.99)); w = E1[far]; phi = float(np.clip(np.mean((v - 1) ** 2 - 1 / w), 1e-3, 1.0))
+                shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; rates = [np.maximum(q, f) for q, f in zip(relearn(E1), lows)] if moved else [np.maximum(q / shift, f) for q, f in zip(rates, lows)]; E = E1; fc = f; nb = NB(phi); spread = float(np.std(pat[far]))
+            elif apart.any():
+                # too few pairs of chains to fit the spread and the pattern. The level of each chain against the chains of other sets takes fewer,
+                # and is taken where a chain is off as above, or where the pairs are few because the chains are (half the pairs there are have
+                # Hi-C enough): an assembly of few, long chains never has 200, and was left with the first guess. Where the pairs are many and
+                # few of them have enough Hi-C, the first guess is kept, as it was
+                f = background(n, E0, apart, rng)[0]; moved = off(f)
+                if moved or 2 * far.sum() >= np.triu(apart, 1).sum(): E1 = E0 * np.outer(f, f); shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; rates = [np.maximum(q, f) for q, f in zip(relearn(E1), lows)] if moved else [np.maximum(q / shift, f) for q, f in zip(rates, lows)]; E = E1; fc = f
+            if not moved and abs(shift - 1) < 0.005 and max(abs(np.log(x).mean() - np.log(z).mean()) for x, z in zip(old, rates)) < 0.01: break
         return g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd
     # Where chains are whole chromosomes or arms, few pairs of them lie on one chromosome, and the first guess of contact within one is diluted by
     # the strongest pairs of different ones. Merging those then confirms it. So with too few sets the fit is repeated with a floor under that
@@ -559,7 +606,9 @@ def main():
         W = np.where(A[np.ix_(u, u)] > 0, 0, g.S[np.ix_(u, u)]).astype(float); z = phase(W, np.where(g.h[u] == 0, 1.0, -1.0), np.random.default_rng(1), 6); one = z > 0; part = min(lc[u][one].sum(), lc[u][~one].sum())
         if part >= 0.1 * ref and W[np.ix_(one, ~one)].sum() < 3 * a.minMargin: g.h[u] = np.where(one, 0, 1); pair[k] = share; k2 = np.ix_(u, u); g.D[k2] = np.where(A[k2] > 0, g.D[k2], 0); continue   # outside their alleles the two are unrelated, not homologs
         g.h[m] = 0; hemi[k] = share; k2 = np.ix_(m, m); g.S[k2] = np.where(A[k2] > 0, 0, g.S[k2]); g.D[k2] = np.where(A[k2] > 0, 0, g.D[k2])   # and its few alleles hold nobody apart
-    Z = g.table(); x = np.arange(C); cur = Z[x, g.c, g.h]; alt = Z.max(2); alt[x, g.c] = -np.inf; cm = cur - alt.max(1); oth = Z[x, g.c].copy(); oth[x, g.h] = -np.inf   # oth: the best other haplotype of its set
+    Z = g.table(); x = np.arange(C); cur = Z[x, g.c, g.h]; alt = Z.max(2); alt[x, g.c] = -np.inf
+    alt[np.bincount(g.c, minlength=K)[g.c] == 1, K] = -np.inf                                    # a chain alone in its set (a whole chromosome in one chain) has no other set of its own to go to: its margin is against the sets there are
+    cm = cur - alt.max(1); oth = Z[x, g.c].copy(); oth[x, g.h] = -np.inf   # oth: the best other haplotype of its set
     # Above ploidy 2 a set may have haplotypes with no chain of their own (collapsed into shared chains, or absent). Which of those a chain
     # is on is no question: haplotypes are told apart by the chains on them. So a chain's haplotype margin is against the haplotypes that
     # other chains are on, and with none there is nothing to tell (as for a set with one haplotype)
@@ -587,6 +636,9 @@ def main():
         t = Z[x, g.c].copy(); shut = occ[g.c] <= 0; shut[x, g.h] = False; t[shut] = -np.inf
         for i in range(C): labsc[int(core[i])] = t[i]
     for i in range(C): setof[int(core[i])] = (int(g.c[i]), int(g.h[i])) if isbig[i] else None; row[int(core[i])] = (int(g.c[i]), int(g.h[i]), float(cm[i]), float(hm[i]))
+    # A chain alone in a set of a chromosome's size is that set: a whole chromosome in one chain. It joins nothing, so it claims nothing and
+    # needs no margin to stand; its margin (what it would lose in the nearest other set) is kept, and warned of where it is small
+    alone = {int(core[i]): int(alt[i].argmax()) for i in np.flatnonzero(isbig & (np.bincount(g.c, minlength=K)[g.c] == 1)).tolist()}
     by_links = 0; PP = max(P, 2)
     if len(rest):
         by = np.full(N, -1); by[rest] = np.arange(len(rest)); ni = collections.defaultdict(list); ax = collections.defaultdict(dict); gx = collections.defaultdict(set)
@@ -677,7 +729,7 @@ def main():
                 if best[0] < a.minMargin: break
                 m, u, y = best; setof[u] = (k, y); row[u] = (k, y, row[u][2], m); by_shared.add(u); free.remove(u)
     # ---- write
-    assigned = {u: s for u, s in setof.items() if s is not None and row[u][2] >= a.minMargin and row[u][3] >= a.minMargin}
+    assigned = {u: s for u, s in setof.items() if s is not None and (row[u][2] >= a.minMargin or u in alone) and row[u][3] >= a.minMargin}
     # a chain that aligns as an allele to longer chains of its own haplotype would put the same sequence there twice: it is left out, and named
     # (or, where the copies are identical and the other haplotype lacks the sequence, put there: reads of identical copies fall on either, so Hi-C
     # cannot tell them apart, and one copy for each haplotype is what a homozygous stretch looks like)
@@ -777,6 +829,8 @@ def main():
             w = [max(gb[(k, 0)], 1) + sb, max(gb[(k, 1)], 1) + sb]
             if max(w) > 1.5 * min(w): warn("D05", f"{cid[k]}'s haplotypes differ in size, {w[0] / 1e6:.1f} and {w[1] / 1e6:.1f} Mb with shared chains: a chain on the wrong one, or a large haplotype-specific region")
     if len(ck) != a.chroms: warn("D05", f"{len(ck)} chromosome sets for {a.chroms} chromosomes: " + ("a set holds two chromosomes, or a chromosome has too little Hi-C to form one" if len(ck) < a.chroms else "a chromosome is in two sets, or a set is contamination"))
+    for u, k in sorted(alone.items()):
+        if u in assigned and row[u][2] < a.minMargin and k < K and k in cid: warn("D05", f"{cid[assigned[u][0]]} is one chain, {names[u]} ({ln[u] / 1e6:.1f} Mb), and would lose only {row[u][2]:.1f} in {cid[k]}: one pair of chains says little, so check that the two are not one chromosome")
     sm = [k for k in range(K) if k not in big and size[k] >= 1e6]
     if sm: warn("D05", f"{len(sm)} small sets joined nothing, {sum(lc[g.c == k].sum() for k in sm) / 1e6:.1f} Mb, left unassigned: " + "; ".join(f"{lc[g.c == k].sum() / 1e6:.1f} Mb ({nm(np.where(g.c == k)[0], 3)})" for k in sm[:6]))
     # the weakest seam of each set: the cut that loses least, with 1 Mb or more on each side. A wrong merge of two chromosomes shows here first
