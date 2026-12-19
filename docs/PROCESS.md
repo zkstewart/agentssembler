@@ -75,7 +75,7 @@ Say in the work directory's `README.md` that stage 05 was mapped in chunks.
 
 ## 06_evidence (about 40 min)
 
-Applies D04 breaks without remapping Hi-C. Restores **connectors**: dropped unitigs that are the graph path between two chain ends (`restore_connectors: true`). Unused ones are dropped again at `11_build`. Then gathers everything grouping needs: reads to the broken chains, allele table, Hi-C density, repeat fraction, telomeres, graph and read links at chain ends, and depth class. The driver then measures the library's Hi-C density H and sets `min_within` to 0.13 x H for the rest of the build ([SETTINGS](SETTINGS.md)).
+Applies D04 breaks without remapping Hi-C. A break marked `inside` first cuts its unitig into pieces (`split_unitigs.py`, ploidy 2 only): every unitig-level file a later stage reads is written again under `12_broken/unitigs/` with the pieces in place of the unitig, the cuts are listed in `12_broken/unitig_cuts.tsv`, and the two sides of each cut are a link (`12_broken/cut_links.tsv`) that grouping, ordering and the build treat as a graph join with nothing to trim. The stage report lists the cuts; the stage 11 report checks that each cut link is joined. Restores **connectors**: dropped unitigs that are the graph path between two chain ends (`restore_connectors: true`). Unused ones are dropped again at `11_build`. Then gathers everything grouping needs: reads to the broken chains, allele table, Hi-C density, repeat fraction, telomeres, graph and read links at chain ends, and depth class. The driver then measures the library's Hi-C density H and sets `min_within` to 0.13 x H for the rest of the build ([SETTINGS](SETTINGS.md)).
 
 ## 07_group, then D05, D06, D14
 
