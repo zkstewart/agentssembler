@@ -2676,6 +2676,11 @@ class CountModel(unittest.TestCase):
             sys.path.insert(0, R); from agentssembler import report; os.makedirs(f"{d}/17_raw_reads"); os.makedirs(f"{d}/13_scaffold"); shutil.copy(f"{d}/ojr", f"{d}/17_raw_reads/overlap_join_reads.tsv")
             out, al = report.r_raw(d, {"sample": "s"}, {}); self.assertTrue(any("A+|B+ 20 kb: 2 through, 2 and 2 pass its edges, 1 and 3 turn away" in z for z in out), out); self.assertTrue(any("turn away at an edge" in z and "3 at" in z for z in al), al)
             self.write(f"{d}/13_scaffold/build.log", "curated overlap A+ B+ 20207 bp: identity under 0.998, not joined, left as a gap\n"); self.assertTrue(any("did not pass the sequence check" in z for z in report.r_build(d, {"sample": "s"}, {})[1]))
+            self.write(f"{d}/13_scaffold/build.log", "tail at chain0096.g18+: chain0096b is placed by the order, tail cut to 0 of 1 chains\n")
+            os.makedirs(f"{d}/10_groups", exist_ok=True); self.write(f"{d}/10_groups/groups.rescued.tsv", "#chain\tlength\tchrom\tgroup\tcall\nchain0096b\t1\tc1\tg17\tcut_arm_arbitrary\n")
+            o, a_ = report.r_build(d, {"sample": "s"}, {})
+            self.assertIn("Tails cut because the order places one of their chains: 1 (13_scaffold/build.log).", o)
+            self.assertTrue(any("chain0096.g18+ before chain0096b (rescue call cut_arm_arbitrary)" in z for z in a_))
 
     def test_stub_links(self):
         """a chain Hi-C does not see, linked at one end only, does not compete with a link between two others; one that leads on, is seen, or is joined by hand does"""

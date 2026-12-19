@@ -702,7 +702,24 @@ def r_build(w, c, s):
     al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); co, ca = cut_link_alarms(w, p + ".junctions.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
     cur = [l.strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("curated overlap")]; no = [l for l in cur if "not joined" in l]
     if no: al.append(f"{len(no)} overlap:N row{'s' if len(no) != 1 else ''} in edits/order_links.tsv did not pass the sequence check, and the junction is a gap with the overlap on both sides: " + "; ".join(" ".join(l.split()[2:6]) for l in no) + ". Measure N again or take the row out (D10).")
-    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}."] + co + ["Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo, al + ca + la + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    tc, ta = tail_cut_alarms(w)
+    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}."] + co + ["Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo + tc, al + ca + la + ta + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+def tail_cut_alarms(w):
+    """stage 11: accepted tails (D16) cut short because the order already places one of their chains (build_scaffolds.py's 'tail at' lines).
+    The order's placement wins in the build, but it can rest on a coin flip (a rescue call such as cut_arm_arbitrary) while the tail is a
+    graph path a curator accepted: each cut is an alarm, with the chain's rescue call when it has one"""
+    p = f"{w}/13_scaffold/build.log"
+    cuts = list(dict.fromkeys(l.strip() for l in (open(p) if os.path.exists(p) else []) if l.startswith("tail at ")))
+    if not cuts: return [], []
+    rp = f"{w}/10_groups/groups.rescued.tsv"; call = {r[0]: r[4] for r in rows(rp) if len(r) > 4} if os.path.exists(rp) else {}
+    txt = []
+    for l in cuts:
+        end, z = l.split()[2].rstrip(":"), l.split()[3]
+        txt.append(f"{end} before {z}" + (f" (rescue call {call[z]})" if z in call else ""))
+    return ([f"Tails cut because the order places one of their chains: {len(cuts)} (13_scaffold/build.log)."],
+            [f"{len(cuts)} accepted tail{'s were' if len(cuts) != 1 else ' was'} cut short because the order already places a chain on {'them' if len(cuts) != 1 else 'it'}: "
+             + "; ".join(txt) + ". The build follows the order. Where the order's call is weak (arbitrary, cut_arm_arbitrary) and the tail is a graph "
+             "path, the tail may be right: move the chain to the tail's group (D06, D14) or take the tail out (D16)."])
 def direction_alarms(w, p):
     """Homologs written in opposite directions (review/homolog_direction.py), less those edits/flip.txt already lists."""
     fl = {r[0] for r in rows(f"{w}/edits/flip.txt")}
