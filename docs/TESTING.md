@@ -216,6 +216,19 @@ A ninth mutant, a retired memo table left uncleared, makes the run hang, and it 
 
 Unit tests cover the cut (`split_unitigs.py`, PAF cutting exact on both strands, checked on 3,867 random alignments in review), cut links in each reader, the cut units (`chainlib.core_units`, `test_rescue_cut_units` with a misjoin piece beyond the unit), the rescue's rounds after the unit pass, and the stage 11 tail-cut alarm. Builds replayed with the branch: 292 from stage 06 with no inside row (byte-identical to the base, but with `hub_cores.py` and the rescue reverted: plumbing only), 292 from 05 and from 07 with cuts, IrPhSD_3252 from 07 with cuts (HPC), minneola to D13 (adopted), and 292 again from 07 after the rebase onto 0.3.37 (`group_method: cluster`, `order_method: search`). `group_method: joint` with cuts takes `--cutLinks` (`group_joint.py`) but has not run on a build with cuts. Results in [RECORD](RECORD.md#unitig-cuts-at-collapsed-hubs-minneola-292-irphsd_3252-0338-2026-12).
 
+**Without a cut** the branch still changes stage 07, through `hub_cores.py` and the rescue's rules. Stage 06's hub-core step and stage 07 replayed on copies of four saved builds, with 0.3.37 and with 0.3.38 (same decisions and edits; `group_method: cluster`):
+
+| Build | Hub table 0.3.37 / 0.3.38 | Hi-C groups | Chromosome changed | Placed by 0.3.38 only / 0.3.37 only | Other haplotype | Reference check of changed calls |
+|---|---|---|---|---|---|---|
+| 17Q015 | 17 no / 9 share, 7 check, 2 yes | identical | 0 | 6 (0.89 Mb) / 11 (2.36 Mb) | 17 chains, 3.34 Mb | 1 new call right, 8 gone, 52 relabelled or swapped on the right chromosome |
+| WatsonsChoice | 7 no / 7 yes, 1 share | identical | 0 | 4 (0.41 Mb) / 6 (1.02 Mb) | 41 chains, 4.67 Mb | 2 new right, 13 gone, 59 on the right chromosome |
+| 292 (hand cuts, no inside) | 13 no / 8 share, 5 yes | identical | 0 | 15 (2.42 Mb) / 10 (2.10 Mb) | 19 chains, 3.84 Mb | 21 new right; 10 shared cores newly given a chromosome, all right |
+| 13Q010 (ploidy 3) | none / none | identical | 0 | 0 / 0 | 0 | unchanged |
+
+- Every chain that changed haplotype is a coin flip in 0.3.38 (`arbitrary`, `allele_of_arbitrary`, `graph_of_arbitrary`). Of their 0.3.37 calls, 0.6-1.8 Mb per build were `graph`, `allele` or (292, 0.24 Mb) `hic`: evidence that ran through a chain D14 shares (no longer a rescue candidate) or through a coin flip. The reference is haploid, so which haplotype was right is not known.
+- Chains placed by 0.3.37 only are mostly hub-core chains the new table calls `yes` or `share` (now `collapsed`, for D04 and D14) and chains the D14 edits share. On a saved build those decisions predate the table: with 0.3.37's table, 0.3.38's own rules leave out 0.4-0.7 Mb against 0.1 Mb. A `share` row that D14 does not act on leaves its chain unplaced.
+- Scored against the adopted groups (`scripts/review/evaladopt.py`): every adopted set recovered by both; left out 0.1 to 2.1 Mb (17Q015), 0.1 to 0.9 Mb (WatsonsChoice), 5.8 to 6.6 Mb (292); other haplotype 28.8 to 31.1, 0.1 to 4.6 and 4.1 to 5.4 Mb. The adopted groups came from 0.3.37's rules, so the other-haplotype figure measures agreement with its coin flips as much as error.
+
 ## What the regressions do not show
 
 - **Seeded mappings.** Mappings were copied from saved runs, so `map_paf` was exercised on only a few mappings. On 13Q010, `06_chains` was also seeded, because the saved run predates a `build_chains.py` fix (567 chains against 568).
