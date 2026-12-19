@@ -67,3 +67,5 @@ Four things can change a ploidy-2 result. None could be tested here: there is no
 4. A chain alone in a set of a chromosome's size. It was unassigned, and is now a set.
 
 **Wanted from the implementor,** for each saved build: `scripts/review/compare_models.py WORK OUT --only group` on `main` and on this branch, then compare `OUT/group/groups.tsv`, `groups.chroms.tsv`, `groups.shared.tsv` and the `# N rounds` line of `group_joint.log`. I expect the same groups. Any chain that moves is a finding, and so is a build where the number of rounds changes.
+
+**Run, and I was wrong:** 3 of 12 builds changed, by the first rule under "What changed". It is narrowed in [round 18](RESULTS18.md).

@@ -56,8 +56,8 @@ def grouping(w, o, c, s, rep):
     for f, k in (("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks"), ("../12_broken/connector_chains.tsv", "--connectors")):
         if os.path.exists(f"{w}/10_groups/{f}"): A += [k, f"{w}/10_groups/{f}"]
     if str(s.get("collapsed", "false")).lower() == "true" and os.path.exists(f"{w}/10_groups/shared.txt"): A += ["--shared", f"{w}/10_groups/shared.txt"]
-    if int(c["ploidy"]) > 2 and s.get("hap_depth") and os.path.exists(f"{w}/11_ont_chains/chain_class.tsv"): A += ["--classDepth", f"{w}/11_ont_chains/chain_class.tsv", "--hap", str(s["hap_depth"])]   # the dosage of shared chains
     elif rows(f"{w}/10_groups/shared.txt"): rep += ["**This build has shared chains, but its settings do not say `collapsed: true`, so the grouping below was made without them.** That setting is in `decisions/`: is the folder here?", ""]
+    if int(c["ploidy"]) > 2 and s.get("hap_depth") and os.path.exists(f"{w}/11_ont_chains/chain_class.tsv"): A += ["--classDepth", f"{w}/11_ont_chains/chain_class.tsv", "--hap", str(s["hap_depth"])]   # the dosage of shared chains
     sec = run([f"{S}/group_joint.py", *need, f"{o}/groups", *A], f"{o}/group_joint.log"); L = {r[0]: int(r[1]) for r in rows(need[2])}
     def read(p):
         ch = {r[0]: r[1] for r in rows(p + ".chroms.tsv")}; g = {r[0]: r[2] for r in rows(p + ".tsv")}; sh = {r[0]: r[2] for r in rows(p + ".shared.tsv")}

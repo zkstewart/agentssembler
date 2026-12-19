@@ -27,8 +27,8 @@ chromosomes, few pairs share one, and the first fit can mistake the strongest pa
 
 The background is refitted from the chains now in different sets: its level and spread, each chain's own level, and what chromosomes show
 each other beyond that. A chain that is a whole chromosome has nearly all its contact inside itself, so against the first guess (a balance
-of each chain's total) it stands several times over every other chain and joins the largest set. Where a chain turns out at over twice or
-under half its level, the grouping made on the old level is not kept. Where the pairs of chains with Hi-C enough are under 200, spread and
+of each chain's total) it stands several times over every other chain and joins the largest set. Where a chain of a chromosome's size turns
+out at over twice its level, the grouping made on the old level is not kept. Where the pairs of chains with Hi-C enough are under 200, spread and
 pattern stay as first guessed, and the chains' levels are still fitted if the pairs are few because the chains are: an assembly of whole
 chromosomes and arms.
 
@@ -538,7 +538,7 @@ def main():
     hide = A >= a.minMargin;                                                          # Hi-C between alleles is ignored, but a short shared stretch must not silence it
     np.fill_diagonal(E, 0); t98 = float(np.quantile(top, 0.98)); E0 = E.copy(); up = np.triu(~hide, 1); half = np.flatnonzero(up)
     def full(v): Q = np.zeros(C * C, np.float32); Q[half] = v; Q = Q.reshape(C, C); return Q + Q.T
-    first = (E, nb, phi)
+    first = (E, nb, phi); wd = ln[core] * (np.where(sh, 2.0, 1.0) if P <= 2 else dosN[core]); whole_size = wd >= 0.2 * wd.sum() / a.chroms   # a chain of a fifth of a mean chromosome and over, all its haplotypes counted
     def substantial(g): z = np.bincount(g.c, ln[core]); return int((z >= 0.2 * np.median(np.sort(z)[::-1][:a.chroms])).sum())
     def without(g, E, rng, most=12):
         """(E, [(ratio, set, set)]): the background of the likeliest pairs of sets, each fitted again with that pair left out. The background is learned
@@ -566,11 +566,13 @@ def main():
             # the background again, level and spread, from chains now in different sets: the first guess took the lower half of all pairs, and what
             # lies above it (noise has two sides) must not read as contact within a chromosome
             apart = (g.c[:, None] != g.c[None]) & ~hide; np.fill_diagonal(apart, False); shift = 1.0; far = np.triu(apart, 1) & (E >= min(10.0, least)); moved = False
-            # moved: a chain with enough Hi-C to chains of other sets stands at over twice, or under half, the level it was grouped at. A chain
-            # that is a whole chromosome does: nearly all its contact is inside itself, so what it has with other chains is all background,
-            # and against a balance that takes most of every chain's contact to be within a chromosome it stands several times over every
-            # one of them. The grouping made on the old level is then not kept, though the mean over all chains may not have moved at all
-            def off(f): w = f * ((E0 * apart) @ f) >= 50; return bool(w.any()) and float(abs(np.log(f[w] / fc[w])).max()) > math.log(2)
+            # moved: a chain of a chromosome's size, with enough Hi-C to chains of other sets, stands at over twice the level it was grouped
+            # at. A chain that is a whole chromosome does: nearly all its contact is inside itself, so what it has with other chains is all
+            # background, and against a balance that takes most of every chain's contact to be within a chromosome it stands several times
+            # over every one of them. It was grouped on contact it does not have, so that grouping is not kept, though the mean over all
+            # chains may not have moved at all. Not any chain, and not under half: on real builds ordinary chains stand at 0.1 to 2.5 of the
+            # first guess (fc starts at 1), which is no fault, and as first written this changed 3 of 12 diploid builds and never settled on one
+            def off(f): w = whole_size & (f * ((E0 * apart) @ f) >= 50); return bool(w.any()) and float(np.log(f[w] / fc[w]).max()) > math.log(2)
             def relearn(E1):
                 """the rates on a background where a chain has moved. One shift for all three, taken over the pairs with Hi-C enough, is then
                 that chain's own (its pairs are the largest): among small chains it divided contact within a haplotype by 5.7, and 100 Mb
@@ -611,7 +613,7 @@ def main():
     # need no grouping (own_level), if those differ from the first guess for a fifth of the genome. It is used if it gives more sets, no more
     # than --chroms, and puts no more alleles in different sets than there were: a count of sets alone would take homologs set apart for a gain
     if substantial(best[0]) < a.chroms and not sparse:
-        np.fill_diagonal(hide, True); f0 = own_level(n, E0, ~hide, ln[core] * (np.where(sh, 2.0, 1.0) if P <= 2 else dosN[core]), min(0.5, 1.25 / a.chroms)); np.fill_diagonal(hide, False)
+        np.fill_diagonal(hide, True); f0 = own_level(n, E0, ~hide, wd, min(0.5, 1.25 / a.chroms)); np.fill_diagonal(hide, False)
         f0[abs(np.log(f0)) < math.log(1.5)] = 1.0; part = ln[core][f0 != 1].sum() / ln[core].sum()
         if part >= 0.2:
             r = fit(0.0, f0); m = substantial(r[0]); across = lambda g: float(AB[g.c[:, None] != g.c[None]].sum()); use = substantial(best[0]) < m <= a.chroms and across(r[0]) <= across(best[0]) + 0.02 * AB.sum()
