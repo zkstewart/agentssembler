@@ -1,0 +1,21 @@
+# hic_model: 197 chains, 816536 pairs within chains, 122583 between chains of one group; contact falls as distance^-0.78 past 47.3 Mb; background 0.013 of the rate at 1 Mb; phi 1.6; visibility pulled to its average by 1 pairs (chains), 2 (bins); 7 s
+# g01: 7 chains in 3 runs (4 links used, 0 competing ones left out; the choice of them changed 0 times), 0 not ordered; 25 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g02: 5 chains in 1 runs (4 links used, 1 competing ones left out; the choice of them changed 0 times), 0 not ordered; 0 scans; kicks won 0 (by 0.0 in all), came back 0 of 0; 0.0 s
+# g03: 1 chains in 1 runs (0 links used, 0 competing ones left out; the choice of them changed 0 times), 0 not ordered; 0 scans; kicks won 0 (by 0.0 in all), came back 0 of 0; 0.0 s
+# g04: 5 chains in 4 runs (1 links used, 0 competing ones left out; the choice of them changed 0 times), 0 not ordered; 26 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g05: 9 chains in 7 runs (2 links used, 1 competing ones left out; the choice of them changed 0 times), 0 not ordered; 39 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g06: 18 chains in 6 runs (12 links used, 2 competing ones left out; the choice of them changed 0 times), 0 not ordered; 43 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g07: 7 chains in 2 runs (5 links used, 2 competing ones left out; the choice of them changed 0 times), 0 not ordered; 2 scans; kicks won 0 (by 0.0 in all), came back 0 of 0; 0.0 s
+# g08: 7 chains in 6 runs (1 links used, 0 competing ones left out; the choice of them changed 0 times), 1 not ordered; 38 scans; kicks won 1 (by 1.5 in all), came back 9 of 12; 0.0 s
+# g09: 6 chains in 1 runs (5 links used, 1 competing ones left out; the choice of them changed 0 times), 0 not ordered; 0 scans; kicks won 0 (by 0.0 in all), came back 0 of 0; 0.0 s
+# g10: 3 chains in 2 runs (1 links used, 0 competing ones left out; the choice of them changed 0 times), 0 not ordered; 1 scans; kicks won 0 (by 0.0 in all), came back 0 of 0; 0.0 s
+# g11: 15 chains in 5 runs (10 links used, 2 competing ones left out; the choice of them changed 0 times), 0 not ordered; 39 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g12: 34 chains in 4 runs (30 links used, 4 competing ones left out; the choice of them changed 0 times), 0 not ordered; 26 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g13: 7 chains in 1 runs (6 links used, 0 competing ones left out; the choice of them changed 0 times), 0 not ordered; 0 scans; kicks won 0 (by 0.0 in all), came back 0 of 0; 0.0 s
+# g14: 13 chains in 7 runs (6 links used, 0 competing ones left out; the choice of them changed 0 times), 1 not ordered; 37 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g15: 7 chains in 4 runs (3 links used, 1 competing ones left out; the choice of them changed 1 times), 0 not ordered; 27 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g16: 32 chains in 5 runs (27 links used, 3 competing ones left out; the choice of them changed 0 times), 0 not ordered; 41 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# g17: 2 chains in 1 runs (1 links used, 0 competing ones left out; the choice of them changed 0 times), 0 not ordered; 0 scans; kicks won 0 (by 0.0 in all), came back 0 of 0; 0.0 s
+# g18: 17 chains in 5 runs (12 links used, 2 competing ones left out; the choice of them changed 1 times), 0 not ordered; 37 scans; kicks won 0 (by 0.0 in all), came back 12 of 12; 0.0 s
+# made-up junctions inside chains: 263; seen over expected, median 1.03, weakest 2% 0.63
+# done in 8 s; 7 flags, 0 homolog proposals

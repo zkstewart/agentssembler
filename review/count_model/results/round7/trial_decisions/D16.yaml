@@ -1,0 +1,27 @@
+decision: D16
+by: agent
+when: '2026-12-17T10:26:57'
+reason: 'Round 7 (367aa03, builder given --minConf 20, 12_shared/build_args.txt).
+  Pre-build places 616.2 Mb (round 5: 613.0 after build). Tail candidates: 0, so none
+  accepted; the adopted build accepted tail chain0106+ to chain0161 is placed here
+  by ordering (graph overlap 107 kb), as in round 5. Tangle check: not collapsed,
+  no LOST fork rows; the one group end without a telomere is g17 (chr6_h1), bare in
+  the adopted build too, and no tail stops there. Left out as hic_not_decisive: exactly
+  chain0150, chain0182, chain0195 and chain0196 (0.6 Mb), as RESULTS6 predicts; chain0099
+  (link), chain0120, chain0156 and the linked pieces chain0132+0160 and chain0144+0172+0175+0176
+  are now placed. Unplaced chains with short genes: 3 chains, 3 genes (chain0155,
+  chain0182, chain0184; round 5: 9 chains, 19 genes); they go to unlocalized sequence
+  at stage 15.'
+set: null
+edits:
+  accepted_tails.tsv: 69254b0f98b4424f80e489953dad0907
+  chain_breaks.txt: 325825f1e46430645663e315b70697d9
+  fill_retry.tsv: d54b11db39144bdc9d3f2080c329a85f
+  flip.txt: c76459d7f24de901bfe3ea552950eda9
+  group_edits.tsv: 113143837c72b67ee72d837ab100c68d
+  join_breaks.txt: c041eaf7e0b29413ac935275f872e134
+  join_decisions.tsv: 436c6b29b7e3bea1d472477dbe7a2b0d
+  names.tsv: b57ce58033c66c12a6a4cf0dfecb6c53
+  order_edits.tsv: 6da7641461f2959b4244496368aa724f
+  order_links.tsv: f5c75183220aee3e6e23cefbcf3c869e
+  shared.txt: 3e7bb7759b4c339137475d6193905f8d

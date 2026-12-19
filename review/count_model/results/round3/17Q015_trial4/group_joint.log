@@ -1,0 +1,53 @@
+# 366 chains, 670.3 Mb; 85 in the core, 586.0 Mb (7 shared, 2.4 Mb); 255 allele pairs (median divergence 0.0112), 390 links
+# Hi-C background: 0.728 of balanced expectation, spread beyond counting 0.222 (as a fraction); the top 5% of chain pairs at 2.77 x background
+# 3 rounds; contact over background, background spread 0.051, pattern between chromosomes 0.085; median within a haplotype 5.59, between homologs 1.62, of shared chains 5.22; score 2477
+# g01 c0: 49.6 Mb, 3 chains
+# g02 c0: 49.6 Mb, 6 chains
+# g03 c1: 37.3 Mb, 7 chains
+# g04 c2: 36.9 Mb, 9 chains
+# g05 c1: 36.4 Mb, 6 chains
+# g06 c4: 35.0 Mb, 15 chains
+# g07 c3: 33.9 Mb, 3 chains
+# g08 c3: 33.9 Mb, 5 chains
+# g09 c2: 33.7 Mb, 5 chains
+# g10 c5: 31.9 Mb, 28 chains
+# g11 c4: 31.2 Mb, 6 chains
+# g12 c7: 29.7 Mb, 9 chains
+# g13 c6: 29.1 Mb, 15 chains
+# g14 c7: 28.9 Mb, 8 chains
+# g15 c6: 28.1 Mb, 14 chains
+# g16 c5: 26.6 Mb, 6 chains
+# g17 c8: 25.9 Mb, 4 chains
+# g18 c8: 25.6 Mb, 4 chains
+# set c0: 49.6 + 49.6 Mb, shared 0.0 Mb
+# set c1: 37.3 + 36.4 Mb, shared 0.0 Mb
+# set c2: 33.7 + 36.9 Mb, shared 0.0 Mb
+# set c3: 33.9 + 33.9 Mb, shared 0.0 Mb
+# set c4: 35.0 + 31.2 Mb, shared 0.3 Mb
+# set c5: 31.9 + 26.6 Mb, shared 1.2 Mb
+# set c6: 29.1 + 28.1 Mb, shared 0.6 Mb
+# set c7: 29.7 + 28.9 Mb, shared 0.0 Mb
+# set c8: 25.9 + 25.6 Mb, shared 0.3 Mb
+# weakest seam of c0: 1.9 Mb held by 33
+# weakest seam of c1: 13.3 Mb held by 29
+# weakest seam of c2: 7.2 Mb held by 25
+# weakest seam of c3: 5.5 Mb held by 22
+# weakest seam of c4: 8.7 Mb held by 86
+# weakest seam of c5: 1.0 Mb held by 117
+# weakest seam of c6: 3.5 Mb held by 90
+# weakest seam of c7: 8.8 Mb held by 38
+# weakest seam of c8: 2.6 Mb held by 23
+# weakest phase of c0: 1.9 Mb would lose 24.0 by changing haplotype together
+# weakest phase of c1: 13.1 Mb would lose 2.9 by changing haplotype together
+# WARNING (D06): c1: which haplotype 13.1 Mb belongs to is not known: turning it over together would lose only 2.9 (chain0026, chain0027)
+# weakest phase of c2: 6.9 Mb would lose 4.1 by changing haplotype together
+# weakest phase of c3: 5.5 Mb would lose 34.3 by changing haplotype together
+# weakest phase of c4: 14.4 Mb would lose 11.1 by changing haplotype together
+# weakest phase of c5: 2.3 Mb would lose 1.9 by changing haplotype together
+# WARNING (D06): c5: which haplotype 2.3 Mb belongs to is not known: turning it over together would lose only 1.9 (chain0091, chain0127, chain0129, chain0144, chain0154, chain0100b)
+# weakest phase of c6: 1.1 Mb would lose 0.6 by changing haplotype together
+# WARNING (D06): c6: which haplotype 1.1 Mb belongs to is not known: turning it over together would lose only 0.6 (chain0095, chain0124, chain0166, chain0173)
+# weakest phase of c7: 25.8 Mb would lose 6.6 by changing haplotype together
+# weakest phase of c8: 3.1 Mb would lose 37.0 by changing haplotype together
+# WARNING (D06): 26 chains, 3.8 Mb, align as alleles to longer chains of the haplotype they were placed on and are left unassigned (own_allele in GENOMES/17Q015/diag/count_model/round3/17Q015_trial4/groups.margins.tsv): a duplication, alleles on both haplotypes, or a longer chain on the wrong one: chain0093 0.4 Mb, chain0098 0.4 Mb, chain0170 0.2 Mb, chain0174 0.2 Mb, chain0180 0.2 Mb, chain0196 0.2 Mb, chain0201 0.2 Mb, chain0202 0.2 Mb
+# assigned 605.6 Mb of 670.3; 0 s

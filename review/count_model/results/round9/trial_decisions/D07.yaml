@@ -1,0 +1,22 @@
+decision: D07
+by: agent
+when: '2026-12-17T18:30:45'
+reason: Round 9. 23 tips (12_shared/graph.tips.tsv; 17 in round 7, the rise is from
+  connectors and chains left out of the groups, now possible tip paths), none of whose
+  chains has a telomere call (all --), and no telomeric chain is unassigned. Every
+  final group has 2 telomeric ends but g17 (chr6_h1, bare in the adopted build too).
+  chain0130, the adopted build D07 tip, is in g18 by grouping with its 11-read link
+  in end_links.tsv, as in round 7. No edits.
+set: null
+edits:
+  accepted_tails.tsv: 69254b0f98b4424f80e489953dad0907
+  chain_breaks.txt: 325825f1e46430645663e315b70697d9
+  fill_retry.tsv: d54b11db39144bdc9d3f2080c329a85f
+  flip.txt: c76459d7f24de901bfe3ea552950eda9
+  group_edits.tsv: 0eb83789f2ee24d5301fe3aa140bf50b
+  join_breaks.txt: c041eaf7e0b29413ac935275f872e134
+  join_decisions.tsv: 436c6b29b7e3bea1d472477dbe7a2b0d
+  names.tsv: b57ce58033c66c12a6a4cf0dfecb6c53
+  order_edits.tsv: c229490a48d6d6efc556813e3736f6b5
+  order_links.tsv: f5c75183220aee3e6e23cefbcf3c869e
+  shared.txt: 3e7bb7759b4c339137475d6193905f8d

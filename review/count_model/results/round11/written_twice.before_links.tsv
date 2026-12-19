@@ -1,0 +1,10 @@
+#group	left	right	overlap	chains_between	bp_between	seen_by
+g01	chain0028b-	chain0021b+	49558	0	0	sequence
+g04	chain0100+	chain0075+	18566	1	390469	chain
+g04	chain0077+	chain0044-	98087	0	0	sequence
+g05	chain0136+	chain0080+	28149	0	0	sequence
+g06	chain0062-	chain0035-	160635	1	1473395	sequence
+g06	chain0035-	chain0001-	41269	0	0	sequence
+g10	chain0055-	chain0099-	111465	0	0	sequence
+g16	chain0137-	chain0174+	103204	0	0	sequence
+g17	chain0085+	chain0043-	53453	0	0	sequence

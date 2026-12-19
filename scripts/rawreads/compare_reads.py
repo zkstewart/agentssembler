@@ -5,7 +5,15 @@
 reads.tsv.gz: id, length, mean Q. corrected.lens.tsv.gz: id (optional :N for a split fragment), length.
 Each SET is agp,fai,raw.paf.gz,corrected.paf.gz, in the coordinates of that AGP; give one per mapping target.
 usage: compare_reads.py outprefix reads.tsv.gz corrected.lens.tsv.gz SET [SET ...]
-Corrected spans are keyed by (id, read length) so the two halves of a split read never count as one read."""
+Corrected spans are keyed by (id, read length) so the two halves of a split read never count as one read.
+raw_spanq20, corr_spanq20: reads across the site at MAPQ >= 20, and nothing else. MAPQ alone passes long alignments of junk (14Q044: a fold-back
+read with 674 matching bases over 26 kb), so two more columns per kind say how well those reads match:
+  raw_match_med, corr_match_med: matching bases per aligned base (PAF columns 10 and 11), the median over alignments of >= 5 kb within WIN of the site
+    (with under 10 of them, over every site): what is usual there.
+  raw_spanq20_match, corr_spanq20_match: the same for the best of the q20 reads across the site ('.' with none); the weaker part of a read in two parts.
+Compare the two, never one with a fixed value. The PAF's count is minimap2's estimate from seeds, and seeds are scarce in repeats: reads placed
+rightly in a satellite array give 0.2-0.45 where reads in unique sequence give 0.5-0.97. A fixed cut of 0.6 (0.3.34 to 0.3.36) took every q20 read,
+raw and corrected, from 110 of 1,078 control sites of 14Q044, all in repeat-rich megabases, which is where the gaps are."""
 import gzip, sys, bisect, collections, statistics as st
 out, readsTab, corrTab, *sets = sys.argv[1:]
 SLACK, ANCH, WIN = 1000, 5000, 60000
@@ -63,7 +71,7 @@ def load(paf, sites):
             if ts < b+WIN and te > a-WIN:
                 ql, qs, qe = int(s[1]), int(s[2]), int(s[3])
                 oqs, oqe = (qs, qe) if s[4] == '+' else (ql-qe, ql-qs)
-                R[(t, a, b)][(s[0], ql)].append((ts, te, s[4], int(s[11]), oqs, oqe))
+                R[(t, a, b)][(s[0], ql)].append((ts, te, s[4], int(s[11]), oqs, oqe, int(s[9]) / max(int(s[10]), 1)))
     return R
 rows = []; cov = collections.Counter(); 
 for agp, fai, rawpaf, corpaf in (x.split(',') for x in sets):
@@ -76,12 +84,14 @@ for agp, fai, rawpaf, corpaf in (x.split(',') for x in sets):
         sites[t] += [(x, x+100, 'ctl') for x in range(200000, lens[t]-200000, 500000) if all(abs(x-a) > 120000 for a, b in G[t])]
     plain = {t: [(a, b) for a, b, _ in v] for t, v in sites.items()}
     raw = load(rawpaf, plain); cor = load(corpaf, plain)
+    usual = lambda R: [a[6] for al in R.values() for a in al if a[1] - a[0] >= ANCH]   # matching fraction of the long alignments at a site
+    everywhere = {src: st.median([x for R in D.values() for x in usual(R)] or [0]) for src, D in (('raw', raw), ('corr', cor))}
     print(h, 'loaded', flush=True)
     for t, v in sites.items():
         for gs, ge, kind in v:
             row = dict(kind=kind, h=h, t=t, gs=gs, ge=ge); edge = {}
             for src, R in (('raw', raw[(t, gs, ge)]), ('corr', cor[(t, gs, ge)])):
-                L, Rr, thru = {}, {}, {}
+                L, Rr, thru = {}, {}, {}; u = usual(R); row[src+'_match_med'] = round(st.median(u) if len(u) >= 10 else everywhere[src], 3); best = []
                 for key, al in R.items():
                     for a in al:
                         if a[0] <= gs-ANCH and a[1] >= ge+ANCH: thru[key] = a
@@ -92,17 +102,17 @@ for agp, fai, rawpaf, corpaf in (x.split(',') for x in sets):
                                 lo, hi = (x0-d1, x0-d0) if sg < 0 else (x0+d0, x0+d1)
                                 ov = min(a[1], hi)-max(a[0], lo)
                                 if ov > 0: cov[(kind, src, d0)] += ov
-                span, spanq = set(thru), {k for k in thru if thru[k][3] >= 20}
+                span, spanq = set(thru), {k for k in thru if thru[k][3] >= 20}; best += [thru[k][6] for k in spanq]
                 for k in set(L) & set(Rr):
                     a, b = L[k], Rr[k]
                     if a[2] == b[2]:
                         span.add(k)
-                        if a[3] >= 20 and b[3] >= 20: spanq.add(k)
-                row[src+'_span'], row[src+'_spanq20'], row[src+'_L'], row[src+'_R'] = len(span), len(spanq), len(L), len(Rr)
+                        if a[3] >= 20 and b[3] >= 20 and k not in spanq: spanq.add(k); best.append(min(a[6], b[6]))
+                row[src+'_span'], row[src+'_spanq20'], row[src+'_L'], row[src+'_R'] = len(span), len(spanq), len(L), len(Rr); row[src+'_spanq20_match'] = round(max(best), 3) if best else '.'
                 edge[src] = (L, Rr, span)
             if kind == 'gap':
                 cs = {k[0].split(':')[0] for k in edge['corr'][2]}
-                for k in edge['raw'][2]:
+                for k in sorted(edge['raw'][2]):   # sorted: a set's order changes from run to run
                     r = raw[(t, gs, ge)][k]; m = min(a[3] for a in r)
                     SP.write(f"{t}\t{gs}\t{k[0]}\t{k[1]}\t{qual.get(k[0], -1):.1f}\t{m}\t{int(k[0] in corr)}\t{int(k[0] in cs)}\n")
             cL = collections.defaultdict(list)
@@ -128,7 +138,7 @@ for agp, fai, rawpaf, corpaf in (x.split(',') for x in sets):
                 for (i, ql) in D: ids[i.split(':')[0]].add((sd, ql))
             row['corr_split_across'] = sum(len({x[0] for x in w}) == 2 and len({x[1] for x in w}) == 2 for w in ids.values())
             rows.append(row)
-cols = 'kind h t gs ge raw_span raw_spanq20 corr_span corr_spanq20 raw_L raw_R corr_L corr_R raw_overhang_reads overhang_med oh_absent_corr oh_kept_corr oh_shortened_corr corr_split_across'.split()
+cols = 'kind h t gs ge raw_span raw_spanq20 corr_span corr_spanq20 raw_L raw_R corr_L corr_R raw_overhang_reads overhang_med oh_absent_corr oh_kept_corr oh_shortened_corr corr_split_across raw_match_med raw_spanq20_match corr_match_med corr_spanq20_match'.split()
 with open(out+'.sites.tsv', 'w') as w:
     w.write('\t'.join(cols)+'\n')
     for r in rows: w.write('\t'.join(str(r[c]) for c in cols)+'\n')

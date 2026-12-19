@@ -10,9 +10,18 @@ step $D/order_links.base.tsv python3 "$S/make_order_links.py" $D/groups.tsv $D/e
 mkdir -p $D/by_chrom; CH=10_groups/final.chroms.tsv
 # hic_order.py's C scoring kernel, built once here (by_chrom/order_kernel.TAG.so, TAG from the source): same orders and logs, several
 # times faster on large groups. If it cannot be built, every run scores in Python with identical results and says so in its log.
-python3 "$S/order_kernel.py" $D/by_chrom > $D/by_chrom/order_kernel.log 2>&1 || echo "WARNING: hic_order.py's C kernel was not built ($D/by_chrom/order_kernel.log): ordering runs in Python, same results, much slower on large groups" >&2
+[ "${AS_ORDER_METHOD:-search}" = "count" ] || python3 "$S/order_kernel.py" $D/by_chrom > $D/by_chrom/order_kernel.log 2>&1 || echo "WARNING: hic_order.py's C kernel was not built ($D/by_chrom/order_kernel.log): ordering runs in Python, same results, much slower on large groups" >&2
 KD="--kernelDir $D/by_chrom"
 PAIRS=$D/pairs.tsv.gz; [ -s $D/pairs.rescue_order.tsv.gz ] && PAIRS+=",$D/pairs.rescue_order.tsv.gz"   # rescued pairs order, never validate
+# settings.order_method: count runs order_count.py for every group at once, proposals from the homologs included, in place of all the
+# hic_order.py runs below (decay, cross-check, search, calibration, stage 3). What an agent has to look at is in order_flags.tsv (D09).
+CO=(--endLinks $D/order_links.tsv --telomeres $D/telomeres.tsv $KD --threads "$AS_THREADS")
+if [ "${AS_ORDER_METHOD:-search}" = "count" ] && [ ! -s $D/order.raw.tsv ]; then
+  [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ] && CO+=(--alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv)
+  python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order.raw.tsv "${CO[@]}" \
+    --runsOut $D/order_runs.tsv --junctionsOut $D/order_junctions.tsv --proposalsOut $D/order_proposals.tsv --flagsOut $D/order_flags.tsv > $D/order_count.log 2>&1 || { tail -5 $D/order_count.log >&2; exit 1; }
+  awk -F'\t' 'BEGIN{OFS="\t"; print "#chain","action","group","where","orientation","reason"} !/^#/{print ".","order",$1,$9,".","D09: homolog proposal, moved runs "$3", homolog-supported junctions "$4" -> "$5"; created "$6}' $D/order_proposals.tsv > $D/order_proposals.edits.tsv
+fi
 if [ ! -s $D/order.raw.tsv ]; then
   # the decay model comes from pairs within chains, the same for every chromosome: build it once
   step $D/by_chrom/decay.tsv python3 "$S/hic_order.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai - --decayOut $D/by_chrom/decay.tsv
@@ -52,7 +61,7 @@ fi
 # Stage 3 (settings.homolog_order, ploidy >= 2): where Hi-C cannot see a junction between runs, or the runs themselves, the homologs'
 # graph-joined sequence may propose the order. Proposals only: D09 accepts one by copying its row from order_proposals.edits.tsv into
 # edits/order_edits.tsv. Every junction a homolog contradicts is listed for D09 and D12, whether or not Hi-C confirms it.
-if [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ] && [ ! -s $D/order_junctions.tsv ]; then
+if [ "${AS_ORDER_METHOD:-search}" = "search" ] && [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ] && [ ! -s $D/order_junctions.tsv ]; then
   step $D/by_chrom/hic_calibration.tsv python3 "$S/hic_calibrate.py" $D/order.raw.tsv $D/pairs.tsv.gz $D/chains.fasta.fai $D/order_links.tsv $D/by_chrom/hic_calibration.tsv
   pids=()
   for c in $(cut -f2 $CH | sort -u); do
@@ -75,9 +84,13 @@ if has_rows edits/order_edits.tsv; then
   python3 "$S/apply_order_edits.py" edits/order_edits.tsv $D/order.raw.tsv $D/groups.tsv $D/order.tsv $D/groups.edited.tsv $D/order_homolog_junctions.tsv
   # what the edits did, against the search's order: links lost and gained, neighbours joined at the wrong ends, and the score change (D09)
   python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check
-  if [ -s $D/order_edit_check.orders.tsv ]; then
+  if [ -s $D/order_edit_check.orders.tsv ] && [ "${AS_ORDER_METHOD:-search}" = "count" ]; then
+    python3 "$S/order_count.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv "${CO[@]}" --scoreOrders $D/order_edit_check.orders.tsv >> $D/order_count.log 2>&1
+  elif [ -s $D/order_edit_check.orders.tsv ]; then
     python3 "$S/hic_order.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/order_edit_check.orders.tsv
   fi
 else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv $D/order_edit_check.*; fi
 has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp 03_unitig_align/unitigs_vs_ref.paf.gz > $D/eval_order.txt || true
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"
+WT=(); rm -f $D/overlap_joins.edits.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
+python3 "$S/review/written_twice.py" $D/order.tsv $D/order_links.tsv $D/end_links.tsv $D/chains.fasta.fai "${WT[@]}" > $D/written_twice.tsv || echo "written_twice.py failed"

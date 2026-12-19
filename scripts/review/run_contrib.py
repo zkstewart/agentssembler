@@ -21,6 +21,7 @@ if len(sys.argv) < 4: sys.exit(__doc__)
 W, minW, targets = sys.argv[1], float(sys.argv[2]), sys.argv[3:]
 D = f"{W}/12_shared"; MAXP, GAP = 3000, 20000    # hic_order.py defaults, as stage 09 runs it
 want = {t.split(":")[0] for t in targets}
+if not os.path.exists(f"{D}/by_chrom/decay.tsv"): sys.exit("run_contrib.py reads hic_order.py's decay model; this build was ordered by order_count.py (order_method: count). Compare whole orders with order_count.py --scoreOrders")
 gfile = {}                                        # group -> the by_chrom groups file it was ordered with (pair subsampling follows it)
 for f in sorted(glob.glob(f"{D}/by_chrom/c*.groups.tsv")):
     for l in open(f):

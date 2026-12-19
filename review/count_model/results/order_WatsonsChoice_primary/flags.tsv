@@ -1,0 +1,75 @@
+#group	flag	what
+g01	link_left_out	chain0211+ chain0347.g01-: a competing link at one of these ends was used
+g01	link_left_out	chain0350+ chain0380+: a competing link at one of these ends was used
+g01	uncertain	chain0057+|chain0295+: the best other arrangement loses only 0.3; 9 pairs of 5 expected across it
+g01	uncertain	chain0295+|chain0009+: the best other arrangement loses only 0.3; 4 pairs of 3 expected across it
+g02	homolog_against	chain0144.g02+|chain0281+: 1 homolog(s) against, 0 for; Hi-C 253 pairs of 115 expected (sees the junction: an SV candidate, D12); a linked junction
+g02	homolog_against	chain0281+|chain0424.g02+: 1 homolog(s) against, 0 for; Hi-C 4 pairs of 11 expected (weak); a linked junction
+g02	link_left_out	chain0144.g02+ chain0424.g02-: a competing link at one of these ends was used
+g02	link_left_out	chain0144.g02- chain0321.g02+: a competing link at one of these ends was used
+g02	link_left_out	chain0225+ chain0293.g02-: a competing link at one of these ends was used
+g02	link_left_out	chain0232+ chain0257+: a competing link at one of these ends was used
+g02	link_left_out	chain0232+ chain0486+: a competing link at one of these ends was used
+g02	link_left_out	chain0257+ chain0276-: a competing link at one of these ends was used
+g02	link_left_out	chain0316+ chain0345-: a competing link at one of these ends was used
+g03	telomere_against_hic	Hi-C alone prefers another order by 47: the telomeric ends facing out hold this one
+g03	homolog_against	chain0001+|chain0025-: 1 homolog(s) against, 0 for; Hi-C 27 pairs of 26 expected (sees the junction: an SV candidate, D12)
+g03	link_left_out	chain0138- chain0283.g03-: a competing link at one of these ends was used
+g04	telomere_against_hic	Hi-C alone prefers another order by 93: the telomeric ends facing out hold this one
+g04	homolog_against	chain0058-|chain0136+: 1 homolog(s) against, 0 for; Hi-C 477 pairs of 504 expected (sees the junction: an SV candidate, D12); a linked junction
+g04	homolog_against	chain0136+|chain0137.g04+: 1 homolog(s) against, 0 for; Hi-C 457 pairs of 340 expected (sees the junction: an SV candidate, D12); a linked junction
+g04	link_left_out	chain0246.g04- chain0362+: a competing link at one of these ends was used
+g04	link_left_out	chain0058- chain0137.g04-: a competing link at one of these ends was used
+g04	link_left_out	chain0155.g04+ chain0415-: a competing link at one of these ends was used
+g04	link_left_out	chain0215.g04+ chain0349-: a competing link at one of these ends was used
+g04	uncertain	chain0224-|chain0083-: the best other arrangement loses only 0.3; 0 pairs of 7 expected across it
+g04	uncertain	chain0083-|chain0055-: the best other arrangement loses only 0.3; 3 pairs of 1 expected across it
+g04	uncertain	chain0055-|chain0349-: the best other arrangement loses only 0.3; 1 pairs of 5 expected across it
+g04	uncertain	chain0349-|chain0170.g04+: the best other arrangement loses only 3.6; 201 pairs of 184 expected across it
+g04	uncertain	chain0026-|chain0362+: the best other arrangement loses only 0.9; 77 pairs of 178 expected across it
+g04	uncertain	chain0362+|chain0191.g04+: the best other arrangement loses only 0.9; 126 pairs of 238 expected across it
+g05	telomere_against_hic	Hi-C alone prefers another order by 79: the telomeric ends facing out hold this one
+g05	link_left_out	chain0090- chain0120+: a competing link at one of these ends was used
+g06	homolog_against	chain0027+|chain0012+: 1 homolog(s) against, 0 for; Hi-C 369 pairs of 173 expected (sees the junction: an SV candidate, D12)
+g06	link_left_out	chain0091+ chain0463.g06-: a competing link at one of these ends was used
+g07	telomere_against_hic	Hi-C alone prefers another order by 75: the telomeric ends facing out hold this one
+g08	link_left_out	chain0139+ chain0188.g08-: a competing link at one of these ends was used
+g10	telomere_against_hic	Hi-C alone prefers another order by 509: the telomeric ends facing out hold this one
+g10	few_pairs	chain0170.g10-|chain0087-: 14 Hi-C pairs where neighbours should show 98: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g10	homolog_against	chain0263-|chain0451-: 1 homolog(s) against, 0 for; Hi-C 39 pairs of 22 expected (sees the junction: an SV candidate, D12); a linked junction
+g10	homolog_against	chain0451-|chain0174.g10-: 1 homolog(s) against, 0 for; Hi-C 225 pairs of 99 expected (sees the junction: an SV candidate, D12); a linked junction
+g10	link_left_out	chain0024- chain0455+: a competing link at one of these ends was used
+g10	link_left_out	chain0155.g10+ chain0361+: a competing link at one of these ends was used
+g10	link_left_out	chain0174.g10+ chain0263-: a competing link at one of these ends was used
+g11	link_against_hic	chain0405-|chain0044+: 3 Hi-C pairs across a linked junction that should show 17
+g11	homolog_against	chain0312+|chain0197+: 1 homolog(s) against, 0 for; Hi-C 345 pairs of 146 expected (sees the junction: an SV candidate, D12); a linked junction
+g12	homolog_against	chain0213-|chain0302+: 1 homolog(s) against, 0 for; Hi-C 89 pairs of 11 expected (sees the junction: an SV candidate, D12)
+g12	homolog_against	chain0261.g12-|chain0008-: 1 homolog(s) against, 0 for; Hi-C 152 pairs of 233 expected (sees the junction: an SV candidate, D12)
+g12	link_left_out	chain0049- chain0074+: a competing link at one of these ends was used
+g16	telomere_against_hic	Hi-C alone prefers another order by 286: the telomeric ends facing out hold this one
+g16	few_pairs	chain0532+|chain0507+: 5 Hi-C pairs where neighbours should show 35: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g16	few_pairs	chain0507+|chain0266.g16-: 3 Hi-C pairs where neighbours should show 99: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g16	link_against_hic	chain0266.g16-|chain0450+: 8 Hi-C pairs across a linked junction that should show 37
+g16	homolog_against	chain0532+|chain0507+: 1 homolog(s) against, 0 for; Hi-C 5 pairs of 35 expected (weak)
+g16	homolog_against	chain0507+|chain0266.g16-: 1 homolog(s) against, 0 for; Hi-C 3 pairs of 99 expected (weak)
+g16	link_left_out	chain0284.g16+ chain0507-: a competing link at one of these ends was used
+g16	uncertain	chain0532+|chain0507+: the best other arrangement loses only 0.3; 5 pairs of 35 expected across it
+g16	uncertain	chain0507+|chain0266.g16-: the best other arrangement loses only 0.3; 3 pairs of 99 expected across it
+g17	few_pairs	chain0189-|chain0457+: 2 Hi-C pairs where neighbours should show 27: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g17	few_pairs	chain0457+|chain0411+: 1 Hi-C pairs where neighbours should show 20: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g17	homolog_against	chain0189-|chain0457+: 1 homolog(s) against, 0 for; Hi-C 2 pairs of 27 expected (weak)
+g17	homolog_against	chain0457+|chain0411+: 1 homolog(s) against, 0 for; Hi-C 1 pairs of 20 expected (weak)
+g17	link_left_out	chain0099.g17- chain0250.g17+: a competing link at one of these ends was used
+g17	link_left_out	chain0130- chain0484-: a competing link at one of these ends was used
+g17	link_left_out	chain0161.g17+ chain0208.g17+: a competing link at one of these ends was used
+g17	link_left_out	chain0180.g17+ chain0457+: a competing link at one of these ends was used
+g17	uncertain	chain0189-|chain0457+: the best other arrangement loses only 2.4; 2 pairs of 27 expected across it
+g17	uncertain	chain0457+|chain0411+: the best other arrangement loses only 2.4; 1 pairs of 20 expected across it
+g18	link_against_hic	chain0439+|chain0176.g18-: 13 Hi-C pairs across a linked junction that should show 52
+g18	few_pairs	chain0094-|chain0494+: 1 Hi-C pairs where neighbours should show 10: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)
+g18	homolog_against	chain0131+|chain0094-: 1 homolog(s) against, 0 for; Hi-C 31 pairs of 115 expected (weak)
+g18	link_left_out	chain0099.g18- chain0250.g18+: a competing link at one of these ends was used
+g18	link_left_out	chain0108.g18- chain0134.g18+: a competing link at one of these ends was used
+g18	link_left_out	chain0175.g18- chain0439-: a competing link at one of these ends was used
+g18	link_left_out	chain0229- chain0494-: a competing link at one of these ends was used
+g18	uncertain	chain0094-|chain0494+: the best other arrangement loses only 0.1; 1 pairs of 10 expected across it

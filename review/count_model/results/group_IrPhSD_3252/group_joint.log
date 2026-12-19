@@ -1,0 +1,43 @@
+# 402 chains, 566.6 Mb; 135 in the core, 482.9 Mb (64 shared, 129.9 Mb); 280 allele pairs (median divergence 0.0102), 429 links
+# Hi-C background: 0.921 of balanced expectation, spread beyond counting 0.066 (as a fraction); the top 5% of chain pairs at 1.61 x background
+# 4 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.057; median within a haplotype 1.68, between homologs 1.10, of shared chains 1.49; score 4119
+# g01 c1: 41.0 Mb, 3 chains
+# g02 c1: 36.3 Mb, 1 chains
+# g03 c3: 28.0 Mb, 7 chains
+# g04 c6: 26.4 Mb, 10 chains
+# g05 c7: 26.1 Mb, 7 chains
+# g06 c7: 25.4 Mb, 6 chains
+# g07 c8: 25.2 Mb, 9 chains
+# g08 c6: 25.0 Mb, 9 chains
+# g09 c8: 23.7 Mb, 3 chains
+# g10 c3: 21.9 Mb, 8 chains
+# g11 c5: 11.5 Mb, 2 chains
+# g12 c5: 11.3 Mb, 2 chains
+# g13 c2: 10.4 Mb, 2 chains
+# g14 c2: 10.2 Mb, 5 chains
+# g15 c4: 9.5 Mb, 9 chains
+# g16 c0: 8.7 Mb, 9 chains
+# g17 c4: 8.2 Mb, 3 chains
+# g18 c0: 7.6 Mb, 4 chains
+# set c0: 7.6 + 8.7 Mb, shared 40.5 Mb
+# set c1: 36.3 + 41.0 Mb, shared 2.4 Mb
+# set c2: 10.2 + 10.4 Mb, shared 28.9 Mb
+# set c3: 28.0 + 21.9 Mb, shared 9.5 Mb
+# set c4: 9.5 + 8.2 Mb, shared 22.7 Mb
+# set c5: 11.5 + 11.3 Mb, shared 18.0 Mb
+# set c6: 26.4 + 25.0 Mb, shared 3.5 Mb
+# set c7: 26.1 + 25.4 Mb, shared 2.8 Mb
+# set c8: 25.2 + 23.7 Mb, shared 1.1 Mb
+# weakest seam of c0: 1.1 Mb held by 15
+# WARNING (D05): c0: a part of 1.1 Mb is held to the rest by a score of only 15: it may be another chromosome's (chain0095)
+# weakest seam of c1: 2.4 Mb held by 15
+# WARNING (D05): c1: a part of 2.4 Mb is held to the rest by a score of only 15: it may be another chromosome's (chain0001b)
+# weakest seam of c2: 4.9 Mb held by 49
+# weakest seam of c3: 2.1 Mb held by 120
+# weakest seam of c4: 1.3 Mb held by 38
+# weakest seam of c5: 2.0 Mb held by 40
+# weakest seam of c6: 1.5 Mb held by 46
+# weakest seam of c7: 1.6 Mb held by 37
+# weakest seam of c8: 3.8 Mb held by 33
+# WARNING (D05): 1 chains of 500 kb or more unassigned, 0.5 Mb; 1 of them have a set but no clear haplotype (GENOMES/IrPhSD_3252/diag/count_model/group/groups.margins.tsv, leans_to): chain0127 0.5 Mb
+# assigned 485.8 Mb of 566.6; 1 s

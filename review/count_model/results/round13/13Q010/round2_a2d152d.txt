@@ -1,0 +1,8 @@
+== round2.py old
+kept2 unitigs: 1308
+utg000711l in kept2: 1
+== round2.py new
+kept2 unitigs: 1307
+utg000711l in kept2: 0
+new repeat_chains row: chain0217	286730	utg000711l
+old = a2d152d^, new = a2d152d; old kept2 is byte-identical to the saved build's, new to this run's

@@ -1,0 +1,27 @@
+decision: D06
+by: agent
+when: '2026-12-17T18:20:05'
+reason: 'Round 9. edits/group_edits.tsv kept from round 7 but for the chain8071 row
+  (connectors are in no group now): chain0115 to chain0105 group and chain0118 to
+  chain0098 group (graph paths, Hi-C cannot phase the pair: c4 turn margin 1.0); group
+  copies chain0121 (in chain0036, g03) and chain0167 (in chain0142, now g04; the reason
+  text still says g03) unassigned. c6 chain0111/chain0128: identical copies with no
+  links to group chains, phase not known, left as grouped. chain0174 (g16 by the graph
+  rescue, haplotype margin 1.5) and chain0196 are identical over 96 kb, so which haplotype
+  holds which cannot be told from their sequence; left as grouped. The report lists
+  11 identical allele pairs on two haplotypes. Every group but g17 has 2 telomeric
+  ends, as before. own_allele: none; identical: chain0195 (109 kb), put on g03 as
+  the script does.'
+set: null
+edits:
+  accepted_tails.tsv: 69254b0f98b4424f80e489953dad0907
+  chain_breaks.txt: 325825f1e46430645663e315b70697d9
+  fill_retry.tsv: d54b11db39144bdc9d3f2080c329a85f
+  flip.txt: c76459d7f24de901bfe3ea552950eda9
+  group_edits.tsv: 0eb83789f2ee24d5301fe3aa140bf50b
+  join_breaks.txt: c041eaf7e0b29413ac935275f872e134
+  join_decisions.tsv: 436c6b29b7e3bea1d472477dbe7a2b0d
+  names.tsv: b57ce58033c66c12a6a4cf0dfecb6c53
+  order_edits.tsv: c229490a48d6d6efc556813e3736f6b5
+  order_links.tsv: f5c75183220aee3e6e23cefbcf3c869e
+  shared.txt: 3e7bb7759b4c339137475d6193905f8d

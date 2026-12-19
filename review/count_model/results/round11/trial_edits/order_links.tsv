@@ -1,0 +1,8 @@
+#end_a	end_b	type	reason
+chain0028b-	chain0021b-	overlap:49558	D10 round 11: homolog g02 holds it once (chain0028+|chain0021- graph-linked, meeting in the stretch); not elsewhere in the chains; 56 raw reads enter it, none crosses (50 kb), none turns away at its edges
+chain0077+	chain0044+	overlap:98087	D10 round 11: homolog chain0014 (g05) runs through the joined sequence in one alignment; stretch not elsewhere; no raw read crosses 98 kb, none turns away
+chain0136+	chain0080-	overlap:28149	D10 round 11: homolog chain0140 (g04) runs through the stretch and 34 kb on; not elsewhere; 14 raw reads cross it (4 with >=10 kb each side)
+chain0035-	chain0001+	overlap:41269	D10 round 11: chain0035 is 60% repeat, but the 41 kb is found only at these two ends and the homolog ends chain0020|chain0094 (graph-linked, once); 8 raw reads cross it, 5 with >=10 kb each side (longest 100 kb); none turns away
+chain0055-	chain0099+	overlap:111462	D10 round 11: replaces the curated link; homolog chain0058 (g09) runs through the stretch and 27 kb on; not elsewhere; no raw read crosses 111 kb, none turns away
+chain0137-	chain0174-	overlap:103204	D10 round 11: homolog side chain0150 (g15) and chain0196 hold it once; connectors chain8037/8047 cover parts; no raw read crosses 103 kb, none turns away; chain0174 and chain0196 not regrouped
+chain0085+	chain0043+	overlap:53446	D10 round 11: homolog chain0083 (g18) runs through the stretch and 63 kb on; not elsewhere; 4 raw reads cross it (1 with >=10 kb each side)

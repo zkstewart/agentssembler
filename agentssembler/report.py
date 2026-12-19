@@ -302,6 +302,13 @@ def r_group(w, c, s):
     conn = {r[0] for r in rows(f"{w}/12_broken/connector_chains.tsv")}
     Un = [r[0] for r in rows(f"{w}/10_groups/groups.tsv") if r[2] == "unassigned" and r[0] not in conn]
     if conn: out.append(f"Connector chains (restored as possible bridge paths, not in any group): {len(conn)}.")
+    cg = [r[0] for r in rows(f"{w}/10_groups/groups.tsv") if r[0] in conn and r[2] != "unassigned"]
+    if cg: al.append(f"{len(cg)} connector chains are in a group ({', '.join(cg[:6])}{', ...' if len(cg) > 6 else ''}). A connector can serve both haplotypes: in a group it is lost to the other, which then gets a gap with the overlap written on both sides. Run stage 07 again with the current code.")
+    of = {r[0]: (r[2], int(r[1])) for r in rows(f"{w}/10_groups/groups.tsv")}; none = ("unassigned", 0)
+    same = [(int(r[2]), r[0], r[1]) for r in rows(f"{w}/10_groups/alleles.pairs.tsv") if float(r[4]) <= 0.0005 and int(r[2]) >= 100000 and (p := (of.get(r[0], none), of.get(r[1], none))) and int(r[2]) >= 0.9 * min(p[0][1], p[1][1])
+            and p[0][0] != p[1][0] and all(re.match(r"g\d+$", x[0]) for x in p)]
+    if same: out.append(f"Identical alleles (under 0.05% different over 90% of the shorter, 100 kb or more), one in each of two groups: {len(same)}: " + ", ".join(f"{x}/{y} {n / 1e3:.0f} kb" for n, x, y in sorted(same, reverse=True)[:8]) + (", ..." if len(same) > 8 else "")
+                        + ". Their own sequence cannot say which haplotype holds which. Two builds that differ only in that do not differ in sequence.")
     ut = [f"{u} ({tel[u]})" for u in Un if "T" in tel.get(u, "--")]
     if ut and any(T[k] < 2 for k in gs): al.append(f"Groups with under 2 telomeric ends, and unassigned chains with a telomere: {', '.join(ut)}. Test them against those groups (D06).")
     # Long overlaps pull a hub chain's median depth down, so its class can read 1x. The middle third is the fairer figure.
@@ -470,6 +477,17 @@ def r_order(w, c, s):
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
+    WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3])); SQ = [r for r in WT if r[6:] == ["sequence"]]; WT = [r for r in WT if r not in SQ]
+    tw = lambda v: "; ".join(f"{r[0]} {r[1]}|{r[2]} {int(r[3]) / 1e3:.0f} kb" + (f" ({r[4]} between, {int(r[5]) / 1e3:.0f} kb)" if r[4] != "0" else "") for r in v[:10]) + ("; ..." if len(v) > 10 else "")
+    if WT:
+        al.append(f"This order writes {len(WT)} graph overlap{'s' if len(WT) != 1 else ''} twice, {sum(int(r[3]) for r in WT) / 1e3:,.0f} kb (12_shared/written_twice.tsv): two chains whose facing ends are the same sequence, "
+                  "not joined by a link. Genes there will count as duplicated, and the size and gap count are too high. " + tw(WT)
+                  + ". A chain between them is usually the other arm of a bubble, or belongs elsewhere: unplace it, or join the two in edits/order_links.tsv. Neighbours with nothing between have lost a bridge, often because a chain that should serve both haplotypes was put in one group (D09).")
+    nb = [r for r in SQ if r[4] == "0"]; far = [r for r in SQ if r[4] != "0"]
+    if nb:
+        al.append(f"{len(nb)} pair{'s' if len(nb) != 1 else ''} of neighbours {'have' if len(nb) != 1 else 'has'} the same sequence at the facing ends with no graph link between them, {sum(int(r[3]) for r in nb) / 1e3:,.0f} kb (12_shared/written_twice.tsv): {tw(nb)}. "
+                  "As it stands, the build holds each on both sides of a gap. Most are one stretch that both chains reach into. 12_shared/overlap_joins.edits.tsv has the row that joins each: check it, then copy it into edits/order_links.tsv (D10).")
+    if far: out.append(f"The same sequence at two facing ends, with chains between and no graph link (12_shared/written_twice.tsv): {tw(far)}. Often a repeat; a small chain between may belong elsewhere (D09).")
     XC = list(rows(f"{w}/12_shared/order_crosscheck.tsv"))
     HJ = collections.defaultdict(dict)   # stage 3's homolog-contradicted junctions, keyed as order_crosscheck.py writes them
     for r in rows(f"{w}/12_shared/order_junctions.tsv"):
@@ -547,9 +565,28 @@ def r_order(w, c, s):
         tie = [ g for g, _, mg in Q if mg in ("0.0", "-0.0") ]
         out.append(f"Order search (12_shared/by_chrom/*.log): {len(Q)} groups; escapes improved the first climb in {len(esc)}" + (f": {', '.join(esc)}" if esc else "")
                    + f". Groups whose best single block move ties the order (margin 0): {len(tie)}" + (f" ({', '.join(tie[:12])})" if tie else "") + ".")
-    o3, a3 = stage3_report(w)
+    o3, a3 = count_report(w) if os.path.exists(f"{w}/12_shared/order_flags.tsv") else stage3_report(w)
     ro, ra = run_orientation_alarms(w)
     return out + o3 + ro, al + a3 + ra
+def count_report(w):
+    """order_count.py (settings.order_method: count, D09): its flags, its uncertain junctions, and proposals from the homologs"""
+    F = list(rows(f"{w}/12_shared/order_flags.tsv")); J = [r for r in rows(f"{w}/12_shared/order_junctions.tsv") if r[1] == "current"]; P = list(rows(f"{w}/12_shared/order_proposals.tsv"))
+    acc = {r[2] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 5 and r[1] == "order"}; by = collections.defaultdict(list); al = []
+    for g, k, t in (r[:3] for r in F): by[k].append(f"{g}: {t}")
+    val = [float(r[5]) for r in J if r[5] not in (".", "inf")]
+    out = [f"Order by pair counts (order_method: count; 12_shared/order_count.log): {len(J)} junctions between runs, {sum(v < 5 for v in val)} with confidence under 5, {sum(5 <= v < 10 for v in val)} from 5 to 10. "
+           f"{len(F)} flags (12_shared/order_flags.tsv), {len(P)} proposals from the homologs (12_shared/order_proposals.tsv)."]
+    say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
+               hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
+               telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
+    for k, v in by.items():
+        if k in say: al.append(f"{say[k]} ({len(v)}): " + "; ".join(v[:8]) + (f"; {len(v) - 8} more in 12_shared/order_flags.tsv" if len(v) > 8 else "") + " (D09).")
+        else: out.append(f"- {k.replace('_', ' ')} ({len(v)}): " + "; ".join(v[:12]) + ("; ..." if len(v) > 12 else ""))
+    for r in P:
+        out.append(f"- Proposal {r[0]} ({'accepted in edits/order_edits.tsv' if r[0] in acc else 'not accepted'}): move runs {r[2]}; homolog-supported junctions {r[3]} -> {r[4]}; created {r[5].replace(';', '; ')}.")
+        if r[0] not in acc: al.append(f"The homologs support another order for {r[0]} that Hi-C cannot tell from the one found (12_shared/order_proposals.tsv). Accept it by copying its row from "
+                                      "12_shared/order_proposals.edits.tsv into edits/order_edits.tsv, then `reset 09_order --keepDecision`; or record at D09 why not. D09.")
+    return out, al
 def stage3_report(w):
     """stage 3 of hic_order.py (D09): proposals from the homologs where Hi-C is blind, and junctions a homolog contradicts"""
     out = []; al = []; st = f"{w}/12_shared/order_stage3.txt"
@@ -584,6 +621,17 @@ def stage3_report(w):
     if seen: out.append("Junctions Hi-C confirms that a homolog contradicts (SV candidates for D12, no order change): " + "; ".join(seen) + ".")
     if gated: out.append("Not proposed because a moved run is one Hi-C can see (--maxInformative): " + "; ".join(gated) + ".")
     return out, al
+def left_out(w, p, minBp=200000):
+    """Chains that have a place in the order and that the builder leaves out for want of evidence for it (build_scaffolds.py, Placement). One that an
+    order edit moved has no confidence of its own (apply_order_edits.py), so only Hi-C density, a link or a telomere keeps it: named, as the edit did nothing"""
+    P = {r[0]: int(r[1]) for r in rows(f"{w}/{p}") if len(r) > 4 and r[4] == "unplaced:hic_not_decisive"}
+    if not P: return [], []
+    O = {r[2]: r for r in rows(f"{w}/12_shared/order.tsv") if len(r) > 7}; E = list(rows(f"{w}/edits/order_edits.tsv")); G = {r[2] for r in E if len(r) > 2 and r[1] == "order"}; A = {r[0] for r in E if len(r) > 1 and r[1] in ("append", "prepend")}
+    v = sorted(P, key=lambda x: -P[x]); hand = [x for x in v if x in O and (x in A or (O[x][0] in G and O[x][6] == O[x][7] == "0"))]
+    out = [f"Ordered, but left out because too little says where they belong ({p}): {len(v)} chains, {Mb(sum(P.values()))}: " + ", ".join(f"{x} {P[x] / 1e6:.2f} Mb" for x in v[:12]) + ("; ..." if len(v) > 12 else "") + "."]
+    big = [x for x in hand if P[x] >= minBp]
+    return out, [f"{len(big)} chains that edits/order_edits.tsv moved are left out of the build: " + ", ".join(f"{x} {P[x] / 1e6:.2f} Mb" for x in big) + ". A chain moved by hand has no Hi-C confidence, and these have no link or telomere and "
+                 "little Hi-C. If the evidence for the place is good, hold it with a hand-made link in edits/order_links.tsv in place of the order row; if not, leave it out, and say so at D13 (D09)."] if big else []
 def r_arms(w, c, s):
     T = list(rows(f"{w}/12_shared/tails.tsv")); C = list(rows(f"{w}/12_shared/tail_checks.tsv")); L = collections.Counter(r[3] for r in T); placed = sum(int(r[2]) - int(r[1]) + 1 for r in rows(f"{w}/12_shared/pre/{c['sample']}.agp") if r[4] == "W"); out = [f"Pre-build placed {Mb(placed)}."]
     out.append(f"Tail candidates: {len(T)}, {Mb(sum(int(r[5]) for r in T))}; labels {dict(L)}. Tests: 12_shared/tail_checks.tsv; passing {sum(r[-1] == 'pass' for r in C)}.")
@@ -600,6 +648,7 @@ def r_arms(w, c, s):
     A = list(rows(f"{w}/12_shared/arm_report.tsv"))
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
     al = direction_alarms(w, "12_shared/homolog_direction.tsv")
+    lo, la = left_out(w, f"12_shared/pre/{c['sample']}.placement.tsv"); out += lo; al += la
     al += swap_alarms(f"{w}/12_shared/rescue_swaps.tsv", pre=True)
     al += [f"{r[0]}:{r[1]}: arm phase conflict by raw reads, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (12_shared/phase_reads.pre.tsv). "
            "Look before D15: the arm's choice may be the other haplotype's." for r in PH if r[-1] == "conflict"]
@@ -613,8 +662,10 @@ def r_arms(w, c, s):
     return out, al
 def r_build(w, c, s):
     p = f"{w}/13_scaffold/{c['sample']}.graph"; L = fai(p + ".fasta.fai"); J = collections.Counter(r[4] for r in rows(p + ".junctions.tsv") if len(r) > 4)
-    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv")
-    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}.", "Build log: 13_scaffold/build.log."], al + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
+    cur = [l.strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("curated overlap")]; no = [l for l in cur if "not joined" in l]
+    if no: al.append(f"{len(no)} overlap:N row{'s' if len(no) != 1 else ''} in edits/order_links.tsv did not pass the sequence check, and the junction is a gap with the overlap on both sides: " + "; ".join(" ".join(l.split()[2:6]) for l in no) + ". Measure N again or take the row out (D10).")
+    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}.", "Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo, al + la + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
 def direction_alarms(w, p):
     """Homologs written in opposite directions (review/homolog_direction.py), less those edits/flip.txt already lists."""
     fl = {r[0] for r in rows(f"{w}/edits/flip.txt")}
@@ -692,6 +743,19 @@ def r_fill(w, c, s):
                      "`maxTrim=N` row in edits/fill_retry.tsv can close it (D11, 'A flank the reads leave early').")
     sm = c["sample"]; al += homolog_lengths(f"{w}/15_final/{sm}.final.fasta.fai", f"{w}/15_final/{sm}.final.agp") + tail_alarms(f"{w}/14_readfill/gap_tails.tsv")
     return out, al
+def overlap_join_reads(f, name, reads):
+    """Joins made by an overlap:N row (D10), checked with reads (validate/join_reads.py --overlaps). Corrected reads end where the chains end,
+    so only raw reads can turn away at an edge; with corrected reads the counts through the overlap are what there is."""
+    OJ = list(rows(f)); out = []; al = []
+    if not OJ: return out, al
+    ok = [r for r in OJ if r[-1] != "not_found"]
+    out.append(f"Joins made by an overlap:N row, with {reads} reads ({name}): " + "; ".join(f"{r[3]}|{r[4]} {int(r[5]) / 1e3:.0f} kb: {r[6]} through" + (f", {r[8]} and {r[9]} pass its edges, {r[10]} and {r[11]} turn away" if reads == "raw" else "") for r in ok) + "."
+               + (" No read reaches across " + ", ".join(f"{r[3]}|{r[4]}" for r in ok if r[-1] == "unspanned") + ": for those, the other haplotype and the edges are the evidence (D10)." if any(r[-1] == "unspanned" for r in ok) else ""))
+    bad = [r for r in OJ if r[-1] == "turns"]; lost = [r for r in OJ if r[-1] == "not_found"]
+    if bad: al.append(f"Reads turn away at an edge of a joined overlap ({name}): " + "; ".join(f"{r[3]}|{r[4]} on {r[0]}, {r[10]} at {r[1]} and {r[11]} at {r[2]} (reads passing: {r[8]}, {r[9]})" for r in bad)
+                      + ". Each chain may hold a copy of its own there, and the join has then deleted one: look at those reads, and take the row out of edits/order_links.tsv if they agree with each other (D10).")
+    if lost: al.append("Overlap joins not found in the AGP, so not checked with reads: " + ", ".join(f"{r[3]}|{r[4]}" for r in lost) + ".")
+    return out, al
 def r_raw(w, c, s):
     a = f"{w}/17_raw_reads/audit.tsv"; V = list(rows(a)); al = []; ok = [r for r in V if r[-1] == "pass"]; out = [f"Joins audited: {len(V)}; suggested pass {len(ok)}. Table: 17_raw_reads/audit.tsv."]
     for r in V:
@@ -705,11 +769,17 @@ def r_raw(w, c, s):
             R = [int(g["raw_spanq20"]) for g in x]; O = [int(g["corr_spanq20"]) for g in x]
             out.append(f"{k}: {len(x)} sites; with a q20 spanning read: raw {sum(r > 0 for r in R)}, corrected {sum(o > 0 for o in O)}; "
                        f"median q20 spanners per site raw {st.median(R):g}, corrected {st.median(O):g}.")
+        # MAPQ 20 does not make a read fit: how well the best raw read across each gap matches, beside what is usual for reads there (D18)
+        G = [g for g in S if g["kind"] == "gap" and int(g["raw_spanq20"]) and g.get("raw_spanq20_match", ".") != "."]
+        if G: out.append("Gaps with a raw q20 spanning read, and how well its best one matches (matching bases per aligned base; usual for reads there in brackets): "
+                         + "; ".join(f"{g['t']}:{int(g['gs']) + 1} {g['raw_spanq20']} reads, {float(g['raw_spanq20_match']):.2f} ({float(g['raw_match_med']):.2f})" for g in G)
+                         + ". A read far under what is usual there is not evidence for the join (D18).")
     al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv")
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))
     if ph:
         K = collections.Counter(r[-1] for r in ph); out.append(f"Arbitrary arms, by raw reads (phase_reads.tsv): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + ".")
         al += [f"{r[0]}:{r[1]}: {r[-1]}, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (D15)." for r in ph if r[-1] == "conflict"]
+    o_, a_ = overlap_join_reads(f"{w}/17_raw_reads/overlap_join_reads.tsv", "17_raw_reads/overlap_join_reads.tsv", "raw"); out += o_; al += a_
     return out, al
 def r_apply(w, c, s):
     f = f"{w}/15_final_raw/stats.txt"; return [open(f).read().strip()] if os.path.exists(f) else ["Final files unchanged."], []
@@ -775,6 +845,7 @@ def r_validate(w, c, s):
     m = f"{V}/sv/inv/merged.tsv"
     if os.path.exists(m) and not glob.glob(f"{V}/sv/inv/*_vs_*.paf"): out.append("Inverted homolog blocks: not tested, as no chromosome has two haplotypes to align.")
     elif os.path.exists(m): out.append(f"Inverted homolog blocks to test: {sum(1 for _ in open(m))} (sv/inv/merged.tsv, sv/bp_reads.tsv, sv/inversion_test.txt).")
+    o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected"); out += o_; al += a_
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
     F = "15_final_raw" if os.path.exists(f"{w}/15_final_raw/{c['sample']}.final.agp") else "15_final"
     al += homolog_lengths(f"{w}/{F}/{c['sample']}.final.fasta.fai", f"{w}/{F}/{c['sample']}.final.agp") + component_alarms(f"{V}/unplaced_components.txt")

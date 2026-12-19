@@ -1,0 +1,21 @@
+decision: D03
+by: agent
+when: '2026-12-16T19:13:46'
+reason: 'Applied again from the adopted build (agentssembler_workdir D03): chains
+  are byte-identical to it at 06_chains, 07_chains2 and 08_final_chains, and 07_chains2/joins.verify.tsv
+  is identical. 395 joins, chain0107 at 846866 broken by the rule (0 reads); chain0116,
+  chain0095 and chain0096 under 10 reads are graph links above the 3-read rule, as
+  there. No extra breaks.'
+set: null
+edits:
+  accepted_tails.tsv: 69254b0f98b4424f80e489953dad0907
+  chain_breaks.txt: 193e2d2c26a792be8f08db2e63147561
+  fill_retry.tsv: d54b11db39144bdc9d3f2080c329a85f
+  flip.txt: c76459d7f24de901bfe3ea552950eda9
+  group_edits.tsv: 017769bd5341b874b8b5fc6d19fa78b3
+  join_breaks.txt: c041eaf7e0b29413ac935275f872e134
+  join_decisions.tsv: 436c6b29b7e3bea1d472477dbe7a2b0d
+  names.tsv: b57ce58033c66c12a6a4cf0dfecb6c53
+  order_edits.tsv: c229490a48d6d6efc556813e3736f6b5
+  order_links.tsv: 30ae5638cbe373ff24b94a7e603a530d
+  shared.txt: 3e7bb7759b4c339137475d6193905f8d

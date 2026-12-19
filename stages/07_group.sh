@@ -20,7 +20,19 @@ if collapsed; then
   # settings.found_sets: a graph component with no seed and no Hi-C to any set becomes a chromosome set (D05)
   [ "${AS_FOUND_SETS:-true}" = "true" ] && ARGS+=(--foundSets)
 fi
-if [ ! -s 10_groups/groups.tsv ]; then python3 "$S/hic_group.py" 12_broken/links.tsv 10_groups/alleles.pairs.tsv 12_broken/chains.fasta.fai 10_groups/groups "${ARGS[@]}" | tee 10_groups/hic_group.log; fi
+# settings.group_method: joint runs group_joint.py in its place (ploidy 1 and 2), with the same outputs; the settings above are hic_group.py's
+IN=(12_broken/links.tsv 10_groups/alleles.pairs.tsv 12_broken/chains.fasta.fai 10_groups/groups)
+if [ ! -s 10_groups/groups.tsv ]; then
+  if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && [ "$AS_PLOIDY" -le 2 ]; then
+    JA=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.tsv); collapsed && JA+=(--shared 10_groups/shared.txt)
+    [ -s 10_groups/end_links.tsv ] && JA+=(--endLinks 10_groups/end_links.tsv)
+    [ -s 12_broken/connector_chains.tsv ] && JA+=(--connectors 12_broken/connector_chains.tsv)
+    python3 "$S/group_joint.py" "${IN[@]}" "${JA[@]}" | tee 10_groups/hic_group.log
+  else
+    python3 "$S/hic_group.py" "${IN[@]}" "${ARGS[@]}" | tee 10_groups/hic_group.log
+    if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ]; then echo "# WARNING (D05): group_method joint is for ploidy 1 and 2 only; these groups are from hic_group.py (cluster)" | tee -a 10_groups/hic_group.log; fi
+  fi
+fi
 # settings.hic_allele_rescue: chains left unassigned, placed by allele-ambiguous Hi-C; calls in 10_groups/groups.rescued.tsv (D04, D05).
 # When it is off, the same step runs on a copy (10_groups/rescue_preview/) so that D05 sees what turning it on would place:
 # that costs `reset 07_group`, since stages 05-06 made the pairs either way.

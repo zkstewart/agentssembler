@@ -11,6 +11,14 @@ python3 tests/regress.py tests/specs/WatsonsChoice.yaml --saved SAVED_DIR --work
 
 ## Regression results
 
+**Neither spec can be replayed as of 2026-12-18** ([round 13 of the count-model review](../review/count_model/RESULTS13.md)):
+
+- **WatsonsChoice:** the saved `unitig_assembly` build is deleted.
+- **13Q010:** the saved build survives in an archive, but the replay stops at stage 06. Since a2d152d (2026-11-23) stage 04 sets aside one more unitig, so the chains are numbered differently from the seeded read mapping, and the reads to remake it are gone. Since 0ece9db (2026-11-19) stage 05 also wants a Hi-C BAM.
+- **What stood in:** `main` and `count-model` were each run from stage 09 to D12 on a copy of the adopted 14Q044 build, with default settings. A spec that replays 14Q044, whose reads all exist, would restore a regression test.
+
+The tables below are the last runs that worked.
+
 **Both specs replay the first builds, which the connector rebuilds have since superseded.** They compare against the old `unitig_assembly` folders, with connectors off. That is still a valid test of the driver, but:
 
 - Those folders are no longer the adopted assemblies. If they are deleted to free disk, the regressions cannot run.
