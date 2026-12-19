@@ -218,16 +218,29 @@ Unit tests cover the cut (`split_unitigs.py`, PAF cutting exact on both strands,
 
 **Without a cut** the branch still changes stage 07, through `hub_cores.py` and the rescue's rules. Stage 06's hub-core step and stage 07 replayed on copies of four saved builds, with 0.3.37 and with 0.3.38 (same decisions and edits; `group_method: cluster`):
 
-| Build | Hub table 0.3.37 / 0.3.38 | Hi-C groups | Chromosome changed | Placed by 0.3.38 only / 0.3.37 only | Other haplotype | Reference check of changed calls |
+| Build | Hub table 0.3.37 / 0.3.38 (rows) | Hi-C groups | Chromosome changed | Placed by 0.3.38 only / 0.3.37 only | Other haplotype | Reference check of changed calls |
 |---|---|---|---|---|---|---|
 | 17Q015 | 17 no / 9 share, 7 check, 2 yes | identical | 0 | 6 (0.89 Mb) / 11 (2.36 Mb) | 17 chains, 3.34 Mb | 1 new call right, 8 gone, 52 relabelled or swapped on the right chromosome |
-| WatsonsChoice | 7 no / 7 yes, 1 share | identical | 0 | 4 (0.41 Mb) / 6 (1.02 Mb) | 41 chains, 4.67 Mb | 2 new right, 13 gone, 59 on the right chromosome |
-| 292 (hand cuts, no inside) | 13 no / 8 share, 5 yes | identical | 0 | 15 (2.42 Mb) / 10 (2.10 Mb) | 19 chains, 3.84 Mb | 21 new right; 10 shared cores newly given a chromosome, all right |
+| WatsonsChoice | 7 no / 5 yes, 1 share, 3 no | identical | 0 | 4 (0.41 Mb) / 6 (1.02 Mb) | 41 chains, 4.67 Mb | 2 new right, 13 gone, 59 on the right chromosome |
+| 292 (hand cuts, no inside) | 13 no / 8 share, 5 yes, 1 no | identical | 0 | 8 (1.15 Mb) / 10 (2.10 Mb) | 19 chains, 3.84 Mb | 8 new right, 4 gone, 51 on the right chromosome; 1 shared core (chain0101b) newly given its chromosome, right |
 | 13Q010 (ploidy 3) | none / none | identical | 0 | 0 / 0 | 0 | unchanged |
 
-- Every chain that changed haplotype is a coin flip in 0.3.38 (`arbitrary`, `allele_of_arbitrary`, `graph_of_arbitrary`). Of their 0.3.37 calls, 0.6-1.8 Mb per build were `graph`, `allele` or (292, 0.24 Mb) `hic`: evidence that ran through a chain D14 shares (no longer a rescue candidate) or through a coin flip. The reference is haploid, so which haplotype was right is not known.
+- Every chain that changed haplotype is a coin flip in 0.3.38 (`arbitrary`, `allele_of_arbitrary`, `graph_of_arbitrary`). Of their 0.3.37 calls, 0.6-1.8 Mb per build were `graph`, `allele` or (292, 0.24 Mb, chain0101 at 2.08 times the next group's score against 2.01) `hic`: evidence that ran through a chain D14 shares (no longer a rescue candidate) or through a coin flip. The reference is haploid, so which haplotype was right is not known.
 - Chains placed by 0.3.37 only are mostly hub-core chains the new table calls `yes` or `share` (now `collapsed`, for D04 and D14) and chains the D14 edits share. On a saved build those decisions predate the table: with 0.3.37's table, 0.3.38's own rules leave out 0.4-0.7 Mb against 0.1 Mb. A `share` row that D14 does not act on leaves its chain unplaced.
 - Scored against the adopted groups (`scripts/review/evaladopt.py`): every adopted set recovered by both; left out 0.1 to 2.1 Mb (17Q015), 0.1 to 0.9 Mb (WatsonsChoice), 5.8 to 6.6 Mb (292); other haplotype 28.8 to 31.1, 0.1 to 4.6 and 4.1 to 5.4 Mb. The adopted groups came from 0.3.37's rules, so the other-haplotype figure measures agreement with its coin flips as much as error.
+- A first version of the cut units made every shared chain a unit of its own, broken or not, and gave it its graph component's chromosome (`cut_unit_graph`): 9 more shared cores and 7 more chains on 292, all on the reference's chromosome, but not what a cut unit is for. A unit now needs a piece next to a core.
+
+**Are the new hub rows collapsed cores?** The rows 0.3.38's hub test calls `yes`, `share` or `check` where 0.3.37's said `no`: 37 (17Q015 18, WatsonsChoice 6, 292 13). For each, the run's median unique-read depth over haplotype depth, and the fraction of the run covered by allele blocks (`10_groups/alleles.blocks.tsv`, either side). A collapsed core holds both haplotypes, so it should read 2x unique with no allele partner; 1x sequence reads at most 1x and usually has one. Controls are stretches of the same lengths at random places, seed 1, in chains classed specific with no hub row: (a) drawn uniformly over all specific sequence, (b) in a chain of 0.5-2x the hub chain's length.
+
+| Build | Rows (yes / share / check) | Unique / haplotype depth, median (min) | Allele cover, median; rows over half | Control a: unique, cover; over half | Control b: unique, cover; over half |
+|---|---|---|---|---|---|
+| 17Q015 | 18 (2 / 9 / 7) | 2.04 (1.66) | 0.00; 0 | 0.87, 1.00; 15 | 0.02, 0.98; 14 |
+| WatsonsChoice | 6 (5 / 1 / 0) | 1.98 (1.71) | 0.01; 1 | 0.66, 0.61; 3 | 0.39, 0.82; 4 |
+| 292 | 13 (5 / 8 / 0) | 1.86 (1.70) | 0.00; 0 | 0.65, 0.94; 9 | 0.00, 1.00; 11 |
+
+No control stretch reads 1.5x unique or more; no new row reads under 1.5x. Rows that fail:
+- WatsonsChoice chain0068 (`yes`, 50 kb at 1.71x): allele blocks cover all of it (de 0.07-0.09 to chain0084 and chain0111), and the chain is 54% repeat. Probably a repeat both haplotypes share, not a hub; it needs a look at D04 before its cut is taken.
+- Two WatsonsChoice runs read 9.5x and 9.9x unique (chain0042 50 kb, chain0051 180 kb, `yes` before the bound): a high-copy collapse, not two haplotypes. `hub_cores.py --sharedHi` (the shared class's upper bound, 2.68x haploid at ploidy 2; stages 05 and 06 pass it) now calls such a run `no`. On the other three builds no row was over it, nor on IrPhSD_3252's table (highest run 133, under the bound for any haplotype depth that its lowest run, 96, allows).
 
 ## What the regressions do not show
 
