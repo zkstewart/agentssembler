@@ -74,10 +74,19 @@ Installing them is the user's call. Ask the first time a signal calls for TTT. I
 
 Work in `WORK/ttt/`, the one place in the work directory for this ([LAYOUT](LAYOUT.md)). `W` is the work directory, `S` the repository, and `HAP` is D01's haplotype depth.
 
+**After a unitig cut** (D04 inside breaks; `12_broken/unitig_cuts.tsv` exists), `12_broken/chains.agp` names unitig pieces (`<unitig>a`, `<unitig>b`, ...), which the files in `00_inputs/`, `03_unitig_align/` and `04_copynumber/` do not hold. Take the graph, depth and self-alignment from `12_broken/unitigs/` instead, as the stages do from 06 on (`stages/lib.sh`, `unitig_files`). Set `U` once and use it below:
+
+```bash
+if [ -s $W/12_broken/unitig_cuts.tsv ]; then U=$W/12_broken/unitigs; GFA=$U/unitigs.gfa; DEP=$U/depth.unitigs.tsv; SELF=$U/unitigs_self.paf.gz
+else GFA=$W/00_inputs/unitigs.gfa; DEP=$W/04_copynumber/depth.unitigs.tsv; SELF=$W/03_unitig_align/unitigs_self.paf.gz; fi
+```
+
+The read alignments (`02_ont_map/ont_vs_unitigs.paf.gz`) are not cut and name the original unitigs: for step 3, list a piece under its unitig (the first column of `12_broken/unitig_cuts.tsv`).
+
 1. **Find the tangle and its boundaries.** Start from the unitig at the problem: the last unitig of a stopped tail, or the hub of a `LOST` row.
 
    ```bash
-   python3 $S/scripts/ttt/tangle_explore.py $W/00_inputs/unitigs.gfa $W/04_copynumber/depth.unitigs.tsv $W/12_broken/chains.agp \
+   python3 $S/scripts/ttt/tangle_explore.py $GFA $DEP $W/12_broken/chains.agp \
      $W/12_shared/pre/SAMPLE.placement.tsv utg000509l,utg000124l --hap HAP --out $W/ttt/tangles/chr5
    ```
 
@@ -86,7 +95,7 @@ Work in `WORK/ttt/`, the one place in the work directory for this ([LAYOUT](LAYO
 2. **Coverage.** Use corrected-read depth, not hifiasm's `rd:i`, which set real alleles to multiplicity 0 on GammaCitrus.
 
    ```bash
-   awk -F'\t' '$1!~/^#/{print $1"\t"$3}' $W/04_copynumber/depth.unitigs.tsv > $W/ttt/coverage.tsv
+   awk -F'\t' '$1!~/^#/{print $1"\t"$3}' $DEP > $W/ttt/coverage.tsv
    ```
 
 3. **Reads.** Take only the reads that touch the tangle, and align them to the whole graph, so that look-alike copies elsewhere still compete for them. On GammaCitrus, 186,250 reads took 1 h 54 min on 16 threads and used 5.7 GB.
@@ -94,7 +103,7 @@ Work in `WORK/ttt/`, the one place in the work directory for this ([LAYOUT](LAYO
    ```bash
    python3 $S/scripts/ttt/tangle_reads.py $W/02_ont_map/ont_vs_unitigs.paf.gz $W/ttt/tangles/chr5 $W/ttt/ids.txt
    seqkit grep -f $W/ttt/ids.txt $W/00_inputs/ont_corrected_reads.* | seqkit fq2fa -o $W/ttt/reads.fasta
-   GraphAligner -g $W/00_inputs/unitigs.gfa -f $W/ttt/reads.fasta -a $W/ttt/reads.gaf -x vg -t 16
+   GraphAligner -g $GFA -f $W/ttt/reads.fasta -a $W/ttt/reads.gaf -x vg -t 16
    ```
 
    Delete `reads.fasta` afterwards: the GAF is what you keep.
@@ -102,7 +111,7 @@ Work in `WORK/ttt/`, the one place in the work directory for this ([LAYOUT](LAYO
 4. **Run TTT,** once per pairing:
 
    ```bash
-   python TTT.py --graph $W/00_inputs/unitigs.gfa --alignment $W/ttt/reads.gaf --coverage $W/ttt/coverage.tsv --median-unique HAP \
+   python TTT.py --graph $GFA --alignment $W/ttt/reads.gaf --coverage $W/ttt/coverage.tsv --median-unique HAP \
      --boundary-nodes $W/ttt/chr5_A.tsv --outdir $W/ttt/runs/chr5_A --milp-time-limit 1500
    ```
 
@@ -111,7 +120,7 @@ Work in `WORK/ttt/`, the one place in the work directory for this ([LAYOUT](LAYO
 5. **Accept or reject each run:**
 
    ```bash
-   python3 $S/scripts/ttt/check_traversal.py $W/00_inputs/unitigs.gfa $W/ttt/coverage.tsv $W/12_broken/chains.agp \
+   python3 $S/scripts/ttt/check_traversal.py $GFA $W/ttt/coverage.tsv $W/12_broken/chains.agp \
      $W/12_shared/pre/SAMPLE.placement.tsv $W/ttt/runs/chr5_A --hap HAP
    ```
 
@@ -119,7 +128,7 @@ Work in `WORK/ttt/`, the one place in the work directory for this ([LAYOUT](LAYO
    - **Multiplicity often disagrees with depth.** That alone does not reject a run: where the graph gives both haplotypes no other way through a 0.5-1x node, TTT gives it multiplicity 2. Reject the run if a disagreement is the change you would make.
    - **Tied pairings mean the pairing is unknown.** Break the tie with `scripts/ttt/hic_phase.py` and report it as weak. On GammaCitrus it was 41 pairs against 24.
    - **Check where the supporting reads lie.**
-     - Look for exact copies among the exit unitigs in `03_unitig_align/unitigs_self.paf.gz`.
+     - Look for exact copies among the exit unitigs in `$SELF` (`03_unitig_align/unitigs_self.paf.gz`, or `12_broken/unitigs/unitigs_self.paf.gz` after a cut).
      - Count the reads in `02_ont_map/ont_vs_unitigs.paf.gz` that run from the hub past any shared segment into each exit.
      - Reads on a segment with an exact copy support both copies. On GammaCitrus the read counts disagreed with TTT at chr2a: 157 raw q20 reads ran past the duplicate into the arm, and none into chain0081.
 
