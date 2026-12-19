@@ -28,6 +28,9 @@ def run(cmd, log):
     if r.returncode: sys.exit(f"failed, see {log}:\n" + "".join(open(log).readlines()[-5:]))
     return time.time() - t
 def table(head, body): return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(str, r)) + " |" for r in body] + [""]
+def ref_paf(w):
+    """the unitigs' alignment to the reference that goes with 12_broken/chains.agp: with the pieces, when D04 cut unitigs (split_unitigs.py)"""
+    p = f"{w}/12_broken/unitigs/unitigs_vs_ref.paf.gz"; return p if os.path.exists(p) else f"{w}/03_unitig_align/unitigs_vs_ref.paf.gz"
 def on_reference(agp, paf):
     """chain -> (reference sequence, middle position, strand, aligned bp): its largest share of unitig alignments, primary and MAPQ >= 20"""
     if not os.path.exists(paf): return {}
@@ -54,7 +57,7 @@ def grouping(w, o, c, s, rep):
     if int(c["ploidy"]) > 2: rep += ["Grouping: not compared, group_joint.py is for ploidy 1 and 2.", ""]; return
     if [f for f in need if not os.path.exists(f)]: rep += ["Grouping: not compared, stage 06 outputs are missing.", ""]; return
     A = ["--chroms", str(c["chromosomes"]), "--ploidy", str(c["ploidy"])]
-    for f, k in (("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks"), ("../12_broken/connector_chains.tsv", "--connectors")):
+    for f, k in (("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks"), ("../12_broken/connector_chains.tsv", "--connectors"), ("../12_broken/cut_links.tsv", "--cutLinks")):
         if os.path.exists(f"{w}/10_groups/{f}"): A += [k, f"{w}/10_groups/{f}"]
     if str(s.get("collapsed", "false")).lower() == "true" and os.path.exists(f"{w}/10_groups/shared.txt"): A += ["--shared", f"{w}/10_groups/shared.txt"]
     elif rows(f"{w}/10_groups/shared.txt"): rep += ["**This build has shared chains, but its settings do not say `collapsed: true`, so the grouping below was made without them.** That setting is in `decisions/`: is the folder here?", ""]
@@ -64,7 +67,7 @@ def grouping(w, o, c, s, rep):
         return {x: (ch.get(sh.get(x), sh.get(x)) if y == "shared" else ch.get(y, y if y not in ("unassigned", "shared") else None), "both" if y == "shared" else y) for x, y in g.items()}
     G = {n: {x: (k, y) for x, (k, y) in read(p).items() if k and k != "unassigned" and y != "unassigned"} for n, p in
          (("hic_group.py", f"{w}/10_groups/groups"), ("after edits", f"{w}/10_groups/final"), ("group_joint.py", f"{o}/groups")) if os.path.exists(p + ".tsv")}
-    al = [(r[0], r[1], min(int(r[2]), int(r[3]))) for r in rows(need[1])]; ref = on_reference(f"{w}/12_broken/chains.agp", f"{w}/03_unitig_align/unitigs_vs_ref.paf.gz"); body = []
+    al = [(r[0], r[1], min(int(r[2]), int(r[3]))) for r in rows(need[1])]; ref = on_reference(f"{w}/12_broken/chains.agp", ref_paf(w)); body = []
     for n, g in G.items():
         sets = collections.defaultdict(set)
         for x, (k, y) in g.items():
@@ -132,7 +135,7 @@ def ordering(w, o, c, s, rep, threads):
                 if len(q) > 1: f.write(f"{short[n]}\t{g}\t{','.join(x + y for x, y in q)}\n")
     run([*base, f"{o}/scores.tsv", *opt, "--scoreOrders", f"{o}/orders.tsv"], f"{o}/scores.log"); sc = collections.defaultdict(dict)
     for r in rows(f"{o}/scores.tsv"): sc[r[1]][r[0]] = (float(r[3]), int(r[4]))
-    LK = {frozenset(r[:2]) for r in rows(need[3])}; adj = lambda v: {frozenset((x[0] + x[1], y[0] + FL[y[1]])) for x, y in zip(v, v[1:])}; ref = on_reference(f"{D}/chains.agp", f"{w}/03_unitig_align/unitigs_vs_ref.paf.gz")
+    LK = {frozenset(r[:2]) for r in rows(need[3])}; adj = lambda v: {frozenset((x[0] + x[1], y[0] + FL[y[1]])) for x, y in zip(v, v[1:])}; ref = on_reference(f"{D}/chains.agp", ref_paf(w))
     def audit(v):
         """neighbours in the order that are also neighbours on the reference and turned alike, of those that could be"""
         k = collections.Counter()

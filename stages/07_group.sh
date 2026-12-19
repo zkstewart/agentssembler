@@ -29,6 +29,7 @@ if [ ! -s 10_groups/groups.tsv ]; then
     JA=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.tsv); collapsed && JA+=(--shared 10_groups/shared.txt)
     [ -s 10_groups/end_links.tsv ] && JA+=(--endLinks 10_groups/end_links.tsv)
     [ -s 12_broken/connector_chains.tsv ] && JA+=(--connectors 12_broken/connector_chains.tsv)
+    [ -n "$CL" ] && JA+=($CL)   # the two sides of a unitig cut are a graph link (cut_links.py). No --breaks: shared cores take part in this grouping
     python3 "$S/group_joint.py" "${IN[@]}" "${JA[@]}" | tee 10_groups/hic_group.log
   else
     python3 "$S/hic_group.py" "${IN[@]}" "${ARGS[@]}" | tee 10_groups/hic_group.log

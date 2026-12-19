@@ -2627,6 +2627,23 @@ class CountModel(unittest.TestCase):
             log = go("--connectors", f"{d}/conn"); G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual((G["chain8001"], G["x1"]), ("unassigned", "unassigned")); self.assertIn("1 connectors left for the bridges", log); self.assertIn("1 chains have graph links but no Hi-C", log)
             self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}["chain8001"], "connector"); part = lambda G: {frozenset(c for c in C if G[c] == g) for g in set(G.values())} - {frozenset()}; self.assertEqual(part(G), part(G0))
 
+    def test_joint_cut_links(self):
+        """the two sides of a unitig cut are a link for group_joint.py: an arm with no Hi-C follows the chain it was cut from, and an arm cut
+        from a shared core takes the core's set against a weak Hi-C lean, with no haplotype; no other chain moves"""
+        with tempfile.TemporaryDirectory() as d:
+            C = self.genome(d); spec = sorted(c for c, v in C.items() if v[:2] == (1, 0))[0]
+            with open(f"{d}/fai", "a") as o: o.write("arm1\t80000\narm2\t80000\n")
+            with open(f"{d}/links.tsv", "a") as o: o.write("".join(f"arm1\t{c}\t3\n" for c in C))
+            self.write(f"{d}/cut", f"#end_a\tend_b\tpieces\narm1-\ts0+\tu1a|u1b\narm2+\t{spec}-\tu2a|u2b\n")
+            def go(*a):
+                log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 3, "--ploidy", 2, "--shared", f"{d}/shared", *a)
+                return {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}, {r[0]: r for r in self.rows(f"{d}/g.margins.tsv")}, self.rows(f"{d}/g.shared.tsv")[0][2], log
+            G0, M0, s0, _ = go(); self.assertEqual((G0["arm1"], G0["arm2"]), ("unassigned", "unassigned")); self.assertNotEqual(M0["arm1"][3].split(":")[0], s0)   # its few pairs lean elsewhere
+            G, M, s0, log = go("--cutLinks", f"{d}/cut"); self.assertIn("2 links (2 across unitig cuts)", log)
+            self.assertEqual(G["arm2"], G[spec]); self.assertEqual(G["arm1"], "unassigned"); self.assertEqual(M["arm1"][3].split(":")[0], s0)
+            self.assertGreaterEqual(float(M["arm1"][4]), 3.0); self.assertLess(float(M["arm1"][5]), 3.0); self.assertEqual({c: G[c] for c in C}, {c: G0[c] for c in C})
+        with open(f"{R}/stages/07_group.sh") as f: self.assertIn("JA+=($CL)", f.read())
+
     def test_build_curated_overlap_indels(self):
         """the same end on two chains, with a few differences and stray bases at both chain ends: written once, from the row's first chain, the same whichever way the scaffold runs; unrelated or allelic ends stay a gap; and the reads that test the join"""
         import random, gzip; random.seed(3); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
