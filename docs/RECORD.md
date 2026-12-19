@@ -559,7 +559,24 @@ A second HG002 build (hifiasm ONT unitigs, so far more chains than the Verkko bu
 
 **With no cut, the plumbing changes nothing:** 292 rebuilt from stage 06 with no inside row gave byte-identical AGPs, groups, orders and FASTAs (114 key outputs). That run reverted `hub_cores.py`, `chainlib.py` and the rescue, so it tests the plumbing only; the changes to those that act without a cut are in [TESTING](TESTING.md#unitig-cuts-038).
 
-**292 with automatic D04 hub breaks** (the six hand hub breaks removed, `yes` rows of `hub_cores.d04.tsv` taken): the same six cuts at the same positions plus two end cuts; placed size 638.1 to 639.1 Mb, gene copies short of 2 176 to 167, 2x chains placed as specific (100 kb or more) 13 to 9. Then, with the cut units (core lending, unit pass, rounds again, tails cut before placed chains), against the same hand-cut build: gene copies short of 2 176 to 154, unlocalized 7.50 to 5.60 Mb, T2T 11 of 18; four chr02 chains placed and four more given their chromosome, all on the reference's chromosome. The two duplicates it showed on the way (a chain placed by both the order and an accepted tail; a 37.6 kb identical overlap written twice) are fixed by the tail cut and by D10's `overlap:N` rows.
+**292 with automatic D04 hub breaks** (the six hand hub breaks removed, `yes` rows of `hub_cores.d04.tsv` taken). 292 has no inside cut: all eight breaks fall between unitigs, so it tests the hub test, the cut units and the rescue, not `split_unitigs.py` or the cut links. The same six cuts at the same positions plus two end cuts; placed size 638.1 to 639.1 Mb, gene copies short of 2 176 to 167, 2x chains placed as specific (100 kb or more) 13 to 9. Then, with the cut units (core lending, unit pass, rounds again, tails cut before placed chains), against the same hand-cut build: gene copies short of 2 176 to 154, unlocalized 7.50 to 5.60 Mb, T2T 11 of 18; four chr02 chains placed and four more given their chromosome, all on the reference's chromosome. The two duplicates it showed on the way (a chain placed by both the order and an accepted tail; a 37.6 kb identical overlap written twice) are fixed by the tail cut and by D10's `overlap:N` rows.
+
+**292 after the rebase onto 0.3.37** (rb292: stages 01-06 of the cut-unit run, then stage 07 onward with the rebased branch, `group_method: cluster`, `order_method: search`, D10's four `overlap:N` rows taken). Its stage 07 replayed with the final rescue and hub test gives the same groups and calls, so this run stands for 0.3.38:
+
+| | Rescue fix only (0.3.15 base) | Cut units (0.3.15 base) | Cut units, rebased (0.3.37 base) |
+|---|---|---|---|
+| Placed size | 639.5 Mb | 640.1 Mb | 640.6 Mb |
+| Gaps / contigs | 35 / 53 | 31 / 49 | 34 / 52 |
+| Contig N50 | 23.79 Mb | 28.26 Mb | 28.26 Mb |
+| T2T | 11 of 18 | 11 | 11 |
+| compleasm S h1 / h2 | 96.11 / 96.76 % | 96.29 / 97.01 | 96.40 / 97.01 |
+| Gene copies short of 2 | 163 (97 genes) | 154 (93) | 150 (89) |
+| 2x chains placed as specific, 100 kb or more | 6 | 9 | 6 |
+| Unlocalized | 39 chains, 6.55 Mb | 32, 5.60 Mb | 31, 5.36 Mb |
+
+- The hub table and the cut-unit code are the same in the last two; what differs comes from main's changes between 0.3.15 and 0.3.37. Against the reference, of the 43 rescue calls that changed: 2 new and right (chain0079 and chain0083, 1.78 Mb of chr03, placed before only as bridges), 1 wrong chromosome gone (chain0255, called chr02, is chr03; now unassigned as redundant), 40 on the same chromosome, 28 of them a haplotype swap (26 on chr02, whose arms are mostly coin flips).
+- The 3 extra gaps are all on chr02 (h1 5 to 6, h2 3 to 5), where the coin flips moved chains between haplotypes and the order rebuilt around them; chain0308 (80 kb, chr02) went from `graph_of_arbitrary` to an unassigned fork and is now unplaced.
+- All four D10 overlap joins were made (53.4, 37.6, 47.2 and 31.2 kb), each crossed by raw reads (4 to 26 through, none turning away). No tail was cut at stage 11, and no order edit was refused.
 
 **IrPhSD_3252** (15 inside cores; HPC):
 
