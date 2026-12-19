@@ -2517,6 +2517,12 @@ class CountModel(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             C = self.polygenome(d, 1, 6, seed=7, cmin=3.1e7, cmax=3.2e7); self.assertEqual(len(C), 6); G, M, S, D, log = self.polygroups(d, C, 1, 6)
             self.assertEqual(len(set(G.values())), 6); self.assertNotIn("unassigned", G.values())
+        # most of the genome in such chains: they join each other, and the chains left outside are too few to show it. Begun again from each chain's own level
+        t = np.array([3.0, 3, 3, 3, 1, 1]); E = 100 * (1 - np.eye(6)); n = E * np.outer(t, t); n[4, 5] = n[5, 4] = 1000
+        self.assertTrue(np.allclose(group_joint.own_level(n, E, ~np.eye(6, dtype=bool), np.ones(6), 0.2), t, rtol=0.02))
+        with tempfile.TemporaryDirectory() as d:
+            C = self.polygenome(d, 2, 6, seed=7, collapsed=[(k, 0, 30_000_000, (0, 1)) for k in range(5)]); G, M, S, D, log = self.polygroups(d, C, 2, 6)
+            self.assertEqual(len({S[f"s{k}"][2] for k in range(5)} - {"unassigned"}), 5, log); self.assertIn("from each chain's own level", log); self.assertIn("which is used", log)
         with tempfile.TemporaryDirectory() as d:                                                    # two chains to a haplotype or one: under 200 pairs of chains
             C = self.polygenome(d, 2, 6, seed=6201, cmin=2e7, cmax=3.1e7); G, M, S, D, log = self.polygroups(d, C, 2, 6); self.assertNotIn("unassigned", G.values()); self.assertEqual(len(set(G.values())), 12)
 

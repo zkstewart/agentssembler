@@ -30,7 +30,12 @@ each other beyond that. A chain that is a whole chromosome has nearly all its co
 of each chain's total) it stands several times over every other chain and joins the largest set. Where a chain turns out at over twice or
 under half its level, the grouping made on the old level is not kept. Where the pairs of chains with Hi-C enough are under 200, spread and
 pattern stay as first guessed, and the chains' levels are still fitted if the pairs are few because the chains are: an assembly of whole
-chromosomes and arms. Not solved: all chromosomes but one as single chains, which join each other in one set.
+chromosomes and arms.
+
+Where whole-chromosome chains are most of the genome they join each other in the first grouping, and the chains outside that set are too few
+to show it. So with fewer sets than --chroms still, the fit is begun once more from a level for each chain that needs no grouping: what it
+shows the chains it shows least, leaving out as many of the others as one chromosome could be. That fit is used if it gives more sets, no
+more than --chroms, and sets no more alleles apart. It is not tried on sparse Hi-C, or where those levels are the first guess for most chains.
 
 A set with almost no alleles (under --hemiAllelic of its bp) is given one haplotype if Hi-C holds its halves together: without alleles nothing
 contrasts the two, and Hi-C would split it by distance. That is X or Z in a heterogametic sample, a chromosome with no homolog, or a wrong set.
@@ -103,6 +108,19 @@ def robust(hc, hh, hs, stray=1e-3, missed=0.03):
     pair is worth at most -log(stray) = 6.9 for a set, and -log(missed) = 3.5 for a haplotype."""
     hh = np.logaddexp(math.log(1 - missed) + hh, math.log(missed) + np.maximum(hc, hh)); cap = lambda v: v - np.logaddexp(math.log(1 - stray), math.log(stray) + v)
     return cap(hc), cap(hh), cap(hs)
+
+
+def own_level(n, E, use, w, drop):
+    """Each chain's level against the chains of other chromosomes, with no grouping to say which those are: of the chains it has pairs with
+    (use), those it shows most are left out, up to `drop` of them by size (w; the chain at the limit counts in part), and the rest say what
+    it shows by chance. Its own chromosome is among those left out so long as it is no more than `drop` of the genome. The levels of all chains are fitted together,
+    as in balancing. A chain with under 50 pairs expected among the rest stays at 1."""
+    C = len(n); f = np.ones(C)
+    for _ in range(max(40, min(400, int(3e8 / C ** 2)))):                                        # slow where little says how the level divides between two kinds of chain; a round sorts every chain's pairs
+        G = E * np.outer(f, f); r = np.where(use, n / np.maximum(G, 1e-12), -np.inf); o = np.argsort(-r, 1, kind="stable"); u = np.take_along_axis(use, o, 1); m = np.where(u, w[o], 0.0)
+        keep = np.clip((np.cumsum(m, 1) - drop * m.sum(1, keepdims=True)) / np.maximum(m, 1e-9), 0, 1) * u; den = (np.take_along_axis(G, o, 1) * keep).sum(1); v = np.where(den >= 50, ((np.take_along_axis(n, o, 1) * keep).sum(1) + 5) / (den + 5), 1.0); f *= np.sqrt(v)
+        if abs(np.log(v)).max() < 0.0005: break
+    return f
 
 
 def two_sides(far):
@@ -530,9 +548,12 @@ def main():
         for _, i, j in sorted(((-o[i, j] / e0[i, j], i, j) for x, i in enumerate(big.tolist()) for j in big[:x].tolist() if e0[i, j] >= 20))[:most]:
             m = (g.c == i)[:, None] & (g.c == j)[None]; m |= m.T; f, pat = background(n, E0, apart & ~m, rng); v = E0[m] * np.outer(f, f)[m] * np.exp(pat[m]); w = ~hide[m]; E[m] = v; out.append((float((n[m] * w).sum() / max((v * w).sum(), 1e-9)), i, j))
         return E, sorted(out, reverse=True)
-    def fit(low):
-        """the grouping and its parameters, refitted in turn. low: contact within a chromosome is never taken to be under this, x background"""
-        E, nb, phi = first; fc = np.ones(C); spread = 0.0; rng = np.random.default_rng(1); fl = max(low, 1.0); lows = (fl, fl, (fl + 1) / 2); grid = lambda t, f: np.geomspace(max(1.05, f), max(t, 1.3 * f), 8); rates = [grid(t, f) for t, f in zip((t98, max(1.1, t98 ** 0.5), t98 ** 0.8), lows)]
+    def fit(low, start=None):
+        """the grouping and its parameters, refitted in turn. low: contact within a chromosome is never taken to be under this, x background.
+        start: a level for each chain, x the first background, for the first grouping"""
+        E, nb, phi = first; fc = np.ones(C); spread = 0.0; rng = np.random.default_rng(1); fl = max(low, 1.0); lows = (fl, fl, (fl + 1) / 2); grid = lambda t, f: np.geomspace(max(1.05, f), max(t, 1.3 * f), 8); tt = t98
+        if start is not None: fc = start.copy(); E = E0 * np.outer(fc, fc); k = E0[iu] >= least * th; tt = float(np.quantile(n[iu][k] / E[iu][k], 0.98)) if k.any() else t98
+        rates = [grid(t, f) for t, f in zip((tt, max(1.1, tt ** 0.5), tt ** 0.8), lows)]
         for rnd in range(8):
             x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates)))
             if low: hh = np.logaddexp(hh, 0) - math.log(2)                                     # homologs may touch, but well phased ones hardly do: its absence counts for nothing
@@ -561,14 +582,14 @@ def main():
                 return out
             if far.sum() >= 200:
                 f, pat = background(n, E0, apart, rng); moved = off(f); E1 = E0 * np.outer(f, f) * np.exp(pat); v = n[far] / E1[far]; v = np.minimum(v, np.quantile(v, 0.99)); w = E1[far]; phi = float(np.clip(np.mean((v - 1) ** 2 - 1 / w), 1e-3, 1.0))
-                shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; rates = [np.maximum(q, f) for q, f in zip(relearn(E1), lows)] if moved else [np.maximum(q / shift, f) for q, f in zip(rates, lows)]; E = E1; fc = f; nb = NB(phi); spread = float(np.std(pat[far]))
+                shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; rates = [np.maximum(q, f) for q, f in zip(relearn(E1), lows)] if moved or start is not None else [np.maximum(q / shift, f) for q, f in zip(rates, lows)]; E = E1; fc = f; nb = NB(phi); spread = float(np.std(pat[far]))
             elif apart.any():
                 # too few pairs of chains to fit the spread and the pattern. The level of each chain against the chains of other sets takes fewer,
                 # and is taken where a chain is off as above, or where the pairs are few because the chains are (half the pairs there are have
                 # Hi-C enough): an assembly of few, long chains never has 200, and was left with the first guess. Where the pairs are many and
                 # few of them have enough Hi-C, the first guess is kept, as it was
                 f = background(n, E0, apart, rng)[0]; moved = off(f)
-                if moved or 2 * far.sum() >= np.triu(apart, 1).sum(): E1 = E0 * np.outer(f, f); shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; rates = [np.maximum(q, f) for q, f in zip(relearn(E1), lows)] if moved else [np.maximum(q / shift, f) for q, f in zip(rates, lows)]; E = E1; fc = f
+                if moved or 2 * far.sum() >= np.triu(apart, 1).sum(): E1 = E0 * np.outer(f, f); shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; rates = [np.maximum(q, f) for q, f in zip(relearn(E1), lows)] if moved or start is not None else [np.maximum(q / shift, f) for q, f in zip(rates, lows)]; E = E1; fc = f
             if not moved and abs(shift - 1) < 0.005 and max(abs(np.log(x).mean() - np.log(z).mean()) for x, z in zip(old, rates)) < 0.01: break
         return g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd
     # Where chains are whole chromosomes or arms, few pairs of them lie on one chromosome, and the first guess of contact within one is diluted by
@@ -583,6 +604,19 @@ def main():
         ok = [x for x in range(len(sets) - 1) if sets[x] == sets[x + 1] and was < sets[x] <= a.chroms]
         print(f"# {was} sets for {a.chroms} chromosomes, so fitted again with contact within a chromosome held over " + ", ".join(f"{v:.2f} ({m} sets)" for (v, _), m in zip(steps, sets)) + " x background")
         if ok: x = max(ok, key=lambda x: (sets[x], -x)); best = steps[x][1]; print(f"# the fit over {steps[x][0]:.2f} x background is used")
+    # Still too few: the first background itself may be wrong chain by chain. It is a balance of each chain's total, most of which is contact
+    # within its chromosome, except for a chain that is a whole chromosome, whose total is all background. Where a few such chains stand among
+    # many others, the first grouping puts them in the wrong sets and the refit corrects them. Where they are most of the genome they join each
+    # other, and the chains left outside are too few to show it: the fit is consistent, and wrong. So it is begun once more from levels that
+    # need no grouping (own_level), if those differ from the first guess for a fifth of the genome. It is used if it gives more sets, no more
+    # than --chroms, and puts no more alleles in different sets than there were: a count of sets alone would take homologs set apart for a gain
+    if substantial(best[0]) < a.chroms and not sparse:
+        np.fill_diagonal(hide, True); f0 = own_level(n, E0, ~hide, ln[core] * (np.where(sh, 2.0, 1.0) if P <= 2 else dosN[core]), min(0.5, 1.25 / a.chroms)); np.fill_diagonal(hide, False)
+        f0[abs(np.log(f0)) < math.log(1.5)] = 1.0; part = ln[core][f0 != 1].sum() / ln[core].sum()
+        if part >= 0.2:
+            r = fit(0.0, f0); m = substantial(r[0]); across = lambda g: float(AB[g.c[:, None] != g.c[None]].sum()); use = substantial(best[0]) < m <= a.chroms and across(r[0]) <= across(best[0]) + 0.02 * AB.sum()
+            print(f"# {substantial(best[0])} sets for {a.chroms} chromosomes, so fitted again from each chain's own level ({int((f0 != 1).sum())} chains, {part:.0%} of the core, at {f0.min():.2f} to {f0.max():.2f} x the first background): {m} sets" + (", which is used" if use else ", not used"))
+            if use: best = r
     g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd = best
     print(f"# {rnd + 1} rounds; contact over background, background spread {math.sqrt(phi):.3f}, pattern between chromosomes {spread:.3f}; median within a haplotype {np.median(rates[0]):.2f}, between homologs {np.median(rates[1]):.2f}, of shared chains {np.median(rates[2]):.2f}; score {g.total():.0f}")
     forced = g.join_pooled(np.where(hide, 0, n), np.where(hide, 0, without(g, E, np.random.default_rng(1))[0] if substantial(g) > a.chroms else E), phi, 0.8 * a.poolZ, a.chroms)
