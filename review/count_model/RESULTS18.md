@@ -13,9 +13,11 @@ Written 2026-12-19 by Claude (Fable 5.2), the author of the scripts, after the i
 ## Why the rule fired
 
 Each chain's level starts at 1, so at the first refit "the level it was grouped at" is the first guess. My made-up genomes kept ordinary chains within 2.13 times of it, and I set the rule at 2 on that. Real builds do not: the implementor found chains at 0.11 to 2.5.
-- **WatsonsChoice:** 6 chains of 0.2-2.5 Mb in one set, at 0.39-0.50.
-- **human:** 4 chains (84, 69, 3.0 and 2.3 Mb), at 0.21-0.44.
-- **human_v2:** 33 chains. One of 0.73 Mb went 0.44, 2.55, 0.65, 2.55 as it changed set, so the rule fired every round and the fit never settled.
+- **WatsonsChoice:** 6 chains of 0.12-1.97 Mb, at 0.39-0.50.
+- **human:** 4 chains (84, 69, 1.5 and 0.9 Mb), at 0.21-0.44.
+- **human_v2:** 33 chains. One of 0.60 Mb (chain003213) went 0.44, 2.55, 0.65, 2.55 as it changed set, so the rule fired every round and the fit never settled.
+
+The lengths here were corrected on 2026-12-19: the implementor's first list named chains by the wrong index, and their second report gives the right ones. Counts, levels and the conclusion did not change.
 
 A chain under its level was grouped on less contact than it has. That is no reason to distrust a set it did join. A whole-chromosome chain is the other case: grouped on contact it does not have.
 

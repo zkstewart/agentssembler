@@ -2501,6 +2501,19 @@ class CountModel(unittest.TestCase):
             arb = {c for c, r in D.items() if r[-1] == "arbitrary"}; self.assertLessEqual(arb, {"s0", "s1", "s3", "s4"}); self.assertTrue(arb); self.assertFalse(set(S["s0"][4].split(",")) & set(S["s3"][4].split(","))); self.assertFalse(set(S["s1"][4].split(",")) & set(S["s4"][4].split(",")))
             self.assertIn("by_shared", {r[6] for r in M.values()}); self.assertTrue(all(float(r[5]) >= 3 for r in M.values() if r[6] == "by_shared"))
             for c, r in D.items(): self.assertEqual(int(r[4]), len(C[c][1]))
+    def test_joint_translocation(self):
+        """A stretch that lies on one chromosome and has its alleles on another is grouped by its Hi-C, and named. The alleles are worth
+        several times what the few pairs of long chains are, and used to take it back to the chromosome it came from; with reads on the
+        wrong copy the two chromosomes became one set. Without an exchange nothing is named"""
+        sys.path.insert(0, f"{R}/review/count_model/results/round19"); import translocation_cases as tc, importlib.util, numpy as np
+        spec = importlib.util.spec_from_file_location("gj", f"{R}/scripts/group_joint.py"); gj = importlib.util.module_from_spec(spec); spec.loader.exec_module(gj)
+        E = np.zeros((6, 6), bool); E[0, 1] = E[1, 0] = E[1, 2] = E[2, 1] = E[4, 5] = E[5, 4] = True; self.assertEqual(gj.components(E)[0].tolist(), [0, 0, 0, 1, 2, 2])
+        for ploidy, trans in ((3, ((0, 0, 1, 0, 20_000_000),)), (2, ((0, 0, 1, 0, 20_000_000),)), (3, ())):
+            with tempfile.TemporaryDirectory() as d:
+                C = tc.gen(d, ploidy=ploidy, chroms=4, seed=1, mismap=0.1, trans=trans); r = tc.score(d, C, f"{R}/scripts/group_joint.py", ploidy, 4, trans); self.assertIsNotNone(r); sets, moved, others, said = r
+                self.assertEqual(sets, 4); self.assertEqual(set(others), {"right"}, (ploidy, others))
+                if trans: self.assertEqual(set(moved), {"right"}, (ploidy, moved)); self.assertAlmostEqual(moved["right"], 20.0); self.assertEqual(sum(l.startswith("# displaced") for l in said), 2, said)
+                else: self.assertEqual(said, [])
     def test_joint_whole_chromosome_chain(self):
         """a chain that is a whole chromosome is a set of its own: with both haplotypes in it (all its Hi-C to other chains is background, and
         against a balance of totals it stood several times over every chain and joined the largest set), and at ploidy 1 with every
