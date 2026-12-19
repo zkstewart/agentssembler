@@ -51,12 +51,12 @@ def on_reference(agp, paf):
 
 def grouping(w, o, c, s, rep):
     need = [f"{w}/12_broken/links.tsv", f"{w}/10_groups/alleles.pairs.tsv", f"{w}/12_broken/chains.fasta.fai"]
-    if int(c["ploidy"]) > 2: rep += ["Grouping: not compared, group_joint.py is for ploidy 1 and 2.", ""]; return
     if [f for f in need if not os.path.exists(f)]: rep += ["Grouping: not compared, stage 06 outputs are missing.", ""]; return
     A = ["--chroms", str(c["chromosomes"]), "--ploidy", str(c["ploidy"])]
     for f, k in (("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks"), ("../12_broken/connector_chains.tsv", "--connectors")):
         if os.path.exists(f"{w}/10_groups/{f}"): A += [k, f"{w}/10_groups/{f}"]
     if str(s.get("collapsed", "false")).lower() == "true" and os.path.exists(f"{w}/10_groups/shared.txt"): A += ["--shared", f"{w}/10_groups/shared.txt"]
+    if int(c["ploidy"]) > 2 and s.get("hap_depth") and os.path.exists(f"{w}/11_ont_chains/chain_class.tsv"): A += ["--classDepth", f"{w}/11_ont_chains/chain_class.tsv", "--hap", str(s["hap_depth"])]   # the dosage of shared chains
     elif rows(f"{w}/10_groups/shared.txt"): rep += ["**This build has shared chains, but its settings do not say `collapsed: true`, so the grouping below was made without them.** That setting is in `decisions/`: is the folder here?", ""]
     sec = run([f"{S}/group_joint.py", *need, f"{o}/groups", *A], f"{o}/group_joint.log"); L = {r[0]: int(r[1]) for r in rows(need[2])}
     def read(p):

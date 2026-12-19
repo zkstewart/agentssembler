@@ -2410,6 +2410,114 @@ class CountModel(unittest.TestCase):
             log = go("--connectors", f"{d}/conn"); G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual((G["chain8001"], G["x1"]), ("unassigned", "unassigned")); self.assertIn("1 connectors left for the bridges", log); self.assertIn("1 chains have graph links but no Hi-C", log)
             self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}["chain8001"], "connector"); part = lambda G: {frozenset(c for c in C if G[c] == g) for g in set(G.values())} - {frozenset()}; self.assertEqual(part(G), part(G0))
 
+    def polygenome(self, d, ploidy, chroms=3, seed=1, collapsed=(), mismap=0.0, cmin=3e6, cmax=7e6, cis=25000, size=30_000_000, hap=20.0):
+        """a made-up genome of any ploidy: chains cut from each haplotype of each chromosome; stretches where some haplotypes are collapsed
+        into one shared chain (collapsed: [(chromosome, start, end, (haplotypes))]); Hi-C pairs falling as 1/distance, a share of their ends
+        (mismap) read on another haplotype of the chromosome at the same place, as reads in stretches that haplotypes share are.
+        Writes links.tsv, fai, alleles, shared, class (depth). -> {chain: (chromosome, haplotypes, start, end)}"""
+        import numpy as np, collections
+        rg = np.random.default_rng(seed); C = {}; n = 0; col = collections.defaultdict(list)
+        for i, (k, s, e, hs) in enumerate(collapsed):
+            C[f"s{i}"] = (k, tuple(hs), s, e)
+            for h in hs: col[(k, h)].append((s, e))
+        for k in range(chroms):
+            for h in range(ploidy):
+                p = 0
+                while p < size:
+                    c = next(((s, e) for s, e in col[(k, h)] if s <= p < e), None)
+                    if c: p = c[1]; continue
+                    e = min(p + int(rg.uniform(cmin, cmax)), size, *[s for s, _ in col[(k, h)] if s > p]); e = size if size - e < cmin / 3 and not any(s >= e for s, _ in col[(k, h)]) else e
+                    C[f"c{n}"] = (k, (h,), p, e); n += 1; p = e
+        S = {(k, h): sorted((v[2], c) for c, v in C.items() if v[0] == k and h in v[1]) for k in range(chroms) for h in range(ploidy)}; st = {t: np.array([a for a, _ in v]) for t, v in S.items()}
+        at = lambda k, h, x: [S[(k, h)][i][1] for i in np.searchsorted(st[(k, h)], x, side="right") - 1]
+        T = collections.Counter(); L = collections.Counter()
+        def put(k, h, x, k2, h2, y):
+            ha = np.full(len(x), h); hb = np.full(len(y), h2)
+            for arr in (ha, hb) if mismap else ():
+                q = rg.random(len(arr)) < mismap; arr[q] = (arr[q] + rg.integers(1, ploidy, q.sum())) % ploidy
+            for hx in range(ploidy):
+                for hy in range(ploidy):
+                    q = (ha == hx) & (hb == hy)
+                    for c, e in zip(at(k, hx, x[q]), at(k2, hy, y[q])) if q.any() else ():
+                        T[c] += 1; T[e] += 1
+                        if c != e: L[tuple(sorted((c, e)))] += 1
+        for k, h in S:
+            x = rg.uniform(0, size, cis); y = x + 10 ** rg.uniform(4, np.log10(size), cis) * rg.choice([-1, 1], cis); q = (y > 0) & (y < size); put(k, h, x[q], k, h, y[q])
+        for a in S:
+            for b in S:
+                if a <= b: m = int(cis * (0.036 if a[0] == b[0] and a != b else 0.012)); put(*a, rg.uniform(0, size, m), *b, rg.uniform(0, size, m))
+        w = lambda f, t: self.write(f"{d}/{f}", t)
+        w("links.tsv", "".join(f"{c}\t.\t{n}\n" for c, n in T.items()) + "".join(f"{a}\t{b}\t{n}\n" for (a, b), n in L.items())); w("fai", "".join(f"{c}\t{v[3] - v[2]}\n" for c, v in C.items()))
+        w("shared", "".join(f"{c}\n" for c, v in C.items() if len(v[1]) > 1)); w("class", "#chain\tlength\tmedian\n" + "".join(f"{c}\t{v[3] - v[2]}\t{hap * len(v[1]):.1f}\n" for c, v in C.items()))
+        al = "#\n"; cs = list(C.items())
+        for i, (a, v) in enumerate(cs):
+            for b, u in cs[i + 1:]:
+                ov = min(v[3], u[3]) - max(v[2], u[2])
+                if v[0] == u[0] and not set(v[1]) & set(u[1]) and ov > 2e5: al += f"{a}\t{b}\t{int(ov * .8)}\t{int(ov * .8)}\t0.01\t3\n"
+        w("alleles", al); return C
+    def polygroups(self, d, C, ploidy, chroms=3, *extra):
+        """runs group_joint.py on a polygenome and checks what must hold whatever the case: every group is one haplotype of one chromosome, no
+        haplotype is in two groups, each set is one chromosome, and some naming of each set's groups by its true haplotypes (the one their
+        own chains give, where they have any) puts every shared chain that was not called arbitrary on exactly the haplotypes it was
+        collapsed from. -> (group of each chain, rows of the margins, of the shared and of the dosage table by chain, the log)"""
+        import collections, itertools
+        sh = any(len(v[1]) > 1 for v in C.values())
+        log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", chroms, "--ploidy", ploidy, *(("--shared", f"{d}/shared", "--classDepth", f"{d}/class", "--hap", 20) if sh else ()), *extra)
+        G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; ch = dict(self.rows(f"{d}/g.chroms.tsv")); M = {r[0]: r for r in self.rows(f"{d}/g.margins.tsv")}; by = collections.defaultdict(set)
+        S = {r[0]: r for r in self.rows(f"{d}/g.shared.tsv")} if sh else {}; D = {r[0]: r for r in self.rows(f"{d}/g.dosage.tsv")} if os.path.exists(f"{d}/g.dosage.tsv") else {}
+        for c, g in G.items():
+            if g not in ("shared", "unassigned"): by[g].add((C[c][0], C[c][1][0]))
+        self.assertTrue(all(len(v) == 1 for v in by.values()), by); truth = {g: next(iter(v)) for g, v in by.items()}; self.assertEqual(len(set(truth.values())), len(truth)); sets = collections.defaultdict(set); gs = collections.defaultdict(list)
+        for g, c in ch.items():
+            gs[c].append(g)
+            if g in truth: sets[c].add(truth[g][0])
+        self.assertTrue(all(len(v) == 1 for v in sets.values()), sets); self.assertEqual(len(gs), chroms)
+        for c, grp in gs.items():
+            mine = [x for x, r in S.items() if r[2] == c and D.get(x, ".")[-1] != "arbitrary"]; self.assertLessEqual(len(grp), ploidy)
+            for x in mine: self.assertIn(C[x][0], sets[c] or {C[x][0]})
+            self.assertTrue(any(all(truth.get(g, (0, nm[g]))[1] == nm[g] for g in grp) and all({nm[g] for g in S[x][4].split(",")} == set(C[x][1]) for x in mine) for nm in (dict(zip(grp, pm)) for pm in itertools.permutations(range(ploidy), len(grp)))), (c, {x: S[x][4] for x in mine}))
+        return G, M, S, D, log
+    def test_joint_many_haplotypes(self):
+        """group_joint.py above ploidy 2: three and four haplotypes of each chromosome come out as that many groups, with nothing unassigned,
+        also where chains are short and 15% of Hi-C ends are read on another haplotype; and the log says it was never run on a real genome"""
+        for ploidy, kw in ((3, {}), (4, {}), (3, dict(seed=7, mismap=0.15, cmin=1e6, cmax=3e6)), (4, dict(seed=9, mismap=0.2, cmin=1e6, cmax=3e6))):
+            with tempfile.TemporaryDirectory() as d:
+                C = self.polygenome(d, ploidy, **kw); G, M, S, D, log = self.polygroups(d, C, ploidy)
+                self.assertEqual(len(set(G.values())), 3 * ploidy, (ploidy, kw)); self.assertNotIn("unassigned", G.values()); self.assertIn(f"# WARNING (D05): group_method joint at ploidy {ploidy} has been run on made-up genomes only", log); self.assertFalse(D)
+    def test_joint_dosage(self):
+        """above ploidy 2 a shared chain is in as many haplotypes as its depth says, the ones its alleles and Hi-C leave: two of three
+        collapsed along a whole chromosome go to two groups that hold nothing else, and the third haplotype's chains, which have no allele
+        but the shared chains, are one group (not two, by distance, and not unassigned); in a tetraploid with 2x, 3x and 4x stretches each
+        is on the right haplotypes, a chain opposite one is placed by it, and a stretch with no single-haplotype chain at all is called arbitrary"""
+        seg = lambda k, hs, cuts: [(k, a, b, hs) for a, b in zip(cuts, cuts[1:])]; W = [0, 4_000_000, 9_500_000, 13_000_000, 19_000_000, 24_500_000, 30_000_000]
+        with tempfile.TemporaryDirectory() as d:
+            C = self.polygenome(d, 3, seed=16, mismap=0.15, collapsed=seg(0, (0, 1), W)); G, M, S, D, log = self.polygroups(d, C, 3)
+            third = {G[c] for c, v in C.items() if v[:2] == (0, (2,))}; self.assertEqual(len(third), 1); self.assertNotIn("unassigned", third); self.assertEqual(len(D), 6); self.assertLessEqual({r[-1] for r in D.values()}, {"alleles", "hic"})
+            self.assertEqual({(r[4], r[6]) for r in D.values()}, {("2", third.pop())}); self.assertEqual(len({r[5] for r in D.values()}), 1); self.assertEqual(len(dict(self.rows(f"{d}/g.chroms.tsv"))), 9); self.assertNotIn("unassigned", G.values())
+        with tempfile.TemporaryDirectory() as d:
+            C = self.polygenome(d, 4, seed=31, mismap=0.15, cmin=1e6, cmax=4e6, collapsed=seg(0, (0, 1), W[:4]) + seg(0, (2, 3), W[:3]) + seg(1, (0, 1, 2), W[2:5]) + [(2, 0, 3_000_000, (0, 1, 2, 3)), (2, 20_000_000, 23_000_000, (1, 3))])
+            G, M, S, D, log = self.polygroups(d, C, 4); self.assertNotIn("unassigned", G.values()); self.assertEqual(len(dict(self.rows(f"{d}/g.chroms.tsv"))), 12)
+            self.assertEqual({c: len(S[c][4].split(",")) for c in S}, {c: len(v[1]) for c, v in C.items() if len(v[1]) > 1}); self.assertNotIn("s7", D)       # the 4x stretch is in every haplotype: no dosage row
+            arb = {c for c, r in D.items() if r[-1] == "arbitrary"}; self.assertLessEqual(arb, {"s0", "s1", "s3", "s4"}); self.assertTrue(arb); self.assertFalse(set(S["s0"][4].split(",")) & set(S["s3"][4].split(","))); self.assertFalse(set(S["s1"][4].split(",")) & set(S["s4"][4].split(",")))
+            self.assertIn("by_shared", {r[6] for r in M.values()}); self.assertTrue(all(float(r[5]) >= 3 for r in M.values() if r[6] == "by_shared"))
+            for c, r in D.items(): self.assertEqual(int(r[4]), len(C[c][1]))
+    def test_joint_many_parts(self):
+        """the pieces: the best matching of two sets' haplotypes; phasing into three, which never uses more haplotypes than it is given;
+        and the number of haplotypes a set's alleles ask for"""
+        import numpy as np
+        sys.path.insert(0, f"{R}/scripts"); import group_joint as gj
+        B = np.array([[0, 5, 1], [4, 0, 0], [0, 1, 3.0]]); v, p = gj.best_perm(B); self.assertEqual((v, p.tolist()), (12.0, [1, 0, 2])); rg = np.random.default_rng(1)
+        big = rg.normal(size=(8, 8)); v8, p8 = gj.best_perm(big); self.assertEqual(sorted(p8.tolist()), list(range(8))); self.assertTrue(all(v8 >= big[q, np.arange(8)].sum() - 1e-9 for q in (np.roll(p8, 1), p8[::-1], np.arange(8))))
+        t = np.repeat([0, 1, 2], 6); W = np.where(t[:, None] == t[None], 1.0, -2.0); np.fill_diagonal(W, 0); h = gj.phase_many(W, rg.integers(0, 3, 18), 3, rg, 4); self.assertEqual(len({tuple(sorted(np.flatnonzero(h == y).tolist())) for y in range(3)}), 3); self.assertTrue(all(len(set(h[t == y].tolist())) == 1 for y in range(3)))
+        self.assertLessEqual(len(set(gj.phase_many(W, np.arange(18) % 5, 2, rg, 4).tolist())), 2)
+        AL = np.zeros((7, 7), bool)
+        for i, j in ((0, 1), (0, 2), (1, 2), (3, 4)): AL[i, j] = AL[j, i] = True
+        g = gj.Many(np.zeros((7, 7), np.float32), np.zeros((7, 7), np.float32), np.zeros(7, bool), np.full(7, 1e6), 4, rg, AL, 0.1)
+        self.assertEqual([g.need(np.array(m)) for m in ([0, 1, 2, 3, 4, 5, 6], [3, 4, 5, 6], [5, 6], [0])], [3, 2, 1, 1])
+        g.ln = np.array([1e5, 1e5, 1e5, 5e6, 5e6, 5e6, 5e6]); self.assertEqual(g.need(np.arange(7)), 2)      # three that are alleles of each other, in 1.5% of the bp: not a third haplotype
+        with open(f"{R}/stages/07_group.sh") as f: st = f.read()
+        self.assertIn('JA+=(--classDepth 11_ont_chains/chain_class.tsv --hap "$AS_HAP")', st); self.assertNotIn("ploidy 1 and 2 only", st)
+
     def test_build_curated_overlap_indels(self):
         """the same end on two chains, with a few differences and stray bases at both chain ends: written once, from the row's first chain, the same whichever way the scaffold runs; unrelated or allelic ends stay a gap; and the reads that test the join"""
         import random, gzip; random.seed(3); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]

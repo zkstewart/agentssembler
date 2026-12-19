@@ -87,7 +87,7 @@ Hi-C clustering under the allele-conflict constraint: two chains that are allele
 
 Applies group edits. If collapsed, writes one copy of each shared chain per haplotype and rewrites groups, AGP, pairs, links, stats and telomeres. Finds graph paths between group ends, up to `hops` steps (12 by default), and ranks them with read support.
 
-**`group_method: joint`** replaces this step's `hic_group.py` with `group_joint.py` ([SETTINGS](SETTINGS.md), [D05](decisions/D05_group_count.md)). It needs no seeds, thresholds on flatness, or repairs: sets and haplotypes are the grouping with the best total of pairwise log-odds, shared chains included from the start.
+**`group_method: joint`** replaces this step's `hic_group.py` with `group_joint.py` ([SETTINGS](SETTINGS.md), [D05](decisions/D05_group_count.md)). It needs no seeds, thresholds on flatness, or repairs: sets and haplotypes are the grouping with the best total of pairwise log-odds, shared chains included from the start. Above ploidy 2 the number of haplotypes in a set comes from its alleles, and a shared chain's haplotypes from its depth and the score (`groups.dosage.tsv`); that part has been run on made-up genomes only.
 
 ## 09_order, then D09, D10 (minutes to 70 min)
 
