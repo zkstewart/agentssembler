@@ -1154,6 +1154,12 @@ class T(unittest.TestCase):
             self.assertEqual(F["A"][4:7] + F["A"][10:], ["100000", "200000", "100", "100000", "200000", "inside/inside", "1.00", "yes"])
             self.assertEqual(F["E"][10:], ["100000", "200000", "unitig/unitig", "1.00", "yes"])
             self.assertEqual(F["F"][10:], ["100000", "200000", "inside/unitig", "1.00", "yes"])
+            # --sharedHi, the shared class's upper bound: at 2.68x of haploid 80 the 2x cores stand; a bound under their depth (a high-copy
+            # collapse, as WatsonsChoice's 10x runs) makes each run no hub
+            for hi, want in (("214", "yes"), ("150", "no")):
+                o = run("review/hub_cores.py", f"{d}/w.tsv", f"{d}/c.agp", f"{d}/k.tsv", f"{d}/o.tsv", "--sharedLo", "129", "--sharedHi", hi)
+                self.assertEqual(o.returncode, 0, o.stderr)
+                self.assertEqual({l.rstrip("\n").split("\t")[-1] for l in open(f"{d}/o.tsv") if l[0] != "#"}, {want})
             # before D04: class from the windows ("-"), positions lifted onto chains that D03 split (E broken at 50 kb into E and Eb)
             open(f"{d}/l.agp", "w").write("E\t1\t50000\t1\tW\tEu0\t1\t50000\t+\nEb\t1\t50000\t1\tW\tEu0\t50001\t100000\t+\n"
                                        "Eb\t50001\t150000\t2\tW\tEu1\t1\t100000\t+\nEb\t150001\t250000\t3\tW\tEu2\t1\t100000\t+\n")
@@ -1347,6 +1353,31 @@ class T(unittest.TestCase):
         self.assertEqual({x for x in U if U[x] == U["q2b"]}, {"q2", "q2b", "q2c", "q2d"})
         self.assertEqual({x for x in U if U[x] == U["p3"]}, {"p3", "u4b"})
         self.assertNotIn("x1d", U); self.assertNotIn("y1b", U); self.assertNotIn("u4", U)
+        # a chain shared whole (never broken) is in no unit; a core still inside its piece (a hub_cores yes row) joins only the side it reaches
+        self.assertEqual(core_units(["s9"], set(), {"s9"}), {})
+        U = core_units(["v5", "v5b", "v5c"], {"v5"}, {"v5b": {"R"}}); self.assertEqual(set(U), {"v5b", "v5c"})
+        self.assertEqual(core_units(["v5", "v5b"], {"v5"}, {"v5": set()}), {})
+    def test_rescue_yes_core_side(self):
+        # x1 | misjoin | x1b, with a hub_cores yes row on x1 whose run sits at x1's left end, away from the break: x1b, with no Hi-C, takes no
+        # chromosome from x1. With the run at x1's right end, next to the break, x1b is x1's arm and follows it (cut_arm_arbitrary)
+        for span, placed in (((0, 300000), False), ((700000, 1000000), True)):
+            with tempfile.TemporaryDirectory() as d:
+                open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n"); open(f"{d}/al.tsv", "w").write("#h\n")
+                L = dict(a1=3000000, a2=2000000, x1=1000000, x1b=600000)
+                G = dict(a1="g1", a2="g2", x1="g2")
+                open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t{0.9 if c == 'x1b' else 0.0}\n" for c, n in L.items()))
+                with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("")
+                with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+                open(f"{d}/brk", "w").write("# D04\nx1\t1000000\tmisjoin\n")
+                open(f"{d}/hub.tsv", "w").write("#chain\tlength\tclass\tmedian_depth\trun_start\trun_end\trun_kb\trun_unique\trun_total\tarms_unique_frac\tbreak_left\tbreak_right\tbreak_kind\tcore_2x_frac\tbreakable\n"
+                                                f"x1\t1000000\tspecific\t60\t{span[0]}\t{span[1]}\t300\t120\t120\t0.2\t.\t.\tend/end\t1.00\tyes\n")
+                open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{n}\t{G.get(c, 'unassigned')}\n" for c, n in L.items()))
+                open(f"{d}/g.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\n")
+                r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--breaks", f"{d}/brk", "--hubCores", f"{d}/hub.tsv")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                C = {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+                if placed: self.assertEqual(C.get("x1b"), ("g2", "cut_arm_arbitrary"))
+                else: self.assertNotIn("x1b", C)
     def test_rescue_rounds_after_unit_pass(self):
         # v's rescued Hi-C goes only to x1c, an arm of a chain broken around a shared core: no round can place v until the unit pass has
         # placed x1c, so the rounds run again after it and v takes x1c's chromosome

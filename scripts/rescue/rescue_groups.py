@@ -90,7 +90,8 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
-p.add_argument("--breaks"); p.add_argument("--unitLinks", type=int, default=1); p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
+p.add_argument("--breaks"); p.add_argument("--unitLinks", type=int, default=1); p.add_argument("--coreEnd", type=int, default=20000, help="--breaks with --hubCores: a `yes` core within this many bp of its piece's end reaches that end")
+p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
 a = p.parse_args()
@@ -123,8 +124,20 @@ if a.breaks and os.path.exists(a.breaks):
     broken = {l.split()[0] for l in open(a.breaks) if l.strip() and l[0] != "#"}
     # cores: a shared piece, or one review/hub_cores.py calls breakable or share. Only the pieces next to a core join its unit (chainlib.core_units):
     # a break that undid a misjoin leaves pieces of two chromosomes, and the unit would carry one's chromosome to the other
-    hubs = {l.split("\t")[0] for l in open(a.hubCores) if l[0] != "#" and l.rstrip("\n").split("\t")[-1] in ("yes", "share")} if a.hubCores else set()
-    UNIT = core_units(L, broken, {x for x in L if grp.get(x) == "shared" or x in hubs}, CUT)
+    # A shared piece or a `share` row is a whole core: it joins the pieces on both sides. A `yes` row is a core still inside its piece, with
+    # its arms: it joins a neighbour only on the side where its run reaches the piece's end (within --coreEnd), else a misjoin break beside
+    # the piece would carry its chromosome across
+    cores = {x: {"L", "R"} for x in L if grp.get(x) == "shared"}
+    if a.hubCores:
+        for l in open(a.hubCores):
+            r = l.rstrip("\n").split("\t")
+            if l[0] == "#" or r[0] not in L: continue
+            if r[-1] == "share": cores[r[0]] = {"L", "R"}
+            elif r[-1] == "yes":
+                s = cores.setdefault(r[0], set())
+                if int(r[4]) <= a.coreEnd: s.add("L")
+                if int(r[5]) >= L[r[0]] - a.coreEnd: s.add("R")
+    UNIT = core_units(L, broken, cores, CUT)
 REPCUT = {c for c in UNIT if grp[c] == "unassigned" and rep.get(c, 0) > a.maxRepeat}   # placed only by the unit pass below
 cand |= REPCUT
 if a.groupEdits and os.path.exists(a.groupEdits):   # chains the D14 edits make shared: placed by those edits, not here

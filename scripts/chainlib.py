@@ -66,28 +66,30 @@ def core_units(names, broken, cores, cut=()):
     '''Units of pieces of chains broken around collapsed cores: each core piece with the pieces next to it, by piece order (break_chain.py
     names the pieces of chainNNNN chainNNNN, chainNNNNb, chainNNNNc, ... along the chain) or across a unitig cut (cut: read_cut_links).
     A piece reaches a unit only through a core's edge: in x1 | x1b (core) | x1c | misjoin | x1d, x1d is in no unit, since the break
-    before it undid a misjoin and x1d may be another chromosome. Two cores share a unit when one piece lies between them.
-    names: piece names (the chain lengths' keys); broken: chains named in breaks.txt; cores: the core pieces.
+    before it undid a misjoin and x1d may be another chromosome. Two cores share a unit when one piece lies between them. A core with
+    no piece next to it (a chain shared whole, never broken) is in no unit.
+    names: piece names (the chain lengths' keys); broken: chains named in breaks.txt; cores: the core pieces, as a set (a whole core:
+    either end) or a dict piece -> the ends, "L" and/or "R" in the piece's + direction, where its core reaches the piece's end (a core
+    still inside a piece with its arms joins a neighbour only on that side: in x1 (core at its left end) | misjoin | x1b, x1b is in no unit).
     -> {piece: unit}, a unit named by one of its pieces; pieces in no unit are left out.'''
     SUF = "bcdefghijklmnopqrstuvwxyz"
-    names = set(names); edges = []
+    names = set(names); edges = []   # (piece, its end, piece, its end): the two ends that meet
+    side = cores if isinstance(cores, dict) else {x: {"L", "R"} for x in cores}
     by = collections.defaultdict(list)
     for x in names:
         b = x.rstrip(SUF)
         if b in broken and len(x) - len(b) <= 1: by[b].append((SUF.index(x[-1]) + 1 if x != b else 0, x))
     for ps in by.values():
-        ps.sort(); edges += [(x, y) for (i, x), (j, y) in zip(ps, ps[1:]) if j == i + 1]
+        ps.sort(); edges += [(x, "R", y, "L") for (i, x), (j, y) in zip(ps, ps[1:]) if j == i + 1]
     for e in cut:
-        x, y = [z[:-1] for z in e]
-        if x in names and y in names: edges.append((x, y))
+        (x, ex), (y, ey) = [(z[:-1], "R" if z[-1] == "+" else "L") for z in sorted(e)]
+        if x in names and y in names: edges.append((x, ex, y, ey))
     par = {}
     def root(x):
         while par.get(x, x) != x: x = par[x]
         return x
-    for x in cores:
-        if x in names: par.setdefault(x, x)
-    for x, y in edges:
-        if x in cores or y in cores:
+    for x, ex, y, ey in edges:
+        if ex in side.get(x, ()) or ey in side.get(y, ()):
             par.setdefault(x, x); par.setdefault(y, y); par[root(x)] = root(y)
     return {x: root(x) for x in par}
 def core_runs(wins, lo, minRun, gap=2, dip=0.85):

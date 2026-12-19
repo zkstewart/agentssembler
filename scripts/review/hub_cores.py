@@ -33,7 +33,8 @@ shared at D14); check when an edge is unclear, or the breaks free under half the
 no otherwise. After the breaks the core
 is its own chain, classed shared (D14). A freed piece with long 1x arms would put them on both haplotypes (292's chain0119 break did). A core that is not breakable stays in its chain; the choice
 is then the chain on one haplotype (its core missing from the other) or the whole chain shared (its arms duplicated), at D14.
-High-class chains are repeat arrays, not hubs, and are left out.
+High-class chains are repeat arrays, not hubs, and are left out. So is a run whose median unique depth is over --sharedHi (the shared class's
+upper bound): two runs of 180 and 50 kb at 10x haploid in one diploid build were a high-copy collapse, not two haplotypes (TESTING).
 Allele bubbles do not pass: both alleles are separate chains at about 1x each. Connector chains (chain8*, chain9*) are left out.
 Stage 05 runs it before D04, so that hub breaks go in with the chimera breaks: on stage 04's chains (07_chains2, with class "-": the class
 is then the windows' median depth against --sharedLo), with --liftAgp lifting chains and positions onto the chains D04 breaks
@@ -42,13 +43,13 @@ chain stored reversed lifts exactly); a core whose breaks are all gone is alread
 broken chains, as a check.
 Inside cuts are for diploids only: a shared core is copied to both haplotypes, and above ploidy 2 the dosage call cannot see the arm-core
 links; with --noInside (stages 05 and 06 above ploidy 2) such an edge is unclear. At ploidy 1 the stages do not run this.
-Usage: hub_cores.py depth.windows.tsv chains.agp chain_class.tsv|- out.tsv --sharedLo A [--minRun 50000] [--minArm 3 windows] [--liftAgp chains.agp] [--gfa unitigs.gfa] [--noInside]'''
+Usage: hub_cores.py depth.windows.tsv chains.agp chain_class.tsv|- out.tsv --sharedLo A [--minRun 50000] [--minArm 3 windows] [--sharedHi B] [--liftAgp chains.agp] [--gfa unitigs.gfa] [--noInside]'''
 import argparse, gzip, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from chainlib import read_windows, core_runs, read_agp, lift
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "win agp cls out".split(): p.add_argument(x)
-p.add_argument("--sharedLo", type=float, required=True); p.add_argument("--minRun", type=int, default=50000); p.add_argument("--liftAgp"); p.add_argument("--gfa"); p.add_argument("--minCore2x", type=float, default=0.75)
+p.add_argument("--sharedLo", type=float, required=True); p.add_argument("--sharedHi", type=float, help="unique depth over this is not 2x: such windows do not count as core, and a run whose median is over it is no hub (a high-copy collapse)"); p.add_argument("--minRun", type=int, default=50000); p.add_argument("--liftAgp"); p.add_argument("--gfa"); p.add_argument("--minCore2x", type=float, default=0.75)
 p.add_argument("--minArm", type=int, help="shortest arm worth a cut, bp (default 3 windows)")
 p.add_argument("--noInside", action="store_true", help="propose no cut inside a unitig (ploidy other than 2): such an edge is unclear"); a = p.parse_args()
 W = read_windows(a.win)
@@ -81,7 +82,7 @@ def to2(c, x):
     return None, None
 def frac2x(ws, f0, f1):
     fw = [w for w in ws if w[0] >= f0 and w[1] <= f1]
-    return sum(w[3] >= a.sharedLo for w in fw) / len(fw) if fw else 0.0
+    return sum(a.sharedLo <= w[3] <= (a.sharedHi or w[3]) for w in fw) / len(fw) if fw else 0.0
 def med(v):
     v = sorted(v); n = len(v)
     return (v[(n - 1) // 2] + v[n // 2]) / 2
@@ -136,7 +137,7 @@ for c, ws in W.items():
             if kl == "inside": bl, kl = None, "unclear"
             if kr == "inside": br, kr = None, "unclear"
         held = min(br or L, e0) - max(bl or 0, s0) >= 0.5 * (e0 - s0)            # the freed piece holds at least half the run
-        out.append((c, L, cls[c][6], cls[c][2], s0, e0, (e0 - s0) // 1000, u, t, tu, bl if bl else ".", br if br else ".", f"{kl}/{kr}", round(f2, 2), "check" if "unclear" in (kl, kr) or not held else "no" if f2 < a.minCore2x else "share" if bl is None and br is None else "yes"))
+        out.append((c, L, cls[c][6], cls[c][2], s0, e0, (e0 - s0) // 1000, u, t, tu, bl if bl else ".", br if br else ".", f"{kl}/{kr}", round(f2, 2), "no" if a.sharedHi and u > a.sharedHi else "check" if "unclear" in (kl, kr) or not held else "no" if f2 < a.minCore2x else "share" if bl is None and br is None else "yes"))
 if a.liftAgp:
     lifted = []
     for r in out:
