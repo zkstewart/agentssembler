@@ -62,6 +62,34 @@ def is_cut(x, y, cut):
     '''ends x, y (chain or shared copy chain.gNN, with orientation) meet at a unitig cut'''
     b = lambda e: e[:-1].split(".g")[0] + e[-1]
     return bool(cut) and frozenset((b(x), b(y))) in cut
+def core_units(names, broken, cores, cut=()):
+    '''Units of pieces of chains broken around collapsed cores: each core piece with the pieces next to it, by piece order (break_chain.py
+    names the pieces of chainNNNN chainNNNN, chainNNNNb, chainNNNNc, ... along the chain) or across a unitig cut (cut: read_cut_links).
+    A piece reaches a unit only through a core's edge: in x1 | x1b (core) | x1c | misjoin | x1d, x1d is in no unit, since the break
+    before it undid a misjoin and x1d may be another chromosome. Two cores share a unit when one piece lies between them.
+    names: piece names (the chain lengths' keys); broken: chains named in breaks.txt; cores: the core pieces.
+    -> {piece: unit}, a unit named by one of its pieces; pieces in no unit are left out.'''
+    SUF = "bcdefghijklmnopqrstuvwxyz"
+    names = set(names); edges = []
+    by = collections.defaultdict(list)
+    for x in names:
+        b = x.rstrip(SUF)
+        if b in broken and len(x) - len(b) <= 1: by[b].append((SUF.index(x[-1]) + 1 if x != b else 0, x))
+    for ps in by.values():
+        ps.sort(); edges += [(x, y) for (i, x), (j, y) in zip(ps, ps[1:]) if j == i + 1]
+    for e in cut:
+        x, y = [z[:-1] for z in e]
+        if x in names and y in names: edges.append((x, y))
+    par = {}
+    def root(x):
+        while par.get(x, x) != x: x = par[x]
+        return x
+    for x in cores:
+        if x in names: par.setdefault(x, x)
+    for x, y in edges:
+        if x in cores or y in cores:
+            par.setdefault(x, x); par.setdefault(y, y); par[root(x)] = root(y)
+    return {x: root(x) for x in par}
 def core_runs(wins, lo, minRun, gap=2, dip=0.85):
     '''Runs of adjacent windows whose unique-read depth (MAPQ >= 20 reads) is >= lo, at least minRun bp long:
     the core of a collapsed hub, where both haplotypes' reads land and all of them are unique. -> [(start, end, median unique, median total)].

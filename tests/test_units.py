@@ -1317,26 +1317,36 @@ class T(unittest.TestCase):
             self.assertEqual(call("x+\ta2-\t1\tNA\t900\n")[1], "arbitrary")                     # too weak a link
     def test_rescue_cut_units(self):
         # x1 | x1b (shared core, no chromosome) | x1c (satellite arm, no Hi-C): the core takes x1's chromosome and x1c follows x1 into g2
-        # (cut_arm_arbitrary). y1 | y1b was broken with no core (a misjoin): y1b stays out. z1 (satellite) | z1b (shared core) touch no
+        # (cut_arm_arbitrary); x1d, past a misjoin break after x1c, is no part of the unit and stays out. y1 | y1b was broken with no core (a misjoin): y1b stays out. z1 (satellite) | z1b (shared core) touch no
         # placed chain, but z1's unplaced neighbour w links to a2: the unit takes c1 through its graph component
         with tempfile.TemporaryDirectory() as d:
             open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n"); open(f"{d}/al.tsv", "w").write("#h\n")
-            L = dict(a1=3000000, a2=2000000, x1=1000000, x1b=200000, x1c=900000, y1=800000, y1b=700000, z1=600000, z1b=100000, w=150000)
+            L = dict(a1=3000000, a2=2000000, x1=1000000, x1b=200000, x1c=900000, x1d=500000, y1=800000, y1b=700000, z1=600000, z1b=100000, w=150000)
             G = dict(a1="g1", a2="g2", x1="g2", x1b="shared", z1b="shared")
-            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t{0.9 if c in ('x1c', 'y1b', 'z1') else 0.0}\n" for c, n in L.items()))
+            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t{0.9 if c in ('x1c', 'x1d', 'y1b', 'z1') else 0.0}\n" for c, n in L.items()))
             with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("")
             with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
             open(f"{d}/el.tsv", "w").write("#end_a\tend_b\treads\tq_gap_median\tgraph_overlap\nz1+\tw-\t0\tNA\t20000\nw+\ta2-\t0\tNA\t20000\n")
-            open(f"{d}/brk", "w").write("# D04\nx1\t1\th\nx1\t2\th\ny1\t1\tmisjoin\nz1\t1\th\n")
+            open(f"{d}/brk", "w").write("# D04\nx1\t1\th\nx1\t2\th\nx1\t3\tmisjoin\ny1\t1\tmisjoin\nz1\t1\th\n")
             open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{n}\t{G.get(c, 'unassigned')}\n" for c, n in L.items()))
             open(f"{d}/g.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\nx1b\t200000\tunassigned\t5\t.\t1.1\nz1b\t100000\tunassigned\t3\t.\t1.0\n")
             r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--endLinks", f"{d}/el.tsv", "--breaks", f"{d}/brk")
             self.assertEqual(r.returncode, 0, r.stderr)
             C = {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
-            self.assertEqual(C["x1c"], ("g2", "cut_arm_arbitrary")); self.assertNotIn("y1b", C); self.assertEqual(C["z1"][1], "cut_arm_arbitrary")
+            self.assertEqual(C["x1c"], ("g2", "cut_arm_arbitrary")); self.assertNotIn("y1b", C); self.assertNotIn("x1d", C); self.assertEqual(C["z1"][1], "cut_arm_arbitrary")
             S = {l.split("\t")[0]: l.split("\t")[2:5] for l in open(f"{d}/g.shared.tsv") if l[0] != "#"}
             self.assertEqual(S["x1b"], ["c1", "5", "g1,g2"]); self.assertEqual(S["z1b"][0], "c1")
             self.assertTrue(os.path.exists(f"{d}/g.shared.hic.tsv"))
+    def test_core_units(self):
+        # a core with the pieces next to it, in piece order or across a unitig cut; a piece past a misjoin break is in no unit; two cores
+        # with one piece between share a unit; a chain broken with no core has none
+        sys.path.insert(0, f"{R}/scripts"); from chainlib import core_units
+        N = ["x1", "x1b", "x1c", "x1d", "y1", "y1b", "q2", "q2b", "q2c", "q2d", "p3", "u4", "u4b"]
+        U = core_units(N, {"x1", "y1", "q2", "u4"}, {"x1b", "q2b", "q2d", "p3"}, {frozenset(("u4b+", "p3-"))})
+        self.assertEqual({x for x in U if U[x] == U["x1b"]}, {"x1", "x1b", "x1c"})
+        self.assertEqual({x for x in U if U[x] == U["q2b"]}, {"q2", "q2b", "q2c", "q2d"})
+        self.assertEqual({x for x in U if U[x] == U["p3"]}, {"p3", "u4b"})
+        self.assertNotIn("x1d", U); self.assertNotIn("y1b", U); self.assertNotIn("u4", U)
     def test_rescue_rounds_after_unit_pass(self):
         # v's rescued Hi-C goes only to x1c, an arm of a chain broken around a shared core: no round can place v until the unit pass has
         # placed x1c, so the rounds run again after it and v takes x1c's chromosome

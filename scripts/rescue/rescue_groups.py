@@ -64,8 +64,9 @@ Two more, with --dovetails:
               two read under --copyDepth x hap together over the shared stretch (median 10 kb window depth): one haplotype's sequence
               twice, not an allele. Left unassigned. Summed near 2x it is a homozygous stretch, and the allele call stands (in a trial,
               three such pairs summed 1.55-1.85x and one duplicate 0.79x).
-Pieces of a chain broken around a collapsed core (--breaks, stage 06's breaks.txt; pieces chainNNNN, chainNNNNb, ... and the two sides of
-a unitig cut), when one piece is shared or a hub_cores.py core: hifiasm walked them as one chain, so they share a chromosome, which a
+Pieces of a chain broken around a collapsed core (--breaks, stage 06's breaks.txt; pieces chainNNNN, chainNNNNb, ... in chain order, and the
+two sides of a unitig cut): a unit is a core (a shared piece or a hub_cores.py core) with the pieces next to it (chainlib.core_units), never
+a piece beyond a break that undid a misjoin. hifiasm walked them as one chain, so they share a chromosome, which a
 cut link says more firmly than any Hi-C here. After the rounds, a unit whose pieces have one chromosome between them (a placed piece, a
 chromosome-only call, or the shared core's call) passes it on: a shared core with none takes it (written to prefix.shared.tsv, the
 original kept as prefix.shared.hic.tsv; stage 08 copies it into each haplotype), and each unassigned 1x piece takes it and a haplotype
@@ -84,7 +85,7 @@ Usage: rescue_groups.py groups_prefix rescued_pairs.tsv.gz unique_pairs.tsv.gz a
        [--breaks breaks.txt] [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
 import argparse, collections, gzip, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from chainlib import read_cut_links, is_cut
+from chainlib import read_cut_links, is_cut, core_units
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
@@ -117,25 +118,13 @@ for l in open(a.alleles):
         allele[x].add(y); allele[y].add(x)
 cand = {c for c, g in grp.items() if g == "unassigned" and rep.get(c, 0) <= a.maxRepeat}
 CUT = read_cut_links(a.cutLinks)
-UNIT = {}                                                     # piece of a broken chain -> its unit (the chain before stage 06's breaks)
+UNIT = {}                                                     # piece of a broken chain -> its unit (a core and the pieces next to it)
 if a.breaks and os.path.exists(a.breaks):
     broken = {l.split()[0] for l in open(a.breaks) if l.strip() and l[0] != "#"}
-    par = {}
-    def root(x):
-        while par.get(x, x) != x: x = par[x]
-        return x
-    def join(u, v):
-        if u in L and v in L: par.setdefault(u, u); par.setdefault(v, v); par[root(u)] = root(v)
-    for x in L:   # break_chain.py names the pieces of chainNNNN chainNNNN, chainNNNNb, chainNNNNc, ...
-        b = x.rstrip("bcdefghijklmnopqrstuvwxyz")
-        if b != x and b in broken: join(x, b)
-    for e in CUT: join(*[x[:-1] for x in e])
-    UNIT = {x: root(x) for x in par}
-    # only chains broken around a collapsed core: a shared piece, or one review/hub_cores.py calls breakable or share. A break that undid a
-    # misjoin leaves pieces of two chromosomes, and the unit would carry one's chromosome to the other
+    # cores: a shared piece, or one review/hub_cores.py calls breakable or share. Only the pieces next to a core join its unit (chainlib.core_units):
+    # a break that undid a misjoin leaves pieces of two chromosomes, and the unit would carry one's chromosome to the other
     hubs = {l.split("\t")[0] for l in open(a.hubCores) if l[0] != "#" and l.rstrip("\n").split("\t")[-1] in ("yes", "share")} if a.hubCores else set()
-    keep = {UNIT[x] for x in UNIT if grp.get(x) == "shared" or x in hubs}
-    UNIT = {x: u for x, u in UNIT.items() if u in keep}
+    UNIT = core_units(L, broken, {x for x in L if grp.get(x) == "shared" or x in hubs}, CUT)
 REPCUT = {c for c in UNIT if grp[c] == "unassigned" and rep.get(c, 0) > a.maxRepeat}   # placed only by the unit pass below
 cand |= REPCUT
 if a.groupEdits and os.path.exists(a.groupEdits):   # chains the D14 edits make shared: placed by those edits, not here

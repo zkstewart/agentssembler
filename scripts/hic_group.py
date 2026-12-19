@@ -96,7 +96,7 @@ p.add_argument("--foundMin",type=float,default=0.25,help="unseeded component: at
 p.add_argument("--attachOE",type=float,default=1.15,help="a component attaches to a set when its balanced O/E lower bound is at least this ..."); p.add_argument("--attachRatio",type=float,default=1.1,help="... and this many times the next set's")
 p.add_argument("--noAlleleRepair",action="store_true",help="--hapFirst, ploidy 2: skip the allele repair after clustering (relocation of allele-discordant parts, attaching unpaired groups, splitting a set that holds two chromosomes) and its final warnings")
 p.add_argument("--refineChroms",action="store_true",help="--hapFirst: re-score the chains of suspect groups (oversized or unpaired) against each chromosome's other chains, shared ones included, by observed/expected Hi-C (see above)")
-p.add_argument("--breaks",help="breaks.txt (stage 06): a shared core broken out of a chain lends its Hi-C to the longest non-shared piece of that chain for clustering (see below)")
+p.add_argument("--breaks",help="breaks.txt (stage 06): a shared core broken out of a chain lends its Hi-C to the longest non-shared piece next to it for clustering (see below)")
 p.add_argument("--cutLinks",help="cut_links.tsv: pieces joined across a unitig cut are one chain for --breaks")
 p.add_argument("--coreFrac",type=float,default=0.25,help="--breaks: lend only when the unit's shared cores are at most this fraction of that piece's length")
 p.add_argument("--suspectSize",type=float,default=1.6,help="a group over this many times the median group bp is suspect"); p.add_argument("--refineRatio",type=float,default=1.3,help="--refineChroms: a chain moves when another chromosome scores this many times its own"); p.add_argument("--refineRounds",type=int,default=10)
@@ -132,25 +132,15 @@ shared=set(l.split()[0] for l in open(a.shared) if l.strip() and l[0]!="#") if a
 # Cut cores (--breaks). A 2x core broken out of a chain is shared, and shared chains are left out of clustering; the core then no longer
 # carries the Hi-C that tied its chain to the chain's neighbours (IrPhSD_3252: chain0003's 1.1 Mb end core was the bridge to two chr06
 # chains, which went to another chromosome without it). For clustering only, each such core's rows count for the longest non-shared
-# piece of its cut unit, as before the cut. Its contacts come from both haplotypes, so it is lent only when small beside that piece
+# piece next to it (its cut unit: chainlib.core_units), as before the cut. Its contacts come from both haplotypes, so it is lent only when small beside that piece
 # (--coreFrac): a 0.9 Mb core beside a 1.0 Mb arm moved the arm to the other haplotype. The shared assignment uses the core's own rows.
 lk_own=None
 if a.breaks and os.path.exists(a.breaks) and shared:
-    par={}
-    def root(x):
-        while par.get(x,x)!=x: x=par[x]
-        return x
-    def join(u,v):
-        if u in L and v in L: par.setdefault(u,u); par.setdefault(v,v); par[root(u)]=root(v)
+    import sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from chainlib import core_units, read_cut_links
     broken={l.split()[0] for l in open(a.breaks) if l.strip() and l[0]!="#"}
-    for x in L:   # break_chain.py names the pieces of chainNNNN chainNNNN, chainNNNNb, chainNNNNc, ...
-        b=x.rstrip("bcdefghijklmnopqrstuvwxyz")
-        if b in broken: join(x,b)
-    if a.cutLinks and os.path.exists(a.cutLinks):
-        for l in open(a.cutLinks):
-            if l[0]!="#" and l.strip(): join(*[x.rstrip("+-") for x in l.split("\t")[:2]])
+    U=core_units(L,broken,shared,read_cut_links(a.cutLinks) if a.cutLinks and os.path.exists(a.cutLinks) else set())   # a core and the pieces next to it
     units=collections.defaultdict(list)
-    for x in par: units[root(x)].append(x)
+    for x,u in U.items(): units[u].append(x)
     lend={}
     for m in units.values():
         cores=[x for x in m if x in shared]; rest=[x for x in m if x not in shared]
