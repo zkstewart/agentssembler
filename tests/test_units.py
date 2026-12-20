@@ -2224,6 +2224,7 @@ class CountModel(unittest.TestCase):
                 for c, v in zip(C, spans): out.setdefault(ch.get(G[c]), set()).add(v[0])
                 return sorted(map(sorted, out.values())), log
         got, log = sets(2, 0.5, (40.0, 1.7, 1.4), 7); self.assertEqual(got, [[k] for k in range(7)], log)
+        self.assertNotIn("# displaced:", log); self.assertIn("# not displaced:", log)   # whole haplotypes with a few stray pairs to another chromosome's: once named, by Hi-C pairs counted over all pairs of chains
         got, log = sets(1, 0.2, (40.0, 2.2, 1.0), 8); self.assertEqual(got, [[0], [0]] + [[k] for k in range(1, 7)], log); self.assertIn("look like one chromosome in two sets", log)
         got, log = sets(1, 0.2, (40.0, 2.2, 1.0), 7); self.assertEqual(got, [[k] for k in range(7)], log); self.assertNotIn("look like one chromosome", log)
 
@@ -2483,7 +2484,7 @@ class CountModel(unittest.TestCase):
         for ploidy, kw in ((3, {}), (4, {}), (3, dict(seed=7, mismap=0.15, cmin=1e6, cmax=3e6)), (4, dict(seed=9, mismap=0.2, cmin=1e6, cmax=3e6))):
             with tempfile.TemporaryDirectory() as d:
                 C = self.polygenome(d, ploidy, **kw); G, M, S, D, log = self.polygroups(d, C, ploidy)
-                self.assertEqual(len(set(G.values())), 3 * ploidy, (ploidy, kw)); self.assertNotIn("unassigned", G.values()); self.assertIn(f"# WARNING (D05): group_method joint at ploidy {ploidy} has been run on made-up genomes only", log); self.assertFalse(D)
+                self.assertEqual(len(set(G.values())), 3 * ploidy, (ploidy, kw)); self.assertNotIn("unassigned", G.values()); self.assertIn(f"# WARNING (D05): group_method joint at ploidy {ploidy} has been run on made-up genomes and one real build only", log); self.assertFalse(D)
     def test_joint_dosage(self):
         """above ploidy 2 a shared chain is in as many haplotypes as its depth says, the ones its alleles and Hi-C leave: two of three
         collapsed along a whole chromosome go to two groups that hold nothing else, and the third haplotype's chains, which have no allele
@@ -2502,18 +2503,40 @@ class CountModel(unittest.TestCase):
             self.assertIn("by_shared", {r[6] for r in M.values()}); self.assertTrue(all(float(r[5]) >= 3 for r in M.values() if r[6] == "by_shared"))
             for c, r in D.items(): self.assertEqual(int(r[4]), len(C[c][1]))
     def test_joint_translocation(self):
-        """A stretch that lies on one chromosome and has its alleles on another is grouped by its Hi-C, and named. The alleles are worth
-        several times what the few pairs of long chains are, and used to take it back to the chromosome it came from; with reads on the
-        wrong copy the two chromosomes became one set. Without an exchange nothing is named"""
-        sys.path.insert(0, f"{R}/review/count_model/results/round19"); import translocation_cases as tc, importlib.util, numpy as np
+        """A block that lies on one chromosome and has its alleles on another is grouped by its Hi-C, and named. The alleles are worth
+        several times what the few pairs of long chains are, and used to take it back to the chromosome it came from. In a diploid all
+        four ends of the exchange are named: neither arrangement is the first. Without an exchange nothing is named. The last two
+        genomes have what real builds showed and round 19's lacked: stray pairs and graph links between chromosomes, short stray
+        alignments, chains of 0.2-0.8 Mb, and a chain that runs 3 Mb past the breakpoint"""
+        sys.path.insert(0, f"{R}/review/count_model/results/round20"); import real_like_cases as rl, importlib.util, numpy as np
         spec = importlib.util.spec_from_file_location("gj", f"{R}/scripts/group_joint.py"); gj = importlib.util.module_from_spec(spec); spec.loader.exec_module(gj)
         E = np.zeros((6, 6), bool); E[0, 1] = E[1, 0] = E[1, 2] = E[2, 1] = E[4, 5] = E[5, 4] = True; self.assertEqual(gj.components(E)[0].tolist(), [0, 0, 0, 1, 2, 2])
-        for ploidy, trans in ((3, ((0, 0, 1, 0, 20_000_000),)), (2, ((0, 0, 1, 0, 20_000_000),)), (3, ())):
+        # touching(): a pair needs its score and 20 Hi-C pairs, and is not one where an allele of either shows the other as much
+        H = np.full((4, 4), 6.9); n = np.full((4, 4), 100); n[0, 2] = n[2, 0] = 8; H[0, 3] = H[3, 0] = 2.0; P = np.zeros((4, 4), bool); own = np.ones(4, bool); Rr = np.full((4, 4), 20.0)
+        t = gj.touching(H, P, Rr, n, own, 3.0); self.assertTrue(t[0, 1] and t[1, 2] and not t[0, 2] and not t[0, 3] and not t[1, 1])
+        P[2, 3] = P[3, 2] = True; t = gj.touching(H, P, Rr, n, own, 3.0); self.assertFalse(t[2, 3] or t[1, 2] or t[1, 3]); self.assertTrue(t[0, 1])   # 1 shows 3, the allele of 2, as much as it shows 2
+        # displaced(): chains 0-2 have their alleles (7, 8) in set 1 and touch the larger block 3-6, whose alleles (9, 10) are in set 0, in
+        # two pairs that agree (1-3, 2-3). Every pair of chains across the two blocks has 500 Hi-C pairs, as two large blocks do by their
+        # size. What counts is what the pairs that touch hold, against the pairs of its own chains that touch: 600 against 10,000 is a
+        # stray pair or two, 3,000 is a junction
+        ln = np.array([5e6] * 3 + [10e6] * 4 + [8e6] * 2 + [20e6] * 2); sets = np.array([0] * 7 + [1, 1, 0, 0]); P = np.zeros((11, 11), bool); AB = np.zeros((11, 11)); t = np.zeros((11, 11), bool); n = np.zeros((11, 11))
+        for i, j, bp in ((0, 7, 5e6), (1, 7, 5e6), (2, 8, 5e6), (0, 9, 1e6), (3, 9, 5e6), (4, 9, 5e6), (5, 10, 5e6), (6, 10, 5e6)): P[i, j] = P[j, i] = True; AB[i, j] = AB[j, i] = bp
+        n[np.ix_([0, 1, 2], [3, 4, 5, 6])] = 500; n = np.maximum(n, n.T); own = np.ones(11, bool); none = np.zeros(11, bool)
+        for i, j, k in ((0, 1, 5000), (1, 2, 5000), (3, 4, 9000), (4, 5, 9000), (5, 6, 9000), (1, 3, 300), (2, 3, 300)): t[i, j] = t[j, i] = True; n[i, j] = n[j, i] = k
+        mark, out, no = gj.displaced(t, P, AB, n, own, ln, sets, none, none); self.assertFalse(mark.any()); self.assertEqual([(m.tolist(), K.tolist()) for m, K, _ in no], [([0, 1, 2], [3, 4, 5, 6])]); self.assertIn("600 Hi-C pairs, and those between its own chains 10000", no[0][2])
+        n[1, 3] = n[3, 1] = n[2, 3] = n[3, 2] = 1500; mark, out, no = gj.displaced(t, P, AB, n, own, ln, sets, none, none); self.assertEqual(np.flatnonzero(mark).tolist(), [0, 1, 2]); self.assertEqual(no, [])
+        self.assertEqual((out[0][0].tolist(), out[0][1].tolist(), out[0][2], out[0][3]), ([0, 1, 2], [3, 4, 5, 6], 3000, 2)); self.assertEqual((out[0][4].tolist(), out[0][8].tolist()), ([7, 8, 9], [7, 8]))   # every chain its alleles are in; and those in its home, for the log: not chain 9, which is in the set it lies in
+        never = none.copy(); never[1] = True; self.assertEqual(gj.displaced(t, P, AB, n, own, ln, sets, none, never)[1:], ([], []))                    # a naming that was withdrawn is not made again
+        t[1, 3] = t[3, 1] = False; self.assertIn("1 pair", gj.displaced(t, P, AB, n, own, ln, sets, none, none)[2][0][2]); t[1, 3] = t[3, 1] = True     # no pair of chains decides alone
+        # with_alleles(): grouped by their Hi-C the chains are in set 0 and 15 of their 16 Mb of alleles in set 1, so the naming holds; were they in set 1 it would not
+        PA = np.where(P, AB, 0); self.assertFalse(gj.with_alleles(np.array([0, 1, 2]), sets, PA, ln)); c = sets.copy(); c[:3] = 1; self.assertTrue(gj.with_alleles(np.array([0, 1, 2]), c, PA, ln)); self.assertFalse(gj.with_alleles(np.array([7]), sets, np.zeros((11, 11)), ln))
+        T = ((0, 0, 1, 0, 20_000_000),)
+        for ploidy, trans, kw, lines in ((3, T, {}, 2), (2, T, {}, 4), (3, (), dict(mismap=0.1), 0), (3, T, dict(over=3e6, tmin=3e5, tmax=4e6, **rl.REAL), 2), (2, (), rl.REAL, 0)):
             with tempfile.TemporaryDirectory() as d:
-                C = tc.gen(d, ploidy=ploidy, chroms=4, seed=1, mismap=0.1, trans=trans); r = tc.score(d, C, f"{R}/scripts/group_joint.py", ploidy, 4, trans); self.assertIsNotNone(r); sets, moved, others, said = r
-                self.assertEqual(sets, 4); self.assertEqual(set(others), {"right"}, (ploidy, others))
-                if trans: self.assertEqual(set(moved), {"right"}, (ploidy, moved)); self.assertAlmostEqual(moved["right"], 20.0); self.assertEqual(sum(l.startswith("# displaced") for l in said), 2, said)
-                else: self.assertEqual(said, [])
+                C = rl.gen(d, ploidy=ploidy, chroms=4, seed=1, trans=trans, **kw); r = rl.tc.score(d, C, f"{R}/scripts/group_joint.py", ploidy, 4, trans, extra=("--endLinks", f"{d}/end_links"))
+                self.assertIsNotNone(r); sets, moved, others, said = r; self.assertEqual(sets, 4); self.assertEqual(set(others), {"right"}, (ploidy, kw, others))
+                self.assertEqual(sum(l.startswith("# displaced") for l in said), lines, said)
+                if trans: self.assertEqual(set(moved), {"right"}, (ploidy, kw, moved))
     def test_joint_whole_chromosome_chain(self):
         """a chain that is a whole chromosome is a set of its own: with both haplotypes in it (all its Hi-C to other chains is background, and
         against a balance of totals it stood several times over every chain and joined the largest set), and at ploidy 1 with every

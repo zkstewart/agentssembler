@@ -3,7 +3,8 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''
 Group chains into chromosome sets and haplotypes with one score: the replacement for hic_group.py (settings.group_method: joint). Any ploidy;
-above 2 it has been run on made-up genomes only (see "More than two haplotypes" below), and says so in a D05 warning.
+above 2 it has been run on made-up genomes and one real build, a triploid without shared chains (see "More than two haplotypes" below);
+it says so in a D05 warning.
 
 Every chain has a state: a set, and within it haplotype 0, haplotype 1, or both (a shared, collapsed chain: --shared). The score of a
 grouping is the sum over all pairs of chains in one set of the log-odds of what is seen between them against their being on different
@@ -38,13 +39,17 @@ shows the chains it shows least, leaving out as many of the others as one chromo
 more than --chroms, and sets no more alleles apart. It is not tried on sparse Hi-C, or where those levels are the first guess for most chains.
 
 A translocated segment lies on one chromosome and has its alleles on another. Its alleles are worth several times what the few pairs of
-long chains it touches are, so they would take it back to the chromosome it came from; and with reads placed on the wrong copy, they hold
-the two chromosomes together as one set. Hi-C comes before alignment to homologs. So before each grouping, chains that touch beyond doubt
-are joined into stretches of one haplotype, and where a stretch falls into two parts whose alleles lie in stretches of different
-chromosomes, the smaller part is displaced (displaced(), which lists the tests): its alleles then count for no set, though they still keep
-it off their own haplotype, and Hi-C between it and its alleles' chromosome is ignored as Hi-C between alleles is. Each is a "# displaced"
-line and a D05 warning, and a part that failed one test is a "# not displaced" line. Not found: a chain that runs across the breakpoint,
-which has alleles on both chromosomes itself. Shown on made-up genomes only.
+long chains it touches are, so they would take it back to the chromosome it came from. Hi-C comes before alignment to homologs. So after
+each grouping but the first, chains whose alleles are in one set and that touch beyond doubt are taken as blocks, and a block that touches
+a larger block of another set at one place is displaced (displaced(), which lists the tests): in the groupings after, its alleles count
+for no set, though they still keep it off their own haplotype, and Hi-C between it and its alleles' chromosome is ignored as Hi-C between
+alleles is. Each is a "# displaced" line and a D05 warning, and a block that failed one test is a "# not displaced" line.
+A block is named only so long as that holds in the grouping it led to: where its Hi-C alone puts it in the set its alleles are in, there
+was nothing to name and it is let go; and a fit that ends with none named, having named some, is made again without looking for any.
+Which of two copies moved is not known: the block named may be the one in place, with its allele inside a longer chain of the other
+chromosome, and in a diploid with one exchange all four ends are named. Not solved: with many reads placed on the wrong copy the two
+chromosomes are one set, and nothing is found; and a block that touches one long chain, in one pair of chains, is not named (two pairs
+are asked for: no pair of chains decides alone).
 
 A set with almost no alleles (under --hemiAllelic of its bp) is given one haplotype if Hi-C holds its halves together: without alleles nothing
 contrasts the two, and Hi-C would split it by distance. That is X or Z in a heterogametic sample, a chromosome with no homolog, or a wrong set.
@@ -181,48 +186,77 @@ def components(E):
     return lab, n
 
 
-def displaced(H, P, AB, R, link, own, ln, tau):
+def touching(H, P, R, n, own, tau, least=20):
+    """Which pairs of chains lie on one haplotype beyond doubt: a pair worth tau on 20 Hi-C pairs or more, with half as much Hi-C
+    again as either has with an allele of the other (reads placed on the wrong copy give the alleles of a chain's neighbours a shadow
+    of its contact). A graph link is part of the score and decides nothing alone: on a real build one short chain had links to chains
+    of two other chromosomes. H: the score of a pair on one haplotype by Hi-C and links; P: which pairs are alleles; R: Hi-C over
+    background; n: Hi-C pairs; own: chains that are not shared"""
+    C = len(H); P = P & own[:, None] & own[None]; Rm = np.where(P, 0, R).astype(np.float32); Q = np.zeros((C, C), np.float32)
+    for i, j in zip(*(v.tolist() for v in np.nonzero(np.triu(P, 1)))): Q[i] = np.maximum(Q[i], Rm[j]); Q[j] = np.maximum(Q[j], Rm[i])
+    Q = np.maximum(Q, Q.T); Q *= 1.5; touch = (H >= tau) & (Rm >= Q) & (n >= least) & own[:, None] & own[None] & ~P; np.fill_diagonal(touch, False); return touch
+
+
+def displaced(touch, P, AB, n, own, ln, sets, was, never):
     """Chains that lie on one chromosome and have their alleles on another: a translocated segment. Alleles alone would put it with the
-    chromosome it came from, against its Hi-C, and Hi-C comes before alignment to homologs. So such chains are found here, from the
-    pairs alone and before any grouping, and their alleles then draw them to no set.
-    H: the score of a pair on one haplotype by Hi-C and links; P: which pairs are alleles, AB: over how many bp; R: Hi-C over
-    background; link: pairs with a graph link; own: chains that are not shared.
-    Two chains touch if they lie on one haplotype beyond doubt: a pair worth tau, with half as much Hi-C again as either has with an
-    allele of the other (reads placed on the wrong copy give the alleles of a chain's neighbours a shadow of its contact); or a
-    graph link. Chains that touch in turn are a stretch of one haplotype. Its chains have their alleles in other
-    stretches, and chains with alleles in the same stretch belong together. Where a stretch falls into two such parts, the smaller is
-    displaced if all of this holds: it touches the chains of the other parts themselves in two pairs or more and scores 2 tau with
-    them (no pair decides alone, and chains with no alleles to show do not stand in: one chance pair once joined a haplotype to
-    another chromosome's through them); half its allele bp are in stretches of 1 Mb or more, or as large as itself; those stretches
-    and the ones that hold the larger part's alleles have no alleles with each other, and score -2 tau or less as wholes, so they
-    are different chromosomes, not homologs or two pieces of one. Alleles of shared chains are left out throughout.
-    -> (which chains, [(the part, the rest of its stretch, score between them, pairs that touch, chains its alleles are in,
-    all chains of the stretches those are in)], [(a part of 1 Mb or more that was not taken, the rest, why not)])"""
-    C = len(ln); mark = np.zeros(C, bool); P = P & own[:, None] & own[None]; pi, pj = (v.tolist() for v in np.nonzero(np.triu(P, 1))); no = []   # an allele of a shared chain says nothing here: the shared chain is on its haplotype too
-    if not pi: return mark, [], no
-    Rm = np.where(P, 0, R).astype(np.float32); Q = np.zeros((C, C), np.float32)
-    for i, j in zip(pi, pj): Q[i] = np.maximum(Q[i], Rm[j]); Q[j] = np.maximum(Q[j], Rm[i])
-    Q = np.maximum(Q, Q.T); Q *= 1.5; touch = ((H >= tau) & (Rm >= Q) | link) & own[:, None] & own[None] & ~P; del Q, Rm; np.fill_diagonal(touch, False)
-    lab, nb = components(touch); size = np.bincount(lab, ln, nb); out = []; order = np.argsort(lab, kind="stable"); first = np.searchsorted(lab[order], np.arange(nb))
-    def PA(i, j=None): k = i if j is None else np.ix_(i, j); return np.where(P[k], AB[k], 0)   # bp of alleles
-    for b in np.flatnonzero(np.bincount(lab, minlength=nb) > 1).tolist():
-        B = np.flatnonzero(lab == b); d = np.add.reduceat(PA(B)[:, order], first, axis=1); d[:, b] = 0; has = d.any(1)   # d: bp of alleles of each chain in each stretch
-        if has.sum() < 2: continue
-        sub, n = components((d[has] > 0).astype(float) @ (d[has] > 0).T > 0)
-        if n < 2: continue
-        parts = sorted((B[has][sub == x] for x in range(n)), key=lambda m: (-ln[m].sum(), int(m[0]))); body = parts[0]; db = np.flatnonzero(PA(body).sum(0) > 0)
-        for m in parts[1:]:
-            bp = ln[m].sum(); rest = np.setdiff1d(B, m); oth = np.setdiff1d(B[has], m); t = int(touch[np.ix_(m, oth)].sum()); sc = float(H[np.ix_(m, oth)].sum())
-            w = PA(m).sum(0); w[lab == b] = 0; far = size[lab] >= min(bp, 1e6); dm = np.flatnonzero((w > 0) & far)
-            vm = np.flatnonzero(np.isin(lab, np.unique(lab[dm]))); vb = np.flatnonzero(np.isin(lab, np.unique(lab[db[(lab[db] != b) & far[db]]])))   # the stretches its alleles are in, and the larger part's
-            why = ("it is no smaller than the rest" if bp >= ln[body].sum() else f"it touches the chains whose alleles are elsewhere in {t} pair{'s' * (t != 1)}" if t < 2 else f"its score with the chains whose alleles are elsewhere is {sc:.1f}" if sc < 2 * tau else
-                   f"only {w[dm].sum() / 1e6:.2f} of its {w.sum() / 1e6:.2f} Mb of alleles are in stretches of 1 Mb or more" if w[dm].sum() < 0.5 * w.sum() or not len(dm) else
-                   "the rest has no alleles in stretches of 1 Mb or more" if not len(vb) else "its alleles and the rest's are in one stretch" if np.intersect1d(vm, vb).size else
-                   f"the stretches of its alleles and of the rest's have {PA(vm, vb).sum() / 1e6:.2f} Mb of alleles with each other" if PA(vm, vb).sum() > 0.02 * bp else
-                   f"the stretches of its alleles and of the rest's score {H[np.ix_(vm, vb)].sum():.1f} with each other, not clearly apart" if H[np.ix_(vm, vb)].sum() > -2 * tau else "")
-            if why: no += [(m, rest, why)] if bp >= 1e6 and bp < ln[body].sum() and t else []   # worth a line in the log only where Hi-C does hold it to them
-            else: mark[m] = True; out.append((m, rest, sc, t, dm, vm))
+    chromosome it came from, against its Hi-C, and Hi-C comes before alignment to homologs. So such chains are found here, from a
+    grouping, and in the next their alleles draw them to no set.
+    touch: touching(), on the first background; P: which pairs are alleles, AB: over how many bp; n: Hi-C pairs; own: chains that
+    are not shared; sets: the set of each chain in the grouping; was: chains found displaced before; never: chains not to be found.
+    A chain's home is the set that holds most of its alleles (over half their bp, and a fifth of its length): where its alleles are,
+    not where it is, so the same whether the chain was put with its alleles or with its neighbours. An allele that is itself
+    displaced is left out: it is not at home, and at ploidy 2 it would take its only allele's home with it. Chains of one home that touch in
+    turn are a block. A block is displaced where it touches a larger block of another home (the larger keeps its home: a haplotype
+    belongs to the chromosome most of it came from) and all of this holds:
+      two pairs of chains or more touch across the two blocks and agree: their chains are the same or touch, on both sides. A junction
+          is one place on each haplotype, and two stray pairs between two haplotypes are not. No pair of chains decides alone;
+      half its bp or more are in the chains of those pairs: one chain of a haplotype that touches another chromosome twice is a chain
+          to look at, not a haplotype in the wrong place;
+      those pairs hold a tenth as many Hi-C pairs as the pairs of its own chains that touch. Counted in the pairs that touch, on both
+          sides, and not over all pairs of chains: two large blocks have Hi-C pairs enough by their size alone. Counted over all
+          pairs, whole haplotypes of a made-up genome with a few stray pairs to another chromosome's stood at 0.11 to 0.35 and were
+          named; as counted here they stand at 0.01 to 0.04. On 13 real builds no block that passed the two tests above failed this
+          one: the blocks of several chains named there stood at 1.0 to 15. A block of one chain has none of its own: it passes.
+    The touches are those of the first background and not of the one fitted to the grouping: that one is fitted to pairs of chains in
+    different sets, a displaced chain put with its alleles is in another set than its neighbours, and its contact with them was then
+    fitted away as background (790 Hi-C pairs at 2.5 x background, on a made-up genome).
+    An earlier version joined chains that touch in turn whatever their alleles, and split the result by where the alleles were. On real
+    builds one graph link through a short chain, or one pair of small chains with 2 to 8 Hi-C pairs, joined haplotypes of 3 to 6
+    chromosomes into one, and no translocated chain came out as a part. Here a block never crosses homes, a chain that runs across the
+    breakpoint has the home of its larger side, and a stray pair joins nothing.
+    -> (which chains, [(the block, the block it touches, Hi-C pairs in the pairs of chains that agree, how many of those, chains
+    its alleles are in, all chains of the blocks of its home those are in, the pairs: its chains, the other's, its alleles' chains
+    that are in its home)], [(a block of 1 Mb or more that was not taken, what it touches, why not)])"""
+    C = len(ln); mark = np.zeros(C, bool); out = []; no = []; P = P & own[:, None] & own[None]                 # an allele of a shared chain says nothing here
+    if not P.any(): return mark, out, no
+    ns = int(sets.max()) + 1; by = np.zeros((C, ns)); PA = np.where(P, AB, 0).astype(np.float32)
+    for s in range(ns): by[:, s] = PA[:, (sets == s) & ~was].sum(1)
+    top = by.argmax(1); most = by[np.arange(C), top]; home = np.where((most > 0.5 * by.sum(1)) & (most >= 0.2 * ln) & own, top, -1); known = home >= 0
+    eq = (home[:, None] == home[None]) & known[:, None] & known[None]; lab, nb = components(touch & eq); cross = touch & ~eq & known[:, None] & known[None]; del eq
+    for b in np.unique(lab[cross.any(1)]).tolist():
+        m = np.flatnonzero(lab == b); bp = ln[m].sum(); best = None
+        if never[m].any(): continue
+        for k in np.unique(lab[cross[m].any(0)]).tolist():
+            K = np.flatnonzero(lab == k)
+            if bp >= ln[K].sum(): continue                                                    # the larger: it keeps its home
+            ai, bi = np.nonzero(cross[np.ix_(m, K)]); ai, bi = m[ai], K[bi]; one = np.ones(len(ai), bool)
+            if 1 < len(ai) <= 3000:                                                           # the pairs that agree: the largest lot that are neighbours of each other on both sides
+                cl, _ = components(((ai[:, None] == ai[None]) | touch[np.ix_(ai, ai)]) & ((bi[:, None] == bi[None]) | touch[np.ix_(bi, bi)])); one = cl == np.bincount(cl).argmax()
+            v = (int(one.sum()), float(ln[np.unique(ai[one])].sum()), -k, K, ai[one], bi[one], len(ai))
+            if best is None or v[:3] > best[:3]: best = v
+        if best is None: continue
+        t, on, _, K, ai, bi, all_ = best; nk = float(n[ai, bi].sum()); nx = float(n[np.ix_(m, m)][np.triu(touch[np.ix_(m, m)], 1)].sum())
+        why = f"it touches them in {t} pair{'s that agree' if all_ > 1 and t > 1 else ' that agrees with another' if all_ > 1 else ''}" if t < 2 else f"only {on / 1e6:.2f} Mb of it is in chains that touch them" if on < 0.5 * bp else f"the pairs of chains that touch them hold {nk:.0f} Hi-C pairs, and those between its own chains {nx:.0f}" if nk < 0.1 * nx else ""
+        if why: no += [(m, K, why)] if bp >= 1e6 else []
+        else: mark[m] = True; dm = np.flatnonzero(PA[m].sum(0) > 0); vm = np.flatnonzero(np.isin(lab, np.unique(lab[dm[home[dm] == home[m[0]]]])) & (home == home[m[0]])); out.append((m, K, int(n[ai, bi].sum()), t, dm, vm, ai, bi, dm[sets[dm] == home[m[0]]]))
     return mark, out, no
+
+
+def with_alleles(part, c, PA, ln):
+    """Are half or more of these chains' allele bp (PA: bp per pair of chains) in the set (c: the set of each chain) that most of them, by
+    length, are in? Chains found displaced are grouped by their Hi-C alone. Where that puts them with their alleles, the two agree, and
+    there was nothing to find"""
+    al = PA[part].sum(0); return bool(al.sum() > 0 and al[c == np.bincount(c[part], ln[part]).argmax()].sum() >= 0.5 * al.sum())
 
 
 def blocks(W, z):
@@ -536,7 +570,7 @@ def main():
     p.add_argument("--classDepth", help="chain_class.tsv: median depth per chain, for the dosage of shared chains above ploidy 2"); p.add_argument("--hap", type=float, help="haplotype depth, with --classDepth")
     a = p.parse_args(); t0 = time.time(); P = a.ploidy
     if P < 1: p.error("--ploidy must be 1 or more")
-    if P > 2: print(f"# WARNING (D05): group_method joint at ploidy {P} has been run on made-up genomes only, never on a real one: check these groups as a first trial (compare group_method cluster), and the dosage calls at D14")
+    if P > 2: print(f"# WARNING (D05): group_method joint at ploidy {P} has been run on made-up genomes and one real build only (a triploid without shared chains). Check these groups as a first trial (compare group_method cluster), and the dosage calls at D14, which no real build has tested")
     L = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai) if l.strip()}; names = sorted(L, key=lambda c: (-L[c], c)); ix = {c: i for i, c in enumerate(names)}; N = len(names); ln = np.array([L[c] for c in names], dtype=float)
     li, lj, lv = [], [], []
     for l in open(a.links):
@@ -602,6 +636,7 @@ def main():
     hide = A >= a.minMargin;                                                          # Hi-C between alleles is ignored, but a short shared stretch must not silence it
     np.fill_diagonal(E, 0); t98 = float(np.quantile(top, 0.98)); E0 = E.copy(); up = np.triu(~hide, 1); half = np.flatnonzero(up)
     def full(v): Q = np.zeros(C * C, np.float32); Q[half] = v; Q = Q.reshape(C, C); return Q + Q.T
+    PAo = np.where(hide & ~sh[:, None] & ~sh[None], AB, 0); at_home = lambda part, c: with_alleles(part, c, PAo, ln[core])   # allele bp between chains that are not shared, as displaced() counts them
     first = (E, nb, phi); wd = ln[core] * (np.where(sh, 2.0, 1.0) if P <= 2 else dosN[core]); whole_size = wd >= 0.2 * wd.sum() / a.chroms   # a chain of a fifth of a mean chromosome and over, all its haplotypes counted
     def substantial(g): z = np.bincount(g.c, ln[core]); return int((z >= 0.2 * np.median(np.sort(z)[::-1][:a.chroms])).sum())
     def without(g, E, rng, most=12):
@@ -614,26 +649,57 @@ def main():
         return E, sorted(out, reverse=True)
     def fit(low, start=None):
         """the grouping and its parameters, refitted in turn. low: contact within a chromosome is never taken to be under this, x background.
-        start: a level for each chain, x the first background, for the first grouping"""
+        start: a level for each chain, x the first background, for the first grouping.
+        Where chains were found displaced and none of it held to the end (fit1), the fit is made again without looking for any: the
+        groups are then those of a fit that never named one"""
+        r, withdrawn = fit1(low, start, True)
+        return fit1(low, start, False)[0] if withdrawn and not r[11] else r
+    def fit1(low, start, look):
+        """one fit, looking for displaced chains or not -> (the fit, whether a chain found displaced was let go again)"""
         E, nb, phi = first; fc = np.ones(C); spread = 0.0; rng = np.random.default_rng(1); fl = max(low, 1.0); lows = (fl, fl, (fl + 1) / 2); grid = lambda t, f: np.geomspace(max(1.05, f), max(t, 1.3 * f), 8); tt = t98
         if start is not None: fc = start.copy(); E = E0 * np.outer(fc, fc); k = E0[iu] >= least * th; tt = float(np.quantile(n[iu][k] / E[iu][k], 0.98)) if k.any() else t98
         rates = [grid(t, f) for t, f in zip((tt, max(1.1, tt ** 0.5), tt ** 0.8), lows)]
+        away = np.zeros(C, bool); never = np.zeros(C, bool); seams = []; unsure = []; touch = None
         for rnd in range(8):
             x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates)))
             if low: hh = np.logaddexp(hh, 0) - math.log(2)                                     # homologs may touch, but well phased ones hardly do: its absence counts for nothing
-            # a chain that lies on one chromosome and has its alleles on another (displaced) is not drawn to them: its alleles still keep it
-            # off their own haplotype, but being in their set counts for nothing, and neither does showing the other haplotypes of its set
-            # less than homologs show each other, since they are not its homologs
-            away, seams, unsure = displaced(np.where(mix, hs, hc) + G, hide, AB, n / np.maximum(E, 1e-9), G > 0, ~sh, ln[core], a.minMargin) if a.ploidy > 1 else (np.zeros(C, bool), [], [])
-            ap = away[:, None] | away[None]
+            # a chain that lies on one chromosome and has its alleles on another (displaced, found in the grouping before this one) is not
+            # drawn to them: its alleles still keep it off their own haplotype, but being in their set counts for nothing, and neither
+            # does showing the other haplotypes of its set less than homologs show each other, since they are not its homologs
+            ap = away[:, None] | away[None]; used = seams
+            if touch is None and a.ploidy > 1: Hf = np.where(mix, hs, hc) + G; touch = touching(Hf, hide, n / np.maximum(E, 1e-9), n, ~sh, a.minMargin); tk = np.flatnonzero(np.triu(touch)); tv = Hf.ravel()[tk].astype(np.float32); del Hf
             S = np.where(mix, hs + G - A, hc - A + G).astype(np.float32); D = np.where(mix, hs + G - A, np.where(ap, np.maximum(hh, 0), hh + A) - G).astype(np.float32)
-            # and what it shows the stretches its alleles are in, and what its alleles show the stretch it lies in, is ignored as Hi-C between
+            # and what it shows the haplotypes its alleles are on, and what its alleles show the chains it lies with, is ignored as Hi-C between
             # alleles is: reads placed on the wrong copy carry each one's contact over to the other, and would hold the two chromosomes together
-            for part_, rest_, _, _, dm_, vm_ in seams:
-                for u_, w_ in ((part_, vm_), (dm_, np.concatenate([part_, rest_]))): k_ = np.ix_(u_, w_); S[k_] = -A[k_]; D[k_] = 0; k_ = np.ix_(w_, u_); S[k_] = -A[k_]; D[k_] = 0
+            # Only the Hi-C is ignored between its alleles and the chains it lies with: where those are alleles of each other they stay so
+            # (a segment on two homologs and, moved, on a third chromosome: the copy in place is named where its allele is inside a longer
+            # chain of that chromosome, and its true homolog is an allele of its neighbours).
+            # And the pairs it was found by keep the score they had on the first background, where the one fitted since gives less: it is
+            # fitted to pairs of chains in different sets, which these were
+            Ak = np.where(ap, 0, A).astype(np.float32)                                         # not where either chain is itself displaced: its alleles count for no set
+            for part_, rest_, _, _, dm_, vm_, ai_, bi_, _ in seams:
+                for u_, w_, keep_ in ((part_, vm_, 0), (dm_, part_, 0), (dm_, rest_, 1)): k_ = np.ix_(u_, w_); S[k_] = -A[k_]; D[k_] = keep_ * Ak[k_]; k_ = np.ix_(w_, u_); S[k_] = -A[k_]; D[k_] = keep_ * Ak[k_]
+                S[ai_, bi_] = S[bi_, ai_] = np.maximum(S[ai_, bi_], tv[np.searchsorted(tk, np.minimum(ai_, bi_) * C + np.maximum(ai_, bi_))])
             if can.any(): S[can] = D[can] = (hs + G + A)[can]
             np.fill_diagonal(S, 0); np.fill_diagonal(D, 0)
             g = Many(S, D, sh, ln[core], P, rng, hide & ~mix, a.hemiAllelic) if P > 2 else Grouping(S, D, sh, ln[core], a.ploidy, rng); g.agglomerate(); g.settle(); pooled = g.join_pooled(np.where(hide, 0, n), np.where(hide, 0, without(g, E, rng)[0] if rnd and substantial(g) > a.chroms else E), phi, a.poolZ, a.chroms); g.rephase()
+            # displaced chains, for the next grouping. Not from the first, whose sets are the first guess. Once found a chain stays so:
+            # were it found in one grouping and not in the next, it would be grouped one way and the other in turn
+            # And a chain is found no longer where the grouping made without its alleles put it in the set half of them or more are in:
+            # its Hi-C and its alleles agree, and there is nothing to name. It was found in a grouping that did not last: on one real
+            # build, small chains that the first grouping had put in a wrong set together with their alleles; on made-up triploids, the
+            # two copies in place of a segment whose third copy had drawn them to its chromosome. It is let go and not found again in
+            # this fit (found, it is put where its alleles are; not found, it is there too), and the chains it was an allele of can then
+            # be found themselves
+            gone = [v for v in seams if at_home(v[0], g.c)]; found = (np.zeros(C, bool), [], [])
+            if gone:
+                seams = [v for v in seams if not at_home(v[0], g.c)]; away = np.zeros(C, bool)
+                for v in gone: never[v[0]] = True
+                for v in seams: away[v[0]] = True
+            if a.ploidy > 1 and rnd: found = displaced(touch, hide, AB, n, ~sh, ln[core], g.c, away, never)
+            if not look: found = (np.zeros(C, bool), [], found[2])                           # the blocks turned down are still said
+            new = found[0] & ~away; unsure = found[2] + [(v[0], v[1], "its Hi-C alone put it in the set most of its alleles are in") for v in gone if ln[core][v[0]].sum() >= 1e6]
+            if new.any(): seams = [v for v in seams if not found[0][v[0]].all()] + found[1]; away = away | found[0]
             one = np.triu(g.c[:, None] == g.c[None], 1) & (E >= min(10.0, least)) & ~hide; y = g.h[:, None] == g.h[None]; old = rates; rates = []
             for o, m in zip(old, (one & y & ~mix, one & ~y & ~mix, one & mix)): rates.append(np.maximum(np.quantile(n[m] / E[m], np.linspace(0.05, 0.95, 10)), 1.0) if m.sum() >= 20 else o)
             # the background again, level and spread, from chains now in different sets: the first guess took the lower half of all pairs, and what
@@ -665,8 +731,8 @@ def main():
                 # few of them have enough Hi-C, the first guess is kept, as it was
                 f = background(n, E0, apart, rng)[0]; moved = off(f)
                 if moved or 2 * far.sum() >= np.triu(apart, 1).sum(): E1 = E0 * np.outer(f, f); shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; rates = [np.maximum(q, f) for q, f in zip(relearn(E1), lows)] if moved or start is not None else [np.maximum(q / shift, f) for q, f in zip(rates, lows)]; E = E1; fc = f
-            if not moved and abs(shift - 1) < 0.005 and max(abs(np.log(x).mean() - np.log(z).mean()) for x, z in zip(old, rates)) < 0.01: break
-        return g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd, seams, unsure
+            if not new.any() and not gone and not moved and abs(shift - 1) < 0.005 and max(abs(np.log(x).mean() - np.log(z).mean()) for x, z in zip(old, rates)) < 0.01: break
+        return (g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd, [v for v in used if not at_home(v[0], g.c)], unsure), bool(never.any())
     # Where chains are whole chromosomes or arms, few pairs of them lie on one chromosome, and the first guess of contact within one is diluted by
     # the strongest pairs of different ones. Merging those then confirms it. So with too few sets the fit is repeated with a floor under that
     # contact, well clear of the spread between chromosomes, and taken where two floors in turn agree on more sets
@@ -693,9 +759,10 @@ def main():
             print(f"# {substantial(best[0])} sets for {a.chroms} chromosomes, so fitted again from each chain's own level ({int((f0 != 1).sum())} chains, {part:.0%} of the core, at {f0.min():.2f} to {f0.max():.2f} x the first background): {m} sets" + (", which is used" if use else ", not used"))
             if use: best = r
     g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd, seams, unsure = best
+    seams = [v for v in seams if not any(set(v[0].tolist()) < set(w[0].tolist()) for w in seams)]   # a block found again as part of what it was is named once, as the larger
     print(f"# {rnd + 1} rounds; contact over background, background spread {math.sqrt(phi):.3f}, pattern between chromosomes {spread:.3f}; median within a haplotype {np.median(rates[0]):.2f}, between homologs {np.median(rates[1]):.2f}, of shared chains {np.median(rates[2]):.2f}; score {g.total():.0f}")
     def say(v, k=4): return ", ".join(names[core[x]] for x in v[np.argsort(-ln[core][v], kind="stable")][:k])
-    for part_, rest_, sc_, t_, dm_, _ in seams: print(f"# displaced: {say(part_, 6)} ({len(part_)} chains, {ln[core][part_].sum() / 1e6:.2f} Mb) lies beside {say(rest_)} (score {sc_:.1f} by Hi-C and links, {t_} pairs that touch) and has its alleles with {say(dm_)}, which are another chromosome's: its alleles do not count for its set")
+    for part_, rest_, sc_, t_, *_, dm_ in seams: print(f"# displaced: {say(part_, 6)} ({len(part_)} chains, {ln[core][part_].sum() / 1e6:.2f} Mb) lies beside {say(rest_)} ({t_} pairs of chains that touch, with {sc_} Hi-C pairs) and has its alleles with {say(dm_)}, which are another chromosome's: its alleles do not count for its set")
     for part_, rest_, why_ in sorted(unsure, key=lambda v: -ln[core][v[0]].sum())[:12]: print(f"# not displaced: {say(part_, 3)} ({len(part_)} chains, {ln[core][part_].sum() / 1e6:.2f} Mb) lies beside {say(rest_, 3)} and has its alleles elsewhere than they do, but {why_}")
     forced = g.join_pooled(np.where(hide, 0, n), np.where(hide, 0, without(g, E, np.random.default_rng(1))[0] if substantial(g) > a.chroms else E), phi, 0.8 * a.poolZ, a.chroms)
     if forced: g.rephase()
@@ -707,7 +774,7 @@ def main():
     # ---- one haplotype where nothing contrasts two
     warn = lambda d, t: print(f"# WARNING ({d}): {t}"); lc = ln[core]; big = []; hemi = {}; pair = {}; K = int(g.c.max()) + 1; nm = lambda m, k=6: ", ".join(names[core[x]] for x in m[np.argsort(-lc[m], kind="stable")][:k])
     dose = np.where(sh, 2.0, 1.0) if P <= 2 else dosN[core]; size = np.bincount(g.c, lc * dose, K); ref = np.median(np.sort(size)[::-1][:a.chroms])
-    for part_, rest_, sc_, t_, dm_, _ in seams: warn("D05", f"{say(part_, 6)} ({len(part_)} chains, {ln[core][part_].sum() / 1e6:.1f} Mb) lies beside {say(rest_, 3)} by Hi-C and has its alleles with {say(dm_, 3)}, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12); or a chain that is two chains joined")
+    for part_, rest_, sc_, t_, *_, dm_ in seams: warn("D05", f"{say(part_, 6)} ({len(part_)} chains, {ln[core][part_].sum() / 1e6:.1f} Mb) lies beside {say(rest_, 3)} by Hi-C and has its alleles with {say(dm_, 3)}, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12), of this block or of its allele (which may lie inside a longer chain); or a chain that is two chains joined; or, for a short chain, an alignment to a repeat copy that is longer than its allele")
     for k in range(K):
         m = np.where(g.c == k)[0]
         if size[k] < 0.2 * ref: continue

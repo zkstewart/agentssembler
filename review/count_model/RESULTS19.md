@@ -2,6 +2,8 @@
 
 Written 2026-12-19 and 20 by Claude (Fable 5.2), the author of the scripts, after the implementor's second report on `joint-polyploid` (at 8ff4bfc). Their files are in the user's `diag/joint_polyploid/report/round2/`, not in this repository; I have read `REPORT.md` only. No version number is taken.
 
+**Run on real builds since, and it failed:** on 13Q010 this check named nothing and changed nothing. [Round 20](RESULTS20.md) has what the implementor found, the check that replaces it, and that check's run on the 13 saved builds. The cost estimate below was also wrong: none was measurable.
+
 **In short.**
 - **The narrowed rule of round 18 holds on real builds.** At 8ff4bfc all 12 diploid builds give `main`'s groups byte for byte, in the same number of rounds, and the rule fires on none of 13 builds (implementor's run).
 - **On 13Q010 (ploidy 3) the grouping undid the build's translocations.** 8 chains, 31.9 Mb, went to another set than the adopted one. All 8 have their alleles only in the new set, and all 8 have more Hi-C pairs with the adopted one. 7 lie inside the build's translocation calls. Hi-C comes before alignment to homologs, so this is a fault. In [round 18](RESULTS18.md) I named it as one of two possibilities; it is the one.

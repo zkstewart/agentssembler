@@ -21,7 +21,7 @@ if collapsed; then
   [ "${AS_FOUND_SETS:-true}" = "true" ] && ARGS+=(--foundSets)
 fi
 # settings.group_method: joint runs group_joint.py in its place, with the same outputs; the settings above are hic_group.py's. Above ploidy 2
-# it takes the depth too, for the dosage of shared chains, and has been run on made-up genomes only: its log says so
+# it takes the depth too, for the dosage of shared chains, and has been run on made-up genomes and one real build only: its log says so
 IN=(12_broken/links.tsv 10_groups/alleles.pairs.tsv 12_broken/chains.fasta.fai 10_groups/groups)
 if [ ! -s 10_groups/groups.tsv ]; then
   if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ]; then

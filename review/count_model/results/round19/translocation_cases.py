@@ -74,9 +74,9 @@ def gen(d, ploidy=3, chroms=6, seed=1, size=30_000_000, cmin=3e6, cmax=9e6, cis=
             if ov > 2e5: al += f"{a}\t{b}\t{int(ov * .8)}\t{int(ov * .8)}\t0.01\t3\n"
     w("alleles", al); return C
 
-def score(d, C, script, ploidy, chroms, trans, size=30_000_000):
+def score(d, C, script, ploidy, chroms, trans, size=30_000_000, extra=()):
     """-> None if the script failed, else (sets, {result: Mb} of displaced chains, {result: Mb} of the others, log lines about displaced chains)"""
-    r = subprocess.run([sys.executable, script, f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", str(chroms), "--ploidy", str(ploidy)], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, script, f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", str(chroms), "--ploidy", str(ploidy), *extra], capture_output=True, text=True)
     if r.returncode: return None
     G = {l.split("\t")[0]: l.rstrip("\n").split("\t")[2] for l in open(f"{d}/g.tsv") if l[0] != "#"}; ch = dict(l.split()[:2] for l in open(f"{d}/g.chroms.tsv")); src = sources(trans, ploidy, chroms, size)
     home = {t: max(collections.Counter({o: sum(e - s for s, e, p in v if p == o) for _, _, o in v}).items(), key=lambda x: x[1])[0] for t, v in src.items()}; by = collections.defaultdict(collections.Counter)
