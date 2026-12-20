@@ -237,7 +237,8 @@ Against b4c8d4e it is 17 chains, 28.63 Mb: the two blocks, chain0034 and chains 
 **The second block is with chr5 now, as the adopted build has it, and not because it was named.** (`hic_group.py` put each block with its Hi-C there; the edits added the small chains.)
 - **The two blocks are each other's alleles:** chain0036 with chain0043 (2.63 Mb), chain0046 with chain0044 (2.34 Mb), chain0076 with chain0087, chain0097 with chain0094. One copy lies at the end of chr05_h1 after chain0001 (37.5 Mb), the other on chr8 beside chain0005 (26.0 Mb).
 - **The grouping keeps both in one set.** On `main` that is chr8, against the Hi-C of the second block. Now it is chr5, against the Hi-C of the first. The block that is against its Hi-C has the lower set margin either way: 8.6 for chain0043 on `main`, 17.1 for chain0036 now.
-- **Hi-C says each lies beside its long neighbour,** and the first block more clearly than the second. A quarter to four fifths of each chain's count is repeated on the other copy's neighbour: reads on the wrong copy.
+- **Hi-C says each lies beside its long neighbour,** and the first block more clearly than the second. What each shows the other copy's neighbour (1,006 and 839 Hi-C pairs) is what the background gives for chains of this size, 0.99 and 1.06 times, and flat along the chain. This record first read those counts as reads on the wrong copy. That was wrong: see the addendum.
+- **The reads say so too, and this record first missed it.** The build's own D12 calls grade a reciprocal t(5;8) "high", with 27 and 29 reads across the two breakpoints: the first block is chr5's end carried on chr08_h2, and the second is the copy in place on chr05_h1. So the first block's adopted place does not rest on `hic_group.py` alone, and the grouping now puts it against reads as well as Hi-C. The two blocks named on 292 lie at its other call, t(4;8), also "high": chain0031 and chain0035 are the chr8 sequence on chr04_h1, and chain0059 is the copy in place of the chr4 segment that chain0034 carries on chr08_h1.
 
 | Pair of chains | Hi-C pairs | x background | Needed by the alleles' shadow | Touches |
 |---|---|---|---|---|
@@ -268,7 +269,7 @@ The `# N rounds` line of each log gives the median contact over background withi
 | 17Q015, irma, human | 0.13, 0.16, 0.21 |
 
 - **13Q010 is far from the made-up genomes that fail.** 9 of the 12 diploid builds stand at half or less of what the made-up diploids with 10% show. 17Q015, irma and human are near it or over.
-- **It is a figure for the whole genome.** 292 stands at 0.06, and at its two blocks a quarter to four fifths of the contact is on the wrong copy. The made-up genomes spread it evenly; real builds have it where alleles are alike.
+- **It is a figure for the whole genome.** The made-up genomes spread reads on the wrong copy evenly; a real build may have them where alleles are alike. No build here has been shown to: the example first given, 292's two blocks, was wrong (addendum).
 
 ## What was run on made-up genomes
 
@@ -315,3 +316,33 @@ All on this machine and on the code as committed. The first sitting's figures we
 - **The third test has decided nothing on real data.** Its bar rests on one made-up control.
 - **The dosage calls** have still never run on real data: no saved build above ploidy 2 has shared chains.
 - **Not run:** a build made with these groups. Everything here is `compare_models.py` on saved builds; nothing was adopted.
+
+## Addendum, 2026-12-20: Hi-C along the long chain, a trial that is not in the code
+
+Asked what test would do most for the program, the second sitting took 292's blocks: a block beside one long chain cannot touch it in two pairs of chains. Had that chain been assembled in two pieces, the same Hi-C would count as two. So the Hi-C pairs were counted by window along each chain (`12_broken/pairs.tsv.gz`; for 292 lifted again from the rebuild's `09_hic_map`, and equal to the tested folder's `links.tsv` in 8,742 of 8,742 pairs of chains). Six builds have that file: 13Q010, 14Q044, 17Q015, 292, WatsonsChoice and IrPhSD_4153. The scripts and outputs are in the user's `diag/joint_polyploid/round5/`.
+
+**What the profiles show.**
+- **A junction is plain to see.** Along chain0005, chain0036's Hi-C rises from 1.4 times background at the far end to 9.9 in the last Mb, and along chain0036 from 1.5 to 9.1. chain0043 on chain0001, and chain0034 on chain0009, fall away from one end in the same way.
+- **There is no shadow at 292's blocks.** chain0036 shows chain0001, the other copy's neighbour, 0.6 to 1.6 times background in every Mb, and chain0043 shows chain0005 0.6 to 1.4. The record's "reads on the wrong copy" there was a count read without its expectation: two chains of 5 and 37 Mb have 1,000 Hi-C pairs by chance.
+- **The second chain of each block is too far to tell.** chain0046 begins 4.8 Mb from the junction and shows chain0005 1.2 to 2.4 times background all along it, with no rise.
+
+**Places, by the adopted groups.** A place is a 1 Mb window of the longer chain in which the other chain touches it by `touching()`'s own tests on that window's count.
+
+| The two chains, in the adopted build | Touching pairs with a chain of 2 windows | Touch in 2 places or more |
+|---|---|---|
+| Same group | 1,147 | 985 |
+| Same set, another group | 8 | 2 (both in 17Q015) |
+| Different sets | 19 | 0 |
+| One of them not placed | 23 | 5 |
+
+**The trial:** in `displaced()`, a pair of chains counts once for each place along the larger block's chain. Nothing else changed, and without the windows the copy gives the committed groups.
+
+| Build | Groups against f96fa42 | Named |
+|---|---|---|
+| 13Q010, 14Q044, 17Q015, WatsonsChoice | same | the same lines |
+| IrPhSD_4153 | same | 2 new: chain0037 (4.49 Mb, 1,311 Hi-C pairs in 7 places) and chain0065 (1.69 Mb, 811 in 10), each other's alleles, each adopted with the chains it lies beside |
+| 292 | same | chain0034 (5.06 Mb, 4,357 in 16 places) in place of chain0059: the copy that moved, by the build's t(4;8) call, and no longer the one in place |
+
+- **It does not solve 292.** chain0036 touches chain0005 in 22 places, and the block then fails the second test: 4.76 of its 9.90 Mb are in chains that touch, where half is asked. The other two chains are too far from the junction to touch.
+- **So 292's first block fails two tests by a hair,** the shadow of chain0046 (1.70 against 1.70) and now the half (0.48). Moving either bar to fit would be tuning to one block. More blocks of several chains beside one long chain are needed to say what the second test should ask. Five of the seven builds without a pairs file here have 12 blocks of 1 Mb or more turned down for one pair, 4 of them of several chains: IrPhSD_3284 (3), IrPhSD_4346 (2), human_v2 (5), IP21 (1) and minneola (1). irma and human have none.
+- **Not done:** the made-up genomes have no positions, so none of the regression sets can run with windows; and the stage that would write the windows.
