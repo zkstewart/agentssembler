@@ -6,6 +6,8 @@ Written 2026-12-20 by Claude (Fable 5.2) in two sittings.
 
 No version number is taken.
 
+**Which folders.** The runs below, and the first addendum, used the folders the implementor's checks named. For 292 and minneola those are not the adopted build, and seven were copies without the connector table. The [second addendum](#addendum-2026-12-21-the-folders-tested-and-every-adopted-build) has the same runs on every genome's adopted build. Nothing said of the check here changes with them; the figures for 292 do, a little.
+
 **In short.**
 - **On 13Q010 (ploidy 3) the rebuilt check does what round 19's did not.** All 9 adopted sets are recovered (6 of 9 at b4c8d4e), with 0.0 Mb in a minority set (31.9 Mb). The 8 chains that had gone with their alleles, and chain0028 and chain0026, are each in their adopted group. 7 blocks are named; 5 of them lie at 5 of the build's 7 translocation calls, and the other 2 calls lie inside one chain each.
 - **As first written it was not safe.** The whole unit suite had not been run on it: 2 of 148 failed, one a made-up diploid with no exchange on which nine whole haplotypes were named displaced. On WatsonsChoice it named 6 blocks, each in the adopted chromosome its alleles are in, and on human_v2 9, 4 of them so. It changed 7 and 22 chains there.
@@ -346,3 +348,49 @@ Asked what test would do most for the program, the second sitting took 292's blo
 - **It does not solve 292.** chain0036 touches chain0005 in 22 places, and the block then fails the second test: 4.76 of its 9.90 Mb are in chains that touch, where half is asked. The other two chains are too far from the junction to touch.
 - **So 292's first block fails two tests by a hair,** the shadow of chain0046 (1.70 against 1.70) and now the half (0.48). Moving either bar to fit would be tuning to one block. More blocks of several chains beside one long chain are needed to say what the second test should ask. Five of the seven builds without a pairs file here have 12 blocks of 1 Mb or more turned down for one pair, 4 of them of several chains: IrPhSD_3284 (3), IrPhSD_4346 (2), human_v2 (5), IP21 (1) and minneola (1). irma and human have none.
 - **Not done:** the made-up genomes have no positions, so none of the regression sets can run with windows; and the stage that would write the windows.
+
+## Addendum, 2026-12-21: the folders tested, and every adopted build
+
+The user tidied the genome folders: each genome now has an `adopted_build`, and the builds that were only on the HPC are local. So the folders used above were held to them, by the files `group_joint.py`, `compare_models.py` and `evaladopt.py` read ([`adopted_builds.txt`](results/round20/adopted_builds.txt) has the tables; the outputs are in the user's `diag/joint_polyploid/round6/`).
+
+**What the earlier runs were on.**
+
+| Build | Folder tested | Against `adopted_build` |
+|---|---|---|
+| 13Q010, WatsonsChoice | the adopted build itself | the same folder |
+| 14Q044, 17Q015, IrPhSD_4153 | a copy, or an earlier trial | every file the same |
+| IrPhSD_3284, IrPhSD_4346, human, human_v2 | a trimmed copy | the same, but with no `connector_chains.tsv` |
+| irma, IP21 | a trimmed copy | the same chains, no connector table, and other adopted groups (134 and 18 rows of `final.tsv`) |
+| 292 | the first work directory | not the adopted build: 476 chains for 490, and every file differs |
+| minneola | a trimmed copy | not the adopted build: 717 chains for 722, and every file differs |
+
+**The committed script on the adopted builds,** with IrPhSD_3252 added, which no check had run: `compare_models.py ADOPTED_BUILD OUT --only group` at `main`, b4c8d4e and f96fa42.
+
+- **12 of the 13 diploid builds give `main`'s groups byte for byte.** 292 is the one that differs, as before.
+- **Every `# displaced:` and `# not displaced:` line is as recorded,** but for minneola, whose chains are other chains: nothing named there, and one block of 17.3 Mb turned down for one pair. 9 blocks are named on 4 of the 13 (292, IrPhSD_3284, human, human_v2), and 7 on 13Q010.
+- **13Q010 is the same folder:** nothing changes.
+- **292, on its adopted build:** 24 chains (51.13 Mb) placed otherwise than on `main`. Left out 77.0 to 56.4 Mb; in a minority set 10.5 to 11.0 Mb; 7 of 9 adopted sets on both. The two blocks, their chains and the build's two translocation calls are the same as on the first work directory, and the blocks are again both on chr5. b4c8d4e gives `main`'s groups here; on the first work directory it had moved 5 chains.
+- **The scores against the adopted groups change for four builds, on `main` and now alike,** since the copies were scored against other groups, held other chains, or lacked the connector table: irma (left out 12.5 Mb, was 6.7), IP21 (12.7, was 9.6), minneola (8 of 9 sets and 22.4 Mb left out, was 9 of 9 and 3.7) and human_v2 (189.5, was 189.6).
+
+**The "two places" trial on all 14.** Hi-C by window was counted from each adopted build's `12_broken/pairs.tsv.gz`.
+
+| The two chains, in the adopted build (13 builds; human_v2's table was not kept) | Touching pairs with a chain of 2 windows | Touch in 2 places or more |
+|---|---|---|
+| Same group | 1,456 | 1,236 |
+| Same set, another group | 12 | 3 |
+| Different sets | 24 | 0 |
+| One of them not placed | 38 | 6 |
+
+| Build | Groups against f96fa42 | What the trial did |
+|---|---|---|
+| 13Q010, 14Q044, 17Q015, WatsonsChoice, irma, minneola, IrPhSD_3252, IrPhSD_3284, human | same | the same lines |
+| 292 | same | names chain0034 too, the copy that moved at the build's t(4;8) |
+| IrPhSD_4153 | same | names chain0037 and chain0065, each adopted with the chains it lies beside |
+| IP21 | 5 chains, 4.95 Mb | names chain0048 (3.49 Mb) and chain0073 (0.97 Mb). chain0048 joins its adopted group, and left out falls from 12.7 to 9.2 Mb; it is named on 111 Hi-C pairs in 3 places, with its allele in the same adopted chromosome |
+| human_v2 | 20 chains, 14.47 Mb | 7 named for 5; other haplotype 78.7 to 85.4 Mb |
+| IrPhSD_4346 | 14 chains, 17.70 Mb | **worse:** adopted sets recovered 9 to 7 of 9; in a minority set 0.1 to 7.5 Mb |
+
+- **The trial is not safe, and is not in the code.** It was right to run it on the other builds before anything was made of it.
+- **What went wrong on IrPhSD_4346.** chain0020 (10.67 Mb) is the start of chr09_h2 and is in place. Its alleles are chain0033 (4.06 Mb of them) and chain0016 (3.07 Mb), which are the start of chr09_h1 in one contig. The first grouping had put chain0033 in chr5's set: it holds part of a 2.2 Mb chr5 segment that the build calls there, and it touches no chain. So most of chain0020's alleles were in chr5's set, its home was taken to be chr5, and it lay beside chain0017 of chr9 in 9 places (4,511 Hi-C pairs at 1.9 times background, in a library where a haplotype stands at 1.6). Named, its alleles count for nothing, and they were what would have brought chain0033 back: the trial leaves chain0033 on chr5, where the committed script leaves it unassigned.
+- **So the test of two pairs was holding back more than stray pairs.** A chain's home is the set its alleles are in, and a grouping can have put an allele in the wrong set. With one pair the committed script turns chain0020 down, for a reason that has nothing to do with that. The fault is in the code as committed too, wherever two pairs are found; no build here shows it.
+- **What would have to hold before "two places" could go in:** an allele that is not itself at home (chain0033: most of its own alleles are in chr9's set, and it is in chr5's) should not decide another chain's home. That is untried.
