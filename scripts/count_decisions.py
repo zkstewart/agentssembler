@@ -6,13 +6,8 @@ Overlapping concerns are grouped into review cases. Alternative chains are conte
 from collections import Counter, defaultdict
 
 
-def independent_links(path, connectors, minimum, unplaced=()):
-    """Audit direct evidence and paths through up to three unplaced chains.
-
-    As in chain_bridges, enter and exit opposite ends. Only follow unbranched
-    interiors with a unique first step. A branch at the far end makes the path
-    a competing possibility. Neither class of path forces a placement.
-    """
+def end_neighbors(path, minimum):
+    """Qualifying neighbors of each physical end, including connectors."""
     adj = defaultdict(dict)
     with open(path) as f:
         for line in f:
@@ -24,6 +19,47 @@ def independent_links(path, connectors, minimum, unplaced=()):
                 continue
             edge = max((bp, r), adj[a].get(b, (-1, 0)))
             adj[a][b] = adj[b][a] = edge
+    return adj
+
+
+def phase_links(path, index, connectors, minimum):
+    """Return scored pairs and a competing end for each ambiguous pair.
+
+    A connector competes for an end even though it cannot be an anchor.
+    Duplicate rows do not create a branch. One unbranched edge suffices to
+    retain a chain pair in the sensitivity test.
+    """
+    adj = end_neighbors(path, minimum)
+    pairs, unbranched, forks = set(), set(), {}
+    for x, neighbors in adj.items():
+        if x[:-1] not in index:
+            continue
+        for y in neighbors:
+            if x >= y or y[:-1] not in index or x[:-1] == y[:-1]:
+                continue
+            i, j = sorted((index[x[:-1]], index[y[:-1]]))
+            if connectors[i] or connectors[j]:
+                continue
+            pair = i, j
+            pairs.add(pair)
+            if len(neighbors) == len(adj[y]) == 1:
+                unbranched.add(pair)
+            else:
+                end, peer = (x, y) if len(neighbors) > 1 else (y, x)
+                other = min(z for z in adj[end] if z != peer)
+                example = (end, peer, other)
+                forks[pair] = min(forks.get(pair, example), example)
+    return pairs, {pair: fork for pair, fork in forks.items() if pair not in unbranched}
+
+
+def independent_links(path, connectors, minimum, unplaced=()):
+    """Audit direct evidence and paths through up to three unplaced chains.
+
+    As in chain_bridges, enter and exit opposite ends. Only follow unbranched
+    interiors with a unique first step. A branch at the far end makes the path
+    a competing possibility. Neither class of path forces a placement.
+    """
+    adj = end_neighbors(path, minimum)
     through = set(unplaced) | connectors
     for a in sorted(adj):
         if a[:-1] in through:
@@ -69,7 +105,7 @@ def matching(old, new, lengths):
 PRIORITY = ("set_count", "connector_set", "direct_set", "path_set", "fit_limit", "base_limit",
             "weak_seam", "history", "displaced", "crossing", "rejected", "fit_changed",
             "set_structure", "dosage", "connector_phase", "path_phase", "direct_phase",
-            "phase_block", "weak_phase", "conditional", "allele_conflict", "depends_on_core", "sole_allele")
+            "phase_block", "branched_phase", "weak_phase", "conditional", "allele_conflict", "depends_on_core", "sole_allele")
 
 
 def sole_allele(contacts, alleles, links, eligible):
@@ -92,13 +128,13 @@ def review_queue(issues, placements, lengths):
     Independent phase links on the same pair of groups can be inspected on one
     map. Never combine cases involving a third group, shared carriers, or
     another kind of concern in a phase batch. Dependent chains follow their
-    original case. Isolated single-allele checks share one checklist.
+    original case. Isolated checks of the same kind share a checklist.
     """
     priority = {k: i for i, k in enumerate(PRIORITY)}
     batches = defaultdict(list)
     for case, rows in issues.items():
-        if len(rows) == 1 and rows[0][0] == "sole_allele":
-            batches[None].append(case)
+        if len(rows) == 1 and rows[0][0] in ("sole_allele", "branched_phase"):
+            batches[rows[0][0]].append(case)
             continue
         pairs = set()
         for reason, chains, *_ in rows:

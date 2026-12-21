@@ -83,6 +83,7 @@ finished sets: they follow the grouping and cannot change it.
 
 Usage: group_joint.py links.tsv alleles.pairs.tsv chains.fai OUT --chroms N --ploidy P [--shared shared.txt] [--endLinks end_links.tsv] [--repeat chain_repeat.tsv] [--alleleBlocks BLOCKS] [--classDepth chain_class.tsv --hap DEPTH]
 Review includes reciprocal phase exchanges without disputed core anchors and placements that rely on one allele partner alone.
+For late placements, recheck phase without graph or read links supported only at branched ends.
 With repeat information and ploidy above one, OUT.repeat_phase.tsv shows the effect of ignoring absent contacts for accepted late repeats.
 Output: OUT.decisions.tsv, OUT.review.tsv, OUT.queue.tsv, OUT.tsv (chain, length, group), OUT.chroms.tsv, OUT.shared.tsv, OUT.margins.tsv, above ploidy 2 OUT.dosage.tsv; a log with one "# WARNING (D05)" or "(D06)" line per alarm.
 '''
@@ -812,13 +813,10 @@ def main():
     if a.connectors:
         for l in open(a.connectors):
             if l.strip() and l[0] != "#" and l.split()[0] in ix: conn[ix[l.split()[0]]] = True
-    links = set()
+    from count_decisions import phase_links
+    links, branched = set(), {}
     if a.endLinks:
-        for l in open(a.endLinks):
-            s = l.rstrip("\n").split("\t")
-            if l[0] == "#" or len(s) < 5 or s[0][:-1] not in ix or s[1][:-1] not in ix: continue
-            e = tuple(sorted((ix[s[0][:-1]], ix[s[1][:-1]])))
-            if e[0] != e[1] and not conn[list(e)].any() and (int(s[4]) >= a.minOverlap or int(s[2]) >= 3): links.add(e)
+        links, branched = phase_links(a.endLinks, ix, conn, a.minOverlap)
     al = []
     for l in open(a.alleles):
         if l[0] == "#" or not l.strip(): continue
@@ -1068,13 +1066,15 @@ def main():
             for u, w in ((i, j), (j, i)):
                 if by[u] >= 0 and pos[w] >= 0: gx[u].add(pos[w])
         Hs = np.zeros((C, PP * K)); Hs[x, PP * g.c + g.h] = 1
-        def late_scores(u, anchors):
+        def late_scores(u, anchors, omit=()):
             """Use the same likelihood and allowed haplotypes on two different sets of anchors."""
             v = np.zeros(C)
             for w, t in ni[u]: v[w] = t
             m = np.maximum(b[u] * np.median(fc) * b[core] * fc, 1e-9); AA = np.zeros(C); GG = np.zeros(C)
             for w, t in ax[u].items(): AA[w] = 0 if int(g.c[w]) in hemi else t
-            for w in gx[u]: GG[w] = a.linkOdds
+            for w in gx[u]:
+                if w not in omit:
+                    GG[w] = a.linkOdds
             hc, hh, hs = (np.where(AA > 0, 0, t) for t in robust(*(nb.logodds(v, m, q) for q in rates))); mx = sh | shared[u]; ok = mx & (dosN[core] + dosN[u] <= P)
             s = np.where(ok, hs + GG + AA, np.where(mx, hs + GG - AA, hc - AA + GG)) @ anchors; d = np.where(ok, hs + GG + AA, np.where(mx, hs + GG - AA, hh + AA - GG)) @ anchors
             z = np.stack([s[y::PP] + sum(d[t::PP] for t in range(PP) if t != y) for y in range(PP)], 1)
@@ -1423,6 +1423,37 @@ def main():
         after = disputed_core()
         if len(rest) and np.any(after != excluded):
             audit_late(after)
+        # Reuse the retained core. Remove only the direct link terms for
+        # ambiguous pairs, preserving their Hi-C and allele contributions.
+        if branched and len(rest):
+            anchors = Hs.copy()
+            anchors[after] = 0
+            for u in rest.tolist():
+                if not gx[u] or shared[u] or u not in assigned or names[u] in audit.reasons:
+                    continue
+                k, y = assigned[u]
+                if k in hemi:
+                    continue
+                omit = {}
+                for w in gx[u]:
+                    pair = tuple(sorted((u, core[w])))
+                    if not after[w] and not sh[w] and g.c[w] == k and pair in branched:
+                        omit[w] = branched[pair]
+                if not omit:
+                    continue
+                alternatives = [h for h in range(P) if h != y and (k, h) in gid and occ[k, h]]
+                if not alternatives:
+                    continue
+                z = late_scores(u, anchors, omit)
+                rival = max(alternatives, key=lambda h: z[k, h])
+                loss = z[k, y] - z[k, rival]
+                if loss < a.minMargin:
+                    full = late_scores(u, anchors)
+                    end, peer, other = min(omit.values())
+                    audit.add("branched_phase", [names[u]],
+                              f"phase margin against {gid[k, rival]} falls from {full[k, y]-full[k, rival]:.2f} "
+                              f"to {loss:.2f} without branched links to retained core chains. "
+                              f"Check {end} to {peer} or {other}", core_names(sorted(omit)))
     # Missing contacts carry information under the fitted count model.
     # Report how much the phase of a late repeat depends on them. Removing
     # all zeros biases this comparison, so it cannot reject a placement.

@@ -317,6 +317,11 @@ def group_cases(w):
                    f"review case{'s' if len(exchanges) != 1 else ''}. "
                    "Check every phase_block row together with its dependent placements. "
                    "Overlapping swaps are alternatives.")
+    forks = sum("branched_phase" in r[6].split(",") for r in data)
+    if forks:
+        out.append(f"Withholding branched links leaves {forks} late placement{'s' if forks != 1 else ''} "
+                   "below the phase threshold. Check each branched_phase row against competing paths "
+                   "in groups.junctions.tsv when available.")
     repeats = [r for r in rows(f"{w}/10_groups/groups.repeat_phase.tsv") if r[8] == "1"]
     if repeats:
         out.append(f"Omitting zero-contact pairs weakens phase support below threshold for {len(repeats)} "
@@ -353,7 +358,7 @@ def group_cases(w):
     def show(t):
         return " ".join(t.split()[:4]) + (" ..." if len(t.split()) > 4 else "")
     for case, reason, view, count in preview:
-        if count > 1 and reason == "sole_allele":
+        if count > 1 and reason in ("sole_allele", "branched_phase"):
             alarms.append(f"Check all {count} {reason} cases in groups.review.tsv, starting with {case}.")
             continue
         if count > 1:

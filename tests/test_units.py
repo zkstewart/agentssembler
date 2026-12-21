@@ -2240,6 +2240,57 @@ class CountModel(unittest.TestCase):
                 if float(r[6]) != 3:  # printed margins are rounded
                     self.assertEqual(float(r[6]) < 3, r[8] == "1")
 
+    def test_late_branch_review(self):
+        """Only the phase evidence of a fork-dependent placement is held out."""
+        from pathlib import Path
+        sys.path.insert(0, R)
+        from agentssembler.report import group_cases
+        spans = [(k, h, 2*x, 2*x+2) for k in range(5) for h in (0, 1) for x in range(10)]
+        with tempfile.TemporaryDirectory() as d:
+            self.model(d, spans, 100, trans=0.004)
+            w = Path(d)
+            g = w/"10_groups"
+            g.mkdir()
+            with (w/"fai").open("a") as f:
+                for c in ("late", "other", "fork", "safe"):
+                    print(c, 30000, sep="\t", file=f)
+            with (w/"links.tsv").open("a") as f:
+                f.write("late\tc010\t2\nother\tc011\t1\n")
+                for c in ("c002", "c003", "c004", "c005"):
+                    print("safe", c, 1, sep="\t", file=f)
+            (w/"connectors").write_text("fork\n")
+            (w/"repeats").write_text("late\t30000\t0.9\n")
+            edges = ("late+\tc000-\t0\tNA\t15000\nother-\tc001+\t0\tNA\t15000\n"
+                     "safe+\tc002-\t0\tNA\t15000\n")
+
+            def run_links(text):
+                (w/"edges").write_text(text)
+                self.py(f"{R}/scripts/group_joint.py", w/"links.tsv", w/"alleles", w/"fai", g/"groups",
+                        "--ploidy", 2, "--chroms", 5, "--endLinks", w/"edges",
+                        "--connectors", w/"connectors", "--repeat", w/"repeats")
+                return {r[0]: r for r in self.rows(g/"groups.decisions.tsv")}
+
+            initial = run_links(edges)
+            original = (g/"groups.margins.tsv").read_bytes()
+            data = run_links(edges + "late+\tfork-\t0\tNA\t22000\nother-\tfork+\t0\tNA\t22000\n"
+                             "safe+\tfork-\t0\tNA\t22000\n")
+            self.assertEqual(original, (g/"groups.margins.tsv").read_bytes())
+            for c in ("late", "other"):
+                self.assertEqual(initial[c][4], "accepted")
+                self.assertEqual(data[c][4::2], ["review", "branched_phase"])
+            self.assertEqual(data["late"][3], data["c000"][3])
+            self.assertEqual(data["c000"][4], "accepted")
+            self.assertEqual(data["safe"][4], "accepted")
+            self.assertEqual(data["fork"][4], "unplaced")
+            self.assertFalse(self.rows(g/"groups.repeat_phase.tsv"))
+            issue, = [r for r in self.rows(g/"groups.review.tsv") if r[2].startswith("late=")]
+            self.assertIn("late+ to c000- or fork-", issue[3])
+            self.assertIn("c000=", issue[4])
+            queue, = self.rows(g/"groups.queue.tsv")
+            self.assertEqual(queue[0:3], ["branched_phase", ".", "2"])
+            self.assertEqual(set(queue[-1].split(",")), {data[c][5] for c in ("late", "other")})
+            self.assertIn("all 2 branched_phase cases", " ".join(group_cases(d)[1]))
+
     def test_late_sole_allele(self):
         """A single allele can propose a grouping, but cannot certify the chromosome on its own."""
         from pathlib import Path
@@ -2773,6 +2824,43 @@ class CountDecisions(unittest.TestCase):
         sys.path[:0] = [R, f"{R}/scripts", f"{R}/review/count_model"]
         import group_joint, count_decisions, order_count, real_builds
         cls.gj, cls.audit, cls.oc, cls.rb = group_joint, count_decisions, order_count, real_builds
+
+    def test_phase_contact_exclusions(self):
+        from pathlib import Path
+        from phase_contacts import counts
+        with tempfile.TemporaryDirectory() as d:
+            w = Path(d)
+            (w/"10_groups").mkdir()
+            (w/"12_broken").mkdir()
+            (w/"10_groups/alleles.pairs.tsv").write_text("allele\tx\t20000\t20000\n")
+            (w/"10_groups/end_links.tsv").write_text("x-\tlink+\t0\tNA\t12000\n")
+            with gzip.open(w/"12_broken/pairs.tsv.gz", "wt") as f:
+                for name in ("link", "allele", "other", "disputed", "x"):
+                    print("x", 50, name, 1, sep="\t", file=f)
+                f.write("x\t25\tb\t1\nb\t50\tx\t26\nx\t100\tb\t1\n")
+            labels = {c: ("k", "g") for c in ("x", "link", "allele", "b", "disputed")}
+            labels["other"] = ("j", "h")
+            result = counts(w, {"x"}, set(labels)-{"disputed"}, {"x": 100}, labels)
+            self.assertEqual(result["x"], {("b", 0): 1, ("b", 1): 1, ("b", 3): 1})
+
+    def test_branched_link_orientation_and_support(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)/"links"
+            def check(*rows):
+                path.write_text("".join(f"{x}\t{y}\t{r}\tNA\t{o}\n" for x, y, r, o in rows))
+                return self.audit.phase_links(path, {"b": 0, "a": 1, "t": 2}, [False, False, True], 5000)
+            direct = ("a+", "b-", 0, 5000)
+            reverse = ("b-", "a+", 0, 8000)
+            weak = ("b-", "t+", 2, 4999)
+            fork = ("t+", "b-", 3, -1)
+            # Duplicate edges, the opposite end and subthreshold evidence cannot cause a fork.
+            self.assertEqual(check(direct, reverse, weak, ("b+", "t+", 4, -1)), ({(0, 1)}, {}))
+            pairs, forks = check(fork, direct)
+            self.assertEqual(pairs, {(0, 1)})
+            self.assertEqual(forks, {(0, 1): ("b-", "a+", "t+")})
+            self.assertEqual(check(reverse, fork), (pairs, forks))
+            self.assertEqual(check(direct, fork, ("b+", "a-", 0, 7000)), (pairs, {}))
 
     def test_reciprocal_phase_exchange(self):
         # The two chains reinforce one another by 12. The phase of the
