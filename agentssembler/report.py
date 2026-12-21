@@ -410,6 +410,12 @@ def r_bridges(w, c, s):
     ec = list(rows(f"{w}/10_groups/final.edit_conflicts.tsv"))
     if ec: al.append(f"{len(ec)} group edits put a chain in a group with its own allele (10_groups/final.edit_conflicts.tsv): " + ", ".join(f"{r[0]} with {r[2]} in {r[1]} ({int(r[3])/1e6:.2f} Mb)" for r in ec[:6])
                      + ". Hi-C grouping never does this. Unless the allele call is wrong, the edit moved the wrong chain: tile the alleles and follow the graph paths before keeping it (D05, 'A chromosome in three clusters').")
+    co = list(rows(f"{w}/10_groups/final.edit_cores.tsv")); un = [r for r in co if r[0] == "unshared"]; ap = [r for r in co if r[0] == "cut_apart"]
+    if un: al.append(f"{len(un)} group edit{'s take a chain' if len(un) != 1 else ' takes a chain'} out of shared (10_groups/final.edit_cores.tsv): "
+                     + ", ".join(f"{r[1]} ({int(r[6])/1e6:.2f} Mb) to {r[4] if r[4] != '.' else 'no group'}" + (f", one of {r[7]} pieces of a broken chain" if int(r[7]) > 1 else "") for r in un[:6])
+                     + ". The other haplotype loses its copy. A row written before D04 broke the chain now names its first piece alone: check its depth (11_ont_chains/chain_class.tsv), and drop the row if it reads 2x (D14).")
+    if ap: al.append(f"Group edits part the two sides of {len(ap)} unitig cut{'s' if len(ap) != 1 else ''} (10_groups/final.edit_cores.tsv): " + ", ".join(f"{r[1]} in {r[4]} and {r[2]} in {r[5]}" for r in ap[:6])
+                     + ". They were one unitig: move both, or neither (D06).")
     wm = list(rows(f"{w}/10_groups/final.with_moved.tsv"))
     if wm: al.append(f"{len(wm)} group edit{'s' if len(wm) != 1 else ''} name a chain with `with:` that the edits then moved (10_groups/final.with_moved.tsv): "
                      + ", ".join(f"{r[0]} {r[1]} with:{r[2]} went to {r[3]}, but {r[2]} is now in {r[4]}" for r in wm[:6])

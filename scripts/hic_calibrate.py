@@ -4,7 +4,7 @@
 '''
 How many Hi-C pairs cross a real adjacency in this library, for hic_order.py stage 3's test of whether Hi-C can see a junction.
 From measured pairs only (never projected ones): at every graph-linked junction with >= 100 self pairs on both sides, cross /
-sqrt(self_L * self_R), with windows of --window bp at each side kept inside the run (chains joined by links), the same measure stage 3
+sqrt(self_L * self_R) (cut_skip links left out: sequence is missing between the two), with windows of --window bp at each side kept inside the run (chains joined by links), the same measure stage 3
 applies to its own junctions. Writes ratio_q10, ratio_q50, ratio_q90 and linked_junctions. The median differs by library: 0.021 and 0.081 on the two genomes it was tested on.
 Usage: hic_calibrate.py order.tsv pairs.tsv.gz chains.fai order_links.tsv out.tsv
 '''
@@ -23,7 +23,7 @@ def main():
         if r[0][0] != "#" and r[1] != ".": O[r[0]].append((r[2], r[3]))
     lk = set()
     for l in open(a.links):
-        if l[0] != "#" and l.strip(): s = l.split(); lk.add(frozenset(((s[0][:-1], s[0][-1]), (s[1][:-1], s[1][-1]))))
+        if l[0] != "#" and l.strip() and l.split()[2:3] != ["cut_skip"]: s = l.split(); lk.add(frozenset(((s[0][:-1], s[0][-1]), (s[1][:-1], s[1][-1]))))
     flip1 = lambda o: "-" if o == "+" else "+"
     pos = {}; runOf = {}; J = collections.defaultdict(list)
     for g, v in O.items():

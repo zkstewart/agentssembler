@@ -383,7 +383,7 @@ def pile_ups(M, X, U, Y, Z, W, gcut, L, w=50000):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for x in "groups pairs fai out".split(): p.add_argument(x)
-    p.add_argument("--endLinks", help="order_links.tsv: end_a end_b kind; a kind other than direct or bridge is a hand-made link"); p.add_argument("--telomeres", help="telomeres.py output for the chains")
+    p.add_argument("--endLinks", help="order_links.tsv: end_a end_b kind; a kind other than direct, bridge or cut_skip is a hand-made link"); p.add_argument("--telomeres", help="telomeres.py output for the chains")
     p.add_argument("--gap", type=int, default=20000, help="assumed gap between runs, bp"); p.add_argument("--minLen", type=int, default=20000); p.add_argument("--minPairs", type=int, default=10)
     p.add_argument("--kicks", type=int, default=12, help="climbs from disturbed copies of the best order; fewer above 60 runs"); p.add_argument("--threads", type=int, default=1)
     p.add_argument("--alleleBlocks"); p.add_argument("--repeat", help="chain_repeat.tsv: chains over --maxRepeat are not lifted to a homolog"); p.add_argument("--maxRepeat", type=float, default=0.5)
@@ -428,7 +428,7 @@ def main():
             s = l.split()
             if l[0] == "#" or len(s) < 2: continue
             e = tuple(sorted(((s[0][:-1], s[0][-1]), (s[1][:-1], s[1][-1]))))
-            if e[0][0] != e[1][0] and e[0][0] in of and of.get(e[1][0]) == of[e[0][0]]: links[e] = links.get(e, False) or (len(s) > 2 and s[2] not in ("direct", "bridge"))
+            if e[0][0] != e[1][0] and e[0][0] in of and of.get(e[1][0]) == of[e[0][0]]: links[e] = links.get(e, False) or (len(s) > 2 and s[2] not in ("direct", "bridge", "cut_skip"))
     tel = {}
     if a.telomeres:
         for l in open(a.telomeres):

@@ -27,15 +27,20 @@ With --alleles alleles.pairs.tsv, every chain a group row moves is checked again
 allele by hic_group.py's conflict rule (>= --minConflict bp and >= --minConflictFrac of the shorter, chains over --maxRepeat in --repeat ignored)
 is written to out_prefix.edit_conflicts.tsv. Hi-C grouping never puts such a pair in one group, so an edit that does is overriding the alleles: on
 17Q015 a D05 edit put chain0013 with its 0.7 Mb allele chain0030, and the true fix was to move two other chains. A row is an alarm, not a refusal.
-Usage: apply_group_edits.py in_prefix edits.tsv out_prefix [chains.agp] [--alleles alleles.pairs.tsv [--repeat chain_repeat.tsv]]
+Collapsed cores are checked too, in out_prefix.edit_cores.tsv, again an alarm and not a refusal:
+  unshared   a group or unassigned row takes a chain out of shared, so one haplotype loses its copy. Right when the shared call was wrong. But a
+             row written before D04 broke the chain now names its first piece alone, which can be the core (IrPhSD_3252: a row for a 3.16 Mb arm
+             held its 840 kb core on one haplotype). The pieces column counts the pieces the chain is in now
+  cut_apart  with --cutLinks: the two sides of a unitig cut were in a group together before the edits, and after them are in none
+Usage: apply_group_edits.py in_prefix edits.tsv out_prefix [chains.agp] [--alleles alleles.pairs.tsv [--repeat chain_repeat.tsv]] [--cutLinks cut_links.tsv]
        (reads and writes prefix.tsv, prefix.shared.tsv, prefix.chroms.tsv)
 '''
-import sys, os, shutil
+import re, sys, os, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from chainlib import utg_resolver
+from chainlib import utg_resolver, read_cut_links
 opt = {}; argv = []; it = iter(sys.argv[1:])
 for x in it:
-    if x in ("--alleles", "--repeat", "--minConflict", "--minConflictFrac", "--maxRepeat"): opt[x[2:]] = next(it)
+    if x in ("--alleles", "--repeat", "--minConflict", "--minConflictFrac", "--maxRepeat", "--cutLinks"): opt[x[2:]] = next(it)
     else: argv.append(x)
 pre, ed, out = argv[:3]
 U = utg_resolver(argv[3]) if len(argv) > 3 else (lambda t: t)
@@ -51,6 +56,13 @@ base = {r[0]: r[2] for r in G}; chrom = {l.split("\t")[0]: l.rstrip("\n").split(
 D = {}; hdrD = "#chain\tlength\tchrom\tmedian_depth\tdosage\tgroups\tleft_out\thic_ratio\tcall"
 if os.path.exists(pre + ".dosage.tsv"):
     D = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(pre + ".dosage.tsv") if l[0] != "#" and l.strip()}
+def where(c):
+    '''the groups holding chain c now (a shared chain: every group of its chromosome, or the ones its dosage names); empty when none is known'''
+    g = Grow[c][2] if c in Grow else "unassigned"
+    if g != "shared": return {g} if g.startswith("g") else set()
+    if c in D: return set(D[c][5].split(",")) - {"."}
+    return {x for x, k in chrom.items() if c in Srow and k in Srow[c][2].split("+")}
+WERE = {c: where(c) for c in L}; WAS = {c for c, r in Grow.items() if r[2] == "shared"}   # before any edit
 WITH = []   # (chain, action, named chain, value used) for each with: in a group, shared or shared_in row
 def resolve(val, act, c):
     if not val.startswith("with:"): return val
@@ -145,3 +157,17 @@ with open(out + ".with_moved.tsv", "w") as o:
     for r in bad:
         o.write("\t".join(r) + "\n")
         print(f"WARNING: {r[0]} {r[1]} with:{r[2]} used {r[3]}, {r[2]}'s {'group' if r[1] != 'shared' else 'chromosome'} at stage 07; after the edits {r[2]} is in {r[4]}. If that was not meant, name a chain that stays put", file=sys.stderr)
+whole = lambda c: re.sub(r"(?<=\d)[b-z]$", "", c); n_pieces = {}   # chain0047b, a piece of the broken chain0047 (break_chain.py)
+for c in L: n_pieces[whole(c)] = n_pieces.get(whole(c), 0) + 1
+show = lambda s: ",".join(sorted(s)) or "."
+with open(out + ".edit_cores.tsv", "w") as o:
+    o.write("#check\tchain\tother\tgroups_before\tgroups_after\tother_groups_after\tlength\tpieces\n")
+    for c in sorted(WAS):
+        if Grow[c][2] == "shared": continue
+        n = n_pieces[whole(c)]; o.write(f"unshared\t{c}\t.\t{show(WERE[c])}\t{show(where(c))}\t.\t{L[c]}\t{n}\n")
+        print(f"WARNING: edit takes {c} ({L[c]} bp) out of shared, into {show(where(c)) if where(c) else 'no group'}" + (f"; it is one of {n} pieces of a broken chain: was the row written for the whole chain?" if n > 1 else ""), file=sys.stderr)
+    for x, y in sorted(tuple(sorted(e)) for e in read_cut_links(opt.get("cutLinks"))):
+        a, b = x[:-1], y[:-1]
+        if a not in L or b not in L or not WERE[a] & WERE[b] or where(a) & where(b): continue
+        o.write(f"cut_apart\t{x}\t{y}\t{show(WERE[a] & WERE[b])}\t{show(where(a))}\t{show(where(b))}\t{L[a]}\t{n_pieces[whole(a)]}\n")
+        print(f"WARNING: edits part {x} and {y}, the two sides of a unitig cut: {show(where(a))} and {show(where(b))}", file=sys.stderr)

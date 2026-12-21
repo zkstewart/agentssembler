@@ -5,7 +5,7 @@
 # from the homologs where Hi-C is blind. Reference check is an alarm. Writes into 12_shared. Stops for D09, D10.
 source "$AS_REPO/stages/lib.sh"
 D=12_shared
-step $D/order_links.base.tsv python3 "$S/make_order_links.py" $D/groups.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/order_links.base.tsv $CL
+step $D/order_links.base.tsv python3 "$S/make_order_links.py" $D/groups.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/order_links.base.tsv $CL $([ -s 10_groups/alleles.pairs.tsv ] && echo --alleles 10_groups/alleles.pairs.tsv)
 { cat $D/order_links.base.tsv; if has_rows edits/order_links.tsv; then python3 "$S/resolve_utg.py" 12_broken/chains.agp edits/order_links.tsv --keep 3; fi; } > $D/order_links.tsv
 mkdir -p $D/by_chrom; CH=10_groups/final.chroms.tsv
 # hic_order.py's C scoring kernel, built once here (by_chrom/order_kernel.TAG.so, TAG from the source): same orders and logs, several

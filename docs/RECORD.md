@@ -603,7 +603,7 @@ The first trial lost chr06 sequence: a 1.1 Mb end core cut out of chain0003 had 
 | Cut links joined | | 13 of 13 | 12 of 13 | 13 of 13 |
 
 - With the stale rows kept, the first 0.3.38 runs put chr09 chains in a chr03 group filed under chr09 (compleasm h2 S 84.8%, 248 gene copies short): see TESTING, Unitig cuts.
-- Joint's missing link is `chain0047+|chain0047b-`: the arm is placed `cut_arm_arbitrary` and a hand D13 row moved `chain0047` to the other haplotype. Count's only homolog proposal (not accepted) skips cut piece `chain0046c`. No tail alarm in any run.
+- All four columns hold a fault found afterwards: a hand row older than the cuts kept `chain0047`, by then an 840 kb core at 2x, on one haplotype of chr08. It is also joint's missing link, `chain0047+|chain0047b-`. And a piece one haplotype lacks left its neighbours unlinked there (`chain0046d` written backwards in the three 0.3.38 runs). Both are fixed in the code and replayed at stage 09, not yet built: see TESTING, Unitig cuts. No tail alarm in any run.
 
 **A rescue that carried accepted tails** (tail chains placed in their tail's group) was tried on 292 and dropped: against the reference, 8 new calls right and 9 wrong plus 2 chromosome changes wrong, from group numbers in the tails that regrouping had made stale ([TRAPS](TRAPS.md) T24). The build cuts such a tail instead, with an alarm.
 

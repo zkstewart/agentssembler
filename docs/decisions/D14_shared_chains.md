@@ -22,6 +22,8 @@ On Busk five short hubs (190-335 kb) had medians of 64-88x, depth class `specifi
 
 **Why this matters:** promotion and 8-hop ordering, with tails, took genes complete only in unplaced sequence from 52 to 0. They were tested together, so their separate contributions are not known.
 
+**An edit that unshares a chain.** The stage 08 report lists group edits that take a chain out of shared (`10_groups/final.edit_cores.tsv`). Read the chain's depth now, not the row's reason: after a D04 break the old name is the first piece alone. On IrPhSD_3252 a row written for a 3.16 Mb 1x arm, chain0047, kept its 840 kb core (118x) on one haplotype through four builds. If it reads 2x, drop the row.
+
 **Candidate list:** by default it comes from depth class. To replace it, add rows to `edits/shared.txt` (one chain per line, under its header) before `07_group` runs, or reset that stage. With no rows, the automatic list is used.
 
 **Edit:** `edits/group_edits.tsv`, action `shared`, value `with:<a chain on that chromosome>`.

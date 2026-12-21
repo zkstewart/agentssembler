@@ -2379,6 +2379,59 @@ class T(unittest.TestCase):
             r = run("apply_group_edits.py", f"{d}/in", f"{d}/e.tsv", f"{d}/out"); self.assertEqual(r.returncode, 0, r.stderr)
             W = [l.rstrip("\n").split("\t") for l in open(f"{d}/out.with_moved.tsv") if l[0] != "#"]
             self.assertEqual(W, [["s", "shared", "x", "c0", "c1"]]); self.assertIn("WARNING: s shared with:x", r.stderr)
+    def test_group_edits_at_cores(self):
+        # x1 was cut into x1 (core, shared) | x1b (arm, g02) | x1c (core) at D04. An old row written for the whole x takes its core out of shared: into the
+        # arm's group the cut holds (unshared only), into the other group it is parted as well (cut_apart). A shared row on a chain no edit moves is quiet
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t900\tg01\na2\t900\tg02\nx1\t80\tshared\nx1b\t80\tg02\nx1c\t7\tshared\ny1\t9\tshared\nz1\t9\tunassigned\n")
+            open(f"{d}/g.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\n" + "".join(f"{c}\t{n}\tc0\t5\tg01,g02\t3\n" for c, n in (("x1", 80), ("x1c", 7), ("y1", 9))))
+            open(f"{d}/g.chroms.tsv", "w").write("g01\tc0\ng02\tc0\n"); open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nx1+\tx1b-\tua|ub\nx1b+\tx1c-\tub|uc\n")
+            def go(edits, *extra):
+                open(f"{d}/e", "w").write(edits); r = run("apply_group_edits.py", f"{d}/g", f"{d}/e", f"{d}/o", *extra); self.assertEqual(r.returncode, 0, r.stderr)
+                with open(f"{d}/o.edit_cores.tsv") as f: return [l.rstrip("\n").split("\t") for l in f if l[0] != "#"], r.stderr
+            cl = ("--cutLinks", f"{d}/cl"); un = lambda g: ["unshared", "x1", ".", "g01,g02", g, ".", "80", "3"]
+            Q, err = go("x1\tgroup\twith:a2\told arm\n", *cl); self.assertEqual(Q, [un("g02")]); self.assertIn("one of 3 pieces", err)
+            Q, err = go("x1\tgroup\twith:a1\told arm\n", *cl); self.assertEqual(Q, [un("g01"), ["cut_apart", "x1+", "x1b-", "g02", "g01", "g02", "80", "3"]]); self.assertIn("edits part x1+ and x1b-", err)
+            self.assertEqual(go("x1\tgroup\twith:a1\told arm\n")[0], [un("g01")])                       # no --cutLinks, no cut test
+            self.assertEqual(go("x1b\tgroup\twith:a1\tthe arm moves; its cores are in both\nz1\tshared\twith:a1\tr\n", *cl), ([], ""))
+            self.assertEqual([r[:2] for r in go("y1\tunassigned\t.\tr\n", *cl)[0]], [["unshared", "y1"]])
+            sys.path.insert(0, R); from agentssembler import report
+            os.makedirs(f"{d}/w/10_groups"); os.makedirs(f"{d}/w/12_shared"); go("x1\tgroup\twith:a1\told arm\n", *cl); shutil.copy(f"{d}/o.edit_cores.tsv", f"{d}/w/10_groups/final.edit_cores.tsv")
+            al = " ".join(report.r_bridges(f"{d}/w", {"ploidy": 1}, {})[1]); self.assertIn("1 group edit takes a chain out of shared", al); self.assertIn("x1+ in g01 and x1b- in g02", al)
+    def test_cut_skip_links(self):
+        # one unitig cut into k (core) | m (arm, g1 only) | n (core) | p (core): in g2, k is linked to n across m; n to p by their own cut
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nk+\tm-\tua|ub\nm+\tn+\tub|uc\nn-\tp-\tuc|ud\n")
+            base = "".join(f"{c}.{g}\t60000\t{g}\n" for c in "knp" for g in ("g1", "g2")) + "m\t280000\tg1\nX\t250000\tg2\n"
+            def go(groups=base, ends="", br="", al=None):
+                open(f"{d}/g", "w").write("#chain\tlength\tgroup\n" + groups); open(f"{d}/e", "w").write("#h\n" + ends); open(f"{d}/b", "w").write("#h\n" + br); x = []
+                if al is not None: open(f"{d}/al", "w").write("#h\n" + al); x = ["--alleles", f"{d}/al"]
+                r = run("make_order_links.py", f"{d}/g", f"{d}/e", f"{d}/b", f"{d}/o", "--cutLinks", f"{d}/cl", *x); self.assertEqual(r.returncode, 0, r.stderr)
+                with open(f"{d}/o") as f: return [tuple(l.split()) for l in f]
+            skip = lambda rows: [r[:2] for r in rows if r[2] == "cut_skip"]
+            self.assertEqual(sorted(go()), sorted([("k.g1+", "m-", "direct"), ("m+", "n.g1+", "direct"), ("n.g1-", "p.g1-", "direct"), ("n.g2-", "p.g2-", "direct"), ("k.g2+", "n.g2+", "cut_skip")]))
+            self.assertEqual(skip(go(ends="k.g2+\tX-\t9\t20\t9000\n")), [])                            # the end has a link of its own
+            self.assertEqual(skip(go(br="n.g2+\tX-\tyes\tq+\t10\t9000\n")), [])                       # or a bridge
+            self.assertEqual(skip(go(al="X\tm\t200000\t210000\t0.01\t3\n")), [])                      # m's allele is in g2: it goes between
+            self.assertEqual(skip(go(al="X\tm\t20000\t21000\t0.01\t1\n")), [("k.g2+", "n.g2+")])       # too little of it to say so
+            self.assertEqual(skip(go(base.replace("n.g2\t60000\tg2\n", ""))), [("k.g2+", "p.g2-")])      # across two pieces
+            self.assertEqual(skip(go(base.replace("m\t280000\tg1", "m\t280000\tunassigned"))), [("k.g1+", "n.g1+"), ("k.g2+", "n.g2+")])
+            # x1 (core) | x1b (arm, g1), cut; x1b | x1c (core), a break between unitigs with a graph link: x1 to x1c in g2. Not without a cut on the way,
+            # nor to a piece that is not the next one, nor where neither side of the break is shared
+            open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nx1+\tx1b-\tua|ub\n")
+            sb = "".join(f"{c}.{g}\t60000\t{g}\n" for c in ("x1", "x1c") for g in ("g1", "g2")) + "x1b\t280000\tg1\n"; ln = "x1b+\tx1c.g1-\t0\tNA\t88000\n"
+            self.assertEqual(skip(go(sb, ln)), [("x1.g2+", "x1c.g2-")])
+            self.assertEqual(skip(go(sb, ln.replace("88000", "800"))), [])
+            self.assertEqual(skip(go(sb.replace("x1c", "x1d"), ln.replace("x1c", "x1d"))), [])
+            self.assertEqual(skip(go(sb.replace("x1c.g1\t60000\tg1\n", "").replace("x1c.g2", "x1c"), ln.replace(".g1", ""))), [])
+            open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nq1+\tq1b-\tua|ub\n"); self.assertEqual(skip(go(sb, ln + "x1.g1+\tx1b-\t0\tNA\t9000\n")), [])
+            # hic_calibrate.py learns from adjacent sequence: a cut_skip junction is not one
+            with gzip.open(f"{d}/p.gz", "wt") as o:
+                for i in range(300): o.write(f"k\t{i * 100}\tk\t{i * 100 + 5000}\nn\t{i * 100}\tn\t{i * 100 + 5000}\nk\t{59000 - i * 10}\tn\t{i * 10}\n")
+            open(f"{d}/fai", "w").write("k\t60000\nn\t60000\n"); open(f"{d}/or", "w").write("#h\ng\t1\tk\t+\ng\t2\tn\t+\n")
+            for kind, want in (("direct", "1"), ("cut_skip", "0")):
+                open(f"{d}/ol", "w").write(f"k+\tn-\t{kind}\n"); r = run("hic_calibrate.py", f"{d}/or", f"{d}/p.gz", f"{d}/fai", f"{d}/ol", f"{d}/hc"); self.assertEqual(r.returncode, 0, r.stderr)
+                with open(f"{d}/hc") as f: self.assertRegex(f.read(), rf"linked_junctions\t{want}\b")
 class CountModel(unittest.TestCase):
     """group_joint.py, order_count.py and compare_models.py (settings group_method: joint, order_method: count)"""
     def genome(self, d, seed=1, chroms=3):
