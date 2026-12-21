@@ -41,6 +41,8 @@ On 13 test builds the repair grouped 8 correctly (from 4 before) and every one o
 
 With `group_method: joint` the fit proposes a set count. A final forced join raises an alarm. Use `cluster` for production above ploidy two while real polyploid dosage remains untested.
 
+**Triage with `10_groups/groups.queue.tsv`.** Start with the highest priority reason and the largest affected placements. Each case ID appears once. When several cases concern only phase links between the same two groups, open that group pair once and check the oriented links for every listed ID. Chains dependent on those anchors follow the case. A shared view does not justify a shared edit. Cases involving other risks keep individual entries. The queue counts placed bp once per affected chain and lists the number of unplaced chains separately. Older outputs without an index can be read directly.
+
 Start with `10_groups/groups.decisions.tsv`. Each input chain has a provisional set, group or carrier list and a status before rescue and edits. **Accepted** means the placement passed the implemented checks. It carries no calibrated probability. **Review** means to inspect the case at D05/D06 before adopting the proposal. **Unplaced** includes connectors reserved for bridging. Check any case ID and the lean in `groups.margins.tsv`. Keep the stage decisions and put changes in `edits/group_edits.tsv`. The full proposal in `groups.tsv` remains available for that workflow.
 
 In `10_groups/groups.review.tsv`, read all rows with the same case ID together. Each affected chain is shown with its proposed set and group. The last column gives other chains to compare. IDs are local to a run. The report previews six cases.
@@ -49,6 +51,8 @@ In `10_groups/groups.review.tsv`, read all rows with the same case ID together. 
 - Compare the displacement hypothesis with its allele partners and the base fit. `history` records withdrawn, changed or unconfirmed blocks. `rejected` lists competing contacts including single pairs. A confirmed end connection still leaves the far end of the block to test. Keep internal joins that have their own support and consider a split or leaving a chain out.
 - `depends_on_core` means the later placement loses support when disputed and unplaced core anchors are excluded. Check the anchors first. The sensitivities use the same fitted rates. A stage 10 map also reuses Hi-C.
 - Review any dosage and carrier choices above ploidy two at [D14](D14_shared_chains.md), including missing depth and arbitrary ties. A count mismatch or a fit limit can send the entire proposal to review.
+
+**Iteration limits.** `base_limit` refers to the unmasked comparison fit and `fit_limit` to the proposed fit. A limit can spare unaffected core sets only when their complete membership and phase partition agree in the last three rounds of each fit and at the end. Affected displacement hypotheses and later placements still need review. A wrong set count, continued movement of a capped primary partition, a large background correction in the comparison window or missing comparison evidence keeps the global alarm. All other checks still apply. See [round 23](../../review/count_model/RESULTS23.md).
 
 Read `hic_group.log` and the following diagnostics alongside the cases.
 

@@ -65,6 +65,51 @@ def matching(old, new, lengths):
     return {a: b for (a, b), n in overlap.items() if 2 * n > max(total_old[a], total_new[b])}
 
 
+# Review broad structural concerns first, then inspect local evidence.
+PRIORITY = ("set_count", "connector_set", "direct_set", "path_set", "fit_limit", "base_limit",
+            "weak_seam", "history", "displaced", "crossing", "rejected", "fit_changed",
+            "set_structure", "dosage", "connector_phase", "path_phase", "direct_phase",
+            "weak_phase", "conditional", "allele_conflict", "depends_on_core")
+
+
+def review_queue(issues, placements, lengths):
+    """Return an index into the full evidence, retaining each case exactly once.
+
+    Independent phase links on the same pair of groups can be inspected on one
+    map. Never combine cases involving a third group, shared carriers, or
+    another kind of concern. Dependent chains follow their original case.
+    """
+    priority = {k: i for i, k in enumerate(PRIORITY)}
+    batches = defaultdict(list)
+    for case, rows in issues.items():
+        pairs = set()
+        for reason, chains, *_ in rows:
+            if reason == "depends_on_core":
+                continue
+            if reason not in ("connector_phase", "direct_phase", "path_phase"):
+                break
+            pair = tuple(sorted(placements[c] for c in chains))
+            if len(pair) != 2 or any("," in groups for _, groups in pair):
+                break
+            pairs.add(pair)
+        else:
+            if len(pairs) == 1:
+                batches[pairs.pop()].append(case)
+                continue
+        batches[case].append(case)
+
+    queue = []
+    for key, cases in batches.items():
+        rows = [row for case in cases for row in issues[case]]
+        affected = {c for _, chains, *_ in rows for c in chains}
+        placed = affected & placements.keys()
+        reasons = sorted({row[0] for row in rows}, key=lambda r: (priority.get(r, len(priority)), r))
+        view = " ".join(k + ":" + g for k, g in key) if isinstance(key, tuple) else "."
+        queue.append((reasons[0], view, len(cases), len(placed), sum(lengths[c] for c in placed),
+                      len(affected - placed), len(rows), ",".join(reasons), ",".join(cases)))
+    return sorted(queue, key=lambda r: (priority.get(r[0], len(priority)), -r[4], r[-1]))
+
+
 class GroupReview:
     def __init__(self, names, lengths, placements):
         self.names = names
@@ -122,11 +167,19 @@ class GroupReview:
         def describe(c):
             return c + "=" + ":".join(self.placements[c]) if c in self.placements else c + "=unplaced"
 
+        by_case = defaultdict(list)
         with open(prefix + ".review.tsv", "w") as out:
             print("#case", "reason", "affected", "evidence", "alternatives", sep="\t", file=out)
             for kind, chains, detail, others in self.issues:
-                print(ids[root(chains[0])], kind, " ".join(map(describe, chains)), detail,
+                case = ids[root(chains[0])]
+                by_case[case].append((kind, chains))
+                print(case, kind, " ".join(map(describe, chains)), detail,
                       " ".join(map(describe, others)) or ".", sep="\t", file=out)
+        with open(prefix + ".queue.tsv", "w") as out:
+            print("#priority_reason", "phase_groups", "cases", "review_chains", "review_bp", "unplaced_chains",
+                  "evidence_rows", "reasons", "case_ids", sep="\t", file=out)
+            for row in review_queue(by_case, self.placements, self.lengths):
+                print(*row, sep="\t", file=out)
         with open(prefix + ".decisions.tsv", "w") as out:
             print("#chain", "bp", "set", "groups", "status", "case", "reasons", sep="\t", file=out)
             for c in self.names:

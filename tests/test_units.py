@@ -2833,6 +2833,75 @@ class CountDecisions(unittest.TestCase):
         pending = proposal._replace(pending=["candidate"], settled=False)
         self.assertIs(self.gj.fit_with_replay(Mock(return_value=pending), 0., None), pending)
 
+    def test_stability_at_round_limit(self):
+        from types import SimpleNamespace
+        gj = self.gj
+
+        def snapshot(c, h):
+            return SimpleNamespace(c=list(c), h=list(h))
+
+        def fit(model, settled):
+            return SimpleNamespace(group=model, recent=[(gj.partition(model), False)]*3,
+                                   settled=settled, pending=[], seams=[], history=[])
+
+        model = snapshot("000111222", "001010012")
+        relabelled = snapshot("777555333", "110101201")
+        self.assertEqual(gj.partition(model), gj.partition(relabelled))
+        primary, base = fit(model, True), fit(relabelled, False)
+        self.assertEqual(gj.stable_core(primary, base), set(range(9)))
+        # A transient change in phase invalidates the entire first chromosome.
+        base.recent[1] = (gj.partition(snapshot("000111222", "011010012")), False)
+        self.assertEqual(gj.stable_core(primary, base), set(range(3, 9)))
+        # A late merge invalidates both remaining sets even with stable labels before pooling.
+        base.group = snapshot("000111111", "001010012")
+        self.assertEqual(gj.stable_core(primary, base), set())
+        self.assertFalse(gj.stable_core(primary, None))
+        primary, base = fit(model, False), fit(relabelled, True)
+        primary.pending = [SimpleNamespace(part=[0], target=[3], alleles=[2], relatives=[4])]
+        self.assertEqual(gj.stable_core(primary, base), {6, 7, 8})
+        primary.recent[1] = (gj.partition(snapshot("000111222", "011010012")), False)
+        self.assertFalse(gj.stable_core(primary, base))
+        primary.recent[1] = (gj.partition(model), True)
+        self.assertFalse(gj.stable_core(primary, base))
+        primary.recent.pop(1)
+        self.assertFalse(gj.stable_core(primary, base))
+
+    def test_phase_queue_preserves_cases(self):
+        from agentssembler.report import group_cases
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"10_groups"
+            folder.mkdir()
+            placements = {c: ("1", g) for c, g in zip("abcdefgh", "ABBAABAC")}
+            audit = self.audit.GroupReview("abcdefgh", [10]*8, placements)
+            for pair in ("ab", "cd", "ef", "gh"):
+                audit.add("direct_phase", pair, "overlap")
+            audit.add("crossing", "e", "inspect cut")
+            self.assertEqual(audit.write(str(folder/"groups")), 4)
+            queue = self.rb.rows(folder/"groups.queue.tsv")
+            self.assertEqual(len(queue), 3)
+            self.assertEqual(queue[0][0], "crossing")
+            self.assertEqual(queue[1][1:5], ["1:A 1:B", "2", "4", "40"])
+            self.assertEqual(sum(int(r[6]) for r in queue), 5)
+            self.assertEqual(sorted(c for r in queue for c in r[-1].split(",")), ["R1", "R2", "R3", "R4"])
+            self.assertIn("2 phase cases", " ".join(group_cases(d)[1]))
+            (folder/"groups.queue.tsv").write_text("# incomplete\n")
+            self.assertIn("Incomplete review queue", group_cases(d)[1][0])
+
+    def test_limit_simulations(self):
+        sys.path.insert(0, f"{R}/review/count_model/results/round22")
+        import accepted
+        # Comparison cap and a mask cycle each leave unrelated sets available.
+        # A moving fit and a count mismatch still require global review.
+        for case, alarm, local in [((2, 0, .02, 5), "base_limit", True), ((2, 0, .005, 1), "fit_limit", True),
+                                   ((2, 1, .02, 1), "fit_limit", False), ((2, 0, .05, 4), "set_count", False)]:
+            with self.subTest(case=case):
+                row = accepted.one(case, workload=True)
+                self.assertEqual(row[13], alarm)
+                self.assertEqual(row[6] > 0, local)
+                self.assertEqual(row[7:9], (0, 0))
+                self.assertGreater(row[9], 0)
+
     def test_physical_cut(self):
         from review.crossing_chains import crossing
         a, b = (0, 4, "a", "x"), (7, 14, "b", "y")

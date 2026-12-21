@@ -82,7 +82,7 @@ Chains under --coreLen, satellite chains (--repeat) and the ones with least Hi-C
 finished sets: they follow the grouping and cannot change it.
 
 Usage: group_joint.py links.tsv alleles.pairs.tsv chains.fai OUT --chroms N --ploidy P [--shared shared.txt] [--endLinks end_links.tsv] [--repeat chain_repeat.tsv] [--alleleBlocks BLOCKS] [--classDepth chain_class.tsv --hap DEPTH]
-Output: OUT.decisions.tsv, OUT.review.tsv, OUT.tsv (chain, length, group), OUT.chroms.tsv, OUT.shared.tsv, OUT.margins.tsv, above ploidy 2 OUT.dosage.tsv; a log with one "# WARNING (D05)" or "(D06)" line per alarm.
+Output: OUT.decisions.tsv, OUT.review.tsv, OUT.queue.tsv, OUT.tsv (chain, length, group), OUT.chroms.tsv, OUT.shared.tsv, OUT.margins.tsv, above ploidy 2 OUT.dosage.tsv; a log with one "# WARNING (D05)" or "(D06)" line per alarm.
 '''
 import argparse, collections, itertools, math, sys, time
 import numpy as np
@@ -199,7 +199,56 @@ def touching(H, P, R, n, own, tau, least=20):
 
 
 Seam = collections.namedtuple("Seam", "part target count pairs alleles relatives left right home")
-Fit = collections.namedtuple("Fit", "group S D E nb phi rates fc spread pooled round seams rejected history settled low start touch pending")
+Fit = collections.namedtuple("Fit", "group S D E nb phi rates fc spread pooled round seams rejected history settled low start touch pending recent")
+
+
+STABILITY_ROUNDS = 3
+
+
+def partition(model):
+    """A label-independent snapshot of complete core sets and their haplotype partitions."""
+    groups = collections.defaultdict(lambda: collections.defaultdict(list))
+    for i, (k, h) in enumerate(zip(model.c, model.h)):
+        groups[k][h].append(i)
+    return frozenset(frozenset(map(tuple, phases.values())) for phases in groups.values())
+
+
+def stable_core(fitted, base):
+    """Core indices exempt from the iteration-limit alarm only.
+
+    Compare actual memberships, including splits and merges, through the last
+    rounds and final pooling. A moving primary partition, a large background
+    correction, or no unmasked comparison leaves the global alarm in place.
+    Neither later placements nor any set touched by a displacement is exempt.
+    """
+    if base is None:
+        return set()
+    final = partition(fitted.group)
+    common = set(final)
+    for fit in (fitted, base):
+        if len(fit.recent) < STABILITY_ROUNDS:
+            return set()
+        for snapshot, moved in fit.recent:
+            if moved:
+                return set()
+            if fit is fitted and not fit.settled and snapshot != final:
+                return set()
+            common.intersection_update(snapshot)
+        common.intersection_update(partition(fit.group))
+
+    touched = set()
+    for seam in fitted.seams + fitted.pending:
+        for indices in (seam.part, seam.target, seam.alleles, seam.relatives):
+            touched.update(indices)
+    for part, target, _ in fitted.history:
+        touched.update(part)
+        touched.update(target)
+    stable = set()
+    for phases in common:
+        members = set(itertools.chain.from_iterable(phases))
+        if members.isdisjoint(touched):
+            stable.update(members)
+    return stable
 
 
 def fit_with_replay(fit1, low, start):
@@ -785,6 +834,7 @@ def main():
         away = np.zeros(C, bool); never = np.zeros(C, bool); seams = []; unsure = []; touch = None
         history = []
         settled = False
+        recent = collections.deque(maxlen=STABILITY_ROUNDS)
         for rnd in range(8):
             x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates)))
             if low: hh = np.logaddexp(hh, 0) - math.log(2)                                     # homologs may touch, but well phased ones hardly do: its absence counts for nothing
@@ -851,12 +901,13 @@ def main():
                 # few of them have enough Hi-C, the first guess is kept, as it was
                 f = background(n, E0, apart, rng)[0]; moved = off(f)
                 if moved or 2 * far.sum() >= np.triu(apart, 1).sum(): E1 = E0 * np.outer(f, f); shift = float(np.exp(np.log(E1[one] / E[one]).mean())) if one.any() else 1.0; rates = [np.maximum(q, f) for q, f in zip(relearn(E1), lows)] if moved or start is not None else [np.maximum(q / shift, f) for q, f in zip(rates, lows)]; E = E1; fc = f
+            recent.append((partition(g), moved))
             if not changed and not moved and abs(shift - 1) < 0.005 and max(abs(np.log(x).mean() - np.log(z).mean()) for x, z in zip(old, rates)) < 0.01:
                 settled = True
                 break
         if changed:
             history.extend((v.part, v.target, "pending at iteration limit") for v in seams)
-        return Fit(g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd, used, unsure, history, settled, low, start, touch, seams)
+        return Fit(g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd, used, unsure, history, settled, low, start, touch, seams, tuple(recent))
     # Where chains are whole chromosomes or arms, few pairs of them lie on one chromosome, and the first guess of contact within one is diluted by
     # the strongest pairs of different ones. Merging those then confirms it. So with too few sets the fit is repeated with a floor under that
     # contact, well clear of the spread between chromosomes, and taken where two floors in turn agree on more sets
@@ -882,7 +933,7 @@ def main():
             r = fit(0.0, f0); m = substantial(r[0]); across = lambda g: float(AB[g.c[:, None] != g.c[None]].sum()); use = substantial(best[0]) < m <= a.chroms and across(r[0]) <= across(best[0]) + 0.02 * AB.sum()
             print(f"# {substantial(best[0])} sets for {a.chroms} chromosomes, so fitted again from each chain's own level ({int((f0 != 1).sum())} chains, {part:.0%} of the core, at {f0.min():.2f} to {f0.max():.2f} x the first background): {m} sets" + (", which is used" if use else ", not used"))
             if use: best = r
-    g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd, seams, unsure, history, settled, low, start, touch, _ = best
+    g, S, D, E, nb, phi, rates, fc, spread, pooled, rnd, seams, unsure, history, settled, low, start, touch, _, _ = best
     print(f"# {rnd + 1} rounds; contact over background, background spread {math.sqrt(phi):.3f}, pattern between chromosomes {spread:.3f}; median within a haplotype {np.median(rates[0]):.2f}, between homologs {np.median(rates[1]):.2f}, of shared chains {np.median(rates[2]):.2f}; score {g.total():.0f}")
     def say(v, k=4): return ", ".join(names[core[x]] for x in v[np.argsort(-ln[core][v], kind="stable")][:k])
     for part_, rest_, sc_, t_, *_, dm_ in seams: print(f"# displaced: {say(part_, 6)} ({len(part_)} chains, {ln[core][part_].sum() / 1e6:.2f} Mb) lies beside {say(rest_)} ({t_} pairs of chains that touch, with {sc_} Hi-C pairs) and has its alleles with {say(dm_)}, which are another chromosome's: its alleles do not count for its set")
@@ -1166,18 +1217,27 @@ def main():
         labels = {names[u]: cid[k] for u, (k, _) in assigned.items() if not shared[u]}
         for c, _, _, cut, x, nx, y, ny, left, right, lo_, hi_ in crossings(a.alleleBlocks, labels, L):
             audit.add("crossing", [c], f"cut {lo_}..{hi_} bp, {x} {nx} bp ({left}) then {y} {ny} bp ({right})")
+    base = None
     if seams:
         base = fit1(low, start, False)
         final_pool(base)
         def membership(model):
             return {names[u]: (int(model.c[i]), int(model.h[i])) for i, u in enumerate(core) if not sh[i]}
         audit.compare(membership(base.group), membership(g))
-        if not base.settled:
-            audit.add("base_limit", placements, "base fit reached the round limit")
-        del base
-    if not settled:
-        warn("D05", "joint fit reached the round limit. All placements need review")
-        audit.add("fit_limit", placements, "round limit")
+    if not settled or (base is not None and not base.settled):
+        stable = set(core_names(stable_core(best, base))) if len(ck) == a.chroms else set()
+        affected = placements.keys() - stable
+        for fit, reason, label in ((best, "fit_limit", "joint"), (base, "base_limit", "comparison")):
+            if fit is None or fit.settled:
+                continue
+            detail = f"{label} fit reached the round limit"
+            if stable:
+                detail += f". Review {len(affected)} of {len(placements)} placements outside stable core sets"
+            else:
+                detail += ". All placements need review"
+            warn("D05", detail)
+            audit.add(reason, affected, detail)
+    del base
     if len(ck) != a.chroms:
         audit.add("set_count", placements, f"{len(ck)} sets for {a.chroms} chromosomes")
     for v in seams:
@@ -1282,7 +1342,7 @@ def main():
                     audit.add("depends_on_core", [names[u], *lost],
                               f"{names[u]} without disputed anchors, set margin {smar:.2f}, phase margin {hmar:.2f}")
     cases = audit.write(a.out)
-    print(f"# {cases} review cases in {a.out}.review.tsv, per-chain status in {a.out}.decisions.tsv")
+    print(f"# {cases} review cases in {a.out}.review.tsv, index in {a.out}.queue.tsv, per-chain status in {a.out}.decisions.tsv")
     print(f"# assigned {sum(ln[u] for u in assigned) / 1e6:.1f} Mb of {ln.sum() / 1e6:.1f}; {time.time() - t0:.0f} s")
 
 

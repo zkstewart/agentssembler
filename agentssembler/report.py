@@ -299,17 +299,38 @@ def group_cases(w):
            f"{len(cases)} cases in 10_groups/groups.review.tsv. See groups.decisions.tsv for every chain."]
     if {r[5] for r in data if r[5] != "."} != set(cases):
         return out, ["Incomplete review tables. Reset 07_group and rerun before D05."]
-    priority = ("connector_set", "direct_set", "path_set", "fit_limit", "set_count", "weak_seam", "history", "displaced",
-                "crossing", "rejected", "fit_changed", "set_structure", "dosage")
-    def rank(issue):
-        return priority.index(issue[0]) if issue[0] in priority else len(priority)
     alarms = []
-    if cases:
-        alarms.append("Review the joint grouping cases at D05/D06 and record changes in edits/group_edits.tsv. "
-                      "Check graph paths and spanning reads before moving chains. The first six cases follow.")
-    for case in sorted(cases, key=lambda k: min(map(rank, cases[k])))[:6]:
-        reason, affected, evidence, alternatives = min(cases[case], key=rank)
-        show = lambda t: " ".join(t.split()[:4]) + (" ..." if len(t.split()) > 4 else "")
+    if not cases:
+        return out, alarms
+    queue_path = f"{w}/10_groups/groups.queue.tsv"
+    if os.path.exists(queue_path):
+        queue = list(rows(queue_path))
+        listed = [case for row in queue for case in row[-1].split(",")]
+        if (set(listed) != set(cases) or len(listed) != len(cases)
+                or any(len(r) != 9 or str(len(r[-1].split(","))) != r[2]
+                       or r[0] not in {entry[0] for c in r[-1].split(",") for entry in cases[c]}
+                       for r in queue)):
+            return out, ["Incomplete review queue. Check groups.review.tsv and reset 07_group before D05."]
+        out.append(f"{len(queue)} entries in 10_groups/groups.queue.tsv. Inspect phase links for the same group pair "
+                   "together and decide each case separately.")
+        preview = [(r[-1].split(",")[0], r[0], r[1], int(r[2])) for r in queue[:6]]
+    else:
+        # Older runs have the evidence table alone.
+        priority = ("connector_set", "direct_set", "path_set", "fit_limit", "base_limit", "set_count",
+                    "weak_seam", "history", "displaced", "crossing", "rejected", "fit_changed", "set_structure", "dosage")
+        def rank(issue):
+            return priority.index(issue[0]) if issue[0] in priority else len(priority)
+        leaders = [(case, min(v, key=rank)) for case, v in cases.items()]
+        preview = [(case, issue[0], ".", 1) for case, issue in sorted(leaders, key=lambda x: rank(x[1]))[:6]]
+    alarms.append("Review joint grouping at D05/D06 and record changes in edits/group_edits.tsv. "
+                  "Check graph paths and spanning reads before moving chains. Preview of up to six entries follows.")
+    def show(t):
+        return " ".join(t.split()[:4]) + (" ..." if len(t.split()) > 4 else "")
+    for case, reason, view, count in preview:
+        if count > 1:
+            alarms.append(f"{view} has {count} phase cases. Start at {case} and check every link in groups.review.tsv.")
+            continue
+        _, affected, evidence, alternatives = next(r for r in cases[case] if r[0] == reason)
         line = f"{case} {reason} {show(affected)}. {show(evidence) if len(evidence) > 250 else evidence}."
         if alternatives != ".":
             line += f" Compare {show(alternatives)}."
