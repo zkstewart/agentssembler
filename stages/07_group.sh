@@ -26,7 +26,7 @@ IN=(12_broken/links.tsv 10_groups/alleles.pairs.tsv 12_broken/chains.fasta.fai 1
 if [ ! -s 10_groups/groups.tsv ]; then
   if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ]; then
     JA=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.tsv); collapsed && JA+=(--shared 10_groups/shared.txt)
-    [ -s 12_broken/chains.agp ] && [ -s 12_broken/pairs.tsv.gz ] && JA+=(--phaseJoins 12_broken/chains.agp 12_broken/pairs.tsv.gz)
+    [ -s 12_broken/chains.agp ] && [ -s 12_broken/pairs.tsv.gz ] && JA+=(--phaseJoins 12_broken/chains.agp 12_broken/pairs.tsv.gz --phaseBreaks .)
     [ -s 10_groups/alleles.blocks.tsv ] && JA+=(--alleleBlocks 10_groups/alleles.blocks.tsv)
     [ -s 10_groups/end_links.tsv ] && JA+=(--endLinks 10_groups/end_links.tsv)
     [ -s 12_broken/connector_chains.tsv ] && JA+=(--connectors 12_broken/connector_chains.tsv)

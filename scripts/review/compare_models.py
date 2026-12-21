@@ -56,6 +56,10 @@ def grouping(w, o, c, s, rep):
     phase = [f"{w}/12_broken/{name}" for name in ("chains.agp", "pairs.tsv.gz")]
     if all(os.path.isfile(f) and os.path.getsize(f) for f in phase):
         A += ["--phaseJoins", *phase]
+        if all(os.path.isfile(f"{w}/{f}") for f in ("04_copynumber/copy_number.tsv", "08_final_chains/chains.agp",
+                                                     "07_chains2/links.gfa", "07_chains2/dovetails.gfa",
+                                                     "11_ont_chains/ont_vs_chains.paf.gz")):
+            A += ["--phaseBreaks", w]
     for f, k in (("alleles.blocks.tsv", "--alleleBlocks"), ("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks"), ("../12_broken/connector_chains.tsv", "--connectors")):
         if os.path.exists(f"{w}/10_groups/{f}"): A += [k, f"{w}/10_groups/{f}"]
     if str(s.get("collapsed", "false")).lower() == "true" and os.path.exists(f"{w}/10_groups/shared.txt"): A += ["--shared", f"{w}/10_groups/shared.txt"]

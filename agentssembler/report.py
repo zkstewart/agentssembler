@@ -322,6 +322,21 @@ def group_cases(w):
         out.append(f"Opposite Hi-C preferences across graph joins affect {switches} "
                    f"chain{'s' if switches != 1 else ''}. Check each phase_switch row at D04 "
                    "before considering a whole-chain move.")
+        path = f"{w}/10_groups/groups.phase_breaks.tsv"
+        if os.path.isfile(path):
+            cuts = list(rows(path))
+            flagged = {r[0] for r in data if "phase_switch" in r[6].split(",")}
+            if any(len(r) != 28 for r in cuts) or len(cuts) != switches or {r[0] for r in cuts} != flagged:
+                alarms.append("Inconsistent phase break table. Reset 07_group before using the D04 coordinates.")
+            else:
+                pairs = sorted({tuple(sorted((r[0], r[15]))) for r in cuts if r[-1] == "check_pair"})
+                out.append(f"See 10_groups/groups.phase_breaks.tsv for D04 coordinates and read support outside "
+                           f"graph overlaps. {sum(r[-2] == '0' for r in cuts)} switches lack strong support "
+                           "from both adjacent components. Treat their positions as uncertain.")
+                if pairs:
+                    names = ", ".join(f"{a} with {b}" for a, b in pairs[:5])
+                    alarms.append(f"Check {len(pairs)} reciprocal phase alternatives together at D04, starting with "
+                                  f"{names}. Verify both graph routes and unique read anchors before breaking either chain.")
     forks = sum("branched_phase" in r[6].split(",") for r in data)
     if forks:
         out.append(f"Withholding branched links leaves {forks} late placement{'s' if forks != 1 else ''} "

@@ -82,6 +82,14 @@ class T(unittest.TestCase):
             r = run("break_chain.py", f"{d}/b", f"{d}/in.agp", f"{d}/p.gz", f"{d}/o3", f"{d}/u.fa", "--pairsOnly"); self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([l.rstrip("\n").split("\t") for l in gzip.open(f"{d}/o3/pairs.tsv.gz", "rt")], pairs)
             self.assertEqual(sorted(os.listdir(f"{d}/o3")), ["pairs.tsv.gz"])
+            r = run("break_chain.py", f"{d}/b", f"{d}/in.agp", f"{d}/p.gz", f"{d}/layout", f"{d}/u.fa", "--layoutOnly")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for name in ("chains.agp", "links.tsv"):
+                self.assertEqual(open(f"{d}/layout/{name}").read(), open(f"{d}/o/{name}").read())
+            self.assertFalse(os.path.exists(f"{d}/layout/chains.fasta"))
+            self.assertEqual(open(f"{d}/layout/chains.lengths.tsv").read(), "c\t10\ncb\t14\ncc\t14\nd\t14\n")
+            open(f"{d}/b", "w").write("cb 10\n")
+            self.assertNotEqual(run("break_chain.py", f"{d}/b", f"{d}/in.agp", f"{d}/p.gz", f"{d}/bad", f"{d}/u.fa").returncode, 0)
             open(f"{d}/b", "w").write("c 15\n")
             self.assertNotEqual(run("break_chain.py", f"{d}/b", f"{d}/in.agp", f"{d}/p.gz", f"{d}/o2", f"{d}/u.fa").returncode, 0)
     def test_weak_placed_copy_names(self):
@@ -2896,6 +2904,142 @@ class CountModel(unittest.TestCase):
             o = subprocess.run([sys.executable, f"{R}/scripts/review/compare_models.py", d, f"{d}/out"], capture_output=True, text=True); self.assertNotEqual(o.returncode, 0); self.assertIn("outside WORK", o.stderr)
 
 
+
+
+class PhaseBreaks(unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        sys.path.insert(0, f"{R}/scripts")
+        import phase_breaks
+        self.b = phase_breaks
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.w = w = Path(self.tmp.name)
+        for folder in ("04_copynumber", "07_chains2", "08_final_chains", "11_ont_chains", "12_broken", "10_groups"):
+            (w/folder).mkdir()
+        self.agp = w/"12_broken/chains.agp"
+        self.pairs = w/"12_broken/pairs.tsv.gz"
+        self.paf = w/"11_ont_chains/ont_vs_chains.paf.gz"
+        self.out = w/"10_groups/groups.phase_breaks.tsv"
+        (w/"04_copynumber/copy_number.tsv").write_text("u 12000\nv 16000\nt 12000\nd 15000\n")
+        (w/"12_broken/chains.fasta.fai").write_text("xb 24000\ny 24000\n")
+        # xb regained 1 kb of overlap when a previous cut was applied.
+        self.agp.write_text("xb 1 12000 1 W u 1 12000 +\nxb 12001 24000 2 W v 1 12000 -\n"
+                            "y 1 12000 1 W t 1 12000 +\ny 12001 24000 2 W d 3001 15000 +\n")
+        (w/"08_final_chains/chains.agp").write_text(
+            "x 1 7000 1 W z 1 7000 -\nx 7001 18000 2 W u 1001 12000 +\nx 18001 30000 3 W v 1 12000 -\n"
+            "y 1 12000 1 W t 1 12000 +\ny 12001 24000 2 W d 3001 15000 +\n")
+        extra = "L\tv\t+\tl\t+\t500M\nL\tt\t+\td\t+\t3000M\n"
+        (w/"07_chains2/dovetails.gfa").write_text(extra)
+        (w/"07_chains2/links.gfa").write_text(
+            "L\tu\t+\tv\t-\t4000M\nL\tu\t+\tk\t+\t5000M\nL\tk\t+\td\t+\t4000M\n"
+            "L\tv\t+\tl\t+\t5000M\nL\tl\t+\tt\t-\t2000M\n"+extra)
+        self.changes = [phase_breaks.Switch("xb", 12000, "A", "B", (), "", (7., 4.), True),
+                        phase_breaks.Switch("y", 12000, "B", "A", (11000,), "", (2., 9.), False)]
+        with gzip.open(self.pairs, "wt") as f:
+            f.write("xb 7000 y 13001\n"*3+"y 9000 xb 13001\n"*4)
+            f.write("xb 7001 y 13001\ny 9001 xb 13001\nxb 7000 y 13000\nxb 8000 xb 13001\n")
+            f.write("xb 13001 xb 7000\ny 9000 y 13001\n")
+        self.reads()
+
+    def reads(self, extra=()):
+        with gzip.open(self.paf, "wt") as f:
+            for name, start, end, q, kind in [("a", 6000, 14000, 20, "P")]*2 + [
+                    ("b", 6001, 14000, 20, "P"), ("c", 5000, 13999, 60, "P"),
+                    ("d", 2000, 17000, 255, "P"), ("e", 0, 20000, 50, "S"),
+                    ("f", 200, 15000, 19, "P")] + list(extra):
+                print(name, 20000, 0, end-start, "-", "xb", 24000, start, end, 1, 1, q, "tp:A:"+kind,
+                      sep="\t", file=f)
+
+    def audit(self):
+        import csv
+        self.b.write_breaks(self.w, (self.agp, self.pairs), self.changes, self.out)
+        with self.out.open() as f:
+            return list(csv.DictReader(f, delimiter="\t"))
+
+    def test_projection_overlap_and_routes(self):
+        a, b = self.audit()
+        self.assertEqual([a[k] for k in ("d04_chain", "d04_bp", "restore_bp", "graph_edge")],
+                         ["x", "18000", "4000", "1"])
+        self.assertEqual([b[k] for k in ("d04_chain", "d04_bp", "restore_bp", "graph_edge")],
+                         ["y", "12000", "3000", "0"])
+        self.assertEqual([a[k] for k in ("nominal", "nominal_q20", "outer", "outer_q20")], ["4", "2", "3", "1"])
+        self.assertEqual(a["review"], "check_pair")
+        self.assertEqual(b["review"], "check_pair")
+        self.assertEqual([a[k] for k in ("via_left", "via_right", "window_bp", "original", "peer_original",
+                                        "reroute_left", "reroute_right")], ["k-", "l-", "7000", "1", "1", "3", "4"])
+        self.assertEqual([b[k] for k in ("via_left", "via_right", "reroute_left", "reroute_right")],
+                         ["l+", "k+", "4", "3"])
+        self.assertEqual(b["other_cuts"], "11000")
+        self.assertEqual(b["localized"], "0")
+        self.reads([("g", 0, 18000, 40, "P"), ("h", 0, 18000, 40, "P")])
+        self.assertEqual([r["review"] for r in self.audit()], ["read_support", "uncertain_cut"])
+
+    def test_ambiguous_or_incomplete_inputs(self):
+        agp = self.w/"08_final_chains/chains.agp"
+        agp.write_text(agp.read_text().replace("v 1 12000 -", "v 1 12000 +"))
+        self.assertEqual([r["review"] for r in self.audit()], ["unmapped", "uncertain_cut"])
+        adj = self.b.graph(self.w)
+        sites = self.b.sites(self.w, self.changes)
+        self.assertFalse(self.b.exchanges(sites, adj, {"k"}))
+        adj["u+"]["m+"] = adj["d-"]["m-"] = 500
+        self.assertFalse(self.b.exchanges(sites, adj, set()))
+        with self.assertRaises(ValueError):
+            self.b.write_breaks(self.w, (agp, self.pairs), self.changes, self.out)
+        self.changes = []
+        self.assertEqual(self.audit(), [])
+
+
+    def test_report_checks_both_sides(self):
+        sys.path.insert(0, R)
+        from agentssembler.report import group_cases
+        self.audit()
+        g = self.w/"10_groups"
+        (g/"groups.decisions.tsv").write_text("xb\t24000\tc0\tA\treview\tR1\tphase_switch\n"
+                                              "y\t24000\tc0\tB\treview\tR2\tphase_switch\n")
+        (g/"groups.review.tsv").write_text("R1\tphase_switch\txb=c0:A\tjoin\t.\n"
+                                           "R2\tphase_switch\ty=c0:B\tjoin\t.\n")
+        notes, alarms = group_cases(str(self.w))
+        self.assertIn("xb with y", " ".join(alarms))
+        self.assertIn("groups.phase_breaks.tsv", " ".join(notes))
+        self.out.write_text(self.out.read_text().replace("xb\t12000", "z\t12000"))
+        self.assertIn("Inconsistent phase break table", " ".join(group_cases(str(self.w))[1]))
+
+    def test_component_vs_chain_preference(self):
+        from phase_switch import switches
+        # A signal from the two ends cannot phase the middle component.
+        self.agp.write_text("a 1 5000 1 W u 1 5000 +\na 5001 10000 2 W v 1 5000 +\n"
+                            "a 10001 15000 3 W w 1 5000 +\n")
+        alleles = self.w/"alleles"
+        alleles.write_text("")
+        retained = {c: ("c0", "A" if c in "abc" else "B") for c in "abcde"}
+        def run(extra):
+            with gzip.open(self.pairs, "wt") as f:
+                f.write("a 5000 b 1\na 1 c 5\na 10001 d 5\ne 5 a 15000\n"*8 + extra)
+            row, = switches(self.agp, self.pairs, alleles, {"a": 15000}, retained, 3.)
+            return row
+        ambiguous = run("")
+        self.assertEqual((ambiguous.cut, ambiguous.alternatives), (5000, (10000,)))
+        self.assertFalse(ambiguous.localized)
+        self.assertEqual(ambiguous.adjacent[1], 0)
+        located = run("a 5001 d 5\na 9999 e 5\n"*8)
+        self.assertTrue(located.localized)
+        self.assertEqual(located.cut, 5000)
+
+    def test_reverse_exchange_and_stale_mapping(self):
+        from dataclasses import replace
+        sites = self.b.sites(self.w, self.changes)
+        sites["y"] = replace(sites["y"], change=replace(self.changes[1], left="A", right="B"))
+        edges = [("xb", "y", 0, ("j-", 5000, 3000), ("m+", 5000, 4000))]
+        with gzip.open(self.pairs, "wt") as f:
+            f.write("xb 7000 y 9000\n"*6+"y 13001 xb 13001\n"*8)
+        evidence = self.b.contacts(self.pairs, sites, edges)
+        self.assertEqual(evidence["y"][2:4], ("j+", "m-"))
+        self.assertEqual(evidence["y"][-2:], (6, 8))
+        with gzip.open(self.paf, "wt") as f:
+            f.write("bad\t30000\t0\t24000\t+\txb\t25000\t0\t24000\t1\t1\t40\ttp:A:P\n")
+        with self.assertRaisesRegex(ValueError, "length mismatch"):
+            self.audit()
 
 
 class PhaseMarkers(unittest.TestCase):
