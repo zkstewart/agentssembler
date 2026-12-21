@@ -82,6 +82,7 @@ Chains under --coreLen, satellite chains (--repeat) and the ones with least Hi-C
 finished sets: they follow the grouping and cannot change it.
 
 Usage: group_joint.py links.tsv alleles.pairs.tsv chains.fai OUT --chroms N --ploidy P [--shared shared.txt] [--endLinks end_links.tsv] [--repeat chain_repeat.tsv] [--alleleBlocks BLOCKS] [--classDepth chain_class.tsv --hap DEPTH]
+A late placement that relies on one allele partner alone for its chromosome is flagged for review.
 Output: OUT.decisions.tsv, OUT.review.tsv, OUT.queue.tsv, OUT.tsv (chain, length, group), OUT.chroms.tsv, OUT.shared.tsv, OUT.margins.tsv, above ploidy 2 OUT.dosage.tsv; a log with one "# WARNING (D05)" or "(D06)" line per alarm.
 '''
 import argparse, collections, itertools, math, sys, time
@@ -1202,7 +1203,7 @@ def main():
             k, y, s, t = row[u]; lean = cid.get(k, "small_set") + ("" if shared[u] else f":{gid.get((k, y), '.')}"); o.write(f"{names[u]}\t{int(ln[u])}\t{('shared' if shared[u] else gid[(k, y)]) if u in assigned else 'unassigned'}\t{lean}\t{f1(s)}\t{f1(t)}\t{'own_allele' if u in twice else 'identical' if u in swapped else 'by_shared' if u in by_shared else 'core' if pos[u] >= 0 else 'after'}\t{f1(sw[pos[u]]) if pos[u] >= 0 else '.'}\n")
     # The placement tables are proposals. Only the decisions table marks a
     # proposal accepted. This audit cannot change the fit or remove evidence.
-    from count_decisions import GroupReview
+    from count_decisions import GroupReview, sole_allele
     placements = {names[u]: (cid[k], ",".join(gid[k, h] for h in sorted(carry.get(u, has[k])))
                              if shared[u] else gid[k, y]) for u, (k, y) in assigned.items()}
     audit = GroupReview(names, ln, placements)
@@ -1327,13 +1328,13 @@ def main():
     # because its conditional margin against that placement is high.
     if len(rest):
         excluded = np.array([names[u] in audit.reasons or u not in assigned for u in core])
-        if excluded.any():
-            anchors = Hs.copy()
-            anchors[excluded] = 0
-            for u in rest.tolist():
-                if u not in assigned or names[u] in audit.reasons:
-                    continue
-                k, y = assigned[u]
+        anchors = Hs.copy()
+        anchors[excluded] = 0
+        for u in rest.tolist():
+            if u not in assigned or names[u] in audit.reasons:
+                continue
+            k, y = assigned[u]
+            if excluded.any():
                 z = late_scores(u, anchors)
                 smar, hmar = margins(z, k, y, shared[u])
                 if not np.isfinite(z[k, y]) or min(smar, hmar) < a.minMargin:
@@ -1341,6 +1342,23 @@ def main():
                     lost = [names[core[w]] for w in near if excluded[w] and g.c[w] == k]
                     audit.add("depends_on_core", [names[u], *lost],
                               f"{names[u]} without disputed anchors, set margin {smar:.2f}, phase margin {hmar:.2f}")
+                    continue
+            if k in hemi or not ax[u]:
+                continue
+            w = sole_allele(ni[u], ax[u], gx[u], lambda i: not excluded[i] and g.c[i] == k)
+            if w is None:
+                continue
+            # Keep the fitted background and the original alternatives. Do
+            # not turn the withheld allele partner into a new Hi-C anchor.
+            without = anchors.copy()
+            without[w] = 0
+            z = late_scores(u, without)
+            smar, _ = margins(z, k, y, shared[u])
+            if not np.isfinite(z[k, y]) or smar < a.minMargin:
+                peer = names[core[w]]
+                audit.add("sole_allele", [names[u]],
+                          f"without allele partner {peer}, set margin {smar:.2f} after excluding disputed anchors",
+                          [peer])
     cases = audit.write(a.out)
     print(f"# {cases} review cases in {a.out}.review.tsv, index in {a.out}.queue.tsv, per-chain status in {a.out}.decisions.tsv")
     print(f"# assigned {sum(ln[u] for u in assigned) / 1e6:.1f} Mb of {ln.sum() / 1e6:.1f}; {time.time() - t0:.0f} s")

@@ -69,7 +69,21 @@ def matching(old, new, lengths):
 PRIORITY = ("set_count", "connector_set", "direct_set", "path_set", "fit_limit", "base_limit",
             "weak_seam", "history", "displaced", "crossing", "rejected", "fit_changed",
             "set_structure", "dosage", "connector_phase", "path_phase", "direct_phase",
-            "weak_phase", "conditional", "allele_conflict", "depends_on_core")
+            "weak_phase", "conditional", "allele_conflict", "depends_on_core", "sole_allele")
+
+
+def sole_allele(contacts, alleles, links, eligible):
+    """One retained allele partner and no other support in this set.
+
+    The late likelihood masks Hi-C between allele partners, so contact with
+    that same partner cannot independently corroborate the assignment.
+    """
+    partners = {w for w, score in alleles.items() if score > 0 and eligible(w)}
+    if len(partners) != 1 or any(eligible(w) for w in links):
+        return None
+    if any(n > 0 and w not in partners and eligible(w) for w, n in contacts):
+        return None
+    return partners.pop()
 
 
 def review_queue(issues, placements, lengths):
@@ -77,11 +91,15 @@ def review_queue(issues, placements, lengths):
 
     Independent phase links on the same pair of groups can be inspected on one
     map. Never combine cases involving a third group, shared carriers, or
-    another kind of concern. Dependent chains follow their original case.
+    another kind of concern in a phase batch. Dependent chains follow their
+    original case. Isolated single-allele checks share one checklist.
     """
     priority = {k: i for i, k in enumerate(PRIORITY)}
     batches = defaultdict(list)
     for case, rows in issues.items():
+        if len(rows) == 1 and rows[0][0] == "sole_allele":
+            batches[None].append(case)
+            continue
         pairs = set()
         for reason, chains, *_ in rows:
             if reason == "depends_on_core":

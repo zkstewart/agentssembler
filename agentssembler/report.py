@@ -300,6 +300,21 @@ def group_cases(w):
     if {r[5] for r in data if r[5] != "."} != set(cases):
         return out, ["Incomplete review tables. Reset 07_group and rerun before D05."]
     alarms = []
+    junctions = f"{w}/10_groups/groups.junctions.tsv"
+    if os.path.exists(junctions):
+        peaks = [r for r in rows(junctions) if r[4] in ("set", "phase") and r[15] == "yes"]
+        priority = [r for r in peaks if r[5] == "linear"]
+        out.append(f"See 10_groups/groups.junctions.tsv for oriented alternatives. {len(peaks)} conflicting "
+                   f"terminal peaks survive quarter removal, {len(priority)} with an unbranched graph path. "
+                   "Allelic sequence can also produce peaks.")
+        for r in priority[:6]:
+            ids = ", ".join(sorted(set(r[:2])-{"."})) or "no existing case"
+            alarms.append(f"Inspect {r[2]} to {r[3]} ({r[4]}, {ids}). "
+                          f"{r[13]} of {r[9]} terminal contacts remain. Check both outer anchors and competing placements.")
+    alone = [r for r in data if "sole_allele" in r[6].split(",")]
+    if alone:
+        out.append(f"{len(alone)} later placements depend on a single allele partner. "
+                   "Check the partner and independent physical evidence for each sole_allele case.")
     if not cases:
         return out, alarms
     queue_path = f"{w}/10_groups/groups.queue.tsv"
@@ -327,6 +342,9 @@ def group_cases(w):
     def show(t):
         return " ".join(t.split()[:4]) + (" ..." if len(t.split()) > 4 else "")
     for case, reason, view, count in preview:
+        if count > 1 and reason == "sole_allele":
+            alarms.append(f"Check all {count} sole_allele cases in groups.review.tsv, starting with {case}.")
+            continue
         if count > 1:
             alarms.append(f"{view} has {count} phase cases. Start at {case} and check every link in groups.review.tsv.")
             continue

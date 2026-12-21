@@ -2207,6 +2207,26 @@ class CountModel(unittest.TestCase):
             if G[c] in ch: sets.setdefault(ch[G[c]], set()).add(v[0]); of.setdefault(G[c], set()).add(v[:2])
         self.assertTrue(all(len(v) == 1 for v in sets.values()), (sets, log)); self.assertTrue(all(len(v) == 1 for v in of.values()), (of, log)); return G, sets, log
 
+    def test_late_sole_allele(self):
+        """A single allele can propose a grouping, but cannot certify the chromosome on its own."""
+        from pathlib import Path
+        spans = [(k, h, 2*x, 2*x+2) for k in range(5) for h in (0, 1) for x in range(10)]
+        with tempfile.TemporaryDirectory() as d:
+            self.model(d, spans, 100, trans=0.004)
+            for name, text in (("fai", "late\t90000\n"), ("alleles", "c000\tlate\t70000\t70000\t0.01\n")):
+                with (Path(d)/name).open("a") as f:
+                    f.write(text)
+            self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai",
+                    f"{d}/g", "--chroms", 5, "--ploidy", 2)
+            data = {r[0]: r for r in self.rows(f"{d}/g.decisions.tsv")}
+            self.assertEqual(data["late"][2], data["c000"][2])
+            self.assertNotEqual(data["late"][3], data["c000"][3])
+            self.assertEqual(data["late"][4::2], ["review", "sole_allele"])
+            self.assertEqual(data["c000"][4], "accepted")
+            issue, = [r for r in self.rows(f"{d}/g.review.tsv") if r[1] == "sole_allele"]
+            self.assertTrue(issue[4].startswith("c000="))
+
+
     def test_group_joint_sparse(self):
         """a fragmented assembly where most pairs of chains have no Hi-C: the background is read from how many, not taken to be nothing"""
         spans = [(k, h, 2.0 * x, 2.0 * x + 2) for k in range(5) for h in (0, 1) for x in range(20)]
@@ -2720,6 +2740,115 @@ class CountDecisions(unittest.TestCase):
         sys.path[:0] = [R, f"{R}/scripts", f"{R}/review/count_model"]
         import group_joint, count_decisions, order_count, real_builds
         cls.gj, cls.audit, cls.oc, cls.rb = group_joint, count_decisions, order_count, real_builds
+
+    def test_sole_allele_sources_and_queue(self):
+        from agentssembler.report import group_cases
+        from pathlib import Path
+        check = self.audit.sole_allele
+        eligible = {0, 1}.__contains__
+        self.assertEqual(check([(0, 10), (2, 2)], {0: 9, 2: 5}, {2}, eligible), 0)
+        self.assertIsNone(check([], {0: 9, 1: 5}, set(), eligible))
+        self.assertIsNone(check([(1, 1)], {0: 9}, set(), eligible))
+        self.assertIsNone(check([], {0: 9}, {0}, eligible))
+        self.assertIsNone(check([], {0: 0}, set(), eligible))
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"10_groups"
+            folder.mkdir()
+            audit = self.audit.GroupReview("abcd", [12]*4, {c: ("1", c) for c in "abcd"})
+            for c in "abc":
+                audit.add("sole_allele", [c], "one partner", ["d"])
+            audit.add("weak_phase", ["c"], "low")
+            self.assertEqual(audit.write(str(folder/"groups")), 3)
+            queue = self.rb.rows(folder/"groups.queue.tsv")
+            self.assertEqual(len(queue), 2)
+            self.assertIn("all 2 sole_allele cases", " ".join(group_cases(d)[1]))
+
+    def test_end_counts_and_peak(self):
+        import junction_evidence as je
+        from group_junctions import peak
+        self.assertEqual(je.bands(40, 9), ("-", 3))
+        self.assertEqual(je.bands(40, 10), ("-", 4))
+        self.assertEqual(je.bands(40, 20), ("+", 7))
+        self.assertIsNone(je.bands(3, 1))
+        self.assertIsNone(je.bands(2000000, 500000))
+        with tempfile.TemporaryDirectory() as d:
+            path = d+"/pairs.gz"
+            with gzip.open(path, "wt") as f:
+                f.write("b\t40\ta\t1\nb\t40\ta\t11\na\t11\tb\t30\na\t1\ta\t40\n")
+            counts = je.contacts(path, {"a": 40, "b": 40})
+            self.assertEqual(counts[("a-", "b+")][:4], [1, 0, 1, 1])
+            self.assertEqual(len(counts), 1)
+        self.assertEqual(peak([10, 4, 3, 2, 2, 5], 4), (5, True))
+        self.assertEqual(peak([10, 4, 3, 2, 5, 2], 5), (5, False))
+        self.assertFalse(peak([10, 4, 5, 2, 5, 2], 1)[1])
+
+    def test_read_anchors(self):
+        import junction_evidence as je
+        a = (0, 10000, "+", "a", 20000, 10000, 20000)
+        b = (5000, 15000, "-", "b", 20000, 10000, 20000)
+        self.assertEqual(list(je.read_pairs([b, a, a])), [(("a+", "b+"), -5000)])
+        self.assertFalse(list(je.read_pairs([a, (4999, *b[1:])])))
+        self.assertFalse(list(je.read_pairs([a, b, (6000, *b[1:])])))
+        self.assertFalse(list(je.read_pairs([a, (*b[:2], "+", *b[3:])])))
+        with tempfile.TemporaryDirectory() as d:
+            path = d+"/reads.gz"
+            with gzip.open(path, "wt") as f:
+                for chain in ("a", "b", "a"):
+                    for read, mq, tag in (("x", 20, "P"), ("y", 255, "P"), ("z", 60, "S")):
+                        start, strand = (0, "+") if chain == "a" else (5000, "-")
+                        print(read, 15000, start, start+10000, strand, chain, 20000, 10000, 20000,
+                              9999, 10000, mq, "tp:A:"+tag, sep="\t", file=f)
+            self.assertEqual(dict(je.spans(path)), {("a+", "b+"): [-5000]})
+
+    def test_physical_routes(self):
+        from group_junctions import routes
+        edges = [("b+", "x+", "0", ".", "6000"), ("x-", "a+", "0", ".", "5000")]
+        def paths(links, placed="abc"):
+            return dict(routes(links, {"x": 10000}, set(placed)))
+        self.assertEqual(paths(edges), {("a+", "b+"): ("linear", "x+", -1000)})
+        self.assertFalse(paths([edges[0], ("x+", "a+", "0", ".", "5000")]))
+        self.assertNotIn(("a+", "b+"), paths(edges, "abcx"))
+        self.assertEqual(paths(edges+[("c-", "b+", "0", ".", "7000")])["a+", "b+"][0], "branched")
+
+    def test_junction_report_and_missing_orientation(self):
+        from pathlib import Path
+        from agentssembler.report import group_cases
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"10_groups"
+            folder.mkdir()
+            pre = str(folder/"groups")
+            audit = self.audit.GroupReview("ab", [10000]*2, {"a": ("1", "A"), "b": ("2", "B")})
+            audit.add("rejected", ["a"], "one contact", ["b"])
+            audit.write(pre)
+            (folder/"links").write_text("b+\ta-\t0\tNA\t5000\n")
+            (folder/"alleles").write_text("a\tb\t6000\t7100\n")
+            (folder/"hits").write_text("a-\tb+\t10\t1\t1\t1\t5\t4\t.\n")
+            result = run("group_junctions.py", pre, folder/"links", folder/"alleles", folder/"hits")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows = self.rb.rows(pre+".junctions.tsv")
+            self.assertEqual(len(rows), 4)
+            self.assertEqual(sum(r[15] == "yes" for r in rows), 1)
+            self.assertIn("Inspect a- to b+", " ".join(group_cases(d)[1]))
+
+    def test_bridge_outer_flanks(self):
+        from pathlib import Path
+        from adjudicate import bridge_reads, adjacent
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            for name in ("13_scaffold/bridges", "10_groups", "12_shared"):
+                (work/name).mkdir(parents=True)
+            (work/"12_shared/order.tsv").write_text("G\t1\ta\t+\nG\t.\tz\t.\nG\t2\tb\t+\n")
+            self.assertEqual(adjacent(work), {("a+", "b-")})
+            (work/"12_shared/base.bridges.tsv").write_text("a+\tb-\tyes\tx+\n")
+            (work/"10_groups/end_links.tsv").write_text("a+\tx-\t0\t.\t20000\nx+\tb-\t0\t.\t5000\n")
+            (work/"13_scaffold/bridges/choices.tsv").write_text("a+\tb-\tyes\tx+\t3\t3\t3\n")
+            with gzip.open(work/"13_scaffold/bridges/reads.paf.gz", "wt") as f:
+                for read, start in (("x", 5000), ("x", 5000), ("y", 5001)):
+                    print(read, 60000, 0, 55000-start, "+", "a+_b-_0", 80000, start, 55000,
+                          48000, 55000-start, 60, "tp:A:P", sep="\t", file=f)
+            result, = bridge_reads(work, dict.fromkeys("abx", 40000))
+            self.assertEqual(result[5:], (3, 2, 1, 1))
+
 
     def test_thresholds(self):
         t = np.zeros((4, 4), bool)

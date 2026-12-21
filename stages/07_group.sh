@@ -40,6 +40,19 @@ if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && { [ ! -s 10_groups/groups.deci
   echo "Missing joint review tables. Reset 07_group before reusing this grouping." >&2
   exit 1
 fi
+# Compare physical ends before rescue or manual edits. Rebuild the case
+# index even on a restart. Only the grouping-independent counts are cached.
+if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && [ -s 10_groups/end_links.tsv ] && [ -s 11_ont_chains/ont_vs_chains.paf.gz ] && [ -s 12_broken/pairs.tsv.gz ]; then
+  JE=10_groups/groups.end_evidence.tsv
+  JI=(12_broken/chains.fasta.fai 12_broken/pairs.tsv.gz 11_ont_chains/ont_vs_chains.paf.gz)
+  for input in "${JI[@]}"; do
+    if [ ! -s "$JE" ] || [ "$input" -nt "$JE" ]; then
+      python3 "$S/junction_evidence.py" "${JI[@]}" "$JE"
+      break
+    fi
+  done
+  python3 "$S/group_junctions.py" 10_groups/groups 10_groups/end_links.tsv 10_groups/alleles.pairs.tsv "$JE"
+fi
 # settings.hic_allele_rescue: chains left unassigned, placed by allele-ambiguous Hi-C; calls in 10_groups/groups.rescued.tsv (D04, D05).
 # When it is off, the same step runs on a copy (10_groups/rescue_preview/) so that D05 sees what turning it on would place:
 # that costs `reset 07_group`, since stages 05-06 made the pairs either way.
