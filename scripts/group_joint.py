@@ -82,7 +82,8 @@ Chains under --coreLen, satellite chains (--repeat) and the ones with least Hi-C
 finished sets: they follow the grouping and cannot change it.
 
 Usage: group_joint.py links.tsv alleles.pairs.tsv chains.fai OUT --chroms N --ploidy P [--shared shared.txt] [--endLinks end_links.tsv] [--repeat chain_repeat.tsv] [--alleleBlocks BLOCKS] [--classDepth chain_class.tsv --hap DEPTH]
-A late placement that relies on one allele partner alone for its chromosome is flagged for review.
+Review includes reciprocal phase exchanges without disputed core anchors and placements that rely on one allele partner alone.
+With repeat information and ploidy above one, OUT.repeat_phase.tsv shows the effect of ignoring absent contacts for accepted late repeats.
 Output: OUT.decisions.tsv, OUT.review.tsv, OUT.queue.tsv, OUT.tsv (chain, length, group), OUT.chroms.tsv, OUT.shared.tsv, OUT.margins.tsv, above ploidy 2 OUT.dosage.tsv; a log with one "# WARNING (D05)" or "(D06)" line per alarm.
 '''
 import argparse, collections, itertools, math, sys, time
@@ -449,6 +450,43 @@ def blocks(W, z):
         for y in mem[a]: of[y] = a
         res.append((float(cut[a]), list(mem[a])))
     return res
+
+
+def phase_exchanges(weights, haplotypes, lengths, retained, minimum):
+    """Test reciprocal phase switches against only the undisputed anchors.
+
+    Return indices in this chromosome, including both groups in each swap.
+    Group labels are arbitrary. The complement is the same hypothesis, so
+    describe the smaller side and retain enough anchors for both phases.
+    """
+    for first, second in itertools.combinations(sorted(set(haplotypes)), 2):
+        pair = (haplotypes == first) | (haplotypes == second)
+        m = np.flatnonzero(pair & retained)
+        if min(np.sum(haplotypes[m] == h) for h in (first, second)) < 2:
+            continue
+        z = np.where(haplotypes == first, 1., -1.)
+        seen = set()
+        for loss, part in blocks(weights[np.ix_(m, m)], z[m]):
+            if loss >= minimum:
+                continue
+            picked = np.zeros(len(m), bool)
+            picked[part] = True
+            left, right = m[picked], m[~picked]
+            if len(set(z[left])) < 2 or len(set(z[right])) < 2:
+                continue
+            left_bp, right_bp = lengths[left].sum(), lengths[right].sum()
+            if left_bp > right_bp or (left_bp == right_bp and left[0] > right[0]):
+                left, right = right, left
+            if tuple(left) in seen:
+                continue
+            seen.add(tuple(left))
+            # The internal edges keep their phase relation. Add back only
+            # edges from the selected block to the withheld core anchors.
+            held = np.flatnonzero(pair & ~retained)
+            contribution = z[held] * (z[left] @ weights[np.ix_(left, held)])
+            support = np.argsort(-contribution, kind="stable")
+            witnesses = held[support[contribution[support] > 0][:5]]
+            yield left, loss, float(loss + contribution.sum()), witnesses
 
 
 def phase(W, z0, rng, starts):
@@ -1324,10 +1362,8 @@ def main():
     sa = [u for u in range(N) if u not in assigned and sat[u] and ln[u] >= 500000]
     if sa: warn("D05", f"{len(sa)} satellite chains of 500 kb or more unassigned, {sum(ln[u] for u in sa) / 1e6:.1f} Mb (over --maxRepeat): place them by graph links or alleles: " + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in sa[:8]))
     if big_un: warn("D05", f"{len(big_un)} chains of 500 kb or more unassigned, {sum(ln[u] for u in big_un) / 1e6:.1f} Mb; {len(leans)} of them have a set but no clear haplotype (OUT.margins.tsv, leans_to): ".replace("OUT", a.out) + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in big_un[:8]))
-    # Do not propagate an uncertain core placement to a short chain just
-    # because its conditional margin against that placement is high.
-    if len(rest):
-        excluded = np.array([names[u] in audit.reasons or u not in assigned for u in core])
+    def audit_late(excluded):
+        """Keep existing concerns even when removing more anchors improves a margin."""
         anchors = Hs.copy()
         anchors[excluded] = 0
         for u in rest.tolist():
@@ -1359,6 +1395,64 @@ def main():
                 audit.add("sole_allele", [names[u]],
                           f"without allele partner {peer}, set margin {smar:.2f} after excluding disputed anchors",
                           [peer])
+
+    def disputed_core():
+        return np.array([names[u] in audit.reasons or u not in assigned for u in core])
+
+    excluded = disputed_core()
+    if len(rest):
+        audit_late(excluded)
+    # Hold the review mask fixed across all chromosomes and pairs of
+    # haplotypes. Late chains cannot certify their own core anchors.
+    if a.ploidy > 1:
+        retained = ~excluded
+        for k in big:
+            if k in hemi:
+                continue
+            m = np.flatnonzero((g.c == k) & ~sh)
+            if len(m) < 4 or retained[m].all():
+                continue
+            ix = np.ix_(m, m)
+            weights = g.S[ix].astype(float) - g.D[ix]
+            for part, loss, full_loss, peers in phase_exchanges(weights, g.h[m], lc[m], retained[m], a.minMargin):
+                audit.add("phase_block", core_names(m[part]),
+                          f"swap phases together, margin {loss:.2f} without disputed or unplaced core chains, "
+                          f"{full_loss:.2f} with all core chains", core_names(m[peers]))
+        # Withholding negative evidence can *increase* a late margin.
+        # Preserve the first audit, then test only the remaining placements.
+        after = disputed_core()
+        if len(rest) and np.any(after != excluded):
+            audit_late(after)
+    # Missing contacts carry information under the fitted count model.
+    # Report how much the phase of a late repeat depends on them. Removing
+    # all zeros biases this comparison, so it cannot reject a placement.
+    if a.repeat and a.ploidy > 1:
+        with open(a.out + ".repeat_phase.tsv", "w") as out:
+            print("#chain", "bp", "set", "group", "rival", "retained_margin", "observed_margin",
+                  "observed_peers", "sensitive", sep="\t", file=out)
+            if len(rest):
+                anchors = Hs.copy()
+                anchors[after] = 0
+                for u in rest.tolist():
+                    if not sat[u] or shared[u] or u not in assigned or names[u] in audit.reasons:
+                        continue
+                    k, y = assigned[u]
+                    if k in hemi:
+                        continue
+                    observed = {w for w, count in ni[u] if count > 0} | gx[u]
+                    kept = sorted(w for w in observed if not after[w] and g.c[w] == k)
+                    observed_only = np.zeros_like(anchors)
+                    observed_only[kept] = anchors[kept]
+                    z = late_scores(u, observed_only)
+                    alternatives = [h for h in range(P) if h != y and (k, h) in gid and occ[k, h]]
+                    if not alternatives:
+                        continue
+                    rival = max(alternatives, key=lambda h: z[k, h])
+                    loss = z[k, y]-z[k, rival]
+                    full = late_scores(u, anchors)
+                    retained = full[k, y]-max(full[k, h] for h in alternatives)
+                    print(names[u], int(ln[u]), cid[k], gid[k, y], gid[k, rival], f"{retained:.2f}",
+                          f"{loss:.2f}", len(kept), int(loss < a.minMargin), sep="\t", file=out)
     cases = audit.write(a.out)
     print(f"# {cases} review cases in {a.out}.review.tsv, index in {a.out}.queue.tsv, per-chain status in {a.out}.decisions.tsv")
     print(f"# assigned {sum(ln[u] for u in assigned) / 1e6:.1f} Mb of {ln.sum() / 1e6:.1f}; {time.time() - t0:.0f} s")

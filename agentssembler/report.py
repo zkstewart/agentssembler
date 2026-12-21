@@ -311,6 +311,17 @@ def group_cases(w):
             ids = ", ".join(sorted(set(r[:2])-{"."})) or "no existing case"
             alarms.append(f"Inspect {r[2]} to {r[3]} ({r[4]}, {ids}). "
                           f"{r[13]} of {r[9]} terminal contacts remain. Check both outer anchors and competing placements.")
+    exchanges = [case for case, issues in cases.items() if any(row[0] == "phase_block" for row in issues)]
+    if exchanges:
+        out.append(f"Weak phase exchanges after withholding disputed core chains affect {len(exchanges)} "
+                   f"review case{'s' if len(exchanges) != 1 else ''}. "
+                   "Check every phase_block row together with its dependent placements. "
+                   "Overlapping swaps are alternatives.")
+    repeats = [r for r in rows(f"{w}/10_groups/groups.repeat_phase.tsv") if r[8] == "1"]
+    if repeats:
+        out.append(f"Omitting zero-contact pairs weakens phase support below threshold for {len(repeats)} "
+                   f"accepted repetitive chain{'s' if len(repeats) != 1 else ''}. "
+                   "This sensitivity check is advisory. See groups.repeat_phase.tsv.")
     alone = [r for r in data if "sole_allele" in r[6].split(",")]
     if alone:
         out.append(f"{len(alone)} later placements depend on a single allele partner. "
@@ -343,7 +354,7 @@ def group_cases(w):
         return " ".join(t.split()[:4]) + (" ..." if len(t.split()) > 4 else "")
     for case, reason, view, count in preview:
         if count > 1 and reason == "sole_allele":
-            alarms.append(f"Check all {count} sole_allele cases in groups.review.tsv, starting with {case}.")
+            alarms.append(f"Check all {count} {reason} cases in groups.review.tsv, starting with {case}.")
             continue
         if count > 1:
             alarms.append(f"{view} has {count} phase cases. Start at {case} and check every link in groups.review.tsv.")
@@ -457,7 +468,34 @@ def r_bridges(w, c, s):
     if wm: al.append(f"{len(wm)} group edit{'s' if len(wm) != 1 else ''} name a chain with `with:` that the edits then moved (10_groups/final.with_moved.tsv): "
                      + ", ".join(f"{r[0]} {r[1]} with:{r[2]} went to {r[3]}, but {r[2]} is now in {r[4]}" for r in wm[:6])
                      + ". `with:` means the named chain's group or chromosome at stage 07, before any edit. Check each row: if it meant where the named chain ends up, name a chain that stays put and `reset 08_bridges --keepDecision`; if it meant the stage 07 group (one another row empties), say so at D05 (D05, D14).")
-    return [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."], al
+    notes = [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."]
+    path = "13_scaffold/bridges/outer/anchors.tsv"
+    panel = list(rows(f"{w}/{path}"))
+    if panel:
+        ranked = [r for r in panel if r[3] == "1"]
+        changed = [r for r in ranked if r[4] == "0"]
+        impossible = [r for r in ranked if r[8] == "0"]
+        supported = sum(int(r[12]) > 0 for r in ranked)
+        notes.append(f"Of {len(ranked)} top-ranked paths, {supported} had qualifying outer reads "
+                     f"and {len(impossible)} lacked testable flanks. See {path} for all paths. "
+                     "The wider targets are for review only. Check the actual stage 10 arm choice separately.")
+        def preview(items):
+            return ", ".join(f"{r[0]} to {r[1]}" for r in items[:5])
+        if changed:
+            al.append(f"Extended targets change the ranking at {len(changed)} "
+                      f"junction{'s' if len(changed) != 1 else ''} ({preview(changed)}). "
+                      "Compare paths and outer anchors at D07 before relying on seam counts.")
+        alternatives = [r for r in panel if r[3] == "0" and int(r[12]) > 0]
+        if alternatives:
+            al.append(f"Qualifying outer reads support {len(alternatives)} alternative "
+                      f"path{'s' if len(alternatives) != 1 else ''} ({preview(alternatives)}). "
+                      "Check competing placements even where the ranking is unchanged.")
+        invalid = [r for r in panel if r[5] != "known"]
+        if invalid:
+            al.append(f"Unknown or overlong overlaps affect {len(invalid)} bridge "
+                      f"candidate{'s' if len(invalid) != 1 else ''} ({preview(invalid)}). "
+                      "Check the broken chains and graph edges.")
+    return notes, al
 def inward_telomeres(order, tel):
     """(group, chain+orientation, chains beyond it) for each telomeric chain end that faces other chains of its group's order.
     A telomere ends an arm, so chains beyond it are misplaced, or the telomeric chain is. hic_order.py rewards an outward telomere but never

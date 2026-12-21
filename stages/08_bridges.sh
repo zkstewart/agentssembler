@@ -24,5 +24,14 @@ else rm -f $D/group_copies.tsv
 fi
 step $D/graph.bridges.tsv python3 "$S/chain_bridges.py" $D/end_links.tsv $D/groups.tsv $D/graph --hops "$AS_HOPS"
 if collapsed; then step $D/base.bridges.tsv python3 "$S/assign_arms.py" prepare $D/graph.bridges.tsv $D/base.bridges.tsv; B=$D/base.bridges.tsv; else B=$D/graph.bridges.tsv; fi
-step 13_scaffold/bridges/choices.tsv python3 "$S/choose_bridges.py" "$B" 10_groups/end_links.tsv 12_broken/chains.fasta 11_ont_chains/ont_vs_chains.paf.gz "$AS_READS_LINK" 13_scaffold/bridges --preset "$AS_READ_PRESET" --minimap2 "$AS_MINIMAP2" --seqkit "$AS_SEQKIT" --threads "$AS_THREADS"
-rm -f 13_scaffold/bridges/reads.fasta
+BR=13_scaffold/bridges
+BR_INPUTS=("$B" 10_groups/end_links.tsv 12_broken/chains.fasta 11_ont_chains/ont_vs_chains.paf.gz "$AS_READS_LINK")
+BR_TOOLS=(--preset "$AS_READ_PRESET" --minimap2 "$AS_MINIMAP2" --seqkit "$AS_SEQKIT" --threads "$AS_THREADS")
+step "$BR/choices.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR" "${BR_TOOLS[@]}"
+rm -f "$BR/reads.fasta"
+# Extending overlaps changes the competing targets and read pool. Keep
+# the independent remap out of the observation counts used by stage 10.
+if [ "${AS_GROUP_METHOD:-cluster}" = joint ] || [ "${AS_ORDER_METHOD:-search}" = count ]; then
+  step "$BR/outer/anchors.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR/outer" "${BR_TOOLS[@]}" --auditChoices "$BR/choices.tsv"
+  rm -f "$BR/outer/reads.fasta"
+fi

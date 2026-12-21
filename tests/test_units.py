@@ -2207,6 +2207,39 @@ class CountModel(unittest.TestCase):
             if G[c] in ch: sets.setdefault(ch[G[c]], set()).add(v[0]); of.setdefault(G[c], set()).add(v[:2])
         self.assertTrue(all(len(v) == 1 for v in sets.values()), (sets, log)); self.assertTrue(all(len(v) == 1 for v in of.values()), (of, log)); return G, sets, log
 
+    def repeat_case(self, d, seed):
+        """Late repeats from phase zero with sparse contacts and at most one rival peer."""
+        import numpy as np
+        spans = [(k, h, 2*x, 2*x+2) for k in range(5) for h in (0, 1) for x in range(10)]
+        self.model(d, spans, 100, seed=seed, trans=0.004)
+        rng = np.random.default_rng(seed)
+        with open(d+"/links.tsv", "a") as links, open(d+"/fai", "a") as lengths, open(d+"/repeat", "w") as rep:
+            for i in range(100):
+                c = f"r{i:02d}"
+                print(c, 30000, sep="\t", file=lengths)
+                print(c, 30000, 0.9, sep="\t", file=rep)
+                for start, n in ((0, 1+i%8), (10, int(i >= 50))):
+                    for j in rng.choice(10, n, replace=False):
+                        print(c, f"c{start+j:03d}", int(rng.integers(1, 8)), sep="\t", file=links)
+        self.py(f"{R}/scripts/group_joint.py", d+"/links.tsv", d+"/alleles", d+"/fai", d+"/g",
+                "--chroms", 5, "--ploidy", 2, "--repeat", d+"/repeat")
+        return ({r[0]: r for r in self.rows(d+"/g.decisions.tsv")}, self.rows(d+"/g.repeat_phase.tsv"))
+
+    def test_repeat_phase_is_advisory(self):
+        with tempfile.TemporaryDirectory() as d:
+            decisions, audit = self.repeat_case(d, 1)
+            self.assertEqual({r[8] for r in audit}, {"0", "1"})
+            self.assertEqual({r[0] for r in audit},
+                             {c for c, row in decisions.items() if c.startswith("r") and row[4] == "accepted"})
+            for r in audit:
+                self.assertEqual(len(r), 9)
+                self.assertEqual(r[1:4], decisions[r[0]][1:4])
+                self.assertEqual(r[3], decisions["c000"][3])
+                self.assertNotEqual(r[3], r[4])
+                self.assertGreaterEqual(float(r[5]), 3)
+                if float(r[6]) != 3:  # printed margins are rounded
+                    self.assertEqual(float(r[6]) < 3, r[8] == "1")
+
     def test_late_sole_allele(self):
         """A single allele can propose a grouping, but cannot certify the chromosome on its own."""
         from pathlib import Path
@@ -2740,6 +2773,170 @@ class CountDecisions(unittest.TestCase):
         sys.path[:0] = [R, f"{R}/scripts", f"{R}/review/count_model"]
         import group_joint, count_decisions, order_count, real_builds
         cls.gj, cls.audit, cls.oc, cls.rb = group_joint, count_decisions, order_count, real_builds
+
+    def test_reciprocal_phase_exchange(self):
+        # The two chains reinforce one another by 12. The phase of the
+        # pair as a whole depends on a disputed anchor worth another 7.
+        h = np.array([0, 1, 0, 1, 0, 2])
+        lengths = np.array([5, 6, 10, 12, 20, 100])
+        valid = np.array([True, True, True, True, False, True])
+        W = np.zeros((6, 6))
+        for i, j, w in ((0, 1, -12), (2, 3, -11), (0, 2, 1), (1, 3, 1),
+                        (0, 4, 7), (1, 5, 100)):
+            W[i, j] = W[j, i] = w
+        find = self.gj.phase_exchanges
+        for labels in (h, np.array([2, 0, 1])[h]):
+            part, loss, full, peers = list(find(W, labels, lengths, valid, 3))[0]
+            self.assertEqual((list(part), loss, full, list(peers)), ([0, 1], 2, 9, [4]))
+            self.assertFalse(list(find(W, labels, lengths, valid, 2)))
+        # The complement has exactly the same cut cost with retained anchors.
+        part, loss, full, peers = list(find(W, h, -lengths+110, valid, 3))[0]
+        self.assertEqual((list(part), loss, full, list(peers)), ([2, 3], 2, 2, []))
+        W[0, 2] = W[2, 0] = -5
+        self.assertEqual(list(find(W, h, lengths, valid, 3))[0][1], -4)
+        self.assertFalse(list(find(W, np.zeros(6), lengths, valid, 3)))
+        self.assertFalse(list(find(W, h, lengths, h == 1, 3)))
+
+    def test_block_phase_cut_against_explicit_swap(self):
+        rng = np.random.default_rng(7)
+        count = 0
+        for _ in range(20):
+            W = rng.normal(size=(15, 15))
+            W += W.T
+            h = np.tile([0, 1, 2], 5)
+            lengths = rng.integers(1, 100, len(h))
+            eligible = np.arange(len(h)) < 12
+            for part, loss, full, witnesses in self.gj.phase_exchanges(W, h, lengths, eligible, 3):
+                count += 1
+                a, b = set(h[part])
+                swapped = h.copy()
+                swapped[part] = np.where(h[part] == a, b, a)
+                for keep, expected in ((eligible, loss), (np.ones_like(eligible), full)):
+                    def score(y):
+                        same = y[:, None] == y
+                        return np.triu(W * same * keep[:, None] * keep, 1).sum()
+                    self.assertAlmostEqual(score(h)-score(swapped), expected)
+                self.assertFalse(eligible[witnesses].any())
+        self.assertGreater(count, 0)
+
+    def test_bridge_geometry_and_recruitment(self):
+        from bridge_targets import layout, windows, sequence
+        from itertools import product
+        L = dict(a=15, b=18, x=9, y=11)
+        for e, f, g, h in product("+-", repeat=4):
+            from group_junctions import flip
+            a, b, x, y = "a"+e, "b"+f, "x"+g, "y"+h
+            path = [x, y]
+            ov = {frozenset(pair): cut for pair, cut in zip(((a, flip(x)), (x, flip(y)), (y, b)), (7, 3, 8))}
+            t = layout(L, ov, a, b, path, 4)
+            self.assertEqual(t[:5], (25, 4, 11, 13, 21))
+            self.assertTrue(t.possible(4))
+            self.assertFalse(t.possible(5))
+            intervals = dict(windows(L, a, b, path, t))
+            self.assertEqual(intervals["a"], (4, 15) if e == "+" else (0, 11))
+            self.assertEqual(intervals["b"], (6, 18) if f == "+" else (0, 12))
+            self.assertEqual(intervals["y"], (0, 11))
+            # Split a consistent DNA string at known overlap coordinates.
+            s = "CGAAGTATCGGAAGGCTCTGTGTGCCTCTCGACTATAGTTTCTTAGCGT"
+            def rc(v):
+                return v.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+            seqs = {name[:-1]: v if name[-1] == "+" else rc(v) for name, v in
+                    [(a, s[:15]), (x, s[8:17]), (y, s[14:25]), (flip(b), s[17:35])]}
+            self.assertEqual(sequence(seqs, a, b, path, t), s[4:29])
+            reverse = [flip(y), flip(x)]
+            rt = layout(L, ov, b, a, reverse, 4)
+            self.assertEqual(sequence(seqs, b, a, reverse, rt), rc(s[4:29]))
+            old = layout(L, ov, a, b, path, 4, expanded=False)
+            self.assertEqual(sequence(seqs, a, b, path, old), s[11:29])
+
+    def test_short_and_intersecting_overlaps(self):
+        from bridge_targets import layout
+        lengths = {"a": 12, "b": 20, "x": 9}
+        ov = {frozenset(("a+", "x-")): 7, frozenset(("x+", "b-")): 8}
+        def build():
+            return layout(lengths, ov, "a+", "b-", ["x+"], 10)
+        t = build()
+        self.assertLess(t.right_start, t.left_stop)
+        self.assertEqual((t.left_start, t.size-t.right_stop), (5, 10))
+        self.assertTrue(t.possible(5))
+        lengths["a"] = 6
+        self.assertEqual(build().graph, "overlong")
+        self.assertFalse(build().possible(1))
+        ov.clear()
+        self.assertEqual(build().graph, "unknown")
+        self.assertFalse(build().possible(1))
+
+    def test_outer_reads_and_ambiguous_paths(self):
+        from bridge_targets import Target
+        from choose_bridges import count_spans, write_results
+        from types import SimpleNamespace
+        from pathlib import Path
+        from agentssembler.report import r_bridges
+        target = Target(40, 5, 12, 23, 35, (7, 12), "known")
+        targets = {f"a+_b-_{i}": target for i in (0, 1)}
+        def row(read, path=0, quality=20, cigar="40M", tag="P"):
+            return f"{read}\t40\t0\t40\t+\ta+_b-_{path}\t40\t0\t40\t40\t40\t{quality}\ttp:A:{tag}\tcg:Z:{cigar}\n"
+        lines = [row("x"), row("x"), row("y"), row("y", 1), row("unknown", quality=255),
+                 row("bad", quality=19), row("secondary", tag="S"), row("gap", cigar="10M5D25M"),
+                 row("short", cigar="1D39M"), row("no_cigar", cigar=""), row("other", 1)]
+        counts, evidence = count_spans(lines, targets, 2, 5)
+        self.assertEqual(evidence["a+_b-_0"], {"x", "y"})
+        self.assertEqual(evidence["a+_b-_1"], {"y", "other"})
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)/"13_scaffold/bridges/outer"
+            out.mkdir(parents=True)
+            ranked = out.parent/"choices.tsv"
+            ranked.write_text("a+\tb-\tyes\ty+\t1\t1\t1\t20\t.\n")
+            write_results(SimpleNamespace(out=out, anchor=5, auditChoices=ranked),
+                          {("a+", "b-"): [["x+"], ["y+"]]}, targets, {"x": 20, "y": 20}, counts, evidence)
+            data = self.rb.rows(out/"anchors.tsv")
+            self.assertEqual([r[12] for r in data], ["1", "1"])
+            self.assertEqual(data[0][3:5], ["0", "1"])
+            notes, alarms = r_bridges(d, {"ploidy": 2}, {})
+            self.assertIn("1 had qualifying outer reads", " ".join(notes))
+            self.assertIn("change the ranking at 1 junction", " ".join(alarms))
+            self.assertIn("a+\tb-\tyes\ty+", ranked.read_text())
+            ranked.write_text("a+\tb-\tyes\tx+\t1\t1\t1\t20\t.\n")
+            args = SimpleNamespace(out=out, anchor=5, auditChoices=ranked)
+            paths = {("a+", "b-"): [["x+"], ["y+"]]}
+            write_results(args, paths, targets, {"x": 20, "y": 20}, counts, evidence)
+            _, alarms = r_bridges(d, {"ploidy": 2}, {})
+            self.assertNotIn("change the ranking", " ".join(alarms))
+            self.assertIn("support 1 alternative path", " ".join(alarms))
+            ranked.write_text(ranked.read_text()*2)
+            with self.assertRaisesRegex(ValueError, "duplicate ranked junction"):
+                write_results(args, paths, targets, {"x": 20, "y": 20}, counts, evidence)
+
+    def test_bridge_audit_empty_and_failed_mapping(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory(prefix="bridge test ") as d:
+            w = Path(d)
+            (w/"seq").write_text(">a\nACTG\n>b\nCTGA\n>x\nTGCT\n")
+            (w/"edges").write_text("a+\tx-\t0\tNA\t2\nx+\tb-\t0\tNA\t2\n")
+            (w/"paths").write_text("a+\tb-\tyes\tx+\t4\t2\n")
+            (w/"ranked").write_text("a+\tb-\tyes\tx+\t0\t0\t0\t4\t.\n")
+            with gzip.open(w/"reads.gz", "wt"):
+                pass
+            seqkit = w/"mock seqkit"
+            seqkit.write_text('#!/bin/sh\nif [ "$1" = grep ]; then printf ">r\\nACTG\\n"; else cat > "$5"; fi\n')
+            seqkit.chmod(0o755)
+            def audit(dest):
+                return run("choose_bridges.py", w/"paths", w/"edges", w/"seq", w/"reads.gz",
+                           w/"reads", dest, "--auditChoices", w/"ranked", "--anchor", "2",
+                           "--seqkit", seqkit, "--minimap2", "/bin/false")
+            result = audit(w/"outer")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.rb.rows(w/"outer/anchors.tsv")[0][8:13], ["1", "0", "0", "0", "0"])
+            self.assertNotEqual(audit(w).returncode, 0)
+            with gzip.open(w/"reads.gz", "wt") as f:
+                f.write("r\t8\t0\t4\t+\tb\t4\t0\t4\t4\t4\t60\n")
+            result = audit(w/"failed")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue((w/"failed/mm2.log").exists())
+            self.assertFalse((w/"failed/reads.paf.gz").exists())
+            self.assertFalse((w/"failed/anchors.tsv").exists())
+            (w/"failed/choices.tsv").touch()
+            self.assertIn("separate audit directory", audit(w/"failed").stderr)
 
     def test_sole_allele_sources_and_queue(self):
         from agentssembler.report import group_cases

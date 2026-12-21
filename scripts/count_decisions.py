@@ -69,7 +69,7 @@ def matching(old, new, lengths):
 PRIORITY = ("set_count", "connector_set", "direct_set", "path_set", "fit_limit", "base_limit",
             "weak_seam", "history", "displaced", "crossing", "rejected", "fit_changed",
             "set_structure", "dosage", "connector_phase", "path_phase", "direct_phase",
-            "weak_phase", "conditional", "allele_conflict", "depends_on_core", "sole_allele")
+            "phase_block", "weak_phase", "conditional", "allele_conflict", "depends_on_core", "sole_allele")
 
 
 def sole_allele(contacts, alleles, links, eligible):

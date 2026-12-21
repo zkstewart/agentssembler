@@ -128,6 +128,7 @@ Only `pairs.tsv.gz` and `pairs.rescued.tsv.gz` are read later, by any stage or r
 | `hub_cores.tsv` **[C]**: chains classed single-copy with a 2x core of unique reads, the unitig-boundary breaks that free it, and whether it is breakable | 06, read at D06 |
 | `groups.tsv`, `groups.chroms.tsv`, `groups.shared.tsv` **[C]**, `groups.dosage.tsv` **[C]** (above ploidy 2, and only if a shared chain is in fewer haplotypes than its chromosome has; with `group_method: joint` its `hic_ratio` column is a score), `groups.hemizygous.tsv` (every seed's Hi-C depth per Mb against the median, allelic share and read depth, and whether it was scored as hemizygous-like), `groups.margins.tsv` **[set: group_method joint]** (what each chain would lose in its next best set and on the other haplotype), `hic_group.log`, `shared.txt` **[C]**, `eval_groups.txt` **[ref]**, `chain_forks.txt` **[C]**; `groups.rescued.tsv` and `groups.hic.tsv` (grouping before the rescue) **[set: hic_allele_rescue]**, or `rescue_preview/` and `rescue_preview.txt` (what it would place) when off; `genes_placed.txt`, `genes_placed.tsv` **[opt: compleasm]** | 07, read at D05 |
 | `groups.decisions.tsv`, `groups.review.tsv`, `groups.queue.tsv` | 07, joint grouping before rescue and edits. Per-chain status, complete evidence by case and a prioritized index of cases for [D05](decisions/D05_group_count.md) |
+| `groups.repeat_phase.tsv` | 07, joint grouping with repeat data and ploidy above one. Advisory phase sensitivity for accepted late repeats with an occupied rival. See [D06](decisions/D06_wrong_group.md). |
 | `groups.end_evidence.tsv`, `groups.junctions.tsv` | 07, joint grouping with stage 06 pairs, alignments and end links available. Physical end counts and split-read gaps, then oriented graph routes and alternative contacts indexed by review case. See [D05](decisions/D05_group_count.md). |
 | `final.tsv`, `final.chroms.tsv`, `final.shared.tsv` **[C]**, `final.dosage.tsv` **[C]** | 08, the groups after `edits/group_edits.tsv` |
 | `final.edit_conflicts.tsv` | 08, chains a group edit put in a group with their own allele; an alarm, not a refusal ([D06](decisions/D06_wrong_group.md)) |
@@ -162,6 +163,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 
 ## `13_scaffold/` (stages 08, 10, 11)
 
+- `bridges/outer/` contains the separate stage 08 remap for joint grouping or count ordering. `anchors.tsv` covers every candidate at a same-group junction. `target` identifies the sequence in this directory's `targets.fasta` and alignments in `reads.paf.gz` when reads were mapped. Use [D07](decisions/D07_telomere_tips.md) to compare it with the original ranking.
 - `bridges/`: `choices.tsv`, `ids.txt`, `targets.fasta`, `reads.paf.gz`, `mm2.log`, `seqkit.log` (stage 08).
 - `names.tsv`, `repeat_chains.fasta` (stage 10).
 - `S.graph.agp`, `S.graph.fasta`, `S.graph.fasta.fai`, `S.graph.junctions.tsv`, `S.graph.placement.tsv`, `S.graph.unplaced.fasta`, `target.fasta` (scaffolds plus unplaced), `target.fasta.fai`, `build.log` (stage 11).
