@@ -590,6 +590,21 @@ A second HG002 build (hifiasm ONT unitigs, so far more chains than the Verkko bu
 
 The first trial lost chr06 sequence: a 1.1 Mb end core cut out of chain0003 had carried the Hi-C that tied it to two chr06 chains, which went elsewhere without it. Lending a small core's Hi-C to the piece beside it for clustering (`hic_group.py --breaks`), and giving the pieces of a unit one chromosome in the rescue, repaired chr06, chr09 and chr02.
 
+**IrPhSD_3252 on 0.3.38** (the cut-unit run's stages 05-06, reset to 07 and run to D13 with the rebased branch; decisions recorded unchanged except D10, which had no rows; the cut-unit run's 14 hand D05/D06 rows, stale under 0.3.38's groups, commented out, and for cluster two new D06 rows for chr02 chains clustered with chr05):
+
+| | With cut units | 0.3.38 cluster / search | 0.3.38 joint / search | 0.3.38 cluster / count |
+|---|---|---|---|---|
+| Size, gaps, contigs | 634.1 Mb, 14, 32 | 635.0, 14, 32 | 639.7, 24, 42 | 635.0, 14, 32 |
+| Contig N50, T2T | 29.38 Mb, 6 | 29.38, 6 | 29.15, 6 | 29.38, 6 |
+| compleasm S h1 / h2 | 97.65 / 97.36 | 97.47 / 97.65 | 97.22 / 97.68 | 97.47 / 97.65 |
+| Gene copies short of 2 | 103 (65 genes) | 99 (59) | 106 (72) | 99 (59) |
+| 2x chains placed as specific, 100 kb or more | 23 | 22 | 42 | 22 |
+| Unlocalized | 39 chains, 6.34 Mb | 39, 6.37 | 28, 4.92 | 39, 6.37 |
+| Cut links joined | | 13 of 13 | 12 of 13 | 13 of 13 |
+
+- With the stale rows kept, the first 0.3.38 runs put chr09 chains in a chr03 group filed under chr09 (compleasm h2 S 84.8%, 248 gene copies short): see TESTING, Unitig cuts.
+- Joint's missing link is `chain0047+|chain0047b-`: the arm is placed `cut_arm_arbitrary` and a hand D13 row moved `chain0047` to the other haplotype. Count's only homolog proposal (not accepted) skips cut piece `chain0046c`. No tail alarm in any run.
+
 **A rescue that carried accepted tails** (tail chains placed in their tail's group) was tried on 292 and dropped: against the reference, 8 new calls right and 9 wrong plus 2 chromosome changes wrong, from group numbers in the tails that regrouping had made stale ([TRAPS](TRAPS.md) T24). The build cuts such a tail instead, with an alarm.
 
 ## Automated labels that were wrong
