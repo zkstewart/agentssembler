@@ -205,8 +205,12 @@ def displaced(touch, P, AB, n, own, ln, sets, was, never):
     are not shared; sets: the set of each chain in the grouping; was: chains found displaced before; never: chains not to be found.
     A chain's home is the set that holds most of its alleles (over half their bp, and a fifth of its length): where its alleles are,
     not where it is, so the same whether the chain was put with its alleles or with its neighbours. An allele that is itself
-    displaced is left out: it is not at home, and at ploidy 2 it would take its only allele's home with it. Chains of one home that touch in
-    turn are a block. A block is displaced where it touches a larger block of another home (the larger keeps its home: a haplotype
+    displaced is left out: it is not at home, and at ploidy 2 it would take its only allele's home with it. So is an allele that
+    the grouping put in another set than most of its own alleles while no chain of that set touches it: nothing holds it there, it
+    may be the one in the wrong place, and it must not make a chain that is in place look displaced (a real build: a 5.7 Mb chain
+    that touches no chain, put in the set of a 1 Mb segment it carries; its homolog's 10.7 Mb chain then had most of its alleles
+    "elsewhere"). An allele in another set than its own alleles that does touch a chain there still counts: left out, made-up
+    diploids with one exchange came out with a chromosome in two sets. Chains of one home that touch in turn are a block. A block is displaced where it touches a larger block of another home (the larger keeps its home: a haplotype
     belongs to the chromosome most of it came from) and all of this holds:
       two pairs of chains or more touch across the two blocks and agree: their chains are the same or touch, on both sides. A junction
           is one place on each haplotype, and two stray pairs between two haplotypes are not. No pair of chains decides alone;
@@ -229,9 +233,13 @@ def displaced(touch, P, AB, n, own, ln, sets, was, never):
     that are in its home)], [(a block of 1 Mb or more that was not taken, what it touches, why not)])"""
     C = len(ln); mark = np.zeros(C, bool); out = []; no = []; P = P & own[:, None] & own[None]                 # an allele of a shared chain says nothing here
     if not P.any(): return mark, out, no
-    ns = int(sets.max()) + 1; by = np.zeros((C, ns)); PA = np.where(P, AB, 0).astype(np.float32)
-    for s in range(ns): by[:, s] = PA[:, (sets == s) & ~was].sum(1)
-    top = by.argmax(1); most = by[np.arange(C), top]; home = np.where((most > 0.5 * by.sum(1)) & (most >= 0.2 * ln) & own, top, -1); known = home >= 0
+    ns = int(sets.max()) + 1; PA = np.where(P, AB, 0).astype(np.float32)
+    def homes(use):
+        by = np.zeros((C, ns))
+        for s in range(ns): by[:, s] = PA[:, (sets == s) & use].sum(1)
+        top = by.argmax(1); most = by[np.arange(C), top]; return np.where((most > 0.5 * by.sum(1)) & (most >= 0.2 * ln) & own, top, -1), by
+    # then without the alleles that are in another set than their own alleles and that no chain of that set touches: nothing holds them there
+    home, by = homes(~was); held = (touch & (sets[:, None] == sets[None])).any(1); home, by = homes(~was & ((home < 0) | (home == sets) | held)); known = home >= 0
     eq = (home[:, None] == home[None]) & known[:, None] & known[None]; lab, nb = components(touch & eq); cross = touch & ~eq & known[:, None] & known[None]; del eq
     for b in np.unique(lab[cross.any(1)]).tolist():
         m = np.flatnonzero(lab == b); bp = ln[m].sum(); best = None

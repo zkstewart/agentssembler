@@ -2515,11 +2515,11 @@ class CountModel(unittest.TestCase):
         H = np.full((4, 4), 6.9); n = np.full((4, 4), 100); n[0, 2] = n[2, 0] = 8; H[0, 3] = H[3, 0] = 2.0; P = np.zeros((4, 4), bool); own = np.ones(4, bool); Rr = np.full((4, 4), 20.0)
         t = gj.touching(H, P, Rr, n, own, 3.0); self.assertTrue(t[0, 1] and t[1, 2] and not t[0, 2] and not t[0, 3] and not t[1, 1])
         P[2, 3] = P[3, 2] = True; t = gj.touching(H, P, Rr, n, own, 3.0); self.assertFalse(t[2, 3] or t[1, 2] or t[1, 3]); self.assertTrue(t[0, 1])   # 1 shows 3, the allele of 2, as much as it shows 2
-        # displaced(): chains 0-2 have their alleles (7, 8) in set 1 and touch the larger block 3-6, whose alleles (9, 10) are in set 0, in
-        # two pairs that agree (1-3, 2-3). Every pair of chains across the two blocks has 500 Hi-C pairs, as two large blocks do by their
+        # displaced(): chains 0-2 are in set 1 with their alleles (7, 8) and touch the larger block 3-6, which is in set 0 with its
+        # alleles (9, 10), in two pairs that agree (1-3, 2-3). Every pair of chains across the two blocks has 500 Hi-C pairs, as two large blocks do by their
         # size. What counts is what the pairs that touch hold, against the pairs of its own chains that touch: 600 against 10,000 is a
         # stray pair or two, 3,000 is a junction
-        ln = np.array([5e6] * 3 + [10e6] * 4 + [8e6] * 2 + [20e6] * 2); sets = np.array([0] * 7 + [1, 1, 0, 0]); P = np.zeros((11, 11), bool); AB = np.zeros((11, 11)); t = np.zeros((11, 11), bool); n = np.zeros((11, 11))
+        ln = np.array([5e6] * 3 + [10e6] * 4 + [8e6] * 2 + [20e6] * 2); sets = np.array([1] * 3 + [0] * 4 + [1, 1, 0, 0]); P = np.zeros((11, 11), bool); AB = np.zeros((11, 11)); t = np.zeros((11, 11), bool); n = np.zeros((11, 11))
         for i, j, bp in ((0, 7, 5e6), (1, 7, 5e6), (2, 8, 5e6), (0, 9, 1e6), (3, 9, 5e6), (4, 9, 5e6), (5, 10, 5e6), (6, 10, 5e6)): P[i, j] = P[j, i] = True; AB[i, j] = AB[j, i] = bp
         n[np.ix_([0, 1, 2], [3, 4, 5, 6])] = 500; n = np.maximum(n, n.T); own = np.ones(11, bool); none = np.zeros(11, bool)
         for i, j, k in ((0, 1, 5000), (1, 2, 5000), (3, 4, 9000), (4, 5, 9000), (5, 6, 9000), (1, 3, 300), (2, 3, 300)): t[i, j] = t[j, i] = True; n[i, j] = n[j, i] = k
@@ -2528,8 +2528,13 @@ class CountModel(unittest.TestCase):
         self.assertEqual((out[0][0].tolist(), out[0][1].tolist(), out[0][2], out[0][3]), ([0, 1, 2], [3, 4, 5, 6], 3000, 2)); self.assertEqual((out[0][4].tolist(), out[0][8].tolist()), ([7, 8, 9], [7, 8]))   # every chain its alleles are in; and those in its home, for the log: not chain 9, which is in the set it lies in
         never = none.copy(); never[1] = True; self.assertEqual(gj.displaced(t, P, AB, n, own, ln, sets, none, never)[1:], ([], []))                    # a naming that was withdrawn is not made again
         t[1, 3] = t[3, 1] = False; self.assertIn("1 pair", gj.displaced(t, P, AB, n, own, ln, sets, none, none)[2][0][2]); t[1, 3] = t[3, 1] = True     # no pair of chains decides alone
+        # An allele in another set than its own alleles, which no chain of that set touches, says nothing of where a chain's home is: it
+        # may be the one in the wrong place. Chains 7 and 8 moved to set 2, where nothing touches them, name nothing; touched there, they do
+        c = sets.copy(); c[7:9] = 2; self.assertEqual(gj.displaced(t, P, AB, n, own, ln, c, none, none)[1], []); t2 = t.copy(); c2 = np.append(c, 2); P2 = np.pad(P, ((0, 1), (0, 1))); AB2 = np.pad(AB, ((0, 1), (0, 1))); n2 = np.pad(n, ((0, 1), (0, 1))); t2 = np.pad(t, ((0, 1), (0, 1))); t2[7, 11] = t2[11, 7] = t2[8, 11] = t2[11, 8] = True
+        self.assertEqual(np.flatnonzero(gj.displaced(t2, P2, AB2, n2, np.ones(12, bool), np.append(ln, 5e6), c2, np.zeros(12, bool), np.zeros(12, bool))[0]).tolist(), [0, 1, 2])
+        c = sets.copy(); c[:3] = 0
         # with_alleles(): grouped by their Hi-C the chains are in set 0 and 15 of their 16 Mb of alleles in set 1, so the naming holds; were they in set 1 it would not
-        PA = np.where(P, AB, 0); self.assertFalse(gj.with_alleles(np.array([0, 1, 2]), sets, PA, ln)); c = sets.copy(); c[:3] = 1; self.assertTrue(gj.with_alleles(np.array([0, 1, 2]), c, PA, ln)); self.assertFalse(gj.with_alleles(np.array([7]), sets, np.zeros((11, 11)), ln))
+        PA = np.where(P, AB, 0); self.assertFalse(gj.with_alleles(np.array([0, 1, 2]), c, PA, ln)); self.assertTrue(gj.with_alleles(np.array([0, 1, 2]), sets, PA, ln)); self.assertFalse(gj.with_alleles(np.array([7]), sets, np.zeros((11, 11)), ln))
         T = ((0, 0, 1, 0, 20_000_000),)
         for ploidy, trans, kw, lines in ((3, T, {}, 2), (2, T, {}, 4), (3, (), dict(mismap=0.1), 0), (3, T, dict(over=3e6, tmin=3e5, tmax=4e6, **rl.REAL), 2), (2, (), rl.REAL, 0)):
             with tempfile.TemporaryDirectory() as d:
