@@ -1467,7 +1467,9 @@ def main():
                 audit.add("phase_switch", [change.chain], change.detail)
             if a.phaseBreaks:
                 from phase_breaks import write_breaks
+                from phase_routes import save_routes
                 write_breaks(a.phaseBreaks, a.phaseJoins, changes, a.out + ".phase_breaks.tsv")
+                save_routes(a.phaseBreaks, a.out)
             # A suspect join cannot be the deciding anchor of a late placement.
             updated = disputed_core()
             if len(rest) and np.any(updated != after):

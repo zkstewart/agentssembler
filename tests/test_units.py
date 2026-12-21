@@ -2989,6 +2989,105 @@ class PhaseBreaks(unittest.TestCase):
         self.changes = []
         self.assertEqual(self.audit(), [])
 
+    def test_route_geometry(self):
+        from phase_routes import original_joins, Region, middle, aligned
+        joins = [("old", 12000, "u+", "v-", 4000)]
+        forward = Region("old", 24000, 8000, 12000, True)
+        index = original_joins(joins, {"old": 24000})
+        self.assertEqual(index["u+", "v+"], forward)
+        self.assertEqual(index["v+", "u+"], forward.reverse())
+        self.assertFalse(original_joins(joins*2, {"old": 24000}))
+        self.assertEqual(middle("k-", 8000, 5000, 4000), Region("k", 8000, 4000, 5000, True))
+        self.assertEqual(middle("k+", 8000, 5000, 4000), Region("k", 8000, 3000, 4000, False))
+        self.assertEqual(middle("l-", 8000, 5000, 2000), Region("l", 8000, 5000, 6000, True))
+        with self.assertRaises(ValueError):
+            middle("l-", 4000, 5000, 2000)
+        self.assertEqual(aligned("2000=4000D2000X", 6000, 14000, 4000, forward, 2000), 4000)
+        self.assertEqual(aligned("2000M2000I6000M", 6000, 14000, 10000, forward, 2000), 2000)
+        for cigar, bases in [("1D7999M", 7999), ("7999M1D", 7999), ("8000M", 7999),
+                             ("8000M1S", 8000), ("8000M", 8001), ("2000M1S6000M", 8000)]:
+            self.assertIsNone(aligned(cigar, 6000, 14000, bases, forward, 2000))
+
+    def test_routes_same_sides(self):
+        from phase_routes import routes
+        cuts = {"x": dict(peer="y", peer_side_for_left="left", left_exit="u+", right_exit="v+",
+                          via_left="k-", via_right="l+"),
+                "y": dict(peer="x", peer_side_for_left="left", left_exit="t+", right_exit="d-",
+                          via_left="k+", via_right="l-")}
+        adj = {"u+": {"k-": 5000}, "t+": {"k+": 4000}, "v+": {"l+": 5000}, "d-": {"l-": 2000}}
+        lengths = dict.fromkeys("uvtdkl", 8000)
+        left, right = routes(cuts, adj, lengths)
+        self.assertEqual(left[0][:5], ("x", "left", "y", "left", "k-"))
+        self.assertEqual(right[0][:5], ("x", "right", "y", "right", "l+"))
+        self.assertFalse(right[1].forward)
+        cuts["y"]["via_right"] = "l+"
+        with self.assertRaisesRegex(ValueError, "nonreciprocal"):
+            list(routes(cuts, adj, lengths))
+
+    def test_matched_intervals(self):
+        from phase_routes import compare
+        query = (12000, 0, 8000, True)
+        new = (query, 3, 20, 0)
+        old = (query, 5, 254, 2000)
+        via = {c: [new] for c in "abcdefgh"}
+        direct = dict(a=[old], b=[(query, 3, 255, 0)], c=[(query, 2, 19, 0)],
+                      d=[((12000, 0, 8000, False), 5, 25, 0)],
+                      e=[((12000, 1, 8001, True), 5, 25, 0)],
+                      f=[old], g=[old], h=[old])
+        via["g"].append(new)
+        direct["h"].append(old)
+        self.assertEqual(compare(via, (direct, {"f": [old]})), (8, 3, 1, 1, 1, 0, 1, 1, 0))
+
+    def test_route_audit(self):
+        import phase_routes as routes
+        sys.path.insert(0, R)
+        from agentssembler.report import group_cases
+        self.audit()
+        w = self.w
+        g = w/"10_groups"
+        prefix = g/"groups"
+        sizes = w/"04_copynumber/copy_number.tsv"
+        sizes.write_text(sizes.read_text()+"k 8000\nl 8000\n")
+        self.assertEqual([r[-1] for r in routes.audit(w, prefix)], ["missing_inputs"]*2)
+        stage = w/"07_chains2"
+        (stage/"chains.joins.tsv").write_text("old 12000 u+ v- 4000\nother 12000 t+ d+ 3000\n")
+        (stage/"chains.fasta.fai").write_text("old 24000\nother 24000\n")
+        (w/"02_ont_map").mkdir()
+        def hit(f, name, target, sign="+", kind="P", gap=False):
+            n, start = (8000, 0) if target in ("k", "l") else (24000, 6000)
+            length, cigar = (10000, "3000M2000D5000M") if gap else (8000, "8000M")
+            print(name, 8000, 0, 8000, sign, target, n, start, start+length, 8000, length, 25,
+                  "tp:A:"+kind, "cg:Z:"+cigar, "NM:i:"+str(length-8000), sep="\t", file=f)
+        with gzip.open(w/"02_ont_map/ont_vs_unitigs.paf.gz", "wt") as f:
+            hit(f, "a", "k")
+            hit(f, "b", "l")
+            hit(f, "c", "k", kind="S")
+            for u in ("k", "l"):
+                hit(f, "duplicate", u)
+        with gzip.open(stage/"ont_vs_chains.paf.gz", "wt") as f:
+            hit(f, "a", "old", gap=True)
+            hit(f, "b", "other", "-")
+        left, right = routes.audit(w, prefix)
+        self.assertEqual(left[8:], (-1000, 1, 1, 1, 0, 0, 2000, 1, 1, 0, 2, 8000, "compared"))
+        self.assertEqual(right[8:], (1000, 1, 1, 0, 1, 0, 0, 1, 0, 0, 2, 8000, "compared"))
+        routes.save_routes(w, prefix)
+        (g/"groups.decisions.tsv").write_text("xb\t24000\tc0\tA\treview\tR1\tphase_switch\n"
+                                              "y\t24000\tc0\tB\treview\tR2\tphase_switch\n")
+        (g/"groups.review.tsv").write_text("R1\tphase_switch\txb=c0:A\tjoin\t.\n"
+                                           "R2\tphase_switch\ty=c0:B\tjoin\t.\n")
+        notes, alarms = group_cases(str(w))
+        self.assertIn("2 have matched", " ".join(notes))
+        self.assertIn("1/1 matched intervals", " ".join(alarms))
+        path = g/"groups.phase_routes.tsv"
+        path.write_text(path.read_text().replace("xb\tleft", "z\tleft"))
+        self.assertIn("Inconsistent reciprocal", " ".join(group_cases(str(w))[1]))
+        (stage/"chains.joins.tsv").write_text("")
+        sizes.write_text(sizes.read_text().replace("k 8000", "k 3000"))
+        self.assertEqual([r[-1] for r in routes.audit(w, prefix)], ["invalid_overlap", "unmapped_join"])
+        self.changes = []
+        self.audit()
+        routes.save_routes(w, prefix)
+        self.assertEqual(len(path.read_text().splitlines()), 1)
 
     def test_report_checks_both_sides(self):
         sys.path.insert(0, R)

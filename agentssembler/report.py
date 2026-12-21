@@ -283,6 +283,33 @@ def shared_unassigned(w):
                     "seed leaves all its shared chains here (check the 06 report and the D05 warnings). Place them at D14 from the unitig graph, "
                     "alleles and pairwise Hi-C, in edits/group_edits.tsv (D14)."]
     return [t + "."], []
+
+
+def describe_routes(path, cuts, out, alarms):
+    expected = set()
+    for cut in cuts:
+        if cut[-1] != "check_pair" or cut[0] >= cut[15]:
+            continue
+        other = cut[16]
+        expected.add((cut[0], "left", cut[15], other, cut[17]))
+        expected.add((cut[0], "right", cut[15], "left" if other == "right" else "right", cut[18]))
+    routes = list(rows(path))
+    if (len(routes) != len(expected) or any(len(r) != 21 for r in routes)
+            or {tuple(r[:5]) for r in routes} != expected):
+        alarms.append("Inconsistent reciprocal route table. Reset 07_group before using the read comparison.")
+        return
+    tested = [r for r in routes if r[-1] == "compared"]
+    out.append(f"See groups.phase_routes.tsv for {len(routes)} connector routes. "
+               f"{len(tested)} have matched read intervals. These compare sequence inside "
+               "the connector and do not verify both outer flanks.")
+    for r in tested:
+        if int(r[16]) or int(r[17]):
+            alarms.append(f"Inspect {r[0]} {r[1]} to {r[2]} {r[3]} via {r[4]}. "
+                          f"Gaps of at least 2 kb occur in {r[16]}/{r[10]} matched intervals "
+                          f"on the original chains and {r[17]}/{r[10]} on the connector. "
+                          "Check gap positions before attributing them to a join.")
+
+
 def group_cases(w):
     """Show the highest-priority concern per case. The complete table stays available."""
     data = list(rows(f"{w}/10_groups/groups.decisions.tsv"))
@@ -337,6 +364,9 @@ def group_cases(w):
                     names = ", ".join(f"{a} with {b}" for a, b in pairs[:5])
                     alarms.append(f"Check {len(pairs)} reciprocal phase alternatives together at D04, starting with "
                                   f"{names}. Verify both graph routes and unique read anchors before breaking either chain.")
+                    route_file = f"{w}/10_groups/groups.phase_routes.tsv"
+                    if os.path.isfile(route_file):
+                        describe_routes(route_file, cuts, out, alarms)
     forks = sum("branched_phase" in r[6].split(",") for r in data)
     if forks:
         out.append(f"Withholding branched links leaves {forks} late placement{'s' if forks != 1 else ''} "
