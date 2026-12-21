@@ -26,6 +26,7 @@ IN=(12_broken/links.tsv 10_groups/alleles.pairs.tsv 12_broken/chains.fasta.fai 1
 if [ ! -s 10_groups/groups.tsv ]; then
   if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ]; then
     JA=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.tsv); collapsed && JA+=(--shared 10_groups/shared.txt)
+    [ -s 10_groups/alleles.blocks.tsv ] && JA+=(--alleleBlocks 10_groups/alleles.blocks.tsv)
     [ -s 10_groups/end_links.tsv ] && JA+=(--endLinks 10_groups/end_links.tsv)
     [ -s 12_broken/connector_chains.tsv ] && JA+=(--connectors 12_broken/connector_chains.tsv)
     [ "$AS_PLOIDY" -gt 2 ] && [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ] && JA+=(--classDepth 11_ont_chains/chain_class.tsv --hap "$AS_HAP")
@@ -34,6 +35,10 @@ if [ ! -s 10_groups/groups.tsv ]; then
   else
     python3 "$S/hic_group.py" "${IN[@]}" "${ARGS[@]}" | tee 10_groups/hic_group.log
   fi
+fi
+if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && { [ ! -s 10_groups/groups.decisions.tsv ] || [ ! -s 10_groups/groups.review.tsv ]; }; then
+  echo "Missing joint review tables. Reset 07_group before reusing this grouping." >&2
+  exit 1
 fi
 # settings.hic_allele_rescue: chains left unassigned, placed by allele-ambiguous Hi-C; calls in 10_groups/groups.rescued.tsv (D04, D05).
 # When it is off, the same step runs on a copy (10_groups/rescue_preview/) so that D05 sees what turning it on would place:

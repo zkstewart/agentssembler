@@ -250,7 +250,11 @@ def grouping_log_alarms(w, want):
     if fl and int(fl.group(1)):
         al.append(f"Allele repair (allele_repair) left {fl.group(1)} warning{'' if fl.group(1) == '1' else 's'} in 10_groups/hic_group.log: each is a place where the alleles and the Hi-C "
                   "disagree about a set, and names the chains or set to check; its `# allele relocation` and `# pair undone` lines say what was already moved (D05, D06).")
-    for t, x in re.findall(r"# WARNING \((D0[56])\): (.*)", log): al.append(f"{x} (10_groups/hic_group.log, {t})")
+    cases = os.path.isfile(f"{w}/10_groups/groups.review.tsv") and os.path.isfile(f"{w}/10_groups/groups.decisions.tsv")
+    for t, x in re.findall(r"# WARNING \((D0[56])\): (.*)", log):
+        if cases and ("lies beside" in x or "aligns as an allele to" in x):
+            continue
+        al.append(f"{x} (10_groups/hic_group.log, {t})")
     cw = re.findall(r"# WARNING \(component\): (.*)", log)
     if cw: al.append(f"{len(cw)} unseeded graph component{'' if len(cw) == 1 else 's'} with no Hi-C to any chromosome set (10_groups/hic_group.log): "
                      + "; ".join(cw[:3]) + (f"; and {len(cw) - 3} more" if len(cw) > 3 else "") + ". Each is a collapsed chromosome, or part of one. "
@@ -279,6 +283,40 @@ def shared_unassigned(w):
                     "seed leaves all its shared chains here (check the 06 report and the D05 warnings). Place them at D14 from the unitig graph, "
                     "alleles and pairwise Hi-C, in edits/group_edits.tsv (D14)."]
     return [t + "."], []
+def group_cases(w):
+    """Show the highest-priority concern per case. The complete table stays available."""
+    data = list(rows(f"{w}/10_groups/groups.decisions.tsv"))
+    if not data:
+        return [], []
+    total = collections.Counter()
+    for r in data:
+        total[r[4]] += int(r[1])
+    cases = collections.defaultdict(list)
+    for case, reason, affected, evidence, alternatives in rows(f"{w}/10_groups/groups.review.tsv"):
+        cases[case].append((reason, affected, evidence, alternatives))
+    out = [f"Joint grouping before rescue and edits. {Mb(total['accepted'])} accepted, "
+           f"{Mb(total['review'])} for review, {Mb(total['unplaced'])} unplaced. "
+           f"{len(cases)} cases in 10_groups/groups.review.tsv. See groups.decisions.tsv for every chain."]
+    if {r[5] for r in data if r[5] != "."} != set(cases):
+        return out, ["Incomplete review tables. Reset 07_group and rerun before D05."]
+    priority = ("connector_set", "direct_set", "path_set", "fit_limit", "set_count", "weak_seam", "history", "displaced",
+                "crossing", "rejected", "fit_changed", "set_structure", "dosage")
+    def rank(issue):
+        return priority.index(issue[0]) if issue[0] in priority else len(priority)
+    alarms = []
+    if cases:
+        alarms.append("Review the joint grouping cases at D05/D06 and record changes in edits/group_edits.tsv. "
+                      "Check graph paths and spanning reads before moving chains. The first six cases follow.")
+    for case in sorted(cases, key=lambda k: min(map(rank, cases[k])))[:6]:
+        reason, affected, evidence, alternatives = min(cases[case], key=rank)
+        show = lambda t: " ".join(t.split()[:4]) + (" ..." if len(t.split()) > 4 else "")
+        line = f"{case} {reason} {show(affected)}. {show(evidence) if len(evidence) > 250 else evidence}."
+        if alternatives != ".":
+            line += f" Compare {show(alternatives)}."
+        alarms.append(line)
+    return out, alarms
+
+
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
@@ -287,6 +325,9 @@ def r_group(w, c, s):
     sizes = [B[k] for k in gs]; out = [f"Groups: {len(gs)} of {want}; assigned {Mb(sum(sizes))}; unassigned {Mb(B['unassigned'])}; shared {Mb(B['shared'])}.", "Size by group: " + ", ".join(f"{k} {B[k] / 1e6:.1f}" for k in gs)]
     if sizes and max(sizes) > 1.4 * st.median(sizes): al.append("A group is more than 1.4 x the median size: look for satellite chains stacked on it (D06).")
     al += grouping_log_alarms(w, want)
+    notes, alarms = group_cases(w)
+    out += notes
+    al += alarms
     o2, a2 = shared_unassigned(w); out += o2; al += a2
     lg = f"{w}/10_groups/hic_group.log"; fl = re.search(r"# flatness index (\S+) .*?; (.*)", open(lg).read()) if os.path.exists(lg) else None
     if fl: out.append(f"Hi-C flatness index {fl.group(1)} (1.40 on IrPhSD_4153, whose Hi-C barely separates chromosomes; 1.98-3.41 on four other citrus builds): {fl.group(2)}.")
@@ -579,6 +620,20 @@ def count_report(w):
     say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
                hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
                telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
+    say.update(uncertain="Competing orders have similar scores", uncertain_turn="Run orientation is uncertain",
+               link_left_out="Review competing end links", pile_up="Check duplicated sequence or a misjoin")
+    decisions = list(rows(f"{w}/12_shared/order_decisions.tsv"))
+    if decisions:
+        counts = collections.Counter(r[3] for r in decisions)
+        pending = collections.defaultdict(list)
+        for g, x, y, status, reasons, *_ in decisions:
+            if status == "review":
+                pending[g].append(f"{x}|{y} ({reasons})")
+        out.append(f"Before edits, including links within runs, {counts['accepted']} accepted joins, "
+                   f"{counts['review']} for review across {len(pending)} groups, {counts['unplaced']} unplaced chains.")
+        if pending or counts["unplaced"]:
+            examples = ", ".join(f"{g} {v[0]}" for g, v in list(pending.items())[:5])
+            al.append(f"Check 12_shared/order_decisions.tsv at D09 and record changes in edits/order_edits.tsv. {examples}")
     for k, v in by.items():
         if k in say: al.append(f"{say[k]} ({len(v)}): " + "; ".join(v[:8]) + (f"; {len(v) - 8} more in 12_shared/order_flags.tsv" if len(v) > 8 else "") + " (D09).")
         else: out.append(f"- {k.replace('_', ' ')} ({len(v)}): " + "; ".join(v[:12]) + ("; ..." if len(v) > 12 else ""))

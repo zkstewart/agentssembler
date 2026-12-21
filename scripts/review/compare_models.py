@@ -53,7 +53,7 @@ def grouping(w, o, c, s, rep):
     need = [f"{w}/12_broken/links.tsv", f"{w}/10_groups/alleles.pairs.tsv", f"{w}/12_broken/chains.fasta.fai"]
     if [f for f in need if not os.path.exists(f)]: rep += ["Grouping: not compared, stage 06 outputs are missing.", ""]; return
     A = ["--chroms", str(c["chromosomes"]), "--ploidy", str(c["ploidy"])]
-    for f, k in (("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks"), ("../12_broken/connector_chains.tsv", "--connectors")):
+    for f, k in (("alleles.blocks.tsv", "--alleleBlocks"), ("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks"), ("../12_broken/connector_chains.tsv", "--connectors")):
         if os.path.exists(f"{w}/10_groups/{f}"): A += [k, f"{w}/10_groups/{f}"]
     if str(s.get("collapsed", "false")).lower() == "true" and os.path.exists(f"{w}/10_groups/shared.txt"): A += ["--shared", f"{w}/10_groups/shared.txt"]
     elif rows(f"{w}/10_groups/shared.txt"): rep += ["**This build has shared chains, but its settings do not say `collapsed: true`, so the grouping below was made without them.** That setting is in `decisions/`: is the folder here?", ""]
@@ -114,7 +114,7 @@ def ordering(w, o, c, s, rep, threads):
     if miss: rep += [f"Ordering: not compared, missing {', '.join(miss)}", ""]; return
     pairs = need[1] + (f",{D}/pairs.rescue_order.tsv.gz" if os.path.exists(f"{D}/pairs.rescue_order.tsv.gz") and os.path.getsize(f"{D}/pairs.rescue_order.tsv.gz") else ""); base = [f"{S}/order_count.py", need[0], pairs, need[2]]
     opt = ["--endLinks", need[3], "--telomeres", need[4], "--kernelDir", o, "--threads", str(threads)]; al = f"{w}/10_groups/alleles.blocks.tsv"; hom = ["--alleleBlocks", al, "--repeat", f"{w}/10_groups/chain_repeat.tsv"] if int(c["ploidy"]) > 1 and os.path.exists(al) else []
-    sec = run([*base, f"{o}/order.tsv", *opt, *hom, "--runsOut", f"{o}/runs.tsv", "--junctionsOut", f"{o}/junctions.tsv", "--proposalsOut", f"{o}/proposals.tsv", "--flagsOut", f"{o}/flags.tsv"], f"{o}/order_count.log")
+    sec = run([*base, f"{o}/order.tsv", *opt, *hom, "--runsOut", f"{o}/runs.tsv", "--junctionsOut", f"{o}/junctions.tsv", "--proposalsOut", f"{o}/proposals.tsv", "--flagsOut", f"{o}/flags.tsv", "--decisionsOut", f"{o}/decisions.tsv"], f"{o}/order_count.log")
     def read(f):
         O = collections.defaultdict(list)
         for r in rows(f):
@@ -156,6 +156,16 @@ def ordering(w, o, c, s, rep, threads):
     rep += table(["", "chains ordered", "links honoured", "telomeres facing out", "Hi-C score below the best, over all groups", "neighbours that agree with the reference"], body)
     rep += ["The Hi-C score is order_count.py's own, so it favours order_count.py by construction. It leaves out links and telomeres: another order may score higher in a group because it breaks a link or turns a telomere in. If it does neither and still scores higher, order_count.py's search missed it, which is worth reporting. Where an edited order scores lower, the Hi-C and the edit disagree.", ""]
     fl = collections.Counter(r[1] for r in rows(f"{o}/flags.tsv")); rep += ["Flags (flags.tsv): " + (", ".join(f"{k} {v}" for k, v in fl.most_common()) or "none") + f". Proposals from the homologs: {len(rows(f'{o}/proposals.tsv'))}.", ""]
+    if "after edits" in O:
+        adopted = {g: adj(v) for g, v in O["after edits"].items()}
+        counts = collections.Counter()
+        for g, x, y, status, *_ in rows(f"{o}/decisions.tsv"):
+            counts[status] += 1
+            if status != "unplaced" and frozenset((x, y)) not in adopted.get(g, set()):
+                counts[status + "_different"] += 1
+        rep += [f"Of {counts['accepted']} accepted joins, {counts['accepted_different']} differ from the edited order. "
+                f"Of {counts['review']} joins for review, {counts['review_different']} differ. "
+                f"{counts['unplaced']} chains unplaced. Agreement measures reproducibility only.", ""]
     conf = {}
     for r in rows(f"{o}/junctions.tsv"):
         if r[1] == "current": conf[frozenset((r[2], r[3]))] = (r[5], f"{r[7]} of {r[9]}")

@@ -2495,12 +2495,26 @@ class CountModel(unittest.TestCase):
             C = self.polygenome(d, 3, seed=16, mismap=0.15, collapsed=seg(0, (0, 1), W)); G, M, S, D, log = self.polygroups(d, C, 3)
             third = {G[c] for c, v in C.items() if v[:2] == (0, (2,))}; self.assertEqual(len(third), 1); self.assertNotIn("unassigned", third); self.assertEqual(len(D), 6); self.assertLessEqual({r[-1] for r in D.values()}, {"alleles", "hic"})
             self.assertEqual({(r[4], r[6]) for r in D.values()}, {("2", third.pop())}); self.assertEqual(len({r[5] for r in D.values()}), 1); self.assertEqual(len(dict(self.rows(f"{d}/g.chroms.tsv"))), 9); self.assertNotIn("unassigned", G.values())
+            # Missing depth defaults to full ploidy. No such call can be accepted silently.
+            self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/missing",
+                    "--chroms", 3, "--ploidy", 3, "--shared", f"{d}/shared")
+            calls = {r[0]: r for r in self.rows(f"{d}/missing.decisions.tsv")}
+            self.assertTrue(all(calls[x][4] != "accepted" for x in S))
+            self.assertTrue(any("dosage" in calls[x][6] for x in S))
+            self.assertIn("depth unknown", open(f"{d}/missing.review.tsv").read())
         with tempfile.TemporaryDirectory() as d:
             C = self.polygenome(d, 4, seed=31, mismap=0.15, cmin=1e6, cmax=4e6, collapsed=seg(0, (0, 1), W[:4]) + seg(0, (2, 3), W[:3]) + seg(1, (0, 1, 2), W[2:5]) + [(2, 0, 3_000_000, (0, 1, 2, 3)), (2, 20_000_000, 23_000_000, (1, 3))])
             G, M, S, D, log = self.polygroups(d, C, 4); self.assertNotIn("unassigned", G.values()); self.assertEqual(len(dict(self.rows(f"{d}/g.chroms.tsv"))), 12)
             self.assertEqual({c: len(S[c][4].split(",")) for c in S}, {c: len(v[1]) for c, v in C.items() if len(v[1]) > 1}); self.assertNotIn("s7", D)       # the 4x stretch is in every haplotype: no dosage row
             arb = {c for c, r in D.items() if r[-1] == "arbitrary"}; self.assertLessEqual(arb, {"s0", "s1", "s3", "s4"}); self.assertTrue(arb); self.assertFalse(set(S["s0"][4].split(",")) & set(S["s3"][4].split(","))); self.assertFalse(set(S["s1"][4].split(",")) & set(S["s4"][4].split(",")))
             self.assertIn("by_shared", {r[6] for r in M.values()}); self.assertTrue(all(float(r[5]) >= 3 for r in M.values() if r[6] == "by_shared"))
+            calls = {r[0]: r for r in self.rows(f"{d}/g.decisions.tsv")}
+            for c in S:
+                self.assertEqual(calls[c][4], "review")
+                self.assertIn("dosage", calls[c][6])
+            for c, r in M.items():
+                if r[6] == "by_shared":
+                    self.assertNotEqual(calls[c][4], "accepted")
             for c, r in D.items(): self.assertEqual(int(r[4]), len(C[c][1]))
     def test_joint_translocation(self):
         """A block that lies on one chromosome and has its alleles on another is grouped by its Hi-C, and named. The alleles are worth
@@ -2697,6 +2711,205 @@ class CountModel(unittest.TestCase):
         with open(f"{R}/stages/09_order.sh") as f: self.assertIn("order_count.py", f.read())
         with tempfile.TemporaryDirectory() as d:
             o = subprocess.run([sys.executable, f"{R}/scripts/review/compare_models.py", d, f"{d}/out"], capture_output=True, text=True); self.assertNotEqual(o.returncode, 0); self.assertIn("outside WORK", o.stderr)
+
+
+
+class CountDecisions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        sys.path[:0] = [R, f"{R}/scripts", f"{R}/review/count_model"]
+        import group_joint, count_decisions, order_count, real_builds
+        cls.gj, cls.audit, cls.oc, cls.rb = group_joint, count_decisions, order_count, real_builds
+
+    def test_thresholds(self):
+        t = np.zeros((4, 4), bool)
+        for x, y in [(0, 1), (1, 2), (0, 3), (1, 3)]:
+            t[x, y] = t[y, x] = True
+        for length in [19, 20, 21]:
+            for count in [99, 100, 101]:
+                n = t.astype(int)*500
+                n[0, 3] = n[3, 0] = 50
+                n[1, 3] = n[3, 1] = count-50
+                why, *_ = self.gj.junction_support(t, n, np.array([10, 10, length, 50]), np.arange(3), np.array([3]))
+                self.assertEqual(not why, length <= 20 and count >= 100, (length, count))
+        # A singleton has no internal contacts. Two local external pairs still suffice.
+        self.assertFalse(self.gj.junction_support(t, n, np.ones(4), np.array([3]), np.array([0, 1]))[0])
+        P = np.zeros((3, 3), bool)
+        P[0, 1] = P[1, 0] = True
+        for count in (19, 20, 21):
+            for ratio in (1.49, 1.5, 1.51):
+                r = np.ones((3, 3))
+                r[0, 2] = r[2, 0] = ratio
+                t = self.gj.touching(np.full((3, 3), 3.), P, r, np.full((3, 3), count), np.ones(3, bool), 3.)
+                self.assertEqual(t[0, 2], count >= 20 and ratio >= 1.5)
+
+    def test_local_support(self):
+        # Four contacts connected in a row. No central pair can see all four.
+        t = np.zeros((8, 8), bool)
+        for i in range(4):
+            t[i, i+4] = True
+            if i:
+                t[i-1, i] = t[i+3, i+4] = True
+        t |= t.T
+        why, _, a, b = self.gj.junction_support(t, t*100, np.ones(8), np.arange(4), np.arange(4, 8))
+        self.assertIn("equally", why)
+        self.assertEqual(len(a), 3)
+        t = np.ones((112, 112), bool)
+        self.assertIn("locality", self.gj.junction_support(t, t, np.ones(112), np.arange(56), np.arange(56, 112))[0])
+
+    def test_rank_eligible_before_rejecting(self):
+        n = np.zeros((10, 10))
+        for i, j in [(0, 1), (2, 3), (2, 4), (3, 4), (5, 6), (1, 5), (1, 6), (0, 2), (0, 3), (0, 4)]:
+            n[i, j] = n[j, i] = 100
+        a = np.zeros_like(n)
+        for i, j, bp in [(0, 7, 2), (1, 7, 4), (2, 8, 3), (3, 8, 3), (4, 8, 3), (5, 9, 5), (6, 9, 5)]:
+            a[i, j] = a[j, i] = bp*100
+        sets = np.array([0, 0, 1, 1, 1, 2, 2, 0, 1, 2])
+        own = np.ones(10, bool)
+        lengths = np.array([2, 4, 3, 3, 3, 5, 5, 6, 9, 10])*100
+        run = lambda: self.gj.displaced(n > 0, a > 0, a, n, own, lengths, sets, ~own, ~own)
+        for bp in (79, 80, 81):
+            a[1, 7] = a[7, 1] = bp
+            mark, seams, no = run()
+            self.assertEqual(mark[1], bp >= 80)
+            if bp >= 80:
+                self.assertEqual(seams[0].target.tolist(), [5, 6])
+        lengths[:2] = 300
+        a[1, 7] = a[7, 1] = 300
+        mark, seams, no = run()
+        self.assertFalse(mark.any())
+        self.assertEqual([r[2] for r in no], ["multiple qualifying targets"]*2)
+
+    def test_seams_commute_and_preserve_links(self):
+        def seam(i, j):
+            p, target, partner = np.array([i]), np.arange(2, 6), np.array([1-i])
+            return self.gj.Seam(p, target, 200, 2, partner, partner, np.array([i, i]), np.array([j, j+1]), partner)
+        v = [seam(0, 2), seam(1, 4)]
+        away = np.arange(6) < 2
+        G = np.zeros((6, 6))
+        G[0, 5] = G[5, 0] = 8
+        A = np.zeros_like(G)
+        A[0, 1] = A[1, 0] = 5
+        for order in (v, v[::-1]):
+            S, D = np.zeros_like(G), np.zeros_like(G)
+            self.gj.apply_seams(S, D, A, G, away, order, np.array([2, 3, 10, 11]), np.full(4, 6.))
+            np.testing.assert_array_equal(S, S.T)
+            np.testing.assert_array_equal(D, D.T)
+            self.assertEqual((S[0, 2], S[1, 4], S[0, 5], D[0, 5], S[0, 1]), (6, 6, 8, -8, -5))
+        changed = v[0]._replace(part=np.array([0, 2]))
+        history = []
+        active = self.gj.update_seams(v, (np.isin(np.arange(6), [0, 2]), [changed], []),
+                                      np.arange(6) == 1, history)
+        self.assertEqual(active, [changed])
+        self.assertEqual(history[0][2], "block changed")
+        self.assertFalse(self.gj.supported(v[0], np.arange(6), np.ones(6)))
+
+        # Both local endpoints follow the part but most of the target is elsewhere.
+        sets = np.array([0, 1, 0, 0, 1, 1])
+        self.assertFalse(self.gj.supported(v[0], sets, np.ones(6)))
+        self.assertTrue(self.gj.supported(v[0], sets, np.array([1, 1, 2, 1, 1, 1])))
+
+    def test_label_invariant_withdrawal(self):
+        a = np.zeros((4, 4))
+        a[:2, 2] = 1
+        for sets in (np.array([0, 1, 0, 1]), np.array([1, 0, 1, 0])):
+            for bp in (1, 2, 3):
+                ln = np.array([bp, 2, 10, 10])
+                self.assertEqual(self.gj.with_alleles(np.arange(2), sets, a, ln), bp > 2)
+        self.assertIsNone(self.gj.majority(np.arange(3), np.arange(3), np.array([4, 3, 3])))
+
+    def test_replay_when_last_mask_withdrawn(self):
+        from unittest.mock import Mock
+        proposal = self.gj.Fit(*([None]*len(self.gj.Fit._fields)))._replace(
+            history=[("a", "b", "withdrawn")], pending=[], seams=[], group="masked", rejected=["c"])
+        clean = proposal._replace(history=[], group="clean", rejected=[])
+        run = Mock(side_effect=[proposal, clean])
+        fit = self.gj.fit_with_replay(run, 2., None)
+        self.assertEqual(fit.group, "clean")
+        self.assertEqual(fit.history, proposal.history)
+        self.assertEqual(fit.rejected, ["c"])
+        self.assertEqual([v.args for v in run.call_args_list], [(2., None, True), (2., None, False)])
+        # At the cap a new proposal has never been applied.
+        pending = proposal._replace(pending=["candidate"], settled=False)
+        self.assertIs(self.gj.fit_with_replay(Mock(return_value=pending), 0., None), pending)
+
+    def test_physical_cut(self):
+        from review.crossing_chains import crossing
+        a, b = (0, 4, "a", "x"), (7, 14, "b", "y")
+        self.assertIsNone(crossing([a, a, b], 5, .9))
+        self.assertIsNone(crossing([a, (2, 9, "b", "z"), b], 3, .9))
+        self.assertEqual(crossing([b, a, a], 4, .9), (5, "a", 4, "b", 7, "x", "y", 4, 7))
+
+    def test_bridge_cases_and_report(self):
+        from agentssembler.report import group_cases
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"10_groups"
+            folder.mkdir()
+            path = folder/"links"
+            path.write_text("a+ x- 0 NA 5000\nx+ b- 0 NA 5001\nb+ c+ 3 NA 0\n")
+            a = self.audit.GroupReview("abcx", [10]*4, {"a": ("1", "A"), "b": ("2", "B"), "c": ("2", "B")})
+            a.links(path, {"x"}, 5000)
+            a.add("history", ["a"], "withdrawn", ["c"])
+            self.assertEqual(a.write(str(folder/"groups")), 1)
+            r = self.rb.rows(folder/"groups.decisions.tsv")
+            self.assertEqual([x[4] for x in r], ["review", "review", "accepted", "unplaced"])
+            self.assertEqual(r[0][5], r[1][5])
+            self.assertIn("connector_set", " ".join(group_cases(d)[1]))
+            with path.open("a") as f:
+                f.write("a+ c- 0 NA 9999\n")
+            self.assertFalse(any(k == "connector" for _, _, k, _ in self.audit.independent_links(path, {"x"}, 5000)))
+
+            path.write_text("a+ x- 0 NA 6000\nx+ y+ 0 NA 7000\ny- b- 4 NA 0\nb- c- 3 NA 0\n")
+            paths = [row for row in self.audit.independent_links(path, {"x"}, 5000, {"y"}) if row[2] == "path"]
+            self.assertEqual(len(paths), 1)
+            self.assertIn("via x-,y+", paths[0][-1])
+            self.assertIn("competing", paths[0][-1])
+
+    def test_order_decisions(self):
+        from agentssembler.report import count_report
+        from pathlib import Path
+        runs = [[("a", "+"), ("b", "-")], [("c", "+")]]
+        r = dict(order=[0, 1], flags=[], hand=set(), out=[], piled=set(), jl=[0, 575], ul=[[30], [30]], rest=["d"])
+        def junction(g, x, y):
+            return dict(link=x[0] == "a", against=False, blind=x[0] == "b", for_=False, seen=0, exp=1)
+        def run():
+            return list(self.oc.decisions("g", r, lambda g, v: runs[v[0]], junction, None, [], 5))
+        self.assertEqual([x[1:5] for x in run()], [
+            ("a+", "b+", "accepted", "."), ("b-", "c-", "review", "blind"),
+            ("d", ".", "unplaced", "unplaced_in_group")])
+        r.update(piled={"a"}, jl=[0, 4], ul=[[1], [30]])
+        self.assertEqual([x[4] for x in run()][:2], ["pile_up", "blind,uncertain,uncertain_turn"])
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"12_shared"
+            folder.mkdir()
+            (folder/"order_decisions.tsv").write_text("".join("\t".join(v)+"\n" for v in run()))
+            (folder/"order_flags.tsv").write_text("g\tuncertain\tb- c-\n")
+            alarm = " ".join(count_report(d)[1])
+            self.assertIn("a+|b+", alarm)
+            self.assertIn("b- c-", alarm)
+
+    def test_benchmark_integrity(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            (p/"builds").write_text("test\t"+d+"\n")
+            (p/"out").mkdir()
+            (p/"out/groups.tsv").write_text("stale\n")
+            r = subprocess.run([sys.executable, self.rb.__file__, p/"builds", p/"out"], capture_output=True, text=True)
+            self.assertIn("fresh or empty", r.stderr)
+            self.assertNotEqual(r.returncode, 0)
+            with self.assertRaises(RuntimeError):
+                self.rb.run(["-c", "raise SystemExit(1)"], d)
+            (p/"15_final").mkdir()
+            (p/"12_broken").mkdir()
+            (p/"15_final/a.final.agp").write_text("s\t1\t10\t1\tW\tu\t1\t10\t-\n")
+            (p/"12_broken/chains.agp").write_text("a\t1\t1\t1\tW\tu\t1\t1\t+\na\t2\t4\t2\tW\tu\t1\t3\t+\n")
+            spans = self.rb.spans(d)
+            self.assertEqual(spans, {"a": {"s": [(7, 10)]}})
+            for a, b, status in [(8, 8, "point"), (7, 8, "partial"), (8, 10, "no comparator")]:
+                hit, = self.rb.at_call(("t", "high", "s", a, b), spans, {"a": ("1", "A")}, set(), {})
+                self.assertEqual((hit[-4], hit[-2]), (b-a, status))
 
 
 if __name__ == "__main__": unittest.main(verbosity=1)

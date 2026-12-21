@@ -30,6 +30,7 @@ misjoin), its weight is cut to what the best order would show, and 100 pairs or 
 A shared chain's copy carries its pairs with other shared chains in every haplotype that has a copy. Nothing says which haplotype a pair is
 from, so it counts as an equal share of one in each.
 
+--decisionsOut records each physical join (also within runs), and chains left out, before edits.
 Out files, in the columns of hic_order.py: OUT.raw.tsv style order (out), --runsOut, --junctionsOut, --proposalsOut; and --flagsOut, one line
 for each thing an agent should look at. LLRs are divided by phi: 3 is weak, 10 is firm.
 
@@ -389,7 +390,7 @@ def main():
     p.add_argument("--alleleBlocks"); p.add_argument("--repeat", help="chain_repeat.tsv: chains over --maxRepeat are not lifted to a homolog"); p.add_argument("--maxRepeat", type=float, default=0.5)
     p.add_argument("--tie", type=float, default=5.0, help="arrangements losing less than this (LLR / phi) are ones Hi-C cannot tell from the best")
     p.add_argument("--window", type=int, default=500000, help="bp each side of a junction for its count of seen and expected pairs")
-    p.add_argument("--runsOut"); p.add_argument("--junctionsOut"); p.add_argument("--proposalsOut"); p.add_argument("--flagsOut"); p.add_argument("--scoreOrders"); p.add_argument("--kernelDir")
+    p.add_argument("--runsOut"); p.add_argument("--junctionsOut"); p.add_argument("--proposalsOut"); p.add_argument("--flagsOut"); p.add_argument("--decisionsOut"); p.add_argument("--scoreOrders"); p.add_argument("--kernelDir")
     a = p.parse_args(); t0 = time.time(); lib = library(a.kernelDir); log = lambda s: print(s, file=sys.stderr, flush=True)
     L = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai) if l.strip()}; gr = collections.defaultdict(list); of = {}
     for l in open(a.groups):
@@ -564,7 +565,7 @@ def main():
             b = int(np.argmin(hj[1:n])) + 1
             if hj[b] < -10 * M.phi: flags.append(("telomere_against_hic", f"Hi-C alone prefers another order by {-hj[b] / M.phi:.0f}: the telomeric ends facing out hold this one"))
         return dict(order=[(int(u), int(o)) for u, o in zip(*order)], runs=runs, rest=rest, jl=jl / M.phi, hu=hu / M.phi, ul=ul / M.phi, cnt={c: int(cnt[ix[c]]) for c in cs}, flags=flags, chosen=chosen, out=out, ties=[(x / M.phi, m) for x, m in ties], left={e: (x, y / M.phi, z) for e, (x, y, z) in left.items()},
-                    hand={e for e, h in mine.items() if h}, stat=f"{len(use)} chains in {n} runs ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; {time.time() - t1:.1f} s")
+                    piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h}, stat=f"{len(use)} chains in {n} runs ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; {time.time() - t1:.1f} s")
     todo = sorted(gs, key=lambda g: -len(gr[g])); res = {}
     if a.threads > 1 and len(todo) > 1:
         global _solve; _solve = solve
@@ -713,6 +714,56 @@ class Homologs:
         ch = set(R["chosen"]); s = [self.support(g, x, y, R) for x, y in zip(v, v[1:]) if tuple(sorted((x, (y[0], FL[y[1]])))) not in ch]; return sum(n for n, _ in s), sum(m for _, m in s)
 
 
+def competing(R, e, tie):
+    less, loss, _ = R["left"].get(e, (False, math.inf, ()))
+    return e in R["hand"] or loss < (0 if less else 2 * tie)
+
+
+def decisions(g, R, flat, junc, hom, alternative, tie):
+    """Audit physical ends, invariant to reversing an entire scaffold.
+    A run turn only affects its outside edges. A proposed order only
+    challenges edges it would remove. Search failures affect the whole group.
+    """
+    global_flags = {k for k, _ in R["flags"] if k not in {"link_against_hic", "few_pairs", "homolog_against", "pile_up"}}
+    rivals = {x for e in R["out"] if competing(R, e, tie) for x in e}
+    def edge(x, y):
+        return frozenset((x, (y[0], FL[y[1]])))
+    alt = {edge(x, y) for x, y in zip(alternative, alternative[1:])}
+    prev = None
+    for q, run in enumerate(R["order"]):
+        for i, y in enumerate(flat(g, [run])):
+            x, prev = prev, y
+            if x is None:
+                continue
+            why = global_flags.copy()
+            j = junc(g, x, y)
+            pair = edge(x, y)
+            if x[0] in R["piled"] or y[0] in R["piled"]:
+                why.add("pile_up")
+            if pair & rivals:
+                why.add("link_left_out")
+            if alt and pair not in alt:
+                why.add("homolog_proposal")
+            if hom and hom.support(g, x, y, R)[1]:
+                why.add("homolog_against")
+            if j["against"]:
+                why.add("link_against_hic" if j["link"] else "few_pairs")
+            elif j["blind"]:
+                why.add("blind")
+            elif not j["link"] and not j["for_"]:
+                why.add("unconfirmed")
+            if i == 0:
+                if R["jl"][q] < tie:
+                    why.add("uncertain")
+                if min(R["ul"][r][0] for r in (q-1, q)) < 2 * tie:
+                    why.add("uncertain_turn")
+            yield (g, x[0]+x[1], y[0]+FL[y[1]], "review" if why else "accepted",
+                   ",".join(sorted(why)) or ".", "link" if j["link"] else "hic",
+                   f"{R['jl'][q]:.2f}" if i == 0 else ".", f"{j['seen']:.0f}", f"{j['exp']:.1f}")
+    for c in R["rest"]:
+        yield (g, c, ".", "unplaced", "unplaced_in_group", ".", ".", ".", ".")
+
+
 def write(a, gs, res, flat, junc, hom, prop, L, M, gr):
     parts = []
     def whole(p): parts.append(p); return open(p + ".part", "w")
@@ -755,6 +806,13 @@ def write(a, gs, res, flat, junc, hom, prop, L, M, gr):
                 mv = [num[u] for q, (u, t) in enumerate(arr) if R["order"][q] != (u, t)]
                 o.write(f"{g}\tno\t{','.join(map(str, sorted(mv)))}\t{h0[0]}\t{h[0]}\t" + ";".join(f"{sgn(x)}|{sgn(y)}:support={hom.support(g, x, y, R)[0]},cross={junc(g, x, y)['seen']:.0f}" for x, y in new)
                         + f";hic_loss={loss:.1f}\t{fmt(R['order'])}\t{fmt(arr)}\t{','.join(sgn(x) for x in v)}\n")
+    if a.decisionsOut:
+        with whole(a.decisionsOut) as o:
+            print("#group", "left_end", "right_end", "status", "reasons", "source", "confidence", "seen", "expected", sep="\t", file=o)
+            for g in gs:
+                alt = flat(g, prop[g][1][1]) if g in prop else []
+                for row in decisions(g, res[g], flat, junc, hom, alt, a.tie):
+                    print(*row, sep="\t", file=o)
     if a.flagsOut:
         with whole(a.flagsOut) as o:
             o.write("#group\tflag\twhat\n")
@@ -766,13 +824,13 @@ def write(a, gs, res, flat, junc, hom, prop, L, M, gr):
                         v = flat(g, [arr[q]]); o.write(f"{g}\tuncertain_turn\t{sgn(v[0])}" + (f"..{sgn(v[-1])}" if len(v) > 1 else "") + f" ({sum(L[c] for c, _ in v) / 1e6:.2f} Mb): turned round in place it loses only {R['ul'][q][0]:.1f}\n")
                 for e in R["out"]:                                                             # only the ones worth a look: a close call, a hand-made link, and one Hi-C wants
                     less, loss, now = R["left"].get(e, (False, math.inf, ())); hand = " (this one is hand-made)" if e in R["hand"] else ""
-                    if (loss >= (0 if less else 2 * a.tie)) and not hand: continue             # one that costs a link is never taken, so it is news only if Hi-C wants it
+                    if not competing(R, e, a.tie): continue             # one that costs a link is never taken, so it is news only if Hi-C wants it
                     over = " and ".join(f"{sgn(x[0])} {sgn(x[1])}" for x in sorted(now)) or "another link"; tail_ = "not tried" if math.isinf(loss) else f"Hi-C prefers this one by {-loss:.1f}, but fewer links would be honoured" if less and loss < 0 else f"this one loses only {loss:.1f}" if loss < 2 * a.tie else f"this one loses {loss:.0f}"
                     o.write(f"{g}\tlink_left_out\t{sgn(e[0])} {sgn(e[1])}{hand}: it competes with {over}, which the order uses; {tail_}\n")
                 for q in range(1, len(arr)):
                     if R["jl"][q] < a.tie:
                         x, y = flat(g, [arr[q - 1]])[-1], flat(g, [arr[q]])[0]; j = junc(g, x, y); o.write(f"{g}\tuncertain\t{sgn(x)}|{sgn(y)}: the best other arrangement loses only {R['jl'][q]:.1f}; {j['seen']:.0f} pairs of {j['exp']:.0f} expected across it\n")
-    for p in parts: os.replace(p + ".part", p)
+    for p in reversed(parts): os.replace(p + ".part", p)
 
 
 if __name__ == "__main__": main()

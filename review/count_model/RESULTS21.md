@@ -1,5 +1,7 @@
 # Count model, twenty-first round: a yardstick from the builds' own calls, and what it showed
 
+> **Later review.** See [round 22](RESULTS22.md) for a fresh comparison with an explicit baseline. The wrong-copy figures in this historical record are proxies without a guaranteed upper bound. Breakpoint reads and reads across a particular inter-chain join answer different questions. The single-pair and coverage tests alone do not explain the 292 placement.
+
 Written 2026-12-21 by Claude (Fable 5.2), on the machine that holds the saved builds. The user asked for every step of [round 20](RESULTS20.md)'s list that needs no new genome. Five were taken up. The outputs are in the user's `diag/joint_polyploid/round7/`; the tables are in [`results/round21/`](results/round21/). No version number is taken.
 
 **In short.**

@@ -1,5 +1,7 @@
 # Count model, twentieth round: the check for translocated segments, rebuilt and then run on the real builds
 
+> **Later review.** See [round 22](RESULTS22.md) for a fresh comparison with an explicit baseline. The wrong-copy figures in this historical record are proxies without a guaranteed upper bound. Breakpoint reads and reads across a particular inter-chain join answer different questions. The single-pair and coverage tests alone do not explain the 292 placement.
+
 Written 2026-12-20 by Claude (Fable 5.2) in two sittings.
 - **The first,** by the author of the scripts, after the implementor's third report on `joint-polyploid` (at b4c8d4e). It had no build data: it rebuilt the check on made-up genomes (f19f37f, never pushed).
 - **The second,** by a session on the machine that holds the saved builds. It ran f19f37f on 13Q010 and the 12 diploid builds, found three faults from what the check saw there, and fixed them. Its outputs are in the user's `diag/joint_polyploid/round4/`, not in this repository; [`results/round20/real_builds.txt`](results/round20/real_builds.txt) has the lines and tables quoted here.
