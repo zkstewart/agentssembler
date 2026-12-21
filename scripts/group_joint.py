@@ -782,6 +782,8 @@ def main():
     p.add_argument("--alleleOdds", type=float, default=12.0, help="log-odds that two chains aligned over 40%% or more of the shorter are alleles; in proportion below that, and half as much again for each doubling of the aligned length over 1 Mb")
     p.add_argument("--linkOdds", type=float, default=3.5, help="log-odds that a graph or read link joins chains of one haplotype (3.5: 3%% of links are false)")
     p.add_argument("--poolZ", type=float, default=5.0, help="standard errors over background at which two sets join by their pooled Hi-C"); p.add_argument("--minMargin", type=float, default=3.0); p.add_argument("--coreLen", type=int, default=100000); p.add_argument("--maxCore", type=int, default=3000); p.add_argument("--hemiAllelic", type=float, default=0.1); p.add_argument("--ownAllele", type=float, default=0.4, help="share of a chain aligned as an allele to longer chains of its own haplotype at which it is left out")
+    p.add_argument("--phaseJoins", nargs=2, metavar=("CHAIN_AGP", "PAIRS_GZ"),
+                   help="check for opposing haplotype contacts across graph joins")
     p.add_argument("--alleleBlocks", help="aligned intervals for a physical crossing check")
     p.add_argument("--classDepth", help="chain_class.tsv: median depth per chain, for the dosage of shared chains above ploidy 2"); p.add_argument("--hap", type=float, help="haplotype depth, with --classDepth")
     a = p.parse_args(); t0 = time.time(); P = a.ploidy
@@ -1454,6 +1456,17 @@ def main():
                               f"phase margin against {gid[k, rival]} falls from {full[k, y]-full[k, rival]:.2f} "
                               f"to {loss:.2f} without branched links to retained core chains. "
                               f"Check {end} to {peer} or {other}", core_names(sorted(omit)))
+        if a.phaseJoins:
+            from phase_switch import switches
+            retained = {names[u]: placements[names[u]] for u, (k, _) in assigned.items()
+                        if not shared[u] and k not in hemi and names[u] not in audit.reasons}
+            for c, detail in switches(*a.phaseJoins, a.alleles, L, retained, a.minMargin):
+                audit.add("phase_switch", [c], detail)
+            # A suspect join cannot be the deciding anchor of a late placement.
+            updated = disputed_core()
+            if len(rest) and np.any(updated != after):
+                audit_late(updated)
+                after = updated
     # Missing contacts carry information under the fitted count model.
     # Report how much the phase of a late repeat depends on them. Removing
     # all zeros biases this comparison, so it cannot reject a placement.

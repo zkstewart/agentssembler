@@ -1,0 +1,15 @@
+build	cases_before	cases_after	queue_before	queue_after	added	added_bp	added_phase	added_phase_bp	added_same	added_same_bp	added_proposal_only	added_proposal_only_bp	phase_bp	set_bp	repeat_tested	sensitive	sensitive_bp	sensitive_phase	sensitive_same	sensitive_proposal_only	paths	ranked	original_possible	extended_possible	invalid
+13Q010	35	35	27	27	0	0	0	0	0	0	0	0	0	0	26	1	321049	0	1	0	128	80	11	80	0
+14Q044	35	35	19	19	0	0	0	0	0	0	0	0	395561	0	13	0	0	0	0	0	116	74	2	74	0
+17Q015	33	33	30	30	0	0	0	0	0	0	0	0	237840	0	5	2	1172339	0	0	2	116	87	6	87	0
+292	43	43	33	33	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	0	114	89	7	88	0
+WatsonsChoice	30	30	23	23	0	0	0	0	0	0	0	0	484307	0	16	2	2836544	0	1	1	169	139	26	138	1
+irma	37	38	27	28	1	4789752	0	0	1	4789752	0	0	865552	0	9	1	1162631	0	0	1	88	52	3	52	0
+IP21	27	27	19	19	0	0	0	0	0	0	0	0	0	0	4	2	5490702	0	0	2	41	26	1	26	0
+minneola	1	1	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	143	115	6	115	0
+IrPhSD_3252	21	21	21	21	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	145	54	5	54	0
+IrPhSD_3284	31	31	24	24	0	0	0	0	0	0	0	0	0	0	4	2	876667	0	1	1	148	85	2	85	0
+IrPhSD_4153	33	33	29	29	0	0	0	0	0	0	0	0	0	0	5	0	0	0	0	0	163	59	13	59	0
+IrPhSD_4346	21	21	21	21	0	0	0	0	0	0	0	0	0	0	4	0	0	0	0	0	37	26	3	26	0
+human	22	22	13	13	0	0	0	0	0	0	0	0	0	0	5	3	4141145	0	1	2	0	0	0	0	0
+human_v2	823	830	124	126	51	50353522	3	4618418	43	44797993	5	937111	18177552	0	46	7	15863193	3	4	0	5925	4483	410	4481	0

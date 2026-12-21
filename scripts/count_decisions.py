@@ -105,7 +105,7 @@ def matching(old, new, lengths):
 PRIORITY = ("set_count", "connector_set", "direct_set", "path_set", "fit_limit", "base_limit",
             "weak_seam", "history", "displaced", "crossing", "rejected", "fit_changed",
             "set_structure", "dosage", "connector_phase", "path_phase", "direct_phase",
-            "phase_block", "branched_phase", "weak_phase", "conditional", "allele_conflict", "depends_on_core", "sole_allele")
+            "phase_switch", "phase_block", "branched_phase", "weak_phase", "conditional", "allele_conflict", "depends_on_core", "sole_allele")
 
 
 def sole_allele(contacts, alleles, links, eligible):
@@ -133,7 +133,7 @@ def review_queue(issues, placements, lengths):
     priority = {k: i for i, k in enumerate(PRIORITY)}
     batches = defaultdict(list)
     for case, rows in issues.items():
-        if len(rows) == 1 and rows[0][0] in ("sole_allele", "branched_phase"):
+        if len(rows) == 1 and rows[0][0] in ("sole_allele", "branched_phase", "phase_switch"):
             batches[rows[0][0]].append(case)
             continue
         pairs = set()

@@ -2240,6 +2240,85 @@ class CountModel(unittest.TestCase):
                 if float(r[6]) != 3:  # printed margins are rounded
                     self.assertEqual(float(r[6]) < 3, r[8] == "1")
 
+    def test_phase_join_review(self):
+        import gzip
+        from pathlib import Path
+        sys.path.insert(0, R)
+        from agentssembler.report import group_cases
+        spans = [(k, h, 2*x, 2*x+2) for k in range(5) for h in (0, 1) for x in range(10)]
+        with tempfile.TemporaryDirectory() as d:
+            chains = self.model(d, spans, 100, trans=.004)
+            w = Path(d)
+            g = w/"10_groups"
+            g.mkdir()
+            agp, pairs = w/"chains.agp", w/"pairs.gz"
+            with agp.open("w") as f:
+                for c in chains:
+                    if c in ("c000", "c001", "c002"):
+                        print(c, 1, 1000000, 1, "W", c+"a", 1, 1000000, "+", file=f)
+                        print(c, 1000001, 2000000, 2, "W", c+"b", 1, 1000000, "-", file=f)
+                    else:
+                        print(c, 1, 2000000, 1, "W", c, 1, 2000000, "+", file=f)
+            with gzip.open(pairs, "wt") as f:
+                for i, c in enumerate(chains[:3]):
+                    # Two directions, one contact position on either side of
+                    # the cut. The third example relies on one rival peer.
+                    for pos, peers in [(1000000, ("c004", "c005")),
+                                       (1000001, ("c014", "c015" if i != 2 else "c014"))]:
+                        if i == 1:
+                            pos = 2000001-pos
+                        f.write(f"{c} {pos} {peers[0]} 50\n"*5)
+                        f.write(f"{peers[1]} 50 {c} {pos}\n"*6)
+                    f.write(f"c01{i} 1 {c} 1000000\n"*50)  # allele
+                    f.write(f"{c} 1000001 c020 1\n"*50)  # another chromosome
+            def run(*extra):
+                self.py(f"{R}/scripts/group_joint.py", w/"links.tsv", w/"alleles", w/"fai", g/"groups",
+                        "--ploidy", 2, "--chroms", 5, *extra)
+                return {r[0]: r for r in self.rows(g/"groups.decisions.tsv")}
+            initial = run()
+            original = (g/"groups.margins.tsv").read_bytes()
+            result = run("--phaseJoins", agp, pairs)
+            self.assertEqual((g/"groups.margins.tsv").read_bytes(), original)
+            self.assertEqual([c for c in chains if initial[c][4] != result[c][4]], chains[:2])
+            self.assertEqual([result[c][4::2] for c in chains[:2]], [["review", "phase_switch"]]*2)
+            a, b = self.rows(g/"groups.review.tsv")
+            self.assertIn("after 1000000 bp", a[3])
+            self.assertIn("left 11/0, right 0/11", a[3])
+            self.assertIn("left 0/11, right 11/0", b[3])
+            self.assertIn("all 2 phase_switch cases", " ".join(group_cases(d)[1]))
+
+    def test_join_boundaries(self):
+        from pathlib import Path
+        sys.path.insert(0, f"{R}/scripts")
+        from phase_switch import joins
+        with tempfile.TemporaryDirectory() as d:
+            agp = Path(d)/"chains.agp"
+            agp.write_text("c 1 20 1 W a\nc 21 30 2 N 10\nc 31 50 3 W b\nc 51 100 4 W x\n")
+            self.assertEqual(joins(agp, {"c": 100}), {"c": [50]})
+            with self.assertRaises(ValueError):
+                joins(agp, {"c": 101})
+            agp.write_text("c 1 20 1 W a\nc 20 50 2 W b\n")
+            with self.assertRaises(ValueError):
+                joins(agp, {"c": 50})
+
+    def test_phase_join_margin(self):
+        from collections import Counter
+        import math
+        sys.path.insert(0, f"{R}/scripts")
+        from phase_switch import strongest, strength
+        groups = dict(a=0, b=0, c=1, d=1, e=2, f=2)
+        left, right = Counter(a=30, b=5), Counter(c=5, d=30)
+        threshold = 5*math.log(2)
+        self.assertEqual(strength(left, Counter()), threshold)
+        self.assertLess(strength(left, Counter(x=1)), 3.)
+        def check(r, m=3.):
+            return strongest([1, 2], [left, Counter(), r], 0, groups, m)
+        self.assertEqual(check(right, threshold)[1:3], (1, 1))
+        self.assertIsNone(check(right, threshold+.01))
+        self.assertIsNone(check(left))
+        self.assertIsNone(check(Counter(c=30, f=30)))  # never pool rivals
+        self.assertEqual(check(Counter(e=20, f=20))[2], 2)
+
     def test_late_branch_review(self):
         """Only the phase evidence of a fork-dependent placement is held out."""
         from pathlib import Path
@@ -2816,6 +2895,103 @@ class CountModel(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             o = subprocess.run([sys.executable, f"{R}/scripts/review/compare_models.py", d, f"{d}/out"], capture_output=True, text=True); self.assertNotEqual(o.returncode, 0); self.assertIn("outside WORK", o.stderr)
 
+
+
+
+class PhaseMarkers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, f"{R}/review/count_model")
+        import marker_phase
+        cls.audit = marker_phase
+
+    @unittest.skipUnless(shutil.which("c++"), "marker audit needs a C++17 compiler")
+    def test_exact_markers(self):
+        """Compare all observed coordinates to a string implementation, including reverse hits."""
+        from pathlib import Path
+        from collections import defaultdict
+        import random
+        rng = random.Random(38)
+        def sequence():
+            return "".join(rng.choices("ACGT", k=150))
+        def rc(s):
+            return s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+        a, b, c, e = [sequence() for _ in range(4)]
+        query = {"a": a+"N"+b, "dup": b, "c": c+"N"+e}
+        panel = {"x": rc(a)+"N"+c, "extra": b+"N"+c}
+        def positions(records, k):
+            found = defaultdict(list)
+            for name, seq in records.items():
+                for i in range(len(seq)-k+1):
+                    w = seq[i:i+k]
+                    if "N" not in w:
+                        found[min(w, rc(w))].append((name, i))
+            return {w: items[0] for w, items in found.items() if len(items) == 1}
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d)/"markers"
+            subprocess.run(["c++", "-std=c++17", "-pthread", f"{R}/review/count_model/unique_markers.cpp", "-o", exe], check=True)
+            files = [Path(d)/name for name in ("query", "panel")]
+            for f, records in zip(files, (query, panel)):
+                f.write_text("".join(f">{name} test\n{seq[:75].lower()}\n{seq[75:]}\n" for name, seq in records.items()))
+            for k in (5, 21, 31):
+                left, right = positions(query, k), positions(panel, k)
+                expected = [(*left[w], *right[w], k) for w in left.keys() & right.keys()]
+                def scan(stride, *focus):
+                    out = subprocess.check_output([exe, *files, str(k), str(stride), *focus], text=True, stderr=subprocess.PIPE)
+                    return [(x, int(i), y, int(j), int(n)) for x, i, y, j, n in
+                            (row.split() for row in out.splitlines()[1:])]
+                self.assertCountEqual(scan(1), expected)
+                self.assertTrue(set(scan(2)) < set(expected))
+                self.assertTrue(scan(2))
+                subset = Path(d)/"subset"
+                subset.write_text(">a\n"+a[:80]+"N"+b+"\n")
+                keys = {min(w, rc(w)) for seq in (a[:80], b)
+                        for i in range(len(seq)-k+1) for w in [seq[i:i+k]]}
+                self.assertCountEqual(scan(1, subset),
+                                      [(*left[w], *right[w], k) for w in left.keys() & right.keys() & keys])
+            self.assertNotEqual(subprocess.run([exe, *files, "32", "1"], capture_output=True).returncode, 0)
+
+    def test_marker_windows(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            agp = Path(d)/"p.agp"
+            agp.write_text("p\t1\t50\t1\tW\th1-x\t1\t50\t-\n"
+                           "p\t51\t100\t2\tW\th2-y\t1\t50\t+\n"
+                           "p\t101\t150\t3\tW\tunknown\t1\t50\t+\n")
+            p = self.audit.components(agp, ("h1-", "h2-"))
+            hits = ["c 0 p 19 31", "c 10 p 20 31", "c 20 p 50 31", "c 30 p 100 31"]
+            tally = self.audit.tally(hits, p, {"c": 100}, 20)
+            self.assertEqual(tally["c"], {0: [1, 0], 1: [0, 1]})
+            with self.assertRaises(ValueError):
+                self.audit.tally(["c 70 p 0 31"], p, {"c": 100}, 20)
+        bins = {i: [1, 0] for i in range(4)}
+        vote = self.audit.summarize
+        self.assertEqual(vote(bins, 5, .8)[0], "sparse")
+        bins[4] = [0, 999]
+        self.assertEqual(vote(bins, 5, .8)[:3], ("A", 4, 1))
+        bins[5] = [1, 1]
+        self.assertEqual(vote(bins, 5, .8)[0], "mixed")
+
+    def test_marker_orientation_excludes_query_and_review(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p = str(Path(d)/"groups")
+            a, b = {i: [1, 0] for i in range(5)}, {i: [0, 1] for i in range(5)}
+            counts = dict(x=a, y=a, z=a, r=a, u=b, v=b, w=b, late=b)
+            labels = {c: "left" if c in "xyzr" or c == "late" else "right" for c in counts}
+            Path(p+".chroms.tsv").write_text("left\tk\nright\tk\n")
+            Path(p+".tsv").write_text("".join(f"{c}\t100\t{g}\n" for c, g in labels.items()))
+            Path(p+".margins.tsv").write_text("".join(
+                f"{c}\t100\t{g}\t.\t.\t.\t{'after' if c == 'late' else 'core'}\n" for c, g in labels.items()))
+            Path(p+".decisions.tsv").write_text("".join(
+                f"{c}\t100\tk\t{g}\t{'review' if c == 'r' else 'accepted'}\t.\t.\n" for c, g in labels.items()))
+            def calls():
+                return {r[0]: r[-1] for r in self.audit.audit(p, counts, 5, .8, 3)}
+            self.assertEqual(calls()["late"], "opposite")
+            self.assertEqual(calls()["r"], "support")
+            self.assertEqual(calls()["x"], "unoriented")
+            counts.update(u=a, v=a, w=a)
+            self.assertEqual(calls()["late"], "unoriented")
 
 
 class CountDecisions(unittest.TestCase):

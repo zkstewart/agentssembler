@@ -53,6 +53,9 @@ def grouping(w, o, c, s, rep):
     need = [f"{w}/12_broken/links.tsv", f"{w}/10_groups/alleles.pairs.tsv", f"{w}/12_broken/chains.fasta.fai"]
     if [f for f in need if not os.path.exists(f)]: rep += ["Grouping: not compared, stage 06 outputs are missing.", ""]; return
     A = ["--chroms", str(c["chromosomes"]), "--ploidy", str(c["ploidy"])]
+    phase = [f"{w}/12_broken/{name}" for name in ("chains.agp", "pairs.tsv.gz")]
+    if all(os.path.isfile(f) and os.path.getsize(f) for f in phase):
+        A += ["--phaseJoins", *phase]
     for f, k in (("alleles.blocks.tsv", "--alleleBlocks"), ("chain_repeat.tsv", "--repeat"), ("end_links.tsv", "--endLinks"), ("../12_broken/connector_chains.tsv", "--connectors")):
         if os.path.exists(f"{w}/10_groups/{f}"): A += [k, f"{w}/10_groups/{f}"]
     if str(s.get("collapsed", "false")).lower() == "true" and os.path.exists(f"{w}/10_groups/shared.txt"): A += ["--shared", f"{w}/10_groups/shared.txt"]

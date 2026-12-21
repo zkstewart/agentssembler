@@ -317,6 +317,11 @@ def group_cases(w):
                    f"review case{'s' if len(exchanges) != 1 else ''}. "
                    "Check every phase_block row together with its dependent placements. "
                    "Overlapping swaps are alternatives.")
+    switches = sum("phase_switch" in r[6].split(",") for r in data)
+    if switches:
+        out.append(f"Opposite Hi-C preferences across graph joins affect {switches} "
+                   f"chain{'s' if switches != 1 else ''}. Check each phase_switch row at D04 "
+                   "before considering a whole-chain move.")
     forks = sum("branched_phase" in r[6].split(",") for r in data)
     if forks:
         out.append(f"Withholding branched links leaves {forks} late placement{'s' if forks != 1 else ''} "
@@ -358,7 +363,7 @@ def group_cases(w):
     def show(t):
         return " ".join(t.split()[:4]) + (" ..." if len(t.split()) > 4 else "")
     for case, reason, view, count in preview:
-        if count > 1 and reason in ("sole_allele", "branched_phase"):
+        if count > 1 and reason in ("sole_allele", "branched_phase", "phase_switch"):
             alarms.append(f"Check all {count} {reason} cases in groups.review.tsv, starting with {case}.")
             continue
         if count > 1:
