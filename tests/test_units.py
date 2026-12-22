@@ -23,6 +23,19 @@ class T(unittest.TestCase):
             for i, l in enumerate(open(f), 1):
                 if f.endswith(".sh"): continue
                 self.assertIsNone(pat.search(l), f"{f}:{i}: {l.strip()[:80]}")
+    def test_minimap2_one_index(self):
+        """a target of any size is one index: every mapping against a whole genome gives -I, and map_paf passes it on"""
+        for f in glob.glob(f"{R}/stages/*.sh"):
+            for l in open(f).read().splitlines():
+                if re.search(r'"\$(AS_MINIMAP2|MM)" .*-x', l) and "map_paf" not in l: self.assertIn("ONE_INDEX", l, f)
+        for f, n in (("choose_bridges.py", 1), ("readfill.py", 1), ("rawreads/tail_checks.py", 1), ("review/gap_tails.py", 1)):      # those whose target can be a whole genome
+            with open(f"{R}/scripts/{f}") as fh: self.assertEqual(fh.read().count('"-I", "1000G"'), n, f)
+        with tempfile.TemporaryDirectory() as d:
+            mm = f"{d}/mm"; open(mm, "w").write('#!/bin/bash\necho "$@"\n'); os.chmod(mm, 0o755); open(f"{d}/t.fa", "w").write(">a\nAC\n"); open(f"{d}/q.fa", "w").write(">a\nAC\n")
+            e = dict(os.environ, AS_WORK=d, AS_REPO=R, AS_MINIMAP2=mm, AS_SAMTOOLS="samtools", AS_SEQKIT="seqkit", AS_GUARD_PATH=d, AS_MIN_FREE_GB="0", AS_THREADS="1", AS_READ_PRESET="lr:hq", AS_COLLAPSED="false")
+            o = subprocess.run(["bash", "-c", f'source "{R}/stages/lib.sh"; map_paf o.paf.gz -x asm5 -t 1 t.fa q.fa'], env=e, capture_output=True, text=True); self.assertEqual(o.returncode, 0, o.stderr)
+            with gzip.open(f"{d}/o.paf.gz", "rt") as fh: self.assertEqual(fh.read().split(), ["-I", "1000G", "-x", "asm5", "-t", "1", "t.fa", "q.fa"])
+            self.assertTrue(os.path.exists(f"{d}/o.paf.gz.target"))                                            # the target is still told from the last arguments
     def test_sample_settings_required(self):
         for s, flags in (("copy_number.py", ["--hap", "--repeat", "--fai"]), ("round2.py", ["--hap", "--repeat"]), ("make_tails.py", ["--twoX", "--maxDepth", "--hap", "--ploidy"]), ("assign_arms2.py", ["--twoX", "--minAllele", "--maxPair", "--hap", "--ploidy"]), ("restore_arms.py", ["--lo", "--hi"]), ("dosage.py", ["--ploidy"])):
             r = run(s); self.assertNotEqual(r.returncode, 0, s)
@@ -3886,6 +3899,48 @@ class CutRecover(unittest.TestCase):
 
     def test_sign_test(self):
         self.assertEqual((self.cr.sign_test(0, 0), self.cr.sign_test(3, 3)), (1.0, 1.0)); self.assertAlmostEqual(self.cr.sign_test(0, 6), 2/64); self.assertAlmostEqual(self.cr.sign_test(9, 1), 22/1024)
+
+
+class ModeTrial(unittest.TestCase):
+    """tests/mode_trial: the raw level runs through every stop without a judgement, and the sheet's figures are those of the files"""
+    def put(self, d, files):
+        from pathlib import Path
+        for f, x in files.items(): (Path(d)/f).parent.mkdir(parents=True, exist_ok=True); (Path(d)/f).write_text(x)
+    def test_raw_run(self):
+        sys.path.insert(0, R); from agentssembler import cli
+        go = lambda d: subprocess.run([sys.executable, f"{R}/tests/mode_trial/raw_run.py", d, "--code", f"{d}/code"], capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as d:
+            ids = [s.id for s in cli.STAGES]; done = ids[:ids.index("06_evidence")+1]; late = ids[len(done):ids.index("11_build")+1]
+            for x in ("agentssembler", "bin"): shutil.copytree(f"{R}/{x}", f"{d}/code/{x}")          # the real driver, over stages that only say they ran
+            self.put(d, {f"code/stages/{i}.sh": f"echo {i} >> {d}/ran\n" for i in ids})
+            self.put(d, {**{f"state/{i}.done": "{}" for i in done}, "logs/x": "", "reports/x": "", "reads": "x", "edits/group_edits.tsv": "#chain\n", "config.yaml": f"sample: x\nchromosomes: 2\nploidy: 2\ninputs: {{unitigs_fasta: {d}/reads, unitigs_gfa: {d}/reads, corrected_reads: {d}/reads, hic_r1: {d}/reads, hic_r2: {d}/reads}}\nsettings: {{collapsed: true}}\n"})
+            o = go(d); self.assertNotEqual(o.returncode, 0); self.assertIn("belongs to the shared start", o.stderr)          # D01 is not this script's to take
+            self.put(d, {f"decisions/{x}.yaml": f"decision: {x}\nreason: seen\nset: null\n" for x in ("D01", "D03", "D04")}); o = go(d); self.assertEqual(o.returncode, 0, o.stdout+o.stderr)
+            want = {g for st in cli.STAGES if st.id in done+late[:-1] for g, _ in st.gates}; got = {f[:-5] for f in os.listdir(f"{d}/decisions")}; self.assertEqual(got, want); self.assertNotIn("D13", got); self.assertLessEqual({"D05", "D09", "D16"}, got)
+            with open(f"{d}/ran") as f: self.assertEqual(f.read().split(), late)                                              # once each, in order, and nothing past stage 11
+            for x in want-{"D01", "D03", "D04"}:
+                with open(f"{d}/decisions/{x}.yaml") as f: self.assertIn("none taken", f.read())
+            self.put(d, {"edits/order_links.tsv": "#a\nc1+\tc2-\tcurated\n"}); o = go(d); self.assertNotEqual(o.returncode, 0); self.assertIn("order_links.tsv", o.stderr)
+            os.remove(f"{d}/edits/order_links.tsv"); os.remove(f"{d}/state/06_evidence.done"); self.assertIn("stage 06 is not done", go(d).stderr)
+    def score(self, *a):
+        o = subprocess.run([sys.executable, f"{R}/tests/mode_trial/score.py", *map(str, a)], capture_output=True, text=True); self.assertEqual(o.returncode, 0, o.stderr); return [l.split("\t") for l in o.stdout.splitlines()[1:]]
+    def test_score_build(self):
+        a = "S\t1\t100\t1\tW\tu\t1\t100\t+\nS\t101\t150\t2\tW\tv\t1\t50\t+\nS\t151\t250\t3\tU\t100\tscaffold\tyes\tx\nS\t251\t290\t4\tW\tw\t1\t40\t+\nT\t1\t70\t1\tW\tz\t1\t70\t+\n"
+        big = "\n".join("\t".join([r.split("\t")[0], str((int(r.split("\t")[1])-1)*10**6+1), str(int(r.split("\t")[2])*10**6), *r.split("\t")[3:]]) for r in a.splitlines())+"\n"; g = lambda *c: "".join(f"g{i}\tComplete\tS\n"*n for i, n in enumerate(c))
+        with tempfile.TemporaryDirectory() as d:
+            self.put(d, {"config.yaml": "ploidy: 2\n", "13_scaffold/x.graph.agp": big, "15_final/x.final.agp": "S\t1\t9\t1\tW\tu\t1\t9\t+\n", "15_final_raw/x.final.agp": big, "15_final_raw/x.final.unplaced.fasta": ">a\nACGT\nAC\n", "12_shared/written_twice.tsv": "#h\ng\ta\tb\t40000\ng\tc\td\t20000\n",
+                "edits/group_edits.tsv": "#c\nc1\t.\nc2\t.\n", "archive/1/x": "", "reports/05_hic_chains.md": "## Alarms\n\n- early\n", "reports/07_group.md": "- not one\n## Alarms\n\n- one\n- two\n\n## Decisions\n\n- D05\n", "reports/09_order.md": "no alarms\n",
+                "reports/15_validate.md": "Telomeric ends 3 of 4; telomere to telomere 1 of 2.\nGene copies short of 2 per gene, on any scaffold: 7 of 10 (70%), in 5 genes\n", "16_validate/compleasm/h1/l/full_table_busco_format.tsv": "# x\n"+g(1, 2, 1), "16_validate/compleasm/h2/l/full_table_busco_format.tsv": g(1, 1, 0), "16_validate/compleasm/h1_unloc/l/full_table_busco_format.tsv": g(9, 9, 9)})
+            v = {r[4]: r[5] for r in self.score("build", d, "--genome", "x", "--level", "guided", "--arm", "B", "--agent", "one")}
+            self.assertEqual({k: v[k] for k in ("placed_Mb", "gaps", "contig_N50_Mb", "scaffolds", "unplaced_Mb", "written_twice_kb", "telomere_to_telomere", "gene_copies_short", "genes_over_ploidy", "edits:group_edits.tsv", "alarms_from_stage_07", "resets")},
+                             dict(placed_Mb="260.0", gaps="1", contig_N50_Mb="150.0", scaffolds="2", unplaced_Mb="0.0", written_twice_kb="60", telomere_to_telomere="1", gene_copies_short="7", genes_over_ploidy="1", alarms_from_stage_07="2", resets="1", **{"edits:group_edits.tsv": "2"}))
+            r = self.score("build", d, "--genome", "x", "--level", "raw", "--arm", "A"); v = {x[4]: x[5:] for x in r}; self.assertEqual(v["placed_Mb"], ["260.0", "13_scaffold/x.graph.agp"]); self.assertEqual(v["unplaced_Mb"], ["NA", "missing"]); self.assertNotIn("gene_copies_short", v)
+    def test_score_key(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.put(d, {"summary.tsv": "build\tmethod\twrong_set_Mb\twrong_hap_Mb\tsv_wrong_Mb\tleft_out_Mb\tright_Mb\n"+"".join(f"b\t{m}\t1\t2\t3\t4\t5\n" for m in ("cluster", "joint", "adopted")),
+                "chains.tsv": "build\tchain\tMb\tcluster\tjoint\tadopted\nb\tchain0001\t5\twrong_hap\twrong_set\tright\nb\tchain0002\t3\twrong_set\twrong_hap\tright\nb\tchain00021\t2\tsv_wrong\tright\tright\n",
+                "b/cluster.log": "# D05 note (see the final flags): chain0001\n# WARNING (D05): c1: chain0002 is odd\n", "b/joint/groups.decisions.tsv": "#c\nchain0001\t5\tc1\tg1\taccepted\t.\nchain0002\t3\tc1\tg1\treview\tJ1\n"})
+            v = {(r[2], r[4]): r[5] for r in self.score("key", d)}; self.assertEqual((v["cluster", "silent_wrong_Mb"], v["joint", "silent_wrong_Mb"]), ("7.0", "5.0")); self.assertNotIn(("adopted", "silent_wrong_Mb"), v)   # a name that only begins the same is another chain
 
 
 class PhaseMarkers(unittest.TestCase):

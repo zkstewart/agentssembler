@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as d:
     q = d + "/arms.fa"
     with open(q, "w") as o:
         subprocess.run(["samtools", "faidx", a.chains] + sorted(arms), stdout=o, check=True)
-    tg = subprocess.run([a.minimap2, "-x", "asm20", "-c", "-t", str(a.threads), "-N", "20", "--secondary=yes", a.target, q], capture_output=True, text=True, check=True).stdout
+    tg = subprocess.run([a.minimap2, "-I", "1000G", "-x", "asm20", "-c", "-t", str(a.threads), "-N", "20", "--secondary=yes", a.target, q], capture_output=True, text=True, check=True).stdout
     ar = subprocess.run([a.minimap2, "-x", "asm20", "-c", "-t", str(a.threads), "-N", "20", "--secondary=yes", "-D", q, q], capture_output=True, text=True, check=True).stdout
 def cover(text):
     C = collections.defaultdict(lambda: collections.defaultdict(list)); L = {}

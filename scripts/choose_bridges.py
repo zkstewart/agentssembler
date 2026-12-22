@@ -89,7 +89,7 @@ def map_reads(args, ends):
          shlex.join([args.seqkit, "fq2fa", "-w", "0", "-o", str(part)]), "seqkit.log")
     os.replace(part, out/"reads.fasta")
     paf = out/"reads.paf.gz"
-    pipe(shlex.join([args.minimap2, "-x", args.preset, "-c", "--secondary=no", "-t", str(args.threads),
+    pipe(shlex.join([args.minimap2, "-I", "1000G", "-x", args.preset, "-c", "--secondary=no", "-t", str(args.threads),
                      str(out/"targets.fasta"), str(out/"reads.fasta")]),
          "gzip -1 > "+shlex.quote(str(paf)+".part"), "mm2.log")
     os.replace(str(paf)+".part", paf)

@@ -18,6 +18,8 @@ The two measured peaks fit about **11 GB plus 1.8 GB per thread** for about 700 
 - A 30 GB workstation: 6 threads (about 22 GB) leaves room for the rest of the machine; 16 threads did not fit.
 - A job allowed 64 GB: 16 threads (about 40 GB) fits; about 28 threads is the most the estimate allows.
 
+The index is kept whole at any size (`-I 1000G`, since 0.3.41). On a 0.61 Gb citrus genome it took 6.9 GB for each Gb with `asm20` and 4.3 with `lr:hq` (4 threads, index only), so a target over 8 Gb, which minimap2 used to split, now needs more memory than before.
+
 If the step is killed anyway (exit 137, or the OOM killer in `dmesg`), delete the `.part` file and run the stage again with fewer threads ([PROCESS](PROCESS.md), stage 02).
 
 ## A whole build on an HPC (17Q020)

@@ -50,7 +50,7 @@ if want:   # seqkit reads FASTA or FASTQ, gzipped or not, and keeps the file's o
     if G2.wait() or G1.wait(): raise SystemExit(f"seqkit failed reading {a.reads}")
     os.unlink(ids.name)
 tmp.close()
-paf = subprocess.run([a.minimap2, "-x", a.preset, "-t", a.threads, "--secondary=yes", "-N", "5", a.fasta, tmp.name], capture_output=True, text=True, check=True).stdout
+paf = subprocess.run([a.minimap2, "-I", "1000G", "-x", a.preset, "-t", a.threads, "--secondary=yes", "-N", "5", a.fasta, tmp.name], capture_output=True, text=True, check=True).stdout
 os.unlink(tmp.name)
 D = collections.defaultdict(lambda: collections.defaultdict(list)); N = collections.Counter()
 for k, v in T.items():

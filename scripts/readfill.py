@@ -293,7 +293,7 @@ def main():
                     c = seq[o:o + 10000]
                     if len(c) - c.count("N") >= 1000:
                         fh.write(f">{k}|{o}\n{c}\n"); chunks[k].append((o, len(c) - c.count("N")))
-        out = subprocess.run([a.minimap2, "-x", "asm5", "-c", "-t", str(a.threads), "--secondary=yes", "-N", "50", "-p", "0.5",
+        out = subprocess.run([a.minimap2, "-I", "1000G", "-x", "asm5", "-c", "-t", str(a.threads), "--secondary=yes", "-N", "50", "-p", "0.5",
                               a.target, os.path.join(d, "seg.fa")], capture_output=True, text=True, check=True).stdout
         cov = collections.defaultdict(list)
         for l in out.splitlines():
