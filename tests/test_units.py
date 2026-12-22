@@ -301,6 +301,7 @@ class T(unittest.TestCase):
             depth([66] * 9 + [33]); o, al = report.homozygosity_alarms(d, c, dict(hap_depth=33))
             self.assertEqual(len(al), 1); self.assertIn("90% of long-unitig sequence", al[0]); self.assertIn("enter ploidy 1", al[0])
             self.assertEqual(report.homozygosity_alarms(d, dict(c, ploidy=1), dict(hap_depth=66)), ([], []))          # ploidy 1: nothing to say
+            al = report.homozygosity_alarms(d, c, dict(hap_depth=33, group_method="joint"))[1]; self.assertIn("can still find the chromosomes", al[0]); self.assertNotIn("cannot form", al[0])
             self.assertEqual(report.homozygosity_alarms(d, c, {}), ([], []))                                         # before D01
             al = report.homozygosity_alarms(d, c, dict(hap_depth=66))[1]; self.assertEqual(al, [])                  # the peak as 1x: fine
             depth([66] * 3 + [33] * 7); al = report.homozygosity_alarms(d, c, dict(hap_depth=33))[1]
@@ -310,6 +311,7 @@ class T(unittest.TestCase):
             open(f"{d}/10_groups/chain_stats.tsv", "w").write("#chain\tlength\twithin_per_mb\n" + "".join(f"c{i}\t3000000\t5000\n" for i in range(8)) + "lo\t3000000\t10\n")
             open(f"{d}/10_groups/shared.candidates.txt", "w").write("".join(f"c{i}\n" for i in range(7)))
             al = report.shared_seed_alarms(d, c, 700)[1]; self.assertEqual(len(al), 1); self.assertIn("haplotype-specific 1, for 4 haplotype groups", al[0])
+            al = report.shared_seed_alarms(d, c, 700, dict(group_method="joint"))[1]; self.assertIn("the chromosomes can still be found", al[0]); self.assertNotIn("cannot form", al[0])
             open(f"{d}/10_groups/shared.candidates.txt", "w").write("c0\n"); o, al = report.shared_seed_alarms(d, c, 700)
             self.assertEqual(al, []); self.assertIn("shared candidates 1 (12% of seed bp); haplotype-specific 7", o[0])   # lo is below min_within: not a seed
             # stage 07: hic_group.py warns, and the report raises it

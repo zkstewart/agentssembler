@@ -1389,7 +1389,7 @@ def main():
         audit.add("allele_conflict", [names[u]], f"{int(bp)} allele bp in {cid[k]}")
     for (u, k), bp in sorted(hit.items(), key=lambda t: -t[1])[:12]: warn("D06", f"{names[u]} ({ln[u] / 1e6:.1f} Mb) is in {cid[assigned[u][0]]} but aligns as an allele to {cid[k]} over {bp / 1e6:.2f} Mb: a translocated or duplicated segment, or it is in the wrong set (margin {row[u][2]:.0f})")
     un = [u for u in range(N) if u not in assigned and not sat[u]]; big_un = [u for u in un if ln[u] >= 500000]; leans = [u for u in big_un if u in row and row[u][2] >= a.minMargin > row[u][3]]
-    sa = [u for u in range(N) if u not in assigned and sat[u] and ln[u] >= 500000]
+    sa = [u for u in range(N) if u not in assigned and sat[u] and u not in twice and ln[u] >= 500000]   # an allele left out (ploidy 1) is named above
     if sa: warn("D05", f"{len(sa)} satellite chains of 500 kb or more unassigned, {sum(ln[u] for u in sa) / 1e6:.1f} Mb (over --maxRepeat): place them by graph links or alleles: " + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in sa[:8]))
     if big_un: warn("D05", f"{len(big_un)} chains of 500 kb or more unassigned, {sum(ln[u] for u in big_un) / 1e6:.1f} Mb; {len(leans)} of them have a set but no clear haplotype (OUT.margins.tsv, leans_to): ".replace("OUT", a.out) + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in big_un[:8]))
     def audit_late(excluded):

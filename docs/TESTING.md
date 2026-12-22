@@ -277,6 +277,17 @@ No control stretch reads 1.5x unique or more; no new row reads under 1.5x. Rows 
 - **A phase break and an inside cut on real data.** 292, with its reads: `join_phase.py` and `phase_trial.py` propose two breaks (chain0054, chain0121). With those, one made up on chain0076 at the unitig junction next to its inside cuts, and one row given twice, stage 06's cutting steps give every piece the sequence of its stretch of the old chain (4 chains, 10 pieces), all 3 cut links, and all 445 joins go back to their D04 position.
 - **Not run:** stage 10 onward on the merged code, and the mappings of stage 06 and what follows with both kinds of break.
 
+## An inbred sample at ploidy 1, and joint grouping on deep Hi-C (0.3.40, 2026-12-22)
+
+What the changes are for is in [RECORD](RECORD.md#an-inbred-soybean-both-alleles-in-one-scaffold-soy123-2026-12). 230 unit tests.
+
+- **Joint grouping, 14 saved builds** (`tests/grouping/real_builds.py`, against 0.3.39). The adopted sets recovered are the same on all, and so are the Mb in a wrong set and on the other haplotype, or lower. Left out: 12.3 Mb for 16.5 on IrPhSD_4346, 15.3 for 16.1 on WatsonsChoice, 38.1 for 37.9 on 17Q015, the rest the same. 13Q010 and 14Q044 are byte-identical. Applied to every pair of chains instead, the same limit took WatsonsChoice from 2 to 136 Mb on the other haplotype, IP21 from 19 to 71 and 292 from 6 to 22: that version was dropped.
+- **Made-up polyploids** (`polyploid_cases.py`): 32 of 32 right before and after, line for line.
+- **The rule for satellite chains** acts at ploidy 1 only: 11 citrus builds at ploidy 2 and 3 are byte-identical with and without it. No made-up genome tried shows the chr14 fault; the unit test holds the limit itself, and soy123 is the evidence that it matters.
+- **`allele_clip`:** off, `allele_table.py` writes soy123's three tables byte for byte as the finished build has them; on, as the patch it came from. What it does to grouping is in [IMPROVING](IMPROVING.md).
+- **Whole-unitig trims** (`readfill.py`): the depth check on soy123's four refused gaps reads 0.97, 1.19, 0.99 and 1.98 copies, and 0.81 and 0.94 at two more in a trial's layout. The 1.98 is the join raw reads had shown to be wrong. No other saved build has a refused trim. The unit test runs `readfill.py` with minimap2 on a made-up overlap at one and two copies' depth, and without depth.
+- **`review/placed_copies.py`** gives its author's table for the finished build byte for byte.
+
 ## What the regressions do not show
 
 - **Seeded mappings.** Mappings were copied from saved runs, so `map_paf` was exercised on only a few mappings. On 13Q010, `06_chains` was also seeded, because the saved run predates a `build_chains.py` fix (567 chains against 568).

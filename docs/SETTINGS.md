@@ -24,17 +24,21 @@ Everything goes in the config (`config/sample.example.yaml`), except the values 
 | Diploid or triploid, heterozygous | Haploid number | 2 or 3 | The tested cases |
 | Allopolyploid, heterozygous (subgenomes pair only within themselves) | Haploid number of the whole genome: 26 for cotton, not 13 | 2 | Homeologs are different chromosomes. They share no Hi-C, so entering 13 and 4 asks grouping to merge chromosomes that never touch |
 | Allopolyploid, inbred | As above | 1 | Each subgenome's two copies are identical and collapsed |
-| Diploid, inbred or doubled haploid | Haploid number | 1 | The main depth peak is both copies together. Entering 2 makes almost everything shared |
+| Diploid, inbred or doubled haploid | Haploid number | 1 | The main depth peak is both copies together. Set `group_method: joint` and `allele_clip: true` too (below) |
 | Autopolyploid, heterozygous | Haploid number of one set | 4, 6, ... | Set `collapsed: true` at D01 if any long unitigs sit at 2x or more. Shared chains then get a dosage ([D14](decisions/D14_shared_chains.md)) |
 | Autopolyploid from a recent doubling (two pairs of identical haplotypes) | Haploid number of one set | 2 | It is a diploid at twice the depth |
 
-**An inbred diploid entered as ploidy 2 fails at grouping** (soy123, 2026-12: 96% of seed bp shared, 4 groups formed instead of 40, 437 Mb unassigned). A single depth peak does not tell an inbred sample from a fully phased heterozygous one, so the driver checks once `hap_depth` is set (0.3.26), at ploidy 2 and up:
+**An inbred sample still has heterozygous stretches,** and at ploidy 1 grouping alone keeps their two alleles from being written one after the other ([RECORD](RECORD.md#an-inbred-soybean-both-alleles-in-one-scaffold-soy123-2026-12)). On soy123, `cluster` put 85 allele pairs in one group, and `joint` with `allele_clip: true` none, with less full-depth sequence left out and no hand edits. One genome: read `12_shared/placed_copies.tsv` at D16 whatever you set.
+
+**Entering ploidy 2 for an inbred diploid.** With `cluster` it fails at grouping (soy123: 96% of seed bp shared, 4 groups formed instead of 40, 437 Mb unassigned). `joint` finds all 20 chromosomes, but which heterozygous stretches belong together is not known: they lie up to megabases apart on sequence both copies share, too far for HiFi reads, and two halves of the Hi-C disagree on 20% (under 1% on four citrus builds). So use it only to see both alleles, never as phased haplotypes.
+
+A single depth peak does not tell an inbred sample from a fully phased heterozygous one, so the driver checks once `hap_depth` is set (0.3.26), at ploidy 2 and up:
 
 - **When stage 04 starts, and in its report:** the share of long-unitig sequence at 1.54 x `hap_depth` or above. Over 50%: an alarm to enter ploidy 1. 20-50%: a caution for long runs of homozygosity. Four citrus builds had 0-4%, soy123 at ploidy 2 had 85-87%.
 - **The 06 report:** grouping seeds that are shared candidates. Over 50% of seed bp, or fewer haplotype-specific seeds than `chromosomes x ploidy`: an alarm, before grouping. Citrus 0-4% and 3 to 7 times the groups; soy123 99% (3 seeds for 40 groups).
 - **The 07 report:** `hic_group.py` warns when there are fewer haplotype-specific seeds than groups, or when a quarter or more of the chromosomes have none (soy123: 17 of 20).
 
-**None of the rows below the first has been run on real data.** `ploidy: 1` and ploidies above 3 are exercised only by unit tests on made-up data. Read the histogram at D01 before trusting the row you chose: the number of depth peaks in long unitigs says how many haplotypes the unitigs separate. If the peaks disagree with the config, tell the user, change `ploidy` in `WORK/config.yaml` and `reset 04_chains`.
+**Of the rows below the first, only the inbred diploid has been run on real data** (soy123). Ploidies above 3 are exercised only by unit tests on made-up data. Read the histogram at D01 before trusting the row you chose: the number of depth peaks in long unitigs says how many haplotypes the unitigs separate. If the peaks disagree with the config, tell the user, change `ploidy` in `WORK/config.yaml` and `reset 04_chains`.
 
 An allopolyploid's subgenomes are not labelled. Chromosome names come from the reference, if it holds both subgenomes.
 

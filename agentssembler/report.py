@@ -57,9 +57,11 @@ def homozygosity_alarms(w, c, s):
     sh, long = r; P = int(c["ploidy"])
     t = f"{100 * sh:.0f}% of long-unitig sequence (unitigs of {Mb(long)} or more) is at 1.54 x hap_depth ({float(s['hap_depth']):g}x) or above"
     if sh > COLLAPSE_ALARM:
+        what = ("group_method joint can still find the chromosomes, but not which heterozygous stretches lie on one haplotype (soy123 at ploidy 2: two halves of the "
+                "Hi-C disagree on 20%)" if s.get("group_method") == "joint" else f"grouping cannot form {P} haplotype groups per chromosome (soy123 at ploidy 2: 87% "
+                "here, 96% of seed bp shared, 4 groups instead of 40)")
         return [], [f"{t}: most of the genome is collapsed, so the haplotypes are largely identical, as in an inbred sample. At ploidy {P} nearly every chain "
-                    f"will be shared and grouping cannot form {P} haplotype groups per chromosome (soy123 at ploidy 2: 87% here, 96% of seed bp shared, 4 groups "
-                    f"instead of 40). Unless the main peak is truly {P} haplotypes collapsed by design, enter ploidy 1 with hap_depth at the main peak and "
+                    f"will be shared, and {what}. Unless the main peak is truly {P} haplotypes collapsed by design, enter ploidy 1 with hap_depth at the main peak and "
                     f"collapsed false ({INB}; D01), and reset to 04_chains."]
     if sh > COLLAPSE_CAUTION:
         return [], [f"{t}: long runs of homozygosity, as in a partly inbred sample. Chains there will be shared, and ordering and arm phase lose the "
@@ -205,7 +207,7 @@ def r_hic(w, c, s):
         else: al += [x[len("ALARM: "):] + f" The setting is now {'on' if on else 'off'}." for x in L_ if x.startswith("ALARM")]
     o, l = phase_trial_lines(w); out += o; al += l
     return out, al
-def shared_seed_alarms(w, c, mw):
+def shared_seed_alarms(w, c, mw, s=None):
     """(lines, alarms) on grouping's seeds before stage 07: chains of at least the seed length above min_within, and how many are shared
     candidates (10_groups/shared.candidates.txt, or edits/shared.txt). Haplotype-first grouping seeds only on the others, so fewer of them than
     chromosomes x ploidy cannot make the groups (soy123 at ploidy 2: 12 of 295 seeds of 1 Mb or more not shared, 96% of seed bp shared,
@@ -219,7 +221,9 @@ def shared_seed_alarms(w, c, mw):
     t = (f"Grouping seeds (chains of {Mb(seed)} or more above min_within): {len(S)}, {Mb(sum(n for _, n in S))}; shared candidates {len(S) - len(ns)} "
          f"({100 * frac:.0f}% of seed bp); haplotype-specific {len(ns)}, for {target} haplotype groups ({c['chromosomes']} x {P})")
     if frac > 0.5 or len(ns) < target:
-        return [], [f"{t}. Haplotype-first grouping seeds on haplotype-specific chains only, so it cannot form the groups: the haplotypes are largely "
+        what = ("With group_method joint the chromosomes can still be found, but the phase between heterozygous stretches is not to be trusted" if s and s.get("group_method") == "joint"
+                else "Haplotype-first grouping seeds on haplotype-specific chains only, so it cannot form the groups")
+        return [], [f"{t}. {what}: the haplotypes are largely "
                     f"identical, as in an inbred sample. Unless that is wrong, enter ploidy 1 with hap_depth at the main depth peak and collapsed false "
                     f"({INB}; D01) and reset to 04_chains, before grouping."]
     return [t + "."], []
@@ -240,7 +244,7 @@ def r_evidence(w, c, s):
         lo = [(int(r[1]), r[0]) for r in rows(f"{w}/10_groups/chain_stats.tsv") if float(r[2]) < mw]
         out.append(f"Chains below min_within: {len(lo)}, {Mb(sum(n for n, _ in lo))}; of 1 Mb or more: {sum(n >= 1e6 for n, _ in lo)}. Mostly satellite arrays: they do not seed grouping, and are ordered after the rest.")
     if int(c.get("ploidy", 1)) >= 2:
-        o2, a2 = shared_seed_alarms(w, c, mw); out += o2; al += a2
+        o2, a2 = shared_seed_alarms(w, c, mw, s); out += o2; al += a2
     out += unitig_cut_lines(w)
     return out, al
 def unitig_cut_lines(w):
