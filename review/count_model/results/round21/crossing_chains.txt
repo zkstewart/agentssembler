@@ -1,0 +1,83 @@
+# crossing_chains.py ADOPTED_BUILD GROUPS, with the groups of this code, on the 14 adopted builds
+## 13Q010
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0002	25127934	c4	24264221	c4	28842715	c0	900514	chain0018, chain0029	chain0061
+chain0003	24000153	c0	3037883	c3	3103642	c0	27359048	chain0016, chain0111	chain0015, chain0025
+chain0007	19327762	c5	17761864	c5	24984760	c0	944584	chain0023, chain0004	chain0041
+chain0023	12684334	c5	10569845	c5	15252040	c0	767400	chain0007, chain0033	chain0101
+chain0033	9454249	c5	7870905	c5	11162420	c0	1303719	chain0023, chain0007	chain0041
+chain0048	7308493	c1	2741183	c3	3710871	c1	5572838	chain0009, chain0128	chain0006, chain0042
+chain0075	3760607	c0	2378307	c4	2801482	c0	1820630	chain0066, chain0002	chain0041, chain0021
+## 14Q044
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0005	17495110	c1	279849	c4	516787	c1	9279899	chain0050	chain0003, chain0024
+## 17Q015
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+## 292
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0005	26019565	c8	9963964	c2	5420038	c8	7192480	chain0031, chain0035	chain0009, chain0034
+chain0016	10995284	c2	8007263	c2	7222317	c8	799038	chain0021	chain0005
+chain0021	9265912	c2	1219306	c8	1181148	c2	7252673	chain0034	chain0016, chain0030
+chain0034	5059382	c8	1626018	c8	806978	c2	2590629	chain0005	chain0059, chain0021
+chain0062	2188624	c7	131718	c4	547328	c7	1056353	chain0069	chain0006
+## WatsonsChoice
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0127	1114759	c0	463672	c6	570299	c0	585170	chain0564	chain0148
+## irma
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+## IP21
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0002	36118112	c1	8229939	c2	3886460	c1	13121856	chain0013, chain0073	chain0010, chain0017
+chain0003	32049166	c4	28007202	c4	12695364	c0	2746260	chain0007, chain0020	chain0005
+chain0005	30624715	c0	26091170	c0	19274987	c4	2677961	chain0001, chain0259	chain0003
+chain0007	24729441	c4	145255	c1	655201	c4	8776977	chain0011	chain0003
+chain0013	14509548	c2	7777257	c2	5915486	c1	3434663	chain0018	chain0002
+chain0018	10477099	c2	6717673	c2	5719219	c1	2143349	chain0013	chain0011, chain0002
+chain0045	3754230	c6	2372199	c6	1138042	c7	853336	chain0019, chain0277	chain0043
+## minneola
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+## IrPhSD_3252
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+## IrPhSD_3284
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0002	39538996	c0	4534204	c3	3845354	c0	28539833	chain0021, chain0046	chain0001, chain0030
+chain0003	35116269	c1	27133955	c1	12199087	c2	4203971	chain0005, chain0014	chain0011
+chain0011	18780788	c2	11170678	c2	9427185	c1	4077881	chain0015	chain0003
+chain0014	16257210	c1	6194214	c2	2319729	c1	3732659	chain0015	chain0003, chain0333
+chain0015	14867302	c2	11102559	c2	9444742	c1	2373832	chain0011	chain0014, chain0037
+chain0018	13491819	c3	2812859	c0	1438241	c3	4420811	chain0030	chain0021
+chain0021	11364030	c3	2309976	c0	2021023	c3	4381263	chain0002	chain0018, chain0017
+chain0030	5969248	c0	2881313	c3	1447452	c0	2792057	chain0018	chain0002
+## IrPhSD_4153
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0003	23308382	c6	22050903	c6	10948766	c0	878966	chain0008, chain0009	chain0011
+chain0004	17156390	c2	6014001	c1	2865686	c2	8850851	chain0018, chain0037	chain0007
+chain0005	16247347	c1	6243261	c2	2316169	c1	3648692	chain0007	chain0018, chain0015
+chain0007	14885519	c2	3792354	c1	2341332	c2	8705961	chain0005	chain0004
+chain0009	13469391	c6	10675411	c6	4572488	c0	1339798	chain0003	chain0020
+chain0011	10420093	c0	9257255	c0	8309813	c6	868536	chain0026, chain0020	chain0003
+chain0018	7297742	c1	3398241	c2	2026623	c1	1893684	chain0004	chain0005
+chain0020	6786624	c0	2997702	c6	1358068	c0	3464464	chain0009	chain0011
+## IrPhSD_4346
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0003	32838932	c1	25015793	c1	12738788	c2	3995904	chain0004, chain0019	chain0023
+chain0012	14837966	c2	3746405	c1	2395926	c2	7371133	chain0019	chain0025, chain0023
+chain0019	10697581	c1	6209944	c2	2351538	c1	1937898	chain0012	chain0003
+chain0023	9803894	c2	2100646	c2	1724593	c1	3783256	chain0012	chain0003
+chain0031	6249326	unassigned	2873968	c0	1363995	c3	618363	chain0035, chain0403	chain0016
+## human
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain0006	192395349	c3	167581009	c3	190680039	c10	1468160	chain0007	chain0017
+chain0017	133997174	c10	132181586	c10	132130623	c2	684360	chain0016	chain0004
+chain0022	118563419	c1	111435201	c1	118554411	c14	829086	chain0003	chain0027
+chain0026	100044022	c14	4934112	c13	5572213	c14	94617212	chain0025, chain0053	chain0027, chain0102
+chain0027	94977994	c14	94316943	c14	94589951	c13	843758	chain0026, chain0102	chain0025
+chain0029	92878218	c15	86112013	c15	67398096	c14	723702	chain0030	chain0027, chain0026
+chain0048	45262829	c21	44757512	c21	44087251	c13	832397	chain0047	chain0053
+chain0049	43741058	c1	1015215	c8	1262668	c1	43791251	chain0021	chain0003, chain0054
+chain0052	39227668	c22	471195	c21	1356402	c22	38518449	chain0047, chain0048	chain0051
+chain0054	28014816	c1	16955768	c1	28615776	c8	682408	chain0003, chain0049	chain0021
+## human_v2
+#chain	length	set	cut	set_before	block_bp_before	set_after	block_bp_after	partners_before	partners_after
+chain000021	8809447	c6	7037081	c6	4623858	c2	605644	chain000019	chain000197, chain000020
+chain004630	350145	c4	249586	c14	2994335	c4	909165	chain005026	chain000383

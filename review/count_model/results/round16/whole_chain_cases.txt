@@ -1,0 +1,96 @@
+A  one or two chromosomes as one chain of both haplotypes, 3 chromosomes
+     before: 0/16 right; 15 sets of two chromosomes; 0.0 Mb wrong haplotype; 30.0 Mb unassigned
+     after:  8/16 right; 8 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 8 of 16; the same chains together in 16
+A  one or two chromosomes as one chain of both haplotypes, 6 chromosomes
+     before: 0/24 right; 11 sets of two chromosomes; 0.0 Mb wrong haplotype; 570.0 Mb unassigned
+     after:  24/24 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 24; the same chains together in 18
+A  one or two chromosomes as one chain of both haplotypes, 9 chromosomes
+     before: 0/16 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 720.0 Mb unassigned
+     after:  16/16 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 16; the same chains together in 16
+B  1 of 2 chromosomes as one chain of both haplotypes: all but one
+     before: 0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 3 of 3; the same chains together in 3
+B  1 of 3 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 2 sets of two chromosomes; 0.0 Mb wrong haplotype; 30.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  1 of 4 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 1 sets of two chromosomes; 0.0 Mb wrong haplotype; 60.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  1 of 9 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 90.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  2 of 3 chromosomes as one chain of both haplotypes: all but one
+     before: 0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 3 of 3; the same chains together in 3
+B  2 of 4 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 2 sets of two chromosomes; 0.0 Mb wrong haplotype; 60.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 1
+B  2 of 9 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 180.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  3 of 4 chromosomes as one chain of both haplotypes: all but one
+     before: 0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  3 of 6 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 270.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  4 of 9 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 360.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  5 of 6 chromosomes as one chain of both haplotypes: all but one
+     before: 0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  6 of 9 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 540.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  8 of 9 chromosomes as one chain of both haplotypes: all but one
+     before: 0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  0/3 right; 3 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  9 of 9 chromosomes as one chain of both haplotypes
+     before: 0/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 810.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 3; the same chains together in 3
+B  ploidy 1, chains of 3-7 Mb
+     before: 3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 3 of 3; the same chains together in 3
+B  ploidy 1, every chromosome one chain
+     before: 0/9 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 1620.0 Mb unassigned
+     after:  9/9 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 0 of 9; the same chains together in 9
+B  ploidy 2, every haplotype one chain
+     before: 3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  3/3 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 3 of 3; the same chains together in 3
+C  few long chains, no collapsed chain: ploidy 1
+     before: 30/64 right; 7 sets of two chromosomes; 930.0 Mb wrong haplotype; 8071.9 Mb unassigned
+     after:  62/64 right; 2 sets of two chromosomes; 240.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 20 of 64; the same chains together in 56
+C  few long chains, no collapsed chain: ploidy 2
+     before: 189/192 right; 3 sets of two chromosomes; 768.5 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  192/192 right; 0 sets of two chromosomes; 468.5 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 175 of 192; the same chains together in 189
+D  ordinary: chains of 0.5-7 Mb, with and without collapsed stretches, sparse Hi-C, misplaced ends
+     before: 96/96 right; 0 sets of two chromosomes; 77.1 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  96/96 right; 0 sets of two chromosomes; 77.1 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 94 of 96; the same chains together in 96
+D2 ordinary: chains of 10-25 Mb
+     before: 12/12 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     after:  12/12 right; 0 sets of two chromosomes; 0.0 Mb wrong haplotype; 0.0 Mb unassigned
+     output byte-identical in 9 of 12; the same chains together in 12

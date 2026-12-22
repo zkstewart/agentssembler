@@ -82,6 +82,14 @@ class T(unittest.TestCase):
             r = run("break_chain.py", f"{d}/b", f"{d}/in.agp", f"{d}/p.gz", f"{d}/o3", f"{d}/u.fa", "--pairsOnly"); self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([l.rstrip("\n").split("\t") for l in gzip.open(f"{d}/o3/pairs.tsv.gz", "rt")], pairs)
             self.assertEqual(sorted(os.listdir(f"{d}/o3")), ["pairs.tsv.gz"])
+            r = run("break_chain.py", f"{d}/b", f"{d}/in.agp", f"{d}/p.gz", f"{d}/layout", f"{d}/u.fa", "--layoutOnly")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for name in ("chains.agp", "links.tsv"):
+                self.assertEqual(open(f"{d}/layout/{name}").read(), open(f"{d}/o/{name}").read())
+            self.assertFalse(os.path.exists(f"{d}/layout/chains.fasta"))
+            self.assertEqual(open(f"{d}/layout/chains.lengths.tsv").read(), "c\t10\ncb\t14\ncc\t14\nd\t14\n")
+            open(f"{d}/b", "w").write("cb 10\n")
+            self.assertNotEqual(run("break_chain.py", f"{d}/b", f"{d}/in.agp", f"{d}/p.gz", f"{d}/bad", f"{d}/u.fa").returncode, 0)
             open(f"{d}/b", "w").write("c 15\n")
             self.assertNotEqual(run("break_chain.py", f"{d}/b", f"{d}/in.agp", f"{d}/p.gz", f"{d}/o2", f"{d}/u.fa").returncode, 0)
     def test_weak_placed_copy_names(self):
@@ -2518,6 +2526,189 @@ class CountModel(unittest.TestCase):
             if G[c] in ch: sets.setdefault(ch[G[c]], set()).add(v[0]); of.setdefault(G[c], set()).add(v[:2])
         self.assertTrue(all(len(v) == 1 for v in sets.values()), (sets, log)); self.assertTrue(all(len(v) == 1 for v in of.values()), (of, log)); return G, sets, log
 
+    def repeat_case(self, d, seed):
+        """Late repeats from phase zero with sparse contacts and at most one rival peer."""
+        import numpy as np
+        spans = [(k, h, 2*x, 2*x+2) for k in range(5) for h in (0, 1) for x in range(10)]
+        self.model(d, spans, 100, seed=seed, trans=0.004)
+        rng = np.random.default_rng(seed)
+        with open(d+"/links.tsv", "a") as links, open(d+"/fai", "a") as lengths, open(d+"/repeat", "w") as rep:
+            for i in range(100):
+                c = f"r{i:02d}"
+                print(c, 30000, sep="\t", file=lengths)
+                print(c, 30000, 0.9, sep="\t", file=rep)
+                for start, n in ((0, 1+i%8), (10, int(i >= 50))):
+                    for j in rng.choice(10, n, replace=False):
+                        print(c, f"c{start+j:03d}", int(rng.integers(1, 8)), sep="\t", file=links)
+        self.py(f"{R}/scripts/group_joint.py", d+"/links.tsv", d+"/alleles", d+"/fai", d+"/g",
+                "--chroms", 5, "--ploidy", 2, "--repeat", d+"/repeat")
+        return ({r[0]: r for r in self.rows(d+"/g.decisions.tsv")}, self.rows(d+"/g.repeat_phase.tsv"))
+
+    def test_repeat_phase_is_advisory(self):
+        with tempfile.TemporaryDirectory() as d:
+            decisions, audit = self.repeat_case(d, 1)
+            self.assertEqual({r[8] for r in audit}, {"0", "1"})
+            self.assertEqual({r[0] for r in audit},
+                             {c for c, row in decisions.items() if c.startswith("r") and row[4] == "accepted"})
+            for r in audit:
+                self.assertEqual(len(r), 9)
+                self.assertEqual(r[1:4], decisions[r[0]][1:4])
+                self.assertEqual(r[3], decisions["c000"][3])
+                self.assertNotEqual(r[3], r[4])
+                self.assertGreaterEqual(float(r[5]), 3)
+                if float(r[6]) != 3:  # printed margins are rounded
+                    self.assertEqual(float(r[6]) < 3, r[8] == "1")
+
+    def test_phase_join_review(self):
+        import gzip
+        from pathlib import Path
+        sys.path.insert(0, R)
+        from agentssembler.report import group_cases
+        spans = [(k, h, 2*x, 2*x+2) for k in range(5) for h in (0, 1) for x in range(10)]
+        with tempfile.TemporaryDirectory() as d:
+            chains = self.model(d, spans, 100, trans=.004)
+            w = Path(d)
+            g = w/"10_groups"
+            g.mkdir()
+            agp, pairs = w/"chains.agp", w/"pairs.gz"
+            with agp.open("w") as f:
+                for c in chains:
+                    if c in ("c000", "c001", "c002"):
+                        print(c, 1, 1000000, 1, "W", c+"a", 1, 1000000, "+", file=f)
+                        print(c, 1000001, 2000000, 2, "W", c+"b", 1, 1000000, "-", file=f)
+                    else:
+                        print(c, 1, 2000000, 1, "W", c, 1, 2000000, "+", file=f)
+            with gzip.open(pairs, "wt") as f:
+                for i, c in enumerate(chains[:3]):
+                    # Two directions, one contact position on either side of
+                    # the cut. The third example relies on one rival peer.
+                    for pos, peers in [(1000000, ("c004", "c005")),
+                                       (1000001, ("c014", "c015" if i != 2 else "c014"))]:
+                        if i == 1:
+                            pos = 2000001-pos
+                        f.write(f"{c} {pos} {peers[0]} 50\n"*5)
+                        f.write(f"{peers[1]} 50 {c} {pos}\n"*6)
+                    f.write(f"c01{i} 1 {c} 1000000\n"*50)  # allele
+                    f.write(f"{c} 1000001 c020 1\n"*50)  # another chromosome
+            def run(*extra):
+                self.py(f"{R}/scripts/group_joint.py", w/"links.tsv", w/"alleles", w/"fai", g/"groups",
+                        "--ploidy", 2, "--chroms", 5, *extra)
+                return {r[0]: r for r in self.rows(g/"groups.decisions.tsv")}
+            initial = run()
+            original = (g/"groups.margins.tsv").read_bytes()
+            result = run("--phaseJoins", agp, pairs)
+            self.assertEqual((g/"groups.margins.tsv").read_bytes(), original)
+            self.assertEqual([c for c in chains if initial[c][4] != result[c][4]], chains[:2])
+            self.assertEqual([result[c][4::2] for c in chains[:2]], [["review", "phase_switch"]]*2)
+            a, b = self.rows(g/"groups.review.tsv")
+            self.assertIn("after 1000000 bp", a[3])
+            self.assertIn("left 11/0, right 0/11", a[3])
+            self.assertIn("left 0/11, right 11/0", b[3])
+            self.assertIn("all 2 phase_switch cases", " ".join(group_cases(d)[1]))
+
+    def test_join_boundaries(self):
+        from pathlib import Path
+        sys.path.insert(0, f"{R}/scripts")
+        from phase_switch import joins
+        with tempfile.TemporaryDirectory() as d:
+            agp = Path(d)/"chains.agp"
+            agp.write_text("c 1 20 1 W a\nc 21 30 2 N 10\nc 31 50 3 W b\nc 51 100 4 W x\n")
+            self.assertEqual(joins(agp, {"c": 100}), {"c": [50]})
+            with self.assertRaises(ValueError):
+                joins(agp, {"c": 101})
+            agp.write_text("c 1 20 1 W a\nc 20 50 2 W b\n")
+            with self.assertRaises(ValueError):
+                joins(agp, {"c": 50})
+
+    def test_phase_join_margin(self):
+        from collections import Counter
+        import math
+        sys.path.insert(0, f"{R}/scripts")
+        from phase_switch import strongest, strength
+        groups = dict(a=0, b=0, c=1, d=1, e=2, f=2)
+        left, right = Counter(a=30, b=5), Counter(c=5, d=30)
+        threshold = 5*math.log(2)
+        self.assertEqual(strength(left, Counter()), threshold)
+        self.assertLess(strength(left, Counter(x=1)), 3.)
+        def check(r, m=3.):
+            return strongest([1, 2], [left, Counter(), r], 0, groups, m)
+        self.assertEqual(check(right, threshold)[1:3], (1, 1))
+        self.assertIsNone(check(right, threshold+.01))
+        self.assertIsNone(check(left))
+        self.assertIsNone(check(Counter(c=30, f=30)))  # never pool rivals
+        self.assertEqual(check(Counter(e=20, f=20))[2], 2)
+
+    def test_late_branch_review(self):
+        """Only the phase evidence of a fork-dependent placement is held out."""
+        from pathlib import Path
+        sys.path.insert(0, R)
+        from agentssembler.report import group_cases
+        spans = [(k, h, 2*x, 2*x+2) for k in range(5) for h in (0, 1) for x in range(10)]
+        with tempfile.TemporaryDirectory() as d:
+            self.model(d, spans, 100, trans=0.004)
+            w = Path(d)
+            g = w/"10_groups"
+            g.mkdir()
+            with (w/"fai").open("a") as f:
+                for c in ("late", "other", "fork", "safe"):
+                    print(c, 30000, sep="\t", file=f)
+            with (w/"links.tsv").open("a") as f:
+                f.write("late\tc010\t2\nother\tc011\t1\n")
+                for c in ("c002", "c003", "c004", "c005"):
+                    print("safe", c, 1, sep="\t", file=f)
+            (w/"connectors").write_text("fork\n")
+            (w/"repeats").write_text("late\t30000\t0.9\n")
+            edges = ("late+\tc000-\t0\tNA\t15000\nother-\tc001+\t0\tNA\t15000\n"
+                     "safe+\tc002-\t0\tNA\t15000\n")
+
+            def run_links(text):
+                (w/"edges").write_text(text)
+                self.py(f"{R}/scripts/group_joint.py", w/"links.tsv", w/"alleles", w/"fai", g/"groups",
+                        "--ploidy", 2, "--chroms", 5, "--endLinks", w/"edges",
+                        "--connectors", w/"connectors", "--repeat", w/"repeats")
+                return {r[0]: r for r in self.rows(g/"groups.decisions.tsv")}
+
+            initial = run_links(edges)
+            original = (g/"groups.margins.tsv").read_bytes()
+            data = run_links(edges + "late+\tfork-\t0\tNA\t22000\nother-\tfork+\t0\tNA\t22000\n"
+                             "safe+\tfork-\t0\tNA\t22000\n")
+            self.assertEqual(original, (g/"groups.margins.tsv").read_bytes())
+            for c in ("late", "other"):
+                self.assertEqual(initial[c][4], "accepted")
+                self.assertEqual(data[c][4::2], ["review", "branched_phase"])
+            self.assertEqual(data["late"][3], data["c000"][3])
+            self.assertEqual(data["c000"][4], "accepted")
+            self.assertEqual(data["safe"][4], "accepted")
+            self.assertEqual(data["fork"][4], "unplaced")
+            self.assertFalse(self.rows(g/"groups.repeat_phase.tsv"))
+            issue, = [r for r in self.rows(g/"groups.review.tsv") if r[2].startswith("late=")]
+            self.assertIn("late+ to c000- or fork-", issue[3])
+            self.assertIn("c000=", issue[4])
+            queue, = self.rows(g/"groups.queue.tsv")
+            self.assertEqual(queue[0:3], ["branched_phase", ".", "2"])
+            self.assertEqual(set(queue[-1].split(",")), {data[c][5] for c in ("late", "other")})
+            self.assertIn("all 2 branched_phase cases", " ".join(group_cases(d)[1]))
+
+    def test_late_sole_allele(self):
+        """A single allele can propose a grouping, but cannot certify the chromosome on its own."""
+        from pathlib import Path
+        spans = [(k, h, 2*x, 2*x+2) for k in range(5) for h in (0, 1) for x in range(10)]
+        with tempfile.TemporaryDirectory() as d:
+            self.model(d, spans, 100, trans=0.004)
+            for name, text in (("fai", "late\t90000\n"), ("alleles", "c000\tlate\t70000\t70000\t0.01\n")):
+                with (Path(d)/name).open("a") as f:
+                    f.write(text)
+            self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai",
+                    f"{d}/g", "--chroms", 5, "--ploidy", 2)
+            data = {r[0]: r for r in self.rows(f"{d}/g.decisions.tsv")}
+            self.assertEqual(data["late"][2], data["c000"][2])
+            self.assertNotEqual(data["late"][3], data["c000"][3])
+            self.assertEqual(data["late"][4::2], ["review", "sole_allele"])
+            self.assertEqual(data["c000"][4], "accepted")
+            issue, = [r for r in self.rows(f"{d}/g.review.tsv") if r[1] == "sole_allele"]
+            self.assertTrue(issue[4].startswith("c000="))
+
+
     def test_group_joint_sparse(self):
         """a fragmented assembly where most pairs of chains have no Hi-C: the background is read from how many, not taken to be nothing"""
         spans = [(k, h, 2.0 * x, 2.0 * x + 2) for k in range(5) for h in (0, 1) for x in range(20)]
@@ -2535,6 +2726,7 @@ class CountModel(unittest.TestCase):
                 for c, v in zip(C, spans): out.setdefault(ch.get(G[c]), set()).add(v[0])
                 return sorted(map(sorted, out.values())), log
         got, log = sets(2, 0.5, (40.0, 1.7, 1.4), 7); self.assertEqual(got, [[k] for k in range(7)], log)
+        self.assertNotIn("# displaced:", log); self.assertIn("# not displaced:", log)   # whole haplotypes with a few stray pairs to another chromosome's: once named, by Hi-C pairs counted over all pairs of chains
         got, log = sets(1, 0.2, (40.0, 2.2, 1.0), 8); self.assertEqual(got, [[0], [0]] + [[k] for k in range(1, 7)], log); self.assertIn("look like one chromosome in two sets", log)
         got, log = sets(1, 0.2, (40.0, 2.2, 1.0), 7); self.assertEqual(got, [[k] for k in range(7)], log); self.assertNotIn("look like one chromosome", log)
 
@@ -2738,6 +2930,209 @@ class CountModel(unittest.TestCase):
             self.assertGreaterEqual(float(M["arm1"][4]), 3.0); self.assertLess(float(M["arm1"][5]), 3.0); self.assertEqual({c: G[c] for c in C}, {c: G0[c] for c in C})
         with open(f"{R}/stages/07_group.sh") as f: self.assertIn("JA+=($CL)", f.read())
 
+    def polygenome(self, d, ploidy, chroms=3, seed=1, collapsed=(), mismap=0.0, cmin=3e6, cmax=7e6, cis=25000, size=30_000_000, hap=20.0):
+        """a made-up genome of any ploidy: chains cut from each haplotype of each chromosome; stretches where some haplotypes are collapsed
+        into one shared chain (collapsed: [(chromosome, start, end, (haplotypes))]); Hi-C pairs falling as 1/distance, a share of their ends
+        (mismap) read on another haplotype of the chromosome at the same place, as reads in stretches that haplotypes share are.
+        Writes links.tsv, fai, alleles, shared, class (depth). -> {chain: (chromosome, haplotypes, start, end)}"""
+        import numpy as np, collections
+        rg = np.random.default_rng(seed); C = {}; n = 0; col = collections.defaultdict(list)
+        for i, (k, s, e, hs) in enumerate(collapsed):
+            C[f"s{i}"] = (k, tuple(hs), s, e)
+            for h in hs: col[(k, h)].append((s, e))
+        for k in range(chroms):
+            for h in range(ploidy):
+                p = 0
+                while p < size:
+                    c = next(((s, e) for s, e in col[(k, h)] if s <= p < e), None)
+                    if c: p = c[1]; continue
+                    e = min(p + int(rg.uniform(cmin, cmax)), size, *[s for s, _ in col[(k, h)] if s > p]); e = size if size - e < cmin / 3 and not any(s >= e for s, _ in col[(k, h)]) else e
+                    C[f"c{n}"] = (k, (h,), p, e); n += 1; p = e
+        S = {(k, h): sorted((v[2], c) for c, v in C.items() if v[0] == k and h in v[1]) for k in range(chroms) for h in range(ploidy)}; st = {t: np.array([a for a, _ in v]) for t, v in S.items()}
+        at = lambda k, h, x: [S[(k, h)][i][1] for i in np.searchsorted(st[(k, h)], x, side="right") - 1]
+        T = collections.Counter(); L = collections.Counter()
+        def put(k, h, x, k2, h2, y):
+            ha = np.full(len(x), h); hb = np.full(len(y), h2)
+            for arr in (ha, hb) if mismap else ():
+                q = rg.random(len(arr)) < mismap; arr[q] = (arr[q] + rg.integers(1, ploidy, q.sum())) % ploidy
+            for hx in range(ploidy):
+                for hy in range(ploidy):
+                    q = (ha == hx) & (hb == hy)
+                    for c, e in zip(at(k, hx, x[q]), at(k2, hy, y[q])) if q.any() else ():
+                        T[c] += 1; T[e] += 1
+                        if c != e: L[tuple(sorted((c, e)))] += 1
+        for k, h in S:
+            x = rg.uniform(0, size, cis); y = x + 10 ** rg.uniform(4, np.log10(size), cis) * rg.choice([-1, 1], cis); q = (y > 0) & (y < size); put(k, h, x[q], k, h, y[q])
+        for a in S:
+            for b in S:
+                if a <= b: m = int(cis * (0.036 if a[0] == b[0] and a != b else 0.012)); put(*a, rg.uniform(0, size, m), *b, rg.uniform(0, size, m))
+        w = lambda f, t: self.write(f"{d}/{f}", t)
+        w("links.tsv", "".join(f"{c}\t.\t{n}\n" for c, n in T.items()) + "".join(f"{a}\t{b}\t{n}\n" for (a, b), n in L.items())); w("fai", "".join(f"{c}\t{v[3] - v[2]}\n" for c, v in C.items()))
+        w("shared", "".join(f"{c}\n" for c, v in C.items() if len(v[1]) > 1)); w("class", "#chain\tlength\tmedian\n" + "".join(f"{c}\t{v[3] - v[2]}\t{hap * len(v[1]):.1f}\n" for c, v in C.items()))
+        al = "#\n"; cs = list(C.items())
+        for i, (a, v) in enumerate(cs):
+            for b, u in cs[i + 1:]:
+                ov = min(v[3], u[3]) - max(v[2], u[2])
+                if v[0] == u[0] and not set(v[1]) & set(u[1]) and ov > 2e5: al += f"{a}\t{b}\t{int(ov * .8)}\t{int(ov * .8)}\t0.01\t3\n"
+        w("alleles", al); return C
+    def polygroups(self, d, C, ploidy, chroms=3, *extra):
+        """runs group_joint.py on a polygenome and checks what must hold whatever the case: every group is one haplotype of one chromosome, no
+        haplotype is in two groups, each set is one chromosome, and some naming of each set's groups by its true haplotypes (the one their
+        own chains give, where they have any) puts every shared chain that was not called arbitrary on exactly the haplotypes it was
+        collapsed from. -> (group of each chain, rows of the margins, of the shared and of the dosage table by chain, the log)"""
+        import collections, itertools
+        sh = any(len(v[1]) > 1 for v in C.values())
+        log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", chroms, "--ploidy", ploidy, *(("--shared", f"{d}/shared", "--classDepth", f"{d}/class", "--hap", 20) if sh else ()), *extra)
+        G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; ch = dict(self.rows(f"{d}/g.chroms.tsv")); M = {r[0]: r for r in self.rows(f"{d}/g.margins.tsv")}; by = collections.defaultdict(set)
+        S = {r[0]: r for r in self.rows(f"{d}/g.shared.tsv")} if sh else {}; D = {r[0]: r for r in self.rows(f"{d}/g.dosage.tsv")} if os.path.exists(f"{d}/g.dosage.tsv") else {}
+        for c, g in G.items():
+            if g not in ("shared", "unassigned"): by[g].add((C[c][0], C[c][1][0]))
+        self.assertTrue(all(len(v) == 1 for v in by.values()), by); truth = {g: next(iter(v)) for g, v in by.items()}; self.assertEqual(len(set(truth.values())), len(truth)); sets = collections.defaultdict(set); gs = collections.defaultdict(list)
+        for g, c in ch.items():
+            gs[c].append(g)
+            if g in truth: sets[c].add(truth[g][0])
+        self.assertTrue(all(len(v) == 1 for v in sets.values()), sets); self.assertEqual(len(gs), chroms)
+        for c, grp in gs.items():
+            mine = [x for x, r in S.items() if r[2] == c and D.get(x, ".")[-1] != "arbitrary"]; self.assertLessEqual(len(grp), ploidy)
+            for x in mine: self.assertIn(C[x][0], sets[c] or {C[x][0]})
+            self.assertTrue(any(all(truth.get(g, (0, nm[g]))[1] == nm[g] for g in grp) and all({nm[g] for g in S[x][4].split(",")} == set(C[x][1]) for x in mine) for nm in (dict(zip(grp, pm)) for pm in itertools.permutations(range(ploidy), len(grp)))), (c, {x: S[x][4] for x in mine}))
+        return G, M, S, D, log
+    def test_joint_many_haplotypes(self):
+        """group_joint.py above ploidy 2: three and four haplotypes of each chromosome come out as that many groups, with nothing unassigned,
+        also where chains are short and 15% of Hi-C ends are read on another haplotype; and the log says it was never run on a real genome"""
+        for ploidy, kw in ((3, {}), (4, {}), (3, dict(seed=7, mismap=0.15, cmin=1e6, cmax=3e6)), (4, dict(seed=9, mismap=0.2, cmin=1e6, cmax=3e6))):
+            with tempfile.TemporaryDirectory() as d:
+                C = self.polygenome(d, ploidy, **kw); G, M, S, D, log = self.polygroups(d, C, ploidy)
+                self.assertEqual(len(set(G.values())), 3 * ploidy, (ploidy, kw)); self.assertNotIn("unassigned", G.values()); self.assertIn(f"# WARNING (D05): group_method joint at ploidy {ploidy} has been run on made-up genomes and one real build only", log); self.assertFalse(D)
+    def test_joint_dosage(self):
+        """above ploidy 2 a shared chain is in as many haplotypes as its depth says, the ones its alleles and Hi-C leave: two of three
+        collapsed along a whole chromosome go to two groups that hold nothing else, and the third haplotype's chains, which have no allele
+        but the shared chains, are one group (not two, by distance, and not unassigned); in a tetraploid with 2x, 3x and 4x stretches each
+        is on the right haplotypes, a chain opposite one is placed by it, and a stretch with no single-haplotype chain at all is called arbitrary"""
+        seg = lambda k, hs, cuts: [(k, a, b, hs) for a, b in zip(cuts, cuts[1:])]; W = [0, 4_000_000, 9_500_000, 13_000_000, 19_000_000, 24_500_000, 30_000_000]
+        with tempfile.TemporaryDirectory() as d:
+            C = self.polygenome(d, 3, seed=16, mismap=0.15, collapsed=seg(0, (0, 1), W)); G, M, S, D, log = self.polygroups(d, C, 3)
+            third = {G[c] for c, v in C.items() if v[:2] == (0, (2,))}; self.assertEqual(len(third), 1); self.assertNotIn("unassigned", third); self.assertEqual(len(D), 6); self.assertLessEqual({r[-1] for r in D.values()}, {"alleles", "hic"})
+            self.assertEqual({(r[4], r[6]) for r in D.values()}, {("2", third.pop())}); self.assertEqual(len({r[5] for r in D.values()}), 1); self.assertEqual(len(dict(self.rows(f"{d}/g.chroms.tsv"))), 9); self.assertNotIn("unassigned", G.values())
+            # Missing depth defaults to full ploidy. No such call can be accepted silently.
+            self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/missing",
+                    "--chroms", 3, "--ploidy", 3, "--shared", f"{d}/shared")
+            calls = {r[0]: r for r in self.rows(f"{d}/missing.decisions.tsv")}
+            self.assertTrue(all(calls[x][4] != "accepted" for x in S))
+            self.assertTrue(any("dosage" in calls[x][6] for x in S))
+            self.assertIn("depth unknown", open(f"{d}/missing.review.tsv").read())
+        with tempfile.TemporaryDirectory() as d:
+            C = self.polygenome(d, 4, seed=31, mismap=0.15, cmin=1e6, cmax=4e6, collapsed=seg(0, (0, 1), W[:4]) + seg(0, (2, 3), W[:3]) + seg(1, (0, 1, 2), W[2:5]) + [(2, 0, 3_000_000, (0, 1, 2, 3)), (2, 20_000_000, 23_000_000, (1, 3))])
+            G, M, S, D, log = self.polygroups(d, C, 4); self.assertNotIn("unassigned", G.values()); self.assertEqual(len(dict(self.rows(f"{d}/g.chroms.tsv"))), 12)
+            self.assertEqual({c: len(S[c][4].split(",")) for c in S}, {c: len(v[1]) for c, v in C.items() if len(v[1]) > 1}); self.assertNotIn("s7", D)       # the 4x stretch is in every haplotype: no dosage row
+            arb = {c for c, r in D.items() if r[-1] == "arbitrary"}; self.assertLessEqual(arb, {"s0", "s1", "s3", "s4"}); self.assertTrue(arb); self.assertFalse(set(S["s0"][4].split(",")) & set(S["s3"][4].split(","))); self.assertFalse(set(S["s1"][4].split(",")) & set(S["s4"][4].split(",")))
+            self.assertIn("by_shared", {r[6] for r in M.values()}); self.assertTrue(all(float(r[5]) >= 3 for r in M.values() if r[6] == "by_shared"))
+            calls = {r[0]: r for r in self.rows(f"{d}/g.decisions.tsv")}
+            for c in S:
+                self.assertEqual(calls[c][4], "review")
+                self.assertIn("dosage", calls[c][6])
+            for c, r in M.items():
+                if r[6] == "by_shared":
+                    self.assertNotEqual(calls[c][4], "accepted")
+            for c, r in D.items(): self.assertEqual(int(r[4]), len(C[c][1]))
+    def test_joint_cut_core_dosage(self):
+        """above ploidy 2 a 100 kb core cut out of a unitig, two haplotypes' of three, goes to the haplotypes of the arms on its two sides: its own Hi-C is
+        too little to say, and the cut links are. The other cores and the chains of single haplotypes stay where they were"""
+        with tempfile.TemporaryDirectory() as d:
+            cores = [(k, s, s + 100_000, h) for k in range(3) for s, h in ((6_000_000, (0, 1)), (14_000_000, (1, 2)), (22_000_000, (0, 2)))]
+            C = self.polygenome(d, 3, seed=6, mismap=0.15, collapsed=cores, cmin=1e6, cmax=5e6); left = {(v[0], v[1][0], v[3]): c for c, v in C.items() if len(v[1]) == 1}; right = {(v[0], v[1][0], v[2]): c for c, v in C.items() if len(v[1]) == 1}
+            self.write(f"{d}/cut", "#\n" + "".join(f"{left[k, h[0], s]}+\ts{i}-\tx|y\ns{i}+\t{right[k, h[1], e]}-\ty|z\n" for i, (k, s, e, h) in enumerate(cores)))
+            def go(*a):
+                self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 3, "--ploidy", 3, "--shared", f"{d}/shared", "--classDepth", f"{d}/class", "--hap", 20, *a)
+                G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; name = {}
+                for c, v in C.items():
+                    if len(v[1]) == 1 and G[c] != "unassigned": name.setdefault(G[c], set()).add((v[0], v[1][0]))
+                self.assertTrue(all(len(v) == 1 for v in name.values()))
+                return {c: g for c, g in G.items() if c[0] == "c"}, sum({x for g in r[4].split(",") for x in name[g]} == {(C[r[0]][0], h) for h in C[r[0]][1]} for r in self.rows(f"{d}/g.shared.tsv"))
+            (G0, n0), (G1, n1) = go(), go("--cutLinks", f"{d}/cut"); self.assertEqual(n1, 9); self.assertLess(n0, 9); self.assertEqual(G0, G1)
+
+    def test_joint_translocation(self):
+        """A block that lies on one chromosome and has its alleles on another is grouped by its Hi-C, and named. The alleles are worth
+        several times what the few pairs of long chains are, and used to take it back to the chromosome it came from. In a diploid all
+        four ends of the exchange are named: neither arrangement is the first. Without an exchange nothing is named. The last two
+        genomes have what real builds showed and round 19's lacked: stray pairs and graph links between chromosomes, short stray
+        alignments, chains of 0.2-0.8 Mb, and a chain that runs 3 Mb past the breakpoint"""
+        sys.path.insert(0, f"{R}/review/count_model/results/round20"); import real_like_cases as rl, importlib.util, numpy as np
+        spec = importlib.util.spec_from_file_location("gj", f"{R}/scripts/group_joint.py"); gj = importlib.util.module_from_spec(spec); spec.loader.exec_module(gj)
+        E = np.zeros((6, 6), bool); E[0, 1] = E[1, 0] = E[1, 2] = E[2, 1] = E[4, 5] = E[5, 4] = True; self.assertEqual(gj.components(E)[0].tolist(), [0, 0, 0, 1, 2, 2])
+        # touching(): a pair needs its score and 20 Hi-C pairs, and is not one where an allele of either shows the other as much
+        H = np.full((4, 4), 6.9); n = np.full((4, 4), 100); n[0, 2] = n[2, 0] = 8; H[0, 3] = H[3, 0] = 2.0; P = np.zeros((4, 4), bool); own = np.ones(4, bool); Rr = np.full((4, 4), 20.0)
+        t = gj.touching(H, P, Rr, n, own, 3.0); self.assertTrue(t[0, 1] and t[1, 2] and not t[0, 2] and not t[0, 3] and not t[1, 1])
+        P[2, 3] = P[3, 2] = True; t = gj.touching(H, P, Rr, n, own, 3.0); self.assertFalse(t[2, 3] or t[1, 2] or t[1, 3]); self.assertTrue(t[0, 1])   # 1 shows 3, the allele of 2, as much as it shows 2
+        # displaced(): chains 0-2 are in set 1 with their alleles (7, 8) and touch the larger block 3-6, which is in set 0 with its
+        # alleles (9, 10), in two pairs that agree (1-3, 2-3). Every pair of chains across the two blocks has 500 Hi-C pairs, as two large blocks do by their
+        # size. What counts is what the pairs that touch hold, against the pairs of its own chains that touch: 600 against 10,000 is a
+        # stray pair or two, 3,000 is a junction
+        ln = np.array([5e6] * 3 + [10e6] * 4 + [8e6] * 2 + [20e6] * 2); sets = np.array([1] * 3 + [0] * 4 + [1, 1, 0, 0]); P = np.zeros((11, 11), bool); AB = np.zeros((11, 11)); t = np.zeros((11, 11), bool); n = np.zeros((11, 11))
+        for i, j, bp in ((0, 7, 5e6), (1, 7, 5e6), (2, 8, 5e6), (0, 9, 1e6), (3, 9, 5e6), (4, 9, 5e6), (5, 10, 5e6), (6, 10, 5e6)): P[i, j] = P[j, i] = True; AB[i, j] = AB[j, i] = bp
+        n[np.ix_([0, 1, 2], [3, 4, 5, 6])] = 500; n = np.maximum(n, n.T); own = np.ones(11, bool); none = np.zeros(11, bool)
+        for i, j, k in ((0, 1, 5000), (1, 2, 5000), (3, 4, 9000), (4, 5, 9000), (5, 6, 9000), (1, 3, 300), (2, 3, 300)): t[i, j] = t[j, i] = True; n[i, j] = n[j, i] = k
+        mark, out, no = gj.displaced(t, P, AB, n, own, ln, sets, none, none); self.assertFalse(mark.any()); self.assertEqual([(m.tolist(), K.tolist()) for m, K, _ in no], [([0, 1, 2], [3, 4, 5, 6])]); self.assertIn("600 Hi-C pairs, and those between its own chains 10000", no[0][2])
+        n[1, 3] = n[3, 1] = n[2, 3] = n[3, 2] = 1500; mark, out, no = gj.displaced(t, P, AB, n, own, ln, sets, none, none); self.assertEqual(np.flatnonzero(mark).tolist(), [0, 1, 2]); self.assertEqual(no, [])
+        self.assertEqual((out[0][0].tolist(), out[0][1].tolist(), out[0][2], out[0][3]), ([0, 1, 2], [3, 4, 5, 6], 3000, 2)); self.assertEqual((out[0][4].tolist(), out[0][8].tolist()), ([7, 8, 9], [7, 8]))   # every chain its alleles are in; and those in its home, for the log: not chain 9, which is in the set it lies in
+        never = none.copy(); never[1] = True; self.assertEqual(gj.displaced(t, P, AB, n, own, ln, sets, none, never)[1:], ([], []))                    # a naming that was withdrawn is not made again
+        t[1, 3] = t[3, 1] = False; self.assertIn("1 pair", gj.displaced(t, P, AB, n, own, ln, sets, none, none)[2][0][2]); t[1, 3] = t[3, 1] = True     # no pair of chains decides alone
+        # An allele in another set than its own alleles, which no chain of that set touches, says nothing of where a chain's home is: it
+        # may be the one in the wrong place. Chains 7 and 8 moved to set 2, where nothing touches them, name nothing; touched there, they do
+        c = sets.copy(); c[7:9] = 2; self.assertEqual(gj.displaced(t, P, AB, n, own, ln, c, none, none)[1], []); t2 = t.copy(); c2 = np.append(c, 2); P2 = np.pad(P, ((0, 1), (0, 1))); AB2 = np.pad(AB, ((0, 1), (0, 1))); n2 = np.pad(n, ((0, 1), (0, 1))); t2 = np.pad(t, ((0, 1), (0, 1))); t2[7, 11] = t2[11, 7] = t2[8, 11] = t2[11, 8] = True
+        self.assertEqual(np.flatnonzero(gj.displaced(t2, P2, AB2, n2, np.ones(12, bool), np.append(ln, 5e6), c2, np.zeros(12, bool), np.zeros(12, bool))[0]).tolist(), [0, 1, 2])
+        c = sets.copy(); c[:3] = 0
+        # with_alleles(): grouped by their Hi-C the chains are in set 0 and 15 of their 16 Mb of alleles in set 1, so the naming holds; were they in set 1 it would not
+        PA = np.where(P, AB, 0); self.assertFalse(gj.with_alleles(np.array([0, 1, 2]), c, PA, ln)); self.assertTrue(gj.with_alleles(np.array([0, 1, 2]), sets, PA, ln)); self.assertFalse(gj.with_alleles(np.array([7]), sets, np.zeros((11, 11)), ln))
+        T = ((0, 0, 1, 0, 20_000_000),)
+        for ploidy, trans, kw, lines in ((3, T, {}, 2), (2, T, {}, 4), (3, (), dict(mismap=0.1), 0), (3, T, dict(over=3e6, tmin=3e5, tmax=4e6, **rl.REAL), 2), (2, (), rl.REAL, 0)):
+            with tempfile.TemporaryDirectory() as d:
+                C = rl.gen(d, ploidy=ploidy, chroms=4, seed=1, trans=trans, **kw); r = rl.tc.score(d, C, f"{R}/scripts/group_joint.py", ploidy, 4, trans, extra=("--endLinks", f"{d}/end_links"))
+                self.assertIsNotNone(r); sets, moved, others, said = r; self.assertEqual(sets, 4); self.assertEqual(set(others), {"right"}, (ploidy, kw, others))
+                self.assertEqual(sum(l.startswith("# displaced") for l in said), lines, said)
+                if trans: self.assertEqual(set(moved), {"right"}, (ploidy, kw, moved))
+    def test_joint_whole_chromosome_chain(self):
+        """a chain that is a whole chromosome is a set of its own: with both haplotypes in it (all its Hi-C to other chains is background, and
+        against a balance of totals it stood several times over every chain and joined the largest set), and at ploidy 1 with every
+        chromosome in one chain (each was left unassigned, having nothing in its set to lose). Few, long chains: the background is still fitted"""
+        sys.path.insert(0, f"{R}/scripts"); import group_joint
+        far = np.zeros((7, 7), bool); far[np.ix_([0, 1, 2], [3, 4])] = True; far |= far.T                 # two sets and two chains apart from them
+        self.assertEqual([(a.tolist(), sorted(b.tolist())) for a, b in group_joint.two_sides(far)], [([0, 1, 2], [3, 4])])
+        far[3, 4] = far[4, 3] = True; self.assertEqual(group_joint.two_sides(far), [])                    # three sides: every factor is fixed
+        for ch, kw in ((6, {}), (9, dict(cmin=2e7, cmax=3.1e7))):
+            with tempfile.TemporaryDirectory() as d:
+                C = self.polygenome(d, 2, ch, seed=7, collapsed=[(0, 0, 30_000_000, (0, 1))], **kw); G, M, S, D, log = self.polygroups(d, C, 2, ch)
+                sets = dict(self.rows(f"{d}/g.chroms.tsv")); mine = S["s0"][2]; self.assertNotEqual(mine, "unassigned"); self.assertEqual(len(set(sets.values())), ch)
+                self.assertFalse([c for c, g in G.items() if sets.get(g) == mine], "the whole chromosome's set holds no other chain"); self.assertIn(f"{mine} is shared chains only", log)
+        with tempfile.TemporaryDirectory() as d:
+            C = self.polygenome(d, 1, 6, seed=7, cmin=3.1e7, cmax=3.2e7); self.assertEqual(len(C), 6); G, M, S, D, log = self.polygroups(d, C, 1, 6)
+            self.assertEqual(len(set(G.values())), 6); self.assertNotIn("unassigned", G.values())
+        # most of the genome in such chains: they join each other, and the chains left outside are too few to show it. Begun again from each chain's own level
+        t = np.array([3.0, 3, 3, 3, 1, 1]); E = 100 * (1 - np.eye(6)); n = E * np.outer(t, t); n[4, 5] = n[5, 4] = 1000
+        self.assertTrue(np.allclose(group_joint.own_level(n, E, ~np.eye(6, dtype=bool), np.ones(6), 0.2), t, rtol=0.02))
+        with tempfile.TemporaryDirectory() as d:
+            C = self.polygenome(d, 2, 6, seed=7, collapsed=[(k, 0, 30_000_000, (0, 1)) for k in range(5)]); G, M, S, D, log = self.polygroups(d, C, 2, 6)
+            self.assertEqual(len({S[f"s{k}"][2] for k in range(5)} - {"unassigned"}), 5, log); self.assertIn("from each chain's own level", log); self.assertIn("which is used", log)
+        with tempfile.TemporaryDirectory() as d:                                                    # two chains to a haplotype or one: under 200 pairs of chains
+            C = self.polygenome(d, 2, 6, seed=6201, cmin=2e7, cmax=3.1e7); G, M, S, D, log = self.polygroups(d, C, 2, 6); self.assertNotIn("unassigned", G.values()); self.assertEqual(len(set(G.values())), 12)
+
+    def test_joint_many_parts(self):
+        """the pieces: the best matching of two sets' haplotypes; phasing into three, which never uses more haplotypes than it is given;
+        and the number of haplotypes a set's alleles ask for"""
+        import numpy as np
+        sys.path.insert(0, f"{R}/scripts"); import group_joint as gj
+        B = np.array([[0, 5, 1], [4, 0, 0], [0, 1, 3.0]]); v, p = gj.best_perm(B); self.assertEqual((v, p.tolist()), (12.0, [1, 0, 2])); rg = np.random.default_rng(1)
+        big = rg.normal(size=(8, 8)); v8, p8 = gj.best_perm(big); self.assertEqual(sorted(p8.tolist()), list(range(8))); self.assertTrue(all(v8 >= big[q, np.arange(8)].sum() - 1e-9 for q in (np.roll(p8, 1), p8[::-1], np.arange(8))))
+        t = np.repeat([0, 1, 2], 6); W = np.where(t[:, None] == t[None], 1.0, -2.0); np.fill_diagonal(W, 0); h = gj.phase_many(W, rg.integers(0, 3, 18), 3, rg, 4); self.assertEqual(len({tuple(sorted(np.flatnonzero(h == y).tolist())) for y in range(3)}), 3); self.assertTrue(all(len(set(h[t == y].tolist())) == 1 for y in range(3)))
+        self.assertLessEqual(len(set(gj.phase_many(W, np.arange(18) % 5, 2, rg, 4).tolist())), 2)
+        AL = np.zeros((7, 7), bool)
+        for i, j in ((0, 1), (0, 2), (1, 2), (3, 4)): AL[i, j] = AL[j, i] = True
+        g = gj.Many(np.zeros((7, 7), np.float32), np.zeros((7, 7), np.float32), np.zeros(7, bool), np.full(7, 1e6), 4, rg, AL, 0.1)
+        self.assertEqual([g.need(np.array(m)) for m in ([0, 1, 2, 3, 4, 5, 6], [3, 4, 5, 6], [5, 6], [0])], [3, 2, 1, 1])
+        g.ln = np.array([1e5, 1e5, 1e5, 5e6, 5e6, 5e6, 5e6]); self.assertEqual(g.need(np.arange(7)), 2)      # three that are alleles of each other, in 1.5% of the bp: not a third haplotype
+        with open(f"{R}/stages/07_group.sh") as f: st = f.read()
+        self.assertIn('JA+=(--classDepth 11_ont_chains/chain_class.tsv --hap "$AS_HAP")', st); self.assertNotIn("ploidy 1 and 2 only", st)
+
     def test_build_curated_overlap_indels(self):
         """the same end on two chains, with a few differences and stray bases at both chain ends: written once, from the row's first chain, the same whichever way the scaffold runs; unrelated or allelic ends stay a gap; and the reads that test the join"""
         import random, gzip; random.seed(3); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
@@ -2940,4 +3335,1157 @@ class CountModel(unittest.TestCase):
             open(f"{d}/m.fa", "w").write(f">s_h1\n{G['u1'][:30]}\n>s_h2\n{G['u1'][15:30]}\n")
             r = run("mask_shared.py", f"{d}/m.agp", f"{d}/m.fa", f"{d}/mk"); self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(open(f"{d}/mk.h2.fasta").read().split("\n")[1], G["u1"][:15] + "N" * 15)
+
+
+class PhaseBreaks(unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        sys.path.insert(0, f"{R}/scripts")
+        import phase_breaks
+        self.b = phase_breaks
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.w = w = Path(self.tmp.name)
+        for folder in ("04_copynumber", "07_chains2", "08_final_chains", "11_ont_chains", "12_broken", "10_groups"):
+            (w/folder).mkdir()
+        self.agp = w/"12_broken/chains.agp"
+        self.pairs = w/"12_broken/pairs.tsv.gz"
+        self.paf = w/"11_ont_chains/ont_vs_chains.paf.gz"
+        self.out = w/"10_groups/groups.phase_breaks.tsv"
+        (w/"04_copynumber/copy_number.tsv").write_text("u 12000\nv 16000\nt 12000\nd 15000\n")
+        (w/"12_broken/chains.fasta.fai").write_text("xb 24000\ny 24000\n")
+        # xb regained 1 kb of overlap when a previous cut was applied.
+        self.agp.write_text("xb 1 12000 1 W u 1 12000 +\nxb 12001 24000 2 W v 1 12000 -\n"
+                            "y 1 12000 1 W t 1 12000 +\ny 12001 24000 2 W d 3001 15000 +\n")
+        (w/"08_final_chains/chains.agp").write_text(
+            "x 1 7000 1 W z 1 7000 -\nx 7001 18000 2 W u 1001 12000 +\nx 18001 30000 3 W v 1 12000 -\n"
+            "y 1 12000 1 W t 1 12000 +\ny 12001 24000 2 W d 3001 15000 +\n")
+        extra = "L\tv\t+\tl\t+\t500M\nL\tt\t+\td\t+\t3000M\n"
+        (w/"07_chains2/dovetails.gfa").write_text(extra)
+        (w/"07_chains2/links.gfa").write_text(
+            "L\tu\t+\tv\t-\t4000M\nL\tu\t+\tk\t+\t5000M\nL\tk\t+\td\t+\t4000M\n"
+            "L\tv\t+\tl\t+\t5000M\nL\tl\t+\tt\t-\t2000M\n"+extra)
+        self.changes = [phase_breaks.Switch("xb", 12000, "A", "B", (), "", (7., 4.), True),
+                        phase_breaks.Switch("y", 12000, "B", "A", (11000,), "", (2., 9.), False)]
+        with gzip.open(self.pairs, "wt") as f:
+            f.write("xb 7000 y 13001\n"*3+"y 9000 xb 13001\n"*4)
+            f.write("xb 7001 y 13001\ny 9001 xb 13001\nxb 7000 y 13000\nxb 8000 xb 13001\n")
+            f.write("xb 13001 xb 7000\ny 9000 y 13001\n")
+        self.reads()
+
+    def reads(self, extra=()):
+        with gzip.open(self.paf, "wt") as f:
+            for name, start, end, q, kind in [("a", 6000, 14000, 20, "P")]*2 + [
+                    ("b", 6001, 14000, 20, "P"), ("c", 5000, 13999, 60, "P"),
+                    ("d", 2000, 17000, 255, "P"), ("e", 0, 20000, 50, "S"),
+                    ("f", 200, 15000, 19, "P")] + list(extra):
+                print(name, 20000, 0, end-start, "-", "xb", 24000, start, end, 1, 1, q, "tp:A:"+kind,
+                      sep="\t", file=f)
+
+    def audit(self):
+        import csv
+        self.b.write_breaks(self.w, (self.agp, self.pairs), self.changes, self.out)
+        with self.out.open() as f:
+            return list(csv.DictReader(f, delimiter="\t"))
+
+    def test_projection_overlap_and_routes(self):
+        a, b = self.audit()
+        self.assertEqual([a[k] for k in ("d04_chain", "d04_bp", "restore_bp", "graph_edge")],
+                         ["x", "18000", "4000", "1"])
+        self.assertEqual([b[k] for k in ("d04_chain", "d04_bp", "restore_bp", "graph_edge")],
+                         ["y", "12000", "3000", "0"])
+        self.assertEqual([a[k] for k in ("nominal", "nominal_q20", "outer", "outer_q20")], ["4", "2", "3", "1"])
+        self.assertEqual(a["review"], "check_pair")
+        self.assertEqual(b["review"], "check_pair")
+        self.assertEqual([a[k] for k in ("via_left", "via_right", "window_bp", "original", "peer_original",
+                                        "reroute_left", "reroute_right")], ["k-", "l-", "7000", "1", "1", "3", "4"])
+        self.assertEqual([b[k] for k in ("via_left", "via_right", "reroute_left", "reroute_right")],
+                         ["l+", "k+", "4", "3"])
+        self.assertEqual(b["other_cuts"], "11000")
+        self.assertEqual(b["localized"], "0")
+        self.reads([("g", 0, 18000, 40, "P"), ("h", 0, 18000, 40, "P")])
+        self.assertEqual([r["review"] for r in self.audit()], ["read_support", "uncertain_cut"])
+
+    def test_ambiguous_or_incomplete_inputs(self):
+        agp = self.w/"08_final_chains/chains.agp"
+        agp.write_text(agp.read_text().replace("v 1 12000 -", "v 1 12000 +"))
+        self.assertEqual([r["review"] for r in self.audit()], ["unmapped", "uncertain_cut"])
+        adj = self.b.graph(self.w)
+        sites = self.b.sites(self.w, self.changes)
+        self.assertFalse(self.b.exchanges(sites, adj, {"k"}))
+        adj["u+"]["m+"] = adj["d-"]["m-"] = 500
+        self.assertFalse(self.b.exchanges(sites, adj, set()))
+        with self.assertRaises(ValueError):
+            self.b.write_breaks(self.w, (agp, self.pairs), self.changes, self.out)
+        self.changes = []
+        self.assertEqual(self.audit(), [])
+
+    def test_route_geometry(self):
+        from phase_routes import original_joins, Region, middle, aligned
+        joins = [("old", 12000, "u+", "v-", 4000)]
+        forward = Region("old", 24000, 8000, 12000, True)
+        index = original_joins(joins, {"old": 24000})
+        self.assertEqual(index["u+", "v+"], forward)
+        self.assertEqual(index["v+", "u+"], forward.reverse())
+        self.assertFalse(original_joins(joins*2, {"old": 24000}))
+        self.assertEqual(middle("k-", 8000, 5000, 4000), Region("k", 8000, 4000, 5000, True))
+        self.assertEqual(middle("k+", 8000, 5000, 4000), Region("k", 8000, 3000, 4000, False))
+        self.assertEqual(middle("l-", 8000, 5000, 2000), Region("l", 8000, 5000, 6000, True))
+        with self.assertRaises(ValueError):
+            middle("l-", 4000, 5000, 2000)
+        self.assertEqual(aligned("2000=4000D2000X", 6000, 14000, 4000, forward, 2000), 4000)
+        self.assertEqual(aligned("2000M2000I6000M", 6000, 14000, 10000, forward, 2000), 2000)
+        for cigar, bases in [("1D7999M", 7999), ("7999M1D", 7999), ("8000M", 7999),
+                             ("8000M1S", 8000), ("8000M", 8001), ("2000M1S6000M", 8000)]:
+            self.assertIsNone(aligned(cigar, 6000, 14000, bases, forward, 2000))
+
+    def test_routes_same_sides(self):
+        from phase_routes import routes
+        cuts = {"x": dict(peer="y", peer_side_for_left="left", left_exit="u+", right_exit="v+",
+                          via_left="k-", via_right="l+"),
+                "y": dict(peer="x", peer_side_for_left="left", left_exit="t+", right_exit="d-",
+                          via_left="k+", via_right="l-")}
+        adj = {"u+": {"k-": 5000}, "t+": {"k+": 4000}, "v+": {"l+": 5000}, "d-": {"l-": 2000}}
+        lengths = dict.fromkeys("uvtdkl", 8000)
+        left, right = routes(cuts, adj, lengths)
+        self.assertEqual(left[0][:5], ("x", "left", "y", "left", "k-"))
+        self.assertEqual(right[0][:5], ("x", "right", "y", "right", "l+"))
+        self.assertFalse(right[1].forward)
+        cuts["y"]["via_right"] = "l+"
+        with self.assertRaisesRegex(ValueError, "nonreciprocal"):
+            list(routes(cuts, adj, lengths))
+
+    def test_matched_intervals(self):
+        from phase_routes import compare
+        query = (12000, 0, 8000, True)
+        new = (query, 3, 20, 0)
+        old = (query, 5, 254, 2000)
+        via = {c: [new] for c in "abcdefgh"}
+        direct = dict(a=[old], b=[(query, 3, 255, 0)], c=[(query, 2, 19, 0)],
+                      d=[((12000, 0, 8000, False), 5, 25, 0)],
+                      e=[((12000, 1, 8001, True), 5, 25, 0)],
+                      f=[old], g=[old], h=[old])
+        via["g"].append(new)
+        direct["h"].append(old)
+        self.assertEqual(compare(via, (direct, {"f": [old]})), (8, 3, 1, 1, 1, 0, 1, 1, 0))
+
+    def test_route_audit(self):
+        import phase_routes as routes
+        sys.path.insert(0, R)
+        from agentssembler.report import group_cases
+        self.audit()
+        w = self.w
+        g = w/"10_groups"
+        prefix = g/"groups"
+        sizes = w/"04_copynumber/copy_number.tsv"
+        sizes.write_text(sizes.read_text()+"k 8000\nl 8000\n")
+        self.assertEqual([r[-1] for r in routes.audit(w, prefix)], ["missing_inputs"]*2)
+        stage = w/"07_chains2"
+        (stage/"chains.joins.tsv").write_text("old 12000 u+ v- 4000\nother 12000 t+ d+ 3000\n")
+        (stage/"chains.fasta.fai").write_text("old 24000\nother 24000\n")
+        (w/"02_ont_map").mkdir()
+        def hit(f, name, target, sign="+", kind="P", gap=False):
+            n, start = (8000, 0) if target in ("k", "l") else (24000, 6000)
+            length, cigar = (10000, "3000M2000D5000M") if gap else (8000, "8000M")
+            print(name, 8000, 0, 8000, sign, target, n, start, start+length, 8000, length, 25,
+                  "tp:A:"+kind, "cg:Z:"+cigar, "NM:i:"+str(length-8000), sep="\t", file=f)
+        with gzip.open(w/"02_ont_map/ont_vs_unitigs.paf.gz", "wt") as f:
+            hit(f, "a", "k")
+            hit(f, "b", "l")
+            hit(f, "c", "k", kind="S")
+            for u in ("k", "l"):
+                hit(f, "duplicate", u)
+        with gzip.open(stage/"ont_vs_chains.paf.gz", "wt") as f:
+            hit(f, "a", "old", gap=True)
+            hit(f, "b", "other", "-")
+        left, right = routes.audit(w, prefix)
+        self.assertEqual(left[8:], (-1000, 1, 1, 1, 0, 0, 2000, 1, 1, 0, 2, 8000, "compared"))
+        self.assertEqual(right[8:], (1000, 1, 1, 0, 1, 0, 0, 1, 0, 0, 2, 8000, "compared"))
+        routes.save_routes(w, prefix)
+        (g/"groups.decisions.tsv").write_text("xb\t24000\tc0\tA\treview\tR1\tphase_switch\n"
+                                              "y\t24000\tc0\tB\treview\tR2\tphase_switch\n")
+        (g/"groups.review.tsv").write_text("R1\tphase_switch\txb=c0:A\tjoin\t.\n"
+                                           "R2\tphase_switch\ty=c0:B\tjoin\t.\n")
+        notes, alarms = group_cases(str(w))
+        self.assertIn("2 have matched", " ".join(notes))
+        self.assertIn("1/1 matched intervals", " ".join(alarms))
+        path = g/"groups.phase_routes.tsv"
+        path.write_text(path.read_text().replace("xb\tleft", "z\tleft"))
+        self.assertIn("Inconsistent reciprocal", " ".join(group_cases(str(w))[1]))
+        (stage/"chains.joins.tsv").write_text("")
+        sizes.write_text(sizes.read_text().replace("k 8000", "k 3000"))
+        self.assertEqual([r[-1] for r in routes.audit(w, prefix)], ["invalid_overlap", "unmapped_join"])
+        self.changes = []
+        self.audit()
+        routes.save_routes(w, prefix)
+        self.assertEqual(len(path.read_text().splitlines()), 1)
+
+    def test_report_checks_both_sides(self):
+        sys.path.insert(0, R)
+        from agentssembler.report import group_cases
+        self.audit()
+        g = self.w/"10_groups"
+        (g/"groups.decisions.tsv").write_text("xb\t24000\tc0\tA\treview\tR1\tphase_switch\n"
+                                              "y\t24000\tc0\tB\treview\tR2\tphase_switch\n")
+        (g/"groups.review.tsv").write_text("R1\tphase_switch\txb=c0:A\tjoin\t.\n"
+                                           "R2\tphase_switch\ty=c0:B\tjoin\t.\n")
+        notes, alarms = group_cases(str(self.w))
+        self.assertIn("xb with y", " ".join(alarms))
+        self.assertIn("groups.phase_breaks.tsv", " ".join(notes))
+        self.out.write_text(self.out.read_text().replace("xb\t12000", "z\t12000"))
+        self.assertIn("Inconsistent phase break table", " ".join(group_cases(str(self.w))[1]))
+
+    def test_inside_cut_on_the_same_chain(self):
+        """A phase break and a unitig cut inside on one chain. Chain x is a+ b- c+; b holds a 2x core at its far end, cut out by an inside break, and the
+        join a|b is broken for phase. Stage 06's own steps give x (a), xb (b's arm), xc (b's core), xd (c). A later warning at the join of a
+        piece is taken back to its D04 position, its overlap is measured on the piece, its graph link is found, and the cut unitig is no free detour"""
+        from phase_switch import joins
+        run = lambda script, *a: subprocess.run([sys.executable, f"{R}/scripts/{script}", *map(str, a)], capture_output=True, text=True)
+        w = self.w; import random; random.seed(5); U = {u: "".join(random.choice("ACGT") for _ in range(n)) for u, n in (("a", 30000), ("b", 40000), ("c", 30000), ("e", 20000))}
+        for x in ("00_inputs", "03_unitig_align"): (w/x).mkdir()
+        fa = w/"00_inputs/unitigs.fasta"; fa.write_text("".join(f">{u}\n{q}\n" for u, q in U.items())); (w/"00_inputs/unitigs.fasta.fai").write_text("".join(f"{u}\t{len(q)}\t0\t1\t2\n" for u, q in U.items()))
+        L = "L\ta\t+\tb\t-\t4000M\nL\tb\t+\ta\t-\t4000M\nL\tb\t-\tc\t+\t3000M\nL\tc\t-\tb\t+\t3000M\nL\tb\t-\te\t+\t2000M\n"
+        (w/"00_inputs/unitigs.gfa").write_text("".join(f"S\t{u}\t*\tLN:i:{len(q)}\n" for u, q in U.items()) + L)
+        (w/"07_chains2/dovetails.gfa").write_text(""); (w/"07_chains2/links.gfa").write_text(L)
+        old = w/"08_final_chains/chains.agp"; old.write_text("##agp-version 2.1\n" + "\n".join("\t".join(x.split()) for x in (
+            "x 1 30000 1 W a 1 30000 +", "x 30001 66000 2 W b 1 36000 -", "x 66001 93000 3 W c 3001 30000 +", "y 1 20000 1 W e 1 20000 +")) + "\n")
+        cn = "".join(f"{u}\t{len(q)}\t30\t30\t0\t30\t1\t1\t.\tkeep\n" for u, q in U.items()); (w/"04_copynumber/copy_number.tsv").write_text(cn); (w/"04_copynumber/depth.unitigs.tsv").write_text(cn)
+        (w/"04_copynumber/depth.windows.tsv").write_text("".join(f"{u}\t{i}\t{i+10000}\t30\t30\t0\n" for u, q in U.items() for i in range(0, len(q), 10000)))
+        with gzip.open(w/"03_unitig_align/unitigs_self.paf.gz", "wt") as f: f.write("")
+        with gzip.open(w/"pairs.gz", "wt") as f: f.write("x\t29000\tx\t31000\nx\t50000\tx\t60000\nx\t70000\ty\t10\n")
+        def stage06(breaks):
+            """stage 06 from D04's breaks to the cut links. -> {chain: [unitig + strand]}"""
+            import shutil
+            shutil.rmtree(w/"12_broken"); (w/"12_broken").mkdir(); b = w/"12_broken/breaks.txt"; b.write_text(breaks)
+            r = run("split_unitigs.py", b, old, fa, w/"00_inputs/unitigs.gfa", w/"03_unitig_align/unitigs_self.paf.gz", w/"04_copynumber/copy_number.tsv", w/"04_copynumber/depth.unitigs.tsv",
+                    w/"04_copynumber/depth.windows.tsv", w/"12_broken/unitigs", w/"12_broken/unitig_cuts.tsv", w/"12_broken/chains.split.agp", w/"12_broken/breaks.split.txt", "--hap", 30); self.assertEqual(r.returncode, 0, r.stderr)
+            r = run("break_chain.py", w/"12_broken/breaks.split.txt", w/"12_broken/chains.split.agp", w/"pairs.gz", w/"12_broken", w/"12_broken/unitigs/unitigs.fasta"); self.assertEqual(r.returncode, 0, r.stderr)
+            r = run("cut_links.py", self.agp, w/"12_broken/unitig_cuts.tsv", w/"12_broken/cut_links.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            P = {}; size = {}
+            for c, _, e, _, _, u, _, _, s in self.b.rows(self.agp): P.setdefault(c, []).append(u + s); size[c] = int(e)
+            (w/"12_broken/chains.fasta.fai").write_text("".join(f"{c}\t{n}\n" for c, n in size.items())); self.size = size; return P
+        inside = "x 56000 inside D04 hub: right edge of the arm\n"; phase = "x 30000 D04 phase: a+ to b+ is unphased\n"; edge = "x 66000 D04 hub: the core's other end\n"      # b's 1..10000 is the core
+        P = stage06(inside + phase + edge)
+        self.assertEqual(P, {"x": ["a+"], "xb": ["bb-"], "xc": ["ba-"], "xd": ["c+"], "y": ["e+"]})
+        self.assertEqual((w/"12_broken/cut_links.tsv").read_text().splitlines()[1:], ["xc-\txb+\tba|bb"])
+        self.assertEqual(self.size, {"x": 30000, "xb": 30000, "xc": 10000, "xd": 30000, "y": 20000})              # b regains the 4 kb it shares with a, and c its 3 kb
+        with gzip.open(w/"12_broken/pairs.tsv.gz", "rt") as f: self.assertEqual([l.split() for l in f], [["x", "29000", "xb", "5000"], ["xb", "24000", "xc", "4000"], ["xd", "7000", "y", "10"]])
+        # the same cut without the phase break: a and b's arm are still one chain, and grouping warns of the join between them
+        self.assertEqual(stage06(inside + edge), {"x": ["a+", "bb-"], "xb": ["ba-"], "xc": ["c+"], "y": ["e+"]})
+        self.assertEqual({c: v for c, v in joins(self.agp, self.size).items()}, {"x": [30000]})                   # the cut itself is no join of any chain, so it cannot be called a switch
+        with gzip.open(self.paf, "wt") as f: f.write("")
+        self.changes = [self.b.Switch("x", 30000, "A", "B", (), "", (7., 4.), True)]; r, = self.audit()
+        self.assertEqual([r[k] for k in ("d04_chain", "d04_bp", "left_exit", "right_exit", "restore_bp", "graph_edge", "review")], ["x", "30000", "a+", "bb+", "4000", "1", "check_join"])
+        # with the core kept beside c, a warning there: the join is the end of b's first piece
+        self.assertEqual(stage06(inside), {"x": ["a+", "bb-"], "xb": ["ba-", "c+"], "y": ["e+"]})
+        self.changes = [self.b.Switch("xb", 10000, "A", "B", (), "", (7., 4.), True)]; r, = self.audit()
+        self.assertEqual([r[k] for k in ("d04_chain", "d04_bp", "left_exit", "right_exit", "restore_bp", "graph_edge")], ["x", "66000", "ba-", "c-", "3000", "1"])
+        adj = self.b.graph(w); self.assertEqual((adj["a+"], adj["bb+"], adj["ba-"], adj["e-"]), ({"bb+": 4000}, {"a+": 4000}, {"c-": 3000, "e-": 2000}, {"ba-": 2000}))
+        self.assertFalse([k for k in adj if k[:-1] == "b"])                                                       # b is used, as its pieces
+
+    def test_component_vs_chain_preference(self):
+        from phase_switch import switches
+        # A signal from the two ends cannot phase the middle component.
+        self.agp.write_text("a 1 5000 1 W u 1 5000 +\na 5001 10000 2 W v 1 5000 +\n"
+                            "a 10001 15000 3 W w 1 5000 +\n")
+        alleles = self.w/"alleles"
+        alleles.write_text("")
+        retained = {c: ("c0", "A" if c in "abc" else "B") for c in "abcde"}
+        def run(extra):
+            with gzip.open(self.pairs, "wt") as f:
+                f.write("a 5000 b 1\na 1 c 5\na 10001 d 5\ne 5 a 15000\n"*8 + extra)
+            row, = switches(self.agp, self.pairs, alleles, {"a": 15000}, retained, 3.)
+            return row
+        ambiguous = run("")
+        self.assertEqual((ambiguous.cut, ambiguous.alternatives), (5000, (10000,)))
+        self.assertFalse(ambiguous.localized)
+        self.assertEqual(ambiguous.adjacent[1], 0)
+        located = run("a 5001 d 5\na 9999 e 5\n"*8)
+        self.assertTrue(located.localized)
+        self.assertEqual(located.cut, 5000)
+
+    def test_reverse_exchange_and_stale_mapping(self):
+        from dataclasses import replace
+        sites = self.b.sites(self.w, self.changes)
+        sites["y"] = replace(sites["y"], change=replace(self.changes[1], left="A", right="B"))
+        edges = [("xb", "y", 0, ("j-", 5000, 3000), ("m+", 5000, 4000))]
+        with gzip.open(self.pairs, "wt") as f:
+            f.write("xb 7000 y 9000\n"*6+"y 13001 xb 13001\n"*8)
+        evidence = self.b.contacts(self.pairs, sites, edges)
+        self.assertEqual(evidence["y"][2:4], ("j+", "m-"))
+        self.assertEqual(evidence["y"][-2:], (6, 8))
+        with gzip.open(self.paf, "wt") as f:
+            f.write("bad\t30000\t0\t24000\t+\txb\t25000\t0\t24000\t1\t1\t40\ttp:A:P\n")
+        with self.assertRaisesRegex(ValueError, "length mismatch"):
+            self.audit()
+
+
+class PhaseMarkers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, f"{R}/review/count_model")
+        import marker_phase
+        cls.audit = marker_phase
+
+    @unittest.skipUnless(shutil.which("c++"), "marker audit needs a C++17 compiler")
+    def test_exact_markers(self):
+        """Compare all observed coordinates to a string implementation, including reverse hits."""
+        from pathlib import Path
+        from collections import defaultdict
+        import random
+        rng = random.Random(38)
+        def sequence():
+            return "".join(rng.choices("ACGT", k=150))
+        def rc(s):
+            return s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+        a, b, c, e = [sequence() for _ in range(4)]
+        query = {"a": a+"N"+b, "dup": b, "c": c+"N"+e}
+        panel = {"x": rc(a)+"N"+c, "extra": b+"N"+c}
+        def positions(records, k):
+            found = defaultdict(list)
+            for name, seq in records.items():
+                for i in range(len(seq)-k+1):
+                    w = seq[i:i+k]
+                    if "N" not in w:
+                        found[min(w, rc(w))].append((name, i))
+            return {w: items[0] for w, items in found.items() if len(items) == 1}
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d)/"markers"
+            subprocess.run(["c++", "-std=c++17", "-pthread", f"{R}/review/count_model/unique_markers.cpp", "-o", exe], check=True)
+            files = [Path(d)/name for name in ("query", "panel")]
+            for f, records in zip(files, (query, panel)):
+                f.write_text("".join(f">{name} test\n{seq[:75].lower()}\n{seq[75:]}\n" for name, seq in records.items()))
+            for k in (5, 21, 31):
+                left, right = positions(query, k), positions(panel, k)
+                expected = [(*left[w], *right[w], k) for w in left.keys() & right.keys()]
+                def scan(stride, *focus):
+                    out = subprocess.check_output([exe, *files, str(k), str(stride), *focus], text=True, stderr=subprocess.PIPE)
+                    return [(x, int(i), y, int(j), int(n)) for x, i, y, j, n in
+                            (row.split() for row in out.splitlines()[1:])]
+                self.assertCountEqual(scan(1), expected)
+                self.assertTrue(set(scan(2)) < set(expected))
+                self.assertTrue(scan(2))
+                subset = Path(d)/"subset"
+                subset.write_text(">a\n"+a[:80]+"N"+b+"\n")
+                keys = {min(w, rc(w)) for seq in (a[:80], b)
+                        for i in range(len(seq)-k+1) for w in [seq[i:i+k]]}
+                self.assertCountEqual(scan(1, subset),
+                                      [(*left[w], *right[w], k) for w in left.keys() & right.keys() & keys])
+            self.assertNotEqual(subprocess.run([exe, *files, "32", "1"], capture_output=True).returncode, 0)
+
+    def test_marker_windows(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            agp = Path(d)/"p.agp"
+            agp.write_text("p\t1\t50\t1\tW\th1-x\t1\t50\t-\n"
+                           "p\t51\t100\t2\tW\th2-y\t1\t50\t+\n"
+                           "p\t101\t150\t3\tW\tunknown\t1\t50\t+\n")
+            p = self.audit.components(agp, ("h1-", "h2-"))
+            hits = ["c 0 p 19 31", "c 10 p 20 31", "c 20 p 50 31", "c 30 p 100 31"]
+            tally = self.audit.tally(hits, p, {"c": 100}, 20)
+            self.assertEqual(tally["c"], {0: [1, 0], 1: [0, 1]})
+            with self.assertRaises(ValueError):
+                self.audit.tally(["c 70 p 0 31"], p, {"c": 100}, 20)
+        bins = {i: [1, 0] for i in range(4)}
+        vote = self.audit.summarize
+        self.assertEqual(vote(bins, 5, .8)[0], "sparse")
+        bins[4] = [0, 999]
+        self.assertEqual(vote(bins, 5, .8)[:3], ("A", 4, 1))
+        bins[5] = [1, 1]
+        self.assertEqual(vote(bins, 5, .8)[0], "mixed")
+
+    def test_marker_orientation_excludes_query_and_review(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p = str(Path(d)/"groups")
+            a, b = {i: [1, 0] for i in range(5)}, {i: [0, 1] for i in range(5)}
+            counts = dict(x=a, y=a, z=a, r=a, u=b, v=b, w=b, late=b)
+            labels = {c: "left" if c in "xyzr" or c == "late" else "right" for c in counts}
+            Path(p+".chroms.tsv").write_text("left\tk\nright\tk\n")
+            Path(p+".tsv").write_text("".join(f"{c}\t100\t{g}\n" for c, g in labels.items()))
+            Path(p+".margins.tsv").write_text("".join(
+                f"{c}\t100\t{g}\t.\t.\t.\t{'after' if c == 'late' else 'core'}\n" for c, g in labels.items()))
+            Path(p+".decisions.tsv").write_text("".join(
+                f"{c}\t100\tk\t{g}\t{'review' if c == 'r' else 'accepted'}\t.\t.\n" for c, g in labels.items()))
+            def calls():
+                return {r[0]: r[-1] for r in self.audit.audit(p, counts, 5, .8, 3)}
+            self.assertEqual(calls()["late"], "opposite")
+            self.assertEqual(calls()["r"], "support")
+            self.assertEqual(calls()["x"], "unoriented")
+            counts.update(u=a, v=a, w=a)
+            self.assertEqual(calls()["late"], "unoriented")
+
+
+class JoinPhase(unittest.TestCase):
+    """join_phase.py and phase_trial.py: does a chain join keep to one haplotype?"""
+    FL = {"+": "-", "-": "+"}
+    def rc(self, x): return x[::-1].translate(str.maketrans("ACGT", "TGCA"))
+    def lines(self, f):
+        with open(f) as h: return [l.rstrip("\n").split("\t") for l in h if l[0] != "#"]
+    def script(self, name, *a):
+        r = run(name, *map(str, a)); self.assertEqual(r.returncode, 0, r.stderr); return r.stdout + r.stderr
+    def make(self, d, turned=()):
+        """Two haplotypes of 200 kb with a SNV every 500 bp, but none in 85-125 kb, and a patch of 202 differences at 60.0-60.8 kb where they are otherwise
+        alike from 52 kb to 68 kb. Unitigs a1 a2 a3 of one, b1 b2 b3 of the other, meeting at 55-65 kb (the patch) and at 100-110 kb (alike). On another
+        chromosome p1 and p2 meet where they differ from q1.
+        turned: unitigs written on the other strand. -> (sequence of each unitig, its haplotype and start)"""
+        import random; random.seed(3); A = [random.choice("ACGT") for _ in range(200000)]; B = A[:]; other = dict(zip("ACGT", "CATG"))
+        for i in list(range(250, 200000, 500)) + list(range(60000, 60800, 4)):
+            if not (85000 <= i < 125000 or 52000 <= i < 68000 and not 60000 <= i < 60800): B[i] = other[A[i]]
+        P = [random.choice("ACGT") for _ in range(50000)]; Q = [other[x] if i % 500 == 250 else x for i, x in enumerate(P)]
+        H = {"a": "".join(A), "b": "".join(B), "p": "".join(P), "q": "".join(Q)}
+        at = {"1": (0, 65000), "2": (55000, 110000), "3": (100000, 200000)}
+        U = {h + n: (h, x, y) for h in "ab" for n, (x, y) in at.items()}; U.update(p1=("p", 0, 30000), p2=("p", 20000, 50000), q1=("q", 0, 50000))
+        S = {u: H[h][x:y] for u, (h, x, y) in U.items()}
+        with open(f"{d}/u.fa", "w") as o, open(f"{d}/u.fa.fai", "w") as f:
+            at_ = 0
+            for u, q in S.items():
+                q = self.rc(q) if u in turned else q; o.write(f">{u}\n{q}\n"); f.write(f"{u}\t{len(q)}\t{at_ + len(u) + 2}\t{len(q)}\t{len(q) + 1}\n"); at_ += len(u) + len(q) + 3
+        with gzip.open(f"{d}/self.paf.gz", "wt") as o:
+            for u, (h, x, y) in U.items():
+                for v, (g, z, w) in U.items():
+                    lo, hi = max(x, z), min(y, w)
+                    if u >= v or hi - lo < 1000 or (h in "ab") != (g in "ab"): continue
+                    m, n = y - x, w - z; q = (lo - x, hi - x) if u not in turned else (y - hi, y - lo); t = (lo - z, hi - z) if v not in turned else (w - hi, w - lo)
+                    o.write("\t".join(map(str, (u, m, *q, "+" if (u in turned) == (v in turned) else "-", v, n, *t, hi - lo, hi - lo, 60, "NM:i:0", "tp:A:P", f"cg:Z:{hi - lo}M"))) + "\n")
+        return H, U
+    def end(self, u, turned): return u + ("-" if u in turned else "+")
+    def test_overlap_verdicts(self):
+        for turned in ((), ("a1", "b2"), ("a1", "a2", "a3", "p2", "q1"), ("b1", "b2", "b3", "p1")):
+            with tempfile.TemporaryDirectory() as d:
+                self.make(d, turned); e = lambda u: self.end(u, turned)
+                with open(f"{d}/j", "w") as o:
+                    o.write("#chain\tpos\tleft\tright\toverlap\n")
+                    for i, (l, r, n) in enumerate([("a2", "a3", 10000), ("a1", "a2", 10000), ("p1", "p2", 10000), ("a2", "b3", 10000)]): o.write(f"c{i}\t1\t{e(l)}\t{e(r)}\t{n}\n")
+                    f = lambda u: u + self.FL[e(u)[-1]]; o.write(f"c4\t1\t{f('p2')}\t{f('p1')}\t10000\n")      # c2 read from the other end
+                self.script("join_phase.py", f"{d}/j", f"{d}/u.fa", f"{d}/self.paf.gz", f"{d}/o"); R = self.lines(f"{d}/o")
+                self.assertEqual([r[5] for r in R], ["unphased", "weak", "phased", "unphased", "phased"], turned)
+                self.assertEqual((R[1][6], R[1][7]), ("1", "202"))        # 202 differences in one patch are one observation
+                self.assertEqual(R[2][6:10], R[4][6:10]); self.assertEqual((R[2][6], R[2][7], R[2][9]), ("10", "20", "q1"))   # a site every 500 bp, counted 1 kb apart
+                # only the unitigs of --keep are alleles: without the other haplotype nothing is left to compare, except for a2-b3, where a3 lies over the join
+                with open(f"{d}/k", "w") as o: o.write("a1\na2\na3\np1\np2\n")
+                self.script("join_phase.py", f"{d}/j", f"{d}/u.fa", f"{d}/self.paf.gz", f"{d}/o", "--keep", f"{d}/k"); self.assertEqual([(r[5], r[9]) for r in self.lines(f"{d}/o")], [("no_allele", ".")] * 3 + [("unphased", "a3"), ("no_allele", ".")])
+    def test_reads(self):
+        """reads over the alike stretch: they keep a2-a3, and show that a2-b3 changes haplotype, whichever chain they were mapped to; a short read or an unmapped one says nothing"""
+        sk = os.environ.get("SEQKIT") or shutil.which("seqkit")
+        if not sk: self.skipTest("needs seqkit: on PATH, or SEQKIT=")
+        for turned in ((), ("a2", "b3"), ("a3", "b2", "b3")):
+            with tempfile.TemporaryDirectory() as d:
+                H, U = self.make(d, turned); e = lambda u: self.end(u, turned); reads = {}; paf = []
+                for name, l, r in (("good", "a2", "a3"), ("bad", "a2", "b3"), ("bad2", "b2", "a3")):
+                    for h in "ab":
+                        for i in range(3): reads[f"{name}.{h}{i}"] = (name, h, 80000 + 300 * i, 130000 + 300 * i, i % 2)
+                    reads[f"{name}.short"] = (name, "a", 90000, 120000, 0)
+                with open(f"{d}/r.fa", "w") as o:
+                    for n, (_, h, x, y, back) in reads.items(): q = H[h][x:y]; o.write(f">{n}\n{self.rc(q) if back else q}\n")
+                    o.write(f">stray\n{H['a'][80000:130000]}\n")
+                with open(f"{d}/agp", "w") as a, open(f"{d}/j", "w") as j:
+                    for name, l, r in (("good", "a2", "a3"), ("bad", "a2", "b3"), ("bad2", "b2", "a3")):
+                        p = 55000; j.write(f"{name}\t{p}\t{e(l)}\t{e(r)}\t10000\n")
+                        a.write(f"{name}\t1\t{p}\t1\tW\t{l}\t1\t{p}\t{e(l)[-1]}\n{name}\t{p + 1}\t{p + 90000}\t2\tW\t{r}\t" + ("10001\t100000\t+" if e(r)[-1] == "+" else "1\t90000\t-") + "\n")
+                with gzip.open(f"{d}/m.gz", "wt") as o:
+                    for n, (c, h, x, y, back) in reads.items(): o.write(f"{n}\t{y - x}\t0\t{y - x}\t{'-' if back else '+'}\t{c}\t145000\t{x - 55000}\t{y - 55000}\t1\t1\t60\ttp:A:P\n")
+                args = ["join_phase.py", f"{d}/j", f"{d}/u.fa", f"{d}/self.paf.gz", f"{d}/o", "--mapped", f"{d}/m.gz", "--agp", f"{d}/agp", "--reads", f"{d}/r.fa", "--seqkit", sk]
+                self.script(*args); R = {r[0]: r for r in self.lines(f"{d}/o")}
+                self.assertEqual({k: (r[5], *r[12:15]) for k, r in R.items()}, {"good": ("reads_keep", "6", "6", "0"), "bad": ("reads_switch", "6", "0", "6"), "bad2": ("reads_switch", "6", "0", "6")}, turned)
+                self.assertEqual({r[11] for r in R.values()}, {"40501"})           # the last site before the stretch to the first after it, both counted
+                # above ploidy 2 a read with another allele on both sides may be of a third haplotype, and says nothing about this chain
+                self.script(*args, "--ploidy", 3); self.assertEqual(self.lines(f"{d}/o")[0][12:15], ["3", "3", "0"])
+                self.script(*args, "--minReads", 7); self.assertEqual({r[5] for r in self.lines(f"{d}/o")}, {"unphased"})
+    def test_trial(self):
+        """a chain made of one haplotype and then the other is proposed for a break at that join only; one that keeps to its haplotype is not, and the chains are left as they were"""
+        with tempfile.TemporaryDirectory() as d:
+            C = CountModel.genome(CountModel(), d); of = {}
+            for c, v in C.items(): of.setdefault(v[:2], []).append((v[2], c))
+            for v in of.values(): v.sort()
+            (_, a1), (_, a2), (_, a3) = of[1, 0][:3]; b3 = next(c for s, c in of[1, 1] if s > C[a2][2]); (_, g1), (_, g2) = of[1, 1][:2] if b3 not in [c for _, c in of[1, 1][:2]] else of[0, 0][:2]
+            joined = {"bad": [a1, b3], "good": [g1, g2]}; into = {c: (n, k) for n, v in joined.items() for k, c in enumerate(v)}
+            size = {c: v[3] - v[2] for c, v in C.items()}; n = {k: size[v[0]] for k, v in joined.items()}
+            with open(f"{d}/agp", "w") as o, open(f"{d}/u.fa.fai", "w") as f, open(f"{d}/tab", "w") as t:
+                for c, x in size.items():
+                    f.write(f"{c}\t{x}\t0\t60\t61\n")
+                    if c not in into: o.write(f"{c}\t1\t{x}\t1\tW\t{c}\t1\t{x}\t+\n")
+                for k, (x, y) in joined.items():
+                    o.write(f"{k}\t1\t{size[x]}\t1\tW\t{x}\t1\t{size[x]}\t+\n{k}\t{size[x] + 1}\t{size[x] + size[y]}\t2\tW\t{y}\t1\t{size[y]}\t+\n"); t.write(f"old\t5\t{y}-\t{x}-\t9\tunphased\t0\t0\t1.00\tz\t1\t.\t.\t.\t.\n")
+            with gzip.open(f"{d}/pairs.tsv.gz", "rt") as f, gzip.open(f"{d}/p.gz", "wt") as o:
+                for l in f:
+                    x, i, y, j = l.split(); i, j = int(i), int(j)
+                    (x, i), (y, j) = ((into[c][0], p + n[into[c][0]] * into[c][1]) if c in into else (c, p) for c, p in ((x, i), (y, j))); o.write(f"{x}\t{i}\t{y}\t{j}\n")
+            with gzip.open(f"{d}/self.gz", "wt") as o:
+                for x, v in C.items():
+                    for y, u in C.items():
+                        lo, hi = max(v[2], u[2]), min(v[3], u[3])
+                        if v[0] != u[0] or (v[1], u[1]) != (0, 1) or hi - lo < 2e5: continue
+                        side = lambda w: (lo - w[2], hi - w[2]) if w[4] == "+" else (w[3] - hi, w[3] - lo)
+                        o.write("\t".join(str(int(z)) if not isinstance(z, str) else z for z in (x, size[x], *side(v), "+" if v[4] == u[4] else "-", y, size[y], *side(u), hi - lo, hi - lo, 60, "de:f:0.01")) + "\n")
+            open(f"{d}/gfa", "w").write(f"L\t{a1}\t+\t{b3}\t+\t9M\nL\t{g1}\t+\t{g2}\t+\t9M\n"); before = open(f"{d}/agp").read()
+            self.script("phase_trial.py", f"{d}/tab", f"{d}/agp", f"{d}/p.gz", f"{d}/self.gz", f"{d}/u.fa", f"{d}/gfa", f"{d}/out", "--chroms", 3, "--ploidy", 2)
+            R = {r[0]: r for r in self.lines(f"{d}/out.tsv")}; self.assertEqual({k: r[-1] for k, r in R.items()}, {"bad": "break", "good": "same"}, R)
+            self.assertEqual(R["bad"][1:4], [str(size[a1]), a1 + "+", b3 + "+"]); L = open(f"{d}/out.txt").read().splitlines(); self.assertEqual(len(L), 1); self.assertTrue(L[0].startswith(f"bad {size[a1]} D04 phase"), L)
+            self.assertEqual(open(f"{d}/agp").read(), before); self.assertEqual([x for x in os.listdir(d) if x.startswith("tmp")], [])
+            # nothing open: tables with no rows, and no grouping
+            open(f"{d}/tab", "w").write("#\n"); self.assertIn("nothing to test", self.script("phase_trial.py", f"{d}/tab", f"{d}/agp", f"{d}/p.gz", f"{d}/self.gz", f"{d}/u.fa", f"{d}/gfa", f"{d}/out", "--chroms", 3, "--ploidy", 2)); self.assertEqual(open(f"{d}/out.txt").read(), "")
+    def test_trial_calls(self):
+        sys.path.insert(0, f"{R}/scripts"); import phase_trial as t
+        from collections import Counter, defaultdict
+        J = lambda p, v="unphased", k=0, s=0: t.Join("c", p, "x+", "y+", 5, v, k, s)
+        group = {"c": "g1", "cb": "g2", "cc": "g2"}; chrom = {"g1": "k", "g2": "k", "g3": "m"}; size = dict.fromkeys(("c", "cb", "cc"), 500000); margin = defaultdict(lambda: 9.)
+        hic = lambda **k: defaultdict(lambda: defaultdict(Counter), {q: defaultdict(Counter, {g: Counter({f"{g}{i}": m for i in range(3)}) for g, m in v.items()}) for q, v in k.items()})
+        firm = hic(c=dict(g1=20, g2=1), cb=dict(g1=1, g2=20), cc=dict(g1=1, g2=20))
+        def calls(joins, group=group, size=size, margin=margin, hic=firm): return [r[-1] for r in t.call(joins, ["c", "cb", "cc"][:len(joins) + 1], size, group, chrom, margin, hic, 3., 100000)]
+        two = [J(5), J(9)]; self.assertEqual(calls(two), ["break", "same"])
+        self.assertEqual(calls(two, size=dict(size, c=99999)), ["thin", "same"]); self.assertEqual(calls(two, margin=defaultdict(lambda: 2.)), ["thin", "same"])
+        self.assertEqual(calls(two, hic=hic(c=dict(g1=20, g2=1), cb=dict(g1=20, g2=19))), ["thin", "same"])       # grouped apart, but its Hi-C does not say so
+        self.assertEqual(calls(two, hic=hic(c=dict(g1=20, g2=1), cb=dict(g1=1, g2=2))), ["lean", "same"])
+        self.assertEqual(calls(two, group=dict(group, cb="g3")), ["other_set", "other_set"]); self.assertEqual(calls(two, group={"c": "g1"}), ["no_call", "no_call"])
+        # the middle piece is unplaced: one of the two joins is the change, the worse verdict or the more reads against it
+        gone = {"c": "g1", "cc": "g2"}; self.assertEqual(calls([J(5, "weak"), J(9)], group=gone), ["between", "break"]); self.assertEqual(calls([J(5, s=2), J(9)], group=gone), ["break", "between"])
+        self.assertEqual(calls([J(5, "reads_switch", 0, 4)], group={}), ["break"])                                # the reads need no grouping
+        many = [J(p) for p in (10, 20, 400, 900)]; self.assertEqual([j.pos for j in t.thin_out(many, 1000, 2)], [400, 900]); self.assertEqual(t.thin_out(many, 1000), many)
+    def test_repeat_table(self):
+        """chain_repeat.py by sorting gives the table of the base-at-a-time loop, ties and other letters included"""
+        import random; random.seed(5); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); x = q(700); y = q(90)
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/f", "w").write("".join(f">s{i}\n{z}\n" for i, z in enumerate((x, y * 9 + x, x + y + x + y[:60] + y, x + "N" + x, "ACGT" * 40, x[:31], "A" * 32, y + x[:200] + y + x[200:233] + y))))
+            sys.path.insert(0, f"{R}/scripts"); self.script("chain_repeat.py", f"{d}/f", f"{d}/o", 1); src = open(f"{R}/scripts/chain_repeat.py").read(); self.assertIn("rep, tot, top, share = arrays(s)", src)
+            open(f"{d}/slow.py", "w").write(src.replace("rep, tot, top, share = arrays(s)", "rep, tot, top, share = loop(s)")); r = subprocess.run([sys.executable, f"{d}/slow.py", f"{d}/f", f"{d}/p", "1"], capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(f"{d}/o").read(), open(f"{d}/p").read()); self.assertEqual(len(self.lines(f"{d}/o")), 8)
+
+
+    def test_break_rule(self):
+        """stage 04's own line: a join under 3 spanning reads is broken, and so is one where reads change haplotype; at ploidy 1 there is no second table"""
+        with open(os.path.join(R, "stages", "04_chains.sh")) as f: line = next(l for l in f if l.startswith("[ -e 08_final_chains/breaks.txt ]"))
+        for pj, want in (("07_chains2/joins.phase.tsv", ["u3+ u4-", "u5+ u6+"]), ("", ["u3+ u4-"])):
+            with tempfile.TemporaryDirectory() as d:
+                for x in ("07_chains2", "08_final_chains", "edits"): os.makedirs(f"{d}/{x}")
+                with open(f"{d}/07_chains2/joins.verify.tsv", "w") as o: o.write("#h\nc1\t10\tu1+\tu2+\t9000\t30\nc1\t20\tu3+\tu4+\t9000\t2\nc2\t10\tu5+\tu6-\t9000\t50\n")
+                with open(f"{d}/07_chains2/joins.phase.tsv", "w") as o:
+                    o.write("#h\n" + "".join("\t".join(("c", "1", l, r, "2", v, *"." * 9)) + "\n" for l, r, v in (("u1+", "u2+", "phased"), ("u3+", "u4+", "unphased"), ("u5+", "u6-", "reads_switch"))))
+                r = subprocess.run(["bash", "-c", 'set -euo pipefail; has_rows() { [ -s "$1" ] && grep -qv "^#" "$1"; }; PJ=' + pj + "\n" + line], cwd=d, capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr)
+                with open(f"{d}/08_final_chains/breaks.txt") as f: self.assertEqual(f.read().splitlines(), want)
+    def test_report(self):
+        """the stage reports: joins broken by rule are listed, only `break` raises the alarm, and a build made before these tables, or at ploidy 1, gets no line"""
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual((report.join_phase_lines(d), report.phase_trial_lines(d)), ([], ([], [])))
+            for x in ("07_chains2", "10_groups"): os.makedirs(f"{d}/{x}")
+            with open(f"{d}/07_chains2/joins.phase.tsv", "w") as o:
+                o.write("#h\nc1\t100\tu1+\tu2+\t9000\tphased\t5\t9\t1.00\tu9\t1\t.\t.\t.\t.\nc2\t200\tu3+\tu4-\t9000\treads_switch\t0\t0\t1.00\tu8\t2\t30000\t5\t1\t4\nc3\t1\tu5+\tu6-\t9\tno_allele\t.\t.\t0.00\t.\t0\t.\t.\t.\t.\n")
+            L = report.join_phase_lines(d); self.assertIn("1 phased by their overlap, 0 by reads; 1 open", L[0]); self.assertEqual(L[2], "- c2 at 200: u3+ to u4-, reads keep 1, switch 4, overlap 9,000")
+            row = lambda c, call, right=200000: "\t".join(map(str, (c, 500000, "u1+", "u2+", 9000, "unphased", 0, 0, 500000, right, "g01", "g02", 50, 20, "90/10", "5/40", call))) + "\n"
+            with open(f"{d}/10_groups/phase_breaks.d04.tsv", "w") as o: o.write("#h\n" + row("c1", "lean") + row("c2", "same"))
+            L, al = report.phase_trial_lines(d); self.assertEqual((len(L), al), (2, [])); self.assertIn("lean: c1 at 500,000", L[1])
+            with open(f"{d}/10_groups/phase_breaks.d04.tsv", "a") as o: o.write(row("c3", "break") + row("c4", "break", 400000))
+            L, al = report.phase_trial_lines(d); self.assertEqual([l.split()[2] for l in L[1:]], ["c4", "c3", "c1"]); self.assertEqual(len(al), 1); self.assertTrue(al[0].startswith("2 joins look like"))
+
+class CountDecisions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        sys.path[:0] = [R, f"{R}/scripts", f"{R}/review/count_model"]
+        import group_joint, count_decisions, order_count, real_builds
+        cls.gj, cls.audit, cls.oc, cls.rb = group_joint, count_decisions, order_count, real_builds
+
+    def test_phase_contact_exclusions(self):
+        from pathlib import Path
+        from phase_contacts import counts
+        with tempfile.TemporaryDirectory() as d:
+            w = Path(d)
+            (w/"10_groups").mkdir()
+            (w/"12_broken").mkdir()
+            (w/"10_groups/alleles.pairs.tsv").write_text("allele\tx\t20000\t20000\n")
+            (w/"10_groups/end_links.tsv").write_text("x-\tlink+\t0\tNA\t12000\n")
+            with gzip.open(w/"12_broken/pairs.tsv.gz", "wt") as f:
+                for name in ("link", "allele", "other", "disputed", "x"):
+                    print("x", 50, name, 1, sep="\t", file=f)
+                f.write("x\t25\tb\t1\nb\t50\tx\t26\nx\t100\tb\t1\n")
+            labels = {c: ("k", "g") for c in ("x", "link", "allele", "b", "disputed")}
+            labels["other"] = ("j", "h")
+            result = counts(w, {"x"}, set(labels)-{"disputed"}, {"x": 100}, labels)
+            self.assertEqual(result["x"], {("b", 0): 1, ("b", 1): 1, ("b", 3): 1})
+
+    def test_branched_link_orientation_and_support(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)/"links"
+            def check(*rows):
+                path.write_text("".join(f"{x}\t{y}\t{r}\tNA\t{o}\n" for x, y, r, o in rows))
+                return self.audit.phase_links(path, {"b": 0, "a": 1, "t": 2}, [False, False, True], 5000)
+            direct = ("a+", "b-", 0, 5000)
+            reverse = ("b-", "a+", 0, 8000)
+            weak = ("b-", "t+", 2, 4999)
+            fork = ("t+", "b-", 3, -1)
+            # Duplicate edges, the opposite end and subthreshold evidence cannot cause a fork.
+            self.assertEqual(check(direct, reverse, weak, ("b+", "t+", 4, -1)), ({(0, 1)}, {}))
+            pairs, forks = check(fork, direct)
+            self.assertEqual(pairs, {(0, 1)})
+            self.assertEqual(forks, {(0, 1): ("b-", "a+", "t+")})
+            self.assertEqual(check(reverse, fork), (pairs, forks))
+            self.assertEqual(check(direct, fork, ("b+", "a-", 0, 7000)), (pairs, {}))
+
+    def test_cut_links_in_review(self):
+        """the two sides of a unitig cut are a link whatever end_links.tsv says of them, never a branched one, but they take their ends: another link there
+        is one of two. Two sides placed apart are a review case that names the cut; an arm beside its shared core is not"""
+        from pathlib import Path
+        from group_junctions import routes
+        cut = {frozenset(("a+", "b-"))}; ix = {"a": 0, "b": 1, "t": 2}; no = [False] * 3
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)/"links"; path.write_text("a+\tb-\t0\tNA\t0\nb-\tt+\t3\t10\t-1\n")
+            self.assertEqual(self.audit.phase_links(path, ix, no, 5000), ({(1, 2)}, {}))
+            self.assertEqual(self.audit.phase_links(path, ix, no, 5000, cut), ({(0, 1), (1, 2)}, {(1, 2): ("b-", "t+", "a+")}))
+            self.assertEqual(self.audit.phase_links(None, ix, no, 5000, cut), ({(0, 1)}, {}))
+            self.assertEqual(self.audit.phase_links(path, ix, [True, False, False], 5000, cut)[0], {(1, 2)})      # a connector is no anchor, cut or not
+            for place, want in ((("1", "A"), []), (("1", "B"), ["direct_phase"]), (("2", "C"), ["direct_set"])):
+                review = self.audit.GroupReview("abt", [10000] * 3, {"a": ("1", "A"), "b": place}); review.links(path, set(), 5000, cut)
+                self.assertEqual([(k, c, "unitig cut" in e) for k, c, e, _ in review.issues], [(k, ("a", "b"), True) for k in want])
+            review = self.audit.GroupReview("abt", [10000] * 3, {"a": ("1", "A"), "b": ("1", "A,B")}); review.links(path, set(), 5000, cut); self.assertFalse(review.issues)
+        # the junction table: a direct path of no overlap, and a way through an unplaced piece
+        edges = [("a+", "b-", "0", "NA", "0"), ("b+", "t-", "0", "NA", "6000")]; size = dict.fromkeys("abt", 10000)
+        self.assertEqual(dict(routes(edges, size, set("abt"))), {("b+", "t-"): ("linear", ".", -6000)})
+        self.assertEqual(dict(routes(edges, size, set("abt"), cuts=cut)), {("a+", "b-"): ("linear", ".", 0), ("b+", "t-"): ("linear", ".", -6000)})
+        self.assertEqual(dict(routes(edges, size, set("at"), cuts=cut)), {("a+", "t-"): ("linear", "b+", 4000)})
+        with open(f"{R}/stages/07_group.sh") as f: self.assertIn('10_groups/alleles.pairs.tsv "$JE" $CL', f.read())
+
+    def test_reciprocal_phase_exchange(self):
+        # The two chains reinforce one another by 12. The phase of the
+        # pair as a whole depends on a disputed anchor worth another 7.
+        h = np.array([0, 1, 0, 1, 0, 2])
+        lengths = np.array([5, 6, 10, 12, 20, 100])
+        valid = np.array([True, True, True, True, False, True])
+        W = np.zeros((6, 6))
+        for i, j, w in ((0, 1, -12), (2, 3, -11), (0, 2, 1), (1, 3, 1),
+                        (0, 4, 7), (1, 5, 100)):
+            W[i, j] = W[j, i] = w
+        find = self.gj.phase_exchanges
+        for labels in (h, np.array([2, 0, 1])[h]):
+            part, loss, full, peers = list(find(W, labels, lengths, valid, 3))[0]
+            self.assertEqual((list(part), loss, full, list(peers)), ([0, 1], 2, 9, [4]))
+            self.assertFalse(list(find(W, labels, lengths, valid, 2)))
+        # The complement has exactly the same cut cost with retained anchors.
+        part, loss, full, peers = list(find(W, h, -lengths+110, valid, 3))[0]
+        self.assertEqual((list(part), loss, full, list(peers)), ([2, 3], 2, 2, []))
+        W[0, 2] = W[2, 0] = -5
+        self.assertEqual(list(find(W, h, lengths, valid, 3))[0][1], -4)
+        self.assertFalse(list(find(W, np.zeros(6), lengths, valid, 3)))
+        self.assertFalse(list(find(W, h, lengths, h == 1, 3)))
+
+    def test_block_phase_cut_against_explicit_swap(self):
+        rng = np.random.default_rng(7)
+        count = 0
+        for _ in range(20):
+            W = rng.normal(size=(15, 15))
+            W += W.T
+            h = np.tile([0, 1, 2], 5)
+            lengths = rng.integers(1, 100, len(h))
+            eligible = np.arange(len(h)) < 12
+            for part, loss, full, witnesses in self.gj.phase_exchanges(W, h, lengths, eligible, 3):
+                count += 1
+                a, b = set(h[part])
+                swapped = h.copy()
+                swapped[part] = np.where(h[part] == a, b, a)
+                for keep, expected in ((eligible, loss), (np.ones_like(eligible), full)):
+                    def score(y):
+                        same = y[:, None] == y
+                        return np.triu(W * same * keep[:, None] * keep, 1).sum()
+                    self.assertAlmostEqual(score(h)-score(swapped), expected)
+                self.assertFalse(eligible[witnesses].any())
+        self.assertGreater(count, 0)
+
+    def test_bridge_geometry_and_recruitment(self):
+        from bridge_targets import layout, windows, sequence
+        from itertools import product
+        L = dict(a=15, b=18, x=9, y=11)
+        for e, f, g, h in product("+-", repeat=4):
+            from group_junctions import flip
+            a, b, x, y = "a"+e, "b"+f, "x"+g, "y"+h
+            path = [x, y]
+            ov = {frozenset(pair): cut for pair, cut in zip(((a, flip(x)), (x, flip(y)), (y, b)), (7, 3, 8))}
+            t = layout(L, ov, a, b, path, 4)
+            self.assertEqual(t[:5], (25, 4, 11, 13, 21))
+            self.assertTrue(t.possible(4))
+            self.assertFalse(t.possible(5))
+            intervals = dict(windows(L, a, b, path, t))
+            self.assertEqual(intervals["a"], (4, 15) if e == "+" else (0, 11))
+            self.assertEqual(intervals["b"], (6, 18) if f == "+" else (0, 12))
+            self.assertEqual(intervals["y"], (0, 11))
+            # Split a consistent DNA string at known overlap coordinates.
+            s = "CGAAGTATCGGAAGGCTCTGTGTGCCTCTCGACTATAGTTTCTTAGCGT"
+            def rc(v):
+                return v.translate(str.maketrans("ACGT", "TGCA"))[::-1]
+            seqs = {name[:-1]: v if name[-1] == "+" else rc(v) for name, v in
+                    [(a, s[:15]), (x, s[8:17]), (y, s[14:25]), (flip(b), s[17:35])]}
+            self.assertEqual(sequence(seqs, a, b, path, t), s[4:29])
+            reverse = [flip(y), flip(x)]
+            rt = layout(L, ov, b, a, reverse, 4)
+            self.assertEqual(sequence(seqs, b, a, reverse, rt), rc(s[4:29]))
+            old = layout(L, ov, a, b, path, 4, expanded=False)
+            self.assertEqual(sequence(seqs, a, b, path, old), s[11:29])
+
+    def test_short_and_intersecting_overlaps(self):
+        from bridge_targets import layout
+        lengths = {"a": 12, "b": 20, "x": 9}
+        ov = {frozenset(("a+", "x-")): 7, frozenset(("x+", "b-")): 8}
+        def build():
+            return layout(lengths, ov, "a+", "b-", ["x+"], 10)
+        t = build()
+        self.assertLess(t.right_start, t.left_stop)
+        self.assertEqual((t.left_start, t.size-t.right_stop), (5, 10))
+        self.assertTrue(t.possible(5))
+        lengths["a"] = 6
+        self.assertEqual(build().graph, "overlong")
+        self.assertFalse(build().possible(1))
+        ov.clear()
+        self.assertEqual(build().graph, "unknown")
+        self.assertFalse(build().possible(1))
+
+    def test_bridge_across_a_unitig_cut(self):
+        """a link of overlap 0, as end_links.tsv has the two sides of a cut, is a known join with nothing trimmed: the path spells the sequence as it was"""
+        from bridge_targets import layout, sequence, anchored
+        import random; random.seed(2); q = "".join(random.choice("ACGT") for _ in range(400)); seqs = {"a": q[:120], "k": q[120:200], "b": q[180:]}
+        t = layout({c: len(x) for c, x in seqs.items()}, {frozenset(("a+", "k-")): 0, frozenset(("k+", "b-")): 20}, "a+", "b-", ["k+"], 100)
+        self.assertEqual((t.graph, t.trims, t.left_start, t.left_stop, t.right_start, t.right_stop, t.size), ("known", (0, 20), 100, 100, 160, 180, 280))
+        self.assertEqual(sequence(seqs, "a+", "b-", ["k+"], t), q[20:300]); self.assertTrue(t.possible(50))
+        row = lambda s, e: ["r", "300", "0", str(e - s), "+", "x", str(t.size), str(s), str(e), "1", "1", "60", f"tp:A:P\tcg:Z:{e - s}M"]
+        self.assertEqual([anchored(t, row(*x), 50) for x in ((50, 230), (51, 230), (50, 229))], [True, False, False])
+
+    def test_outer_reads_and_ambiguous_paths(self):
+        from bridge_targets import Target
+        from choose_bridges import count_spans, write_results
+        from types import SimpleNamespace
+        from pathlib import Path
+        from agentssembler.report import r_bridges
+        target = Target(40, 5, 12, 23, 35, (7, 12), "known")
+        targets = {f"a+_b-_{i}": target for i in (0, 1)}
+        def row(read, path=0, quality=20, cigar="40M", tag="P"):
+            return f"{read}\t40\t0\t40\t+\ta+_b-_{path}\t40\t0\t40\t40\t40\t{quality}\ttp:A:{tag}\tcg:Z:{cigar}\n"
+        lines = [row("x"), row("x"), row("y"), row("y", 1), row("unknown", quality=255),
+                 row("bad", quality=19), row("secondary", tag="S"), row("gap", cigar="10M5D25M"),
+                 row("short", cigar="1D39M"), row("no_cigar", cigar=""), row("other", 1)]
+        counts, evidence = count_spans(lines, targets, 2, 5)
+        self.assertEqual(evidence["a+_b-_0"], {"x", "y"})
+        self.assertEqual(evidence["a+_b-_1"], {"y", "other"})
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)/"13_scaffold/bridges/outer"
+            out.mkdir(parents=True)
+            ranked = out.parent/"choices.tsv"
+            ranked.write_text("a+\tb-\tyes\ty+\t1\t1\t1\t20\t.\n")
+            write_results(SimpleNamespace(out=out, anchor=5, auditChoices=ranked),
+                          {("a+", "b-"): [["x+"], ["y+"]]}, targets, {"x": 20, "y": 20}, counts, evidence)
+            data = self.rb.rows(out/"anchors.tsv")
+            self.assertEqual([r[12] for r in data], ["1", "1"])
+            self.assertEqual(data[0][3:5], ["0", "1"])
+            notes, alarms = r_bridges(d, {"ploidy": 2}, {})
+            self.assertIn("1 had qualifying outer reads", " ".join(notes))
+            self.assertIn("change the ranking at 1 junction", " ".join(alarms))
+            self.assertIn("a+\tb-\tyes\ty+", ranked.read_text())
+            ranked.write_text("a+\tb-\tyes\tx+\t1\t1\t1\t20\t.\n")
+            args = SimpleNamespace(out=out, anchor=5, auditChoices=ranked)
+            paths = {("a+", "b-"): [["x+"], ["y+"]]}
+            write_results(args, paths, targets, {"x": 20, "y": 20}, counts, evidence)
+            _, alarms = r_bridges(d, {"ploidy": 2}, {})
+            self.assertNotIn("change the ranking", " ".join(alarms))
+            self.assertIn("support 1 alternative path", " ".join(alarms))
+            ranked.write_text(ranked.read_text()*2)
+            with self.assertRaisesRegex(ValueError, "duplicate ranked junction"):
+                write_results(args, paths, targets, {"x": 20, "y": 20}, counts, evidence)
+
+    def test_bridge_audit_empty_and_failed_mapping(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory(prefix="bridge test ") as d:
+            w = Path(d)
+            (w/"seq").write_text(">a\nACTG\n>b\nCTGA\n>x\nTGCT\n")
+            (w/"edges").write_text("a+\tx-\t0\tNA\t2\nx+\tb-\t0\tNA\t2\n")
+            (w/"paths").write_text("a+\tb-\tyes\tx+\t4\t2\n")
+            (w/"ranked").write_text("a+\tb-\tyes\tx+\t0\t0\t0\t4\t.\n")
+            with gzip.open(w/"reads.gz", "wt"):
+                pass
+            seqkit = w/"mock seqkit"
+            seqkit.write_text('#!/bin/sh\nif [ "$1" = grep ]; then printf ">r\\nACTG\\n"; else cat > "$5"; fi\n')
+            seqkit.chmod(0o755)
+            def audit(dest):
+                return run("choose_bridges.py", w/"paths", w/"edges", w/"seq", w/"reads.gz",
+                           w/"reads", dest, "--auditChoices", w/"ranked", "--anchor", "2",
+                           "--seqkit", seqkit, "--minimap2", "/bin/false")
+            result = audit(w/"outer")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.rb.rows(w/"outer/anchors.tsv")[0][8:13], ["1", "0", "0", "0", "0"])
+            self.assertNotEqual(audit(w).returncode, 0)
+            with gzip.open(w/"reads.gz", "wt") as f:
+                f.write("r\t8\t0\t4\t+\tb\t4\t0\t4\t4\t4\t60\n")
+            result = audit(w/"failed")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue((w/"failed/mm2.log").exists())
+            self.assertFalse((w/"failed/reads.paf.gz").exists())
+            self.assertFalse((w/"failed/anchors.tsv").exists())
+            (w/"failed/choices.tsv").touch()
+            self.assertIn("separate audit directory", audit(w/"failed").stderr)
+
+    def test_sole_allele_sources_and_queue(self):
+        from agentssembler.report import group_cases
+        from pathlib import Path
+        check = self.audit.sole_allele
+        eligible = {0, 1}.__contains__
+        self.assertEqual(check([(0, 10), (2, 2)], {0: 9, 2: 5}, {2}, eligible), 0)
+        self.assertIsNone(check([], {0: 9, 1: 5}, set(), eligible))
+        self.assertIsNone(check([(1, 1)], {0: 9}, set(), eligible))
+        self.assertIsNone(check([], {0: 9}, {0}, eligible))
+        self.assertIsNone(check([], {0: 0}, set(), eligible))
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"10_groups"
+            folder.mkdir()
+            audit = self.audit.GroupReview("abcd", [12]*4, {c: ("1", c) for c in "abcd"})
+            for c in "abc":
+                audit.add("sole_allele", [c], "one partner", ["d"])
+            audit.add("weak_phase", ["c"], "low")
+            self.assertEqual(audit.write(str(folder/"groups")), 3)
+            queue = self.rb.rows(folder/"groups.queue.tsv")
+            self.assertEqual(len(queue), 2)
+            self.assertIn("all 2 sole_allele cases", " ".join(group_cases(d)[1]))
+
+    def test_end_counts_and_peak(self):
+        import junction_evidence as je
+        from group_junctions import peak
+        self.assertEqual(je.bands(40, 9), ("-", 3))
+        self.assertEqual(je.bands(40, 10), ("-", 4))
+        self.assertEqual(je.bands(40, 20), ("+", 7))
+        self.assertIsNone(je.bands(3, 1))
+        self.assertIsNone(je.bands(2000000, 500000))
+        with tempfile.TemporaryDirectory() as d:
+            path = d+"/pairs.gz"
+            with gzip.open(path, "wt") as f:
+                f.write("b\t40\ta\t1\nb\t40\ta\t11\na\t11\tb\t30\na\t1\ta\t40\n")
+            counts = je.contacts(path, {"a": 40, "b": 40})
+            self.assertEqual(counts[("a-", "b+")][:4], [1, 0, 1, 1])
+            self.assertEqual(len(counts), 1)
+        self.assertEqual(peak([10, 4, 3, 2, 2, 5], 4), (5, True))
+        self.assertEqual(peak([10, 4, 3, 2, 5, 2], 5), (5, False))
+        self.assertFalse(peak([10, 4, 5, 2, 5, 2], 1)[1])
+
+    def test_read_anchors(self):
+        import junction_evidence as je
+        a = (0, 10000, "+", "a", 20000, 10000, 20000)
+        b = (5000, 15000, "-", "b", 20000, 10000, 20000)
+        self.assertEqual(list(je.read_pairs([b, a, a])), [(("a+", "b+"), -5000)])
+        self.assertFalse(list(je.read_pairs([a, (4999, *b[1:])])))
+        self.assertFalse(list(je.read_pairs([a, b, (6000, *b[1:])])))
+        self.assertFalse(list(je.read_pairs([a, (*b[:2], "+", *b[3:])])))
+        with tempfile.TemporaryDirectory() as d:
+            path = d+"/reads.gz"
+            with gzip.open(path, "wt") as f:
+                for chain in ("a", "b", "a"):
+                    for read, mq, tag in (("x", 20, "P"), ("y", 255, "P"), ("z", 60, "S")):
+                        start, strand = (0, "+") if chain == "a" else (5000, "-")
+                        print(read, 15000, start, start+10000, strand, chain, 20000, 10000, 20000,
+                              9999, 10000, mq, "tp:A:"+tag, sep="\t", file=f)
+            self.assertEqual(dict(je.spans(path)), {("a+", "b+"): [-5000]})
+
+    def test_physical_routes(self):
+        from group_junctions import routes
+        edges = [("b+", "x+", "0", ".", "6000"), ("x-", "a+", "0", ".", "5000")]
+        def paths(links, placed="abc"):
+            return dict(routes(links, {"x": 10000}, set(placed)))
+        self.assertEqual(paths(edges), {("a+", "b+"): ("linear", "x+", -1000)})
+        self.assertFalse(paths([edges[0], ("x+", "a+", "0", ".", "5000")]))
+        self.assertNotIn(("a+", "b+"), paths(edges, "abcx"))
+        self.assertEqual(paths(edges+[("c-", "b+", "0", ".", "7000")])["a+", "b+"][0], "branched")
+
+    def test_junction_report_and_missing_orientation(self):
+        from pathlib import Path
+        from agentssembler.report import group_cases
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"10_groups"
+            folder.mkdir()
+            pre = str(folder/"groups")
+            audit = self.audit.GroupReview("ab", [10000]*2, {"a": ("1", "A"), "b": ("2", "B")})
+            audit.add("rejected", ["a"], "one contact", ["b"])
+            audit.write(pre)
+            (folder/"links").write_text("b+\ta-\t0\tNA\t5000\n")
+            (folder/"alleles").write_text("a\tb\t6000\t7100\n")
+            (folder/"hits").write_text("a-\tb+\t10\t1\t1\t1\t5\t4\t.\n")
+            result = run("group_junctions.py", pre, folder/"links", folder/"alleles", folder/"hits")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows = self.rb.rows(pre+".junctions.tsv")
+            self.assertEqual(len(rows), 4)
+            self.assertEqual(sum(r[15] == "yes" for r in rows), 1)
+            self.assertIn("Inspect a- to b+", " ".join(group_cases(d)[1]))
+
+    def test_bridge_outer_flanks(self):
+        from pathlib import Path
+        from adjudicate import bridge_reads, adjacent
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            for name in ("13_scaffold/bridges", "10_groups", "12_shared"):
+                (work/name).mkdir(parents=True)
+            (work/"12_shared/order.tsv").write_text("G\t1\ta\t+\nG\t.\tz\t.\nG\t2\tb\t+\n")
+            self.assertEqual(adjacent(work), {("a+", "b-")})
+            (work/"12_shared/base.bridges.tsv").write_text("a+\tb-\tyes\tx+\n")
+            (work/"10_groups/end_links.tsv").write_text("a+\tx-\t0\t.\t20000\nx+\tb-\t0\t.\t5000\n")
+            (work/"13_scaffold/bridges/choices.tsv").write_text("a+\tb-\tyes\tx+\t3\t3\t3\n")
+            with gzip.open(work/"13_scaffold/bridges/reads.paf.gz", "wt") as f:
+                for read, start in (("x", 5000), ("x", 5000), ("y", 5001)):
+                    print(read, 60000, 0, 55000-start, "+", "a+_b-_0", 80000, start, 55000,
+                          48000, 55000-start, 60, "tp:A:P", sep="\t", file=f)
+            result, = bridge_reads(work, dict.fromkeys("abx", 40000))
+            self.assertEqual(result[5:], (3, 2, 1, 1))
+
+
+    def test_thresholds(self):
+        t = np.zeros((4, 4), bool)
+        for x, y in [(0, 1), (1, 2), (0, 3), (1, 3)]:
+            t[x, y] = t[y, x] = True
+        for length in [19, 20, 21]:
+            for count in [99, 100, 101]:
+                n = t.astype(int)*500
+                n[0, 3] = n[3, 0] = 50
+                n[1, 3] = n[3, 1] = count-50
+                why, *_ = self.gj.junction_support(t, n, np.array([10, 10, length, 50]), np.arange(3), np.array([3]))
+                self.assertEqual(not why, length <= 20 and count >= 100, (length, count))
+        # A singleton has no internal contacts. Two local external pairs still suffice.
+        self.assertFalse(self.gj.junction_support(t, n, np.ones(4), np.array([3]), np.array([0, 1]))[0])
+        P = np.zeros((3, 3), bool)
+        P[0, 1] = P[1, 0] = True
+        for count in (19, 20, 21):
+            for ratio in (1.49, 1.5, 1.51):
+                r = np.ones((3, 3))
+                r[0, 2] = r[2, 0] = ratio
+                t = self.gj.touching(np.full((3, 3), 3.), P, r, np.full((3, 3), count), np.ones(3, bool), 3.)
+                self.assertEqual(t[0, 2], count >= 20 and ratio >= 1.5)
+
+    def test_local_support(self):
+        # Four contacts connected in a row. No central pair can see all four.
+        t = np.zeros((8, 8), bool)
+        for i in range(4):
+            t[i, i+4] = True
+            if i:
+                t[i-1, i] = t[i+3, i+4] = True
+        t |= t.T
+        why, _, a, b = self.gj.junction_support(t, t*100, np.ones(8), np.arange(4), np.arange(4, 8))
+        self.assertIn("equally", why)
+        self.assertEqual(len(a), 3)
+        t = np.ones((112, 112), bool)
+        self.assertIn("locality", self.gj.junction_support(t, t, np.ones(112), np.arange(56), np.arange(56, 112))[0])
+
+    def test_rank_eligible_before_rejecting(self):
+        n = np.zeros((10, 10))
+        for i, j in [(0, 1), (2, 3), (2, 4), (3, 4), (5, 6), (1, 5), (1, 6), (0, 2), (0, 3), (0, 4)]:
+            n[i, j] = n[j, i] = 100
+        a = np.zeros_like(n)
+        for i, j, bp in [(0, 7, 2), (1, 7, 4), (2, 8, 3), (3, 8, 3), (4, 8, 3), (5, 9, 5), (6, 9, 5)]:
+            a[i, j] = a[j, i] = bp*100
+        sets = np.array([0, 0, 1, 1, 1, 2, 2, 0, 1, 2])
+        own = np.ones(10, bool)
+        lengths = np.array([2, 4, 3, 3, 3, 5, 5, 6, 9, 10])*100
+        run = lambda: self.gj.displaced(n > 0, a > 0, a, n, own, lengths, sets, ~own, ~own)
+        for bp in (79, 80, 81):
+            a[1, 7] = a[7, 1] = bp
+            mark, seams, no = run()
+            self.assertEqual(mark[1], bp >= 80)
+            if bp >= 80:
+                self.assertEqual(seams[0].target.tolist(), [5, 6])
+        lengths[:2] = 300
+        a[1, 7] = a[7, 1] = 300
+        mark, seams, no = run()
+        self.assertFalse(mark.any())
+        self.assertEqual([r[2] for r in no], ["multiple qualifying targets"]*2)
+
+    def test_seams_commute_and_preserve_links(self):
+        def seam(i, j):
+            p, target, partner = np.array([i]), np.arange(2, 6), np.array([1-i])
+            return self.gj.Seam(p, target, 200, 2, partner, partner, np.array([i, i]), np.array([j, j+1]), partner)
+        v = [seam(0, 2), seam(1, 4)]
+        away = np.arange(6) < 2
+        G = np.zeros((6, 6))
+        G[0, 5] = G[5, 0] = 8
+        A = np.zeros_like(G)
+        A[0, 1] = A[1, 0] = 5
+        for order in (v, v[::-1]):
+            S, D = np.zeros_like(G), np.zeros_like(G)
+            self.gj.apply_seams(S, D, A, G, away, order, np.array([2, 3, 10, 11]), np.full(4, 6.))
+            np.testing.assert_array_equal(S, S.T)
+            np.testing.assert_array_equal(D, D.T)
+            self.assertEqual((S[0, 2], S[1, 4], S[0, 5], D[0, 5], S[0, 1]), (6, 6, 8, -8, -5))
+        changed = v[0]._replace(part=np.array([0, 2]))
+        history = []
+        active = self.gj.update_seams(v, (np.isin(np.arange(6), [0, 2]), [changed], []),
+                                      np.arange(6) == 1, history)
+        self.assertEqual(active, [changed])
+        self.assertEqual(history[0][2], "block changed")
+        self.assertFalse(self.gj.supported(v[0], np.arange(6), np.ones(6)))
+
+        # Both local endpoints follow the part but most of the target is elsewhere.
+        sets = np.array([0, 1, 0, 0, 1, 1])
+        self.assertFalse(self.gj.supported(v[0], sets, np.ones(6)))
+        self.assertTrue(self.gj.supported(v[0], sets, np.array([1, 1, 2, 1, 1, 1])))
+
+    def test_label_invariant_withdrawal(self):
+        a = np.zeros((4, 4))
+        a[:2, 2] = 1
+        for sets in (np.array([0, 1, 0, 1]), np.array([1, 0, 1, 0])):
+            for bp in (1, 2, 3):
+                ln = np.array([bp, 2, 10, 10])
+                self.assertEqual(self.gj.with_alleles(np.arange(2), sets, a, ln), bp > 2)
+        self.assertIsNone(self.gj.majority(np.arange(3), np.arange(3), np.array([4, 3, 3])))
+
+    def test_replay_when_last_mask_withdrawn(self):
+        from unittest.mock import Mock
+        proposal = self.gj.Fit(*([None]*len(self.gj.Fit._fields)))._replace(
+            history=[("a", "b", "withdrawn")], pending=[], seams=[], group="masked", rejected=["c"])
+        clean = proposal._replace(history=[], group="clean", rejected=[])
+        run = Mock(side_effect=[proposal, clean])
+        fit = self.gj.fit_with_replay(run, 2., None)
+        self.assertEqual(fit.group, "clean")
+        self.assertEqual(fit.history, proposal.history)
+        self.assertEqual(fit.rejected, ["c"])
+        self.assertEqual([v.args for v in run.call_args_list], [(2., None, True), (2., None, False)])
+        # At the cap a new proposal has never been applied.
+        pending = proposal._replace(pending=["candidate"], settled=False)
+        self.assertIs(self.gj.fit_with_replay(Mock(return_value=pending), 0., None), pending)
+
+    def test_stability_at_round_limit(self):
+        from types import SimpleNamespace
+        gj = self.gj
+
+        def snapshot(c, h):
+            return SimpleNamespace(c=list(c), h=list(h))
+
+        def fit(model, settled):
+            return SimpleNamespace(group=model, recent=[(gj.partition(model), False)]*3,
+                                   settled=settled, pending=[], seams=[], history=[])
+
+        model = snapshot("000111222", "001010012")
+        relabelled = snapshot("777555333", "110101201")
+        self.assertEqual(gj.partition(model), gj.partition(relabelled))
+        primary, base = fit(model, True), fit(relabelled, False)
+        self.assertEqual(gj.stable_core(primary, base), set(range(9)))
+        # A transient change in phase invalidates the entire first chromosome.
+        base.recent[1] = (gj.partition(snapshot("000111222", "011010012")), False)
+        self.assertEqual(gj.stable_core(primary, base), set(range(3, 9)))
+        # A late merge invalidates both remaining sets even with stable labels before pooling.
+        base.group = snapshot("000111111", "001010012")
+        self.assertEqual(gj.stable_core(primary, base), set())
+        self.assertFalse(gj.stable_core(primary, None))
+        primary, base = fit(model, False), fit(relabelled, True)
+        primary.pending = [SimpleNamespace(part=[0], target=[3], alleles=[2], relatives=[4])]
+        self.assertEqual(gj.stable_core(primary, base), {6, 7, 8})
+        primary.recent[1] = (gj.partition(snapshot("000111222", "011010012")), False)
+        self.assertFalse(gj.stable_core(primary, base))
+        primary.recent[1] = (gj.partition(model), True)
+        self.assertFalse(gj.stable_core(primary, base))
+        primary.recent.pop(1)
+        self.assertFalse(gj.stable_core(primary, base))
+
+    def test_phase_queue_preserves_cases(self):
+        from agentssembler.report import group_cases
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"10_groups"
+            folder.mkdir()
+            placements = {c: ("1", g) for c, g in zip("abcdefgh", "ABBAABAC")}
+            audit = self.audit.GroupReview("abcdefgh", [10]*8, placements)
+            for pair in ("ab", "cd", "ef", "gh"):
+                audit.add("direct_phase", pair, "overlap")
+            audit.add("crossing", "e", "inspect cut")
+            self.assertEqual(audit.write(str(folder/"groups")), 4)
+            queue = self.rb.rows(folder/"groups.queue.tsv")
+            self.assertEqual(len(queue), 3)
+            self.assertEqual(queue[0][0], "crossing")
+            self.assertEqual(queue[1][1:5], ["1:A 1:B", "2", "4", "40"])
+            self.assertEqual(sum(int(r[6]) for r in queue), 5)
+            self.assertEqual(sorted(c for r in queue for c in r[-1].split(",")), ["R1", "R2", "R3", "R4"])
+            self.assertIn("2 phase cases", " ".join(group_cases(d)[1]))
+            (folder/"groups.queue.tsv").write_text("# incomplete\n")
+            self.assertIn("Incomplete review queue", group_cases(d)[1][0])
+
+    def test_limit_simulations(self):
+        sys.path.insert(0, f"{R}/review/count_model/results/round22")
+        import accepted
+        # Comparison cap and a mask cycle each leave unrelated sets available.
+        # A moving fit and a count mismatch still require global review.
+        for case, alarm, local in [((2, 0, .02, 5), "base_limit", True), ((2, 0, .005, 1), "fit_limit", True),
+                                   ((2, 1, .02, 1), "fit_limit", False), ((2, 0, .05, 4), "set_count", False)]:
+            with self.subTest(case=case):
+                row = accepted.one(case, workload=True)
+                self.assertEqual(row[13], alarm)
+                self.assertEqual(row[6] > 0, local)
+                self.assertEqual(row[7:9], (0, 0))
+                self.assertGreater(row[9], 0)
+
+    def test_physical_cut(self):
+        from review.crossing_chains import crossing
+        a, b = (0, 4, "a", "x"), (7, 14, "b", "y")
+        self.assertIsNone(crossing([a, a, b], 5, .9))
+        self.assertIsNone(crossing([a, (2, 9, "b", "z"), b], 3, .9))
+        self.assertEqual(crossing([b, a, a], 4, .9), (5, "a", 4, "b", 7, "x", "y", 4, 7))
+
+    def test_bridge_cases_and_report(self):
+        from agentssembler.report import group_cases
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"10_groups"
+            folder.mkdir()
+            path = folder/"links"
+            path.write_text("a+ x- 0 NA 5000\nx+ b- 0 NA 5001\nb+ c+ 3 NA 0\n")
+            a = self.audit.GroupReview("abcx", [10]*4, {"a": ("1", "A"), "b": ("2", "B"), "c": ("2", "B")})
+            a.links(path, {"x"}, 5000)
+            a.add("history", ["a"], "withdrawn", ["c"])
+            self.assertEqual(a.write(str(folder/"groups")), 1)
+            r = self.rb.rows(folder/"groups.decisions.tsv")
+            self.assertEqual([x[4] for x in r], ["review", "review", "accepted", "unplaced"])
+            self.assertEqual(r[0][5], r[1][5])
+            self.assertIn("connector_set", " ".join(group_cases(d)[1]))
+            with path.open("a") as f:
+                f.write("a+ c- 0 NA 9999\n")
+            self.assertFalse(any(k == "connector" for _, _, k, _ in self.audit.independent_links(path, {"x"}, 5000)))
+
+            path.write_text("a+ x- 0 NA 6000\nx+ y+ 0 NA 7000\ny- b- 4 NA 0\nb- c- 3 NA 0\n")
+            paths = [row for row in self.audit.independent_links(path, {"x"}, 5000, {"y"}) if row[2] == "path"]
+            self.assertEqual(len(paths), 1)
+            self.assertIn("via x-,y+", paths[0][-1])
+            self.assertIn("competing", paths[0][-1])
+
+    def test_order_decisions(self):
+        from agentssembler.report import count_report
+        from pathlib import Path
+        runs = [[("a", "+"), ("b", "-")], [("c", "+")]]
+        r = dict(order=[0, 1], flags=[], hand=set(), out=[], piled=set(), jl=[0, 575], ul=[[30], [30]], rest=["d"])
+        def junction(g, x, y):
+            return dict(link=x[0] == "a", against=False, blind=x[0] == "b", for_=False, seen=0, exp=1)
+        def run():
+            return list(self.oc.decisions("g", r, lambda g, v: runs[v[0]], junction, None, [], 5))
+        self.assertEqual([x[1:5] for x in run()], [
+            ("a+", "b+", "accepted", "."), ("b-", "c-", "review", "blind"),
+            ("d", ".", "unplaced", "unplaced_in_group")])
+        r.update(piled={"a"}, jl=[0, 4], ul=[[1], [30]])
+        self.assertEqual([x[4] for x in run()][:2], ["pile_up", "blind,uncertain,uncertain_turn"])
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)/"12_shared"
+            folder.mkdir()
+            (folder/"order_decisions.tsv").write_text("".join("\t".join(v)+"\n" for v in run()))
+            (folder/"order_flags.tsv").write_text("g\tuncertain\tb- c-\n")
+            alarm = " ".join(count_report(d)[1])
+            self.assertIn("a+|b+", alarm)
+            self.assertIn("b- c-", alarm)
+
+    def test_benchmark_integrity(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            (p/"builds").write_text("test\t"+d+"\n")
+            (p/"out").mkdir()
+            (p/"out/groups.tsv").write_text("stale\n")
+            r = subprocess.run([sys.executable, self.rb.__file__, p/"builds", p/"out"], capture_output=True, text=True)
+            self.assertIn("fresh or empty", r.stderr)
+            self.assertNotEqual(r.returncode, 0)
+            with self.assertRaises(RuntimeError):
+                self.rb.run(["-c", "raise SystemExit(1)"], d)
+            (p/"15_final").mkdir()
+            (p/"12_broken").mkdir()
+            (p/"15_final/a.final.agp").write_text("s\t1\t10\t1\tW\tu\t1\t10\t-\n")
+            (p/"12_broken/chains.agp").write_text("a\t1\t1\t1\tW\tu\t1\t1\t+\na\t2\t4\t2\tW\tu\t1\t3\t+\n")
+            spans = self.rb.spans(d)
+            self.assertEqual(spans, {"a": {"s": [(7, 10)]}})
+            for a, b, status in [(8, 8, "point"), (7, 8, "partial"), (8, 10, "no comparator")]:
+                hit, = self.rb.at_call(("t", "high", "s", a, b), spans, {"a": ("1", "A")}, set(), {})
+                self.assertEqual((hit[-4], hit[-2]), (b-a, status))
+
+
 if __name__ == "__main__": unittest.main(verbosity=1)

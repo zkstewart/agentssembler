@@ -1,0 +1,7 @@
+#chain	side	peer	peer_side	entry	connector_bp	first_overlap	second_overlap	gap_bp	via_spans	compared	fewer_edits_via	ties	fewer_edits_original	median_edits_saved	both_q20	original_large_gap	via_large_gap	pair_original_spans	longest_via_read_bp	status
+chain000413	left	chain000452	right	utg007327l-	60152	35604	38773	-14225	9	9	5	4	0	1	0	0	0	16	54430	compared
+chain000413	right	chain000452	left	utg015189l-	88131	49875	51895	-13639	6	6	3	3	0	0.5	1	0	0	16	68104	compared
+chain000563	left	chain000574	right	utg014321l+	57888	45727	34968	-22807	4	3	3	0	0	1	0	0	0	6	53787	compared
+chain000563	right	chain000574	left	utg009904l+	41145	34443	35020	-28318	2	2	2	0	0	1.0	0	0	0	6	41137	compared
+chain001035	left	chain001047	right	utg015847l+	83110	38882	46224	-1996	7	7	7	0	0	6	7	0	0	31	54888	compared
+chain001035	right	chain001047	left	utg008074l-	78497	40366	41204	-3073	23	23	23	0	0	6101	7	16	0	31	49239	compared

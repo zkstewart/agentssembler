@@ -70,7 +70,8 @@ unitig_files() {
 }
 unitig_files
 # Hub cores (hub_cores.py) are for ploidy 2 and up; cuts inside a unitig only at ploidy 2 (a shared core is copied to both haplotypes, and
-# above 2 the dosage call cannot see the arm-core links). Stage 06 refuses D04 inside breaks at any other ploidy.
+# above 2 hic_group.py's dosage call cannot see the arm-core links; group_joint.py's does, on made-up genomes only). Stage 06 refuses D04
+# inside breaks at any other ploidy.
 hubs_on() { collapsed && [ "${AS_PLOIDY:-2}" -ge 2 ]; }
 NOINSIDE=""; if [ "${AS_PLOIDY:-2}" != 2 ]; then NOINSIDE="--noInside"; fi
 has_raw() { [ -n "${AS_RAW_READS:-}" ]; }

@@ -1,0 +1,369 @@
+group_joint.py of round 20 on the saved builds: 13Q010 (ploidy 3) and the 12 diploid builds, run 2026-12-20 with compare_models.py and
+evaladopt.py as in the implementor's third check. main is 47e43bc; b4c8d4e is round 19; f19f37f is round 20 as first written; final is
+round 20 as committed. The outputs are in the user's diag/joint_polyploid/round4/, not in this repository.
+
+==== 13Q010: compare_models.py WORK OUT --threads 8; evaladopt.py WORK OUT/groups; evaladopt.py WORK WORK/10_groups/groups
+
+evaladopt, b4c8d4e:             9 sets, 27 groups; adopted sets recovered 6/9; minority 31.9 Mb of 911 Mb; left out 28.7 Mb; other haplotype 2.1 Mb; shared right/wrong/unassigned 0.0/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c1:0.94/1.00 c2:0.93/0.84 c8:0.81/0.88
+evaladopt, f19f37f:             9 sets, 27 groups; adopted sets recovered 9/9; minority 0.0 Mb of 933 Mb; left out 6.6 Mb; other haplotype 0.2 Mb; shared right/wrong/unassigned 0.0/0.0/0.0 Mb
+evaladopt, final:               9 sets, 27 groups; adopted sets recovered 9/9; minority 0.0 Mb of 933 Mb; left out 6.6 Mb; other haplotype 0.2 Mb; shared right/wrong/unassigned 0.0/0.0/0.0 Mb
+evaladopt, hic_group.py control: 9 sets, 27 groups; adopted sets recovered 9/9; minority 0.0 Mb of 938 Mb; left out 1.3 Mb; other haplotype 0.0 Mb; shared right/wrong/unassigned 0.0/0.0/0.0 Mb
+groups.tsv and groups.chroms.tsv: final and f19f37f are the same byte for byte; groups.margins.tsv differs
+
+-- every '# N rounds', '# displaced:', '# not displaced:' and '# WARNING (D05): ... lies beside' line, final:
+# 6 rounds; contact over background, background spread 0.058, pattern between chromosomes 0.168; median within a haplotype 7.09, between homologs 1.13, of shared chains 1.97; score 5509
+# displaced: chain0014 (1 chains, 15.97 Mb) lies beside chain0026, chain0028 (2 pairs of chains that touch, with 11787 Hi-C pairs) and has its alleles with chain0037, chain0053, chain0062, chain0067, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0050 (1 chains, 6.76 Mb) lies beside chain0018, chain0035, chain0112 (3 pairs of chains that touch, with 10018 Hi-C pairs) and has its alleles with chain0021, chain0041, chain0101, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0058 (1 chains, 5.67 Mb) lies beside chain0036, chain0043, chain0045, chain0048 (5 pairs of chains that touch, with 8297 Hi-C pairs) and has its alleles with chain0009, chain0028, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0061, chain0075 (2 chains, 9.23 Mb) lies beside chain0015, chain0037, chain0059, chain0067 (12 pairs of chains that touch, with 17005 Hi-C pairs) and has its alleles with chain0002, chain0056, chain0066, chain0070, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0074, chain0089, chain0140, chain0142, chain0153, chain0165 (6 chains, 9.14 Mb) lies beside chain0003, chain0041 (12 pairs of chains that touch, with 9522 Hi-C pairs) and has its alleles with chain0016, chain0087, chain0091, chain0097, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0128, chain0138 (2 chains, 2.13 Mb) lies beside chain0026, chain0028 (4 pairs of chains that touch, with 5592 Hi-C pairs) and has its alleles with chain0048, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0175 (1 chains, 0.22 Mb) lies beside chain0016, chain0064, chain0091 (3 pairs of chains that touch, with 293 Hi-C pairs) and has its alleles with chain0006, chain0042, which are another chromosome's: its alleles do not count for its set
+# not displaced: chain0010, chain0060, chain0134 (5 chains, 26.64 Mb) lies beside chain0005, chain0080, chain0100 and has its alleles elsewhere than they do, but it touches them in 1 pair
+# WARNING (D05): chain0014 (1 chains, 16.0 Mb) lies beside chain0026, chain0028 by Hi-C and has its alleles with chain0037, chain0053, chain0062, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12), of this block or of its allele (which may lie inside a longer chain); or a chain that is two chains joined; or, for a short chain, an alignment to a repeat copy that is longer than its allele
+# WARNING (D05): chain0050 (1 chains, 6.8 Mb) lies beside chain0018, chain0035, chain0112 by Hi-C and has its alleles with chain0021, chain0041, chain0101, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12), of this block or of its allele (which may lie inside a longer chain); or a chain that is two chains joined; or, for a short chain, an alignment to a repeat copy that is longer than its allele
+# WARNING (D05): chain0058 (1 chains, 5.7 Mb) lies beside chain0036, chain0043, chain0045 by Hi-C and has its alleles with chain0009, chain0028, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12), of this block or of its allele (which may lie inside a longer chain); or a chain that is two chains joined; or, for a short chain, an alignment to a repeat copy that is longer than its allele
+# WARNING (D05): chain0061, chain0075 (2 chains, 9.2 Mb) lies beside chain0015, chain0037, chain0059 by Hi-C and has its alleles with chain0002, chain0056, chain0066, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12), of this block or of its allele (which may lie inside a longer chain); or a chain that is two chains joined; or, for a short chain, an alignment to a repeat copy that is longer than its allele
+# WARNING (D05): chain0074, chain0089, chain0140, chain0142, chain0153, chain0165 (6 chains, 9.1 Mb) lies beside chain0003, chain0041 by Hi-C and has its alleles with chain0016, chain0087, chain0091, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12), of this block or of its allele (which may lie inside a longer chain); or a chain that is two chains joined; or, for a short chain, an alignment to a repeat copy that is longer than its allele
+# WARNING (D05): chain0128, chain0138 (2 chains, 2.1 Mb) lies beside chain0026, chain0028 by Hi-C and has its alleles with chain0048, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12), of this block or of its allele (which may lie inside a longer chain); or a chain that is two chains joined; or, for a short chain, an alignment to a repeat copy that is longer than its allele
+# WARNING (D05): chain0175 (1 chains, 0.2 Mb) lies beside chain0016, chain0064, chain0091 by Hi-C and has its alleles with chain0006, chain0042, on another chromosome: grouped by its Hi-C, and its alleles were not counted. A translocation, to be confirmed by reads or graph links across the junction (D12), of this block or of its allele (which may lie inside a longer chain); or a chain that is two chains joined; or, for a short chain, an alignment to a repeat copy that is longer than its allele
+
+-- the 8 chains that had gone with their alleles, chain0028 and chain0026, final:
+chain	Mb	adopted group (final scaffold)	group now	that group is mostly adopted	as adopted	set margin	haplotype margin
+chain0014	15.97	c8:g06 (chr02_h1)	c3:g06	c8:g06 (chr02_h1)	yes	27.6	343.9
+chain0050	6.76	c1:g16 (chr04_h3)	c4:g15	c1:g16 (chr04_h3)	yes	27.8	171.0
+chain0074	3.84	c2:g05 (chr05_h3)	c0:g05	c2:g05 (chr05_h3)	yes	55.3	377.0
+chain0089	3.05	c2:g05 (chr05_h3)	c0:g05	c2:g05 (chr05_h3)	yes	52.7	342.4
+chain0140	0.77	c2:g05 (chr05_h3)	c0:g05	c2:g05 (chr05_h3)	yes	52.8	166.5
+chain0142	0.74	c2:g05 (chr05_h3)	c0:g05	c2:g05 (chr05_h3)	yes	35.3	166.1
+chain0153	0.47	c2:g05 (chr05_h3)	c0:g05	c2:g05 (chr05_h3)	yes	47.8	86.7
+chain0165	0.27	c2:g05 (chr05_h3)	c0:g05	c2:g05 (chr05_h3)	yes	45.7	73.2
+chain0028	11.11	c8:g06 (chr02_h1)	c3:g06	c8:g06 (chr02_h1)	yes	44.5	256.2
+chain0026	11.57	c8:g06 (chr02_h1)	c3:g06	c8:g06 (chr02_h1)	yes	102.5	166.6
+
+-- chains placed otherwise than adopted (compare_models.py report), final:
+50 chains: left out by the new one 6.6 Mb, placed only by the new one 5.8 Mb, other haplotype 0.1 Mb.
+chain0095	2.92	left out by the new one	c8:g11	leans c3:g20	1.7	104.0	C.murc_hap1_07
+chain0107	2.25	left out by the new one	c8:g11	leans c3:g20	-2.0	81.8	.
+chain0135	0.96	left out by the new one	c2:g03	leans small_set:.	4.0	.	C.murc_hap1_05
+
+==== the 12 diploid builds: compare_models.py WORK OUT --only group
+
+build	groups.tsv / groups.chroms.tsv / groups.shared.tsv against main	against b4c8d4e	# displaced: lines, f19f37f	final	# not displaced: lines, final	rounds main / b4c8d4e / f19f37f / final
+14Q044	same / same / absent	same / same / absent	0	0	1	3 / 3 / 3 / 3
+17Q015	same / same / same	same / same / same	0	0	2	3 / 3 / 3 / 3
+292	differs / differs / differs	differs / differs / differs	3	2	3	4 / 6 / 7 / 7
+WatsonsChoice	same / same / same	same / same / same	6	0	8	5 / 5 / 6 / 5
+irma	same / same / same	same / same / same	0	0	0	3 / 3 / 3 / 3
+IP21	same / same / same	same / same / same	0	0	1	3 / 3 / 3 / 3
+minneola	same / same / same	same / same / same	0	0	1	3 / 3 / 3 / 3
+IrPhSD_3284	same / same / same	same / same / same	1	1	3	3 / 3 / 3 / 3
+IrPhSD_4153	same / same / same	same / same / same	0	0	2	3 / 3 / 3 / 3
+IrPhSD_4346	same / same / same	same / same / same	0	0	2	3 / 3 / 3 / 3
+human	same / same / same	differs / same / differs	1	1	0	4 / 4 / 4 / 4
+human_v2	same / same / same	same / same / same	9	5	5	5 / 5 / 5 / 5
+
+-- '# N rounds' lines, final (13Q010 above):
+14Q044        # 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.051; median within a haplotype 2.38, between homologs 1.10, of shared chains 1.61; score 3932
+17Q015        # 3 rounds; contact over background, background spread 0.051, pattern between chromosomes 0.085; median within a haplotype 5.59, between homologs 1.62, of shared chains 5.22; score 2477
+292           # 7 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.071; median within a haplotype 2.19, between homologs 1.07, of shared chains 1.81; score 3203
+WatsonsChoice # 5 rounds; contact over background, background spread 0.096, pattern between chromosomes 0.162; median within a haplotype 7.17, between homologs 1.20, of shared chains 5.28; score 20816
+irma          # 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.024; median within a haplotype 1.76, between homologs 1.12, of shared chains 1.42; score 2253
+IP21          # 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.019; median within a haplotype 1.68, between homologs 1.05, of shared chains 1.34; score 1865
+minneola      # 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.000; median within a haplotype 1.48, between homologs 1.04, of shared chains 1.36; score 3925
+IrPhSD_3284   # 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.070; median within a haplotype 3.34, between homologs 1.11, of shared chains 2.56; score 2338
+IrPhSD_4153   # 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.024; median within a haplotype 1.63, between homologs 1.03, of shared chains 1.39; score 3502
+IrPhSD_4346   # 3 rounds; contact over background, background spread 0.032, pattern between chromosomes 0.000; median within a haplotype 1.62, between homologs 1.04, of shared chains 1.29; score 2275
+human         # 4 rounds; contact over background, background spread 0.113, pattern between chromosomes 0.158; median within a haplotype 13.41, between homologs 3.56, of shared chains 2.73; score 1793
+human_v2      # 5 rounds; contact over background, background spread 0.278, pattern between chromosomes 0.073; median within a haplotype 12.02, between homologs 1.96, of shared chains 9.33; score 366359
+
+-- '# displaced:' and '# not displaced:' lines, final:
+14Q044:
+    # not displaced: chain0015, chain0023, chain0072 (4 chains, 24.27 Mb) lies beside chain0027, chain0037, chain0053 and has its alleles elsewhere than they do, but it touches them in 1 pair
+17Q015:
+    # not displaced: chain0005b, chain0027 (2 chains, 35.57 Mb) lies beside chain0002, chain0016, chain0002c and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0019, chain0031, chain0039 (5 chains, 23.73 Mb) lies beside chain0005b, chain0027 and has its alleles elsewhere than they do, but it touches them in 1 pair
+292:
+    # displaced: chain0031, chain0035 (2 chains, 11.62 Mb) lies beside chain0016, chain0030, chain0161 (4 pairs of chains that touch, with 9097 Hi-C pairs) and has its alleles with chain0005, which are another chromosome's: its alleles do not count for its set
+    # displaced: chain0059 (1 chains, 2.41 Mb) lies beside chain0021, chain0028 (2 pairs of chains that touch, with 667 Hi-C pairs) and has its alleles with chain0034, which are another chromosome's: its alleles do not count for its set
+    # not displaced: chain0036, chain0046, chain0076 (3 chains, 9.90 Mb) lies beside chain0005 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0024 (1 chains, 8.03 Mb) lies beside chain0031, chain0035 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0034 (1 chains, 5.06 Mb) lies beside chain0009 and has its alleles elsewhere than they do, but it touches them in 1 pair
+WatsonsChoice:
+    # not displaced: chain0012, chain0026, chain0028 (8 chains, 32.25 Mb) lies beside chain0009, chain0022, chain0048 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0006, chain0019, chain0034 (7 chains, 31.72 Mb) lies beside chain0009, chain0022, chain0048 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0013, chain0020, chain0044 (11 chains, 31.06 Mb) lies beside chain0009, chain0022, chain0048 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0023, chain0041, chain0043 (9 chains, 27.93 Mb) lies beside chain0009, chain0022, chain0048 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0011, chain0030, chain0078 (6 chains, 24.58 Mb) lies beside chain0009, chain0022, chain0048 and has its alleles elsewhere than they do, but it touches them in 1 pair that agrees with another
+    # not displaced: chain0010, chain0033, chain0085 (7 chains, 23.86 Mb) lies beside chain0009, chain0022, chain0048 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0061, chain0090, chain0098 (4 chains, 9.01 Mb) lies beside chain0010, chain0033, chain0085 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0060, chain0095, chain0097 (4 chains, 8.85 Mb) lies beside chain0004, chain0050, chain0052 and has its alleles elsewhere than they do, but it touches them in 1 pair
+irma:
+IP21:
+    # not displaced: chain0048 (1 chains, 3.49 Mb) lies beside chain0012, chain0021, chain0045 and has its alleles elsewhere than they do, but it touches them in 1 pair
+minneola:
+    # not displaced: chain0052 (1 chains, 2.28 Mb) lies beside chain0008, chain0031 and has its alleles elsewhere than they do, but it touches them in 1 pair
+IrPhSD_3284:
+    # displaced: chain0046 (1 chains, 2.26 Mb) lies beside chain0017, chain0021, chain0043 (2 pairs of chains that touch, with 675 Hi-C pairs) and has its alleles with chain0002, which are another chromosome's: its alleles do not count for its set
+    # not displaced: chain0006, chain0040, chain0050 (4 chains, 29.91 Mb) lies beside chain0002, chain0025 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0012, chain0033, chain0038 (4 chains, 29.35 Mb) lies beside chain0002, chain0025 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0052 (1 chains, 1.51 Mb) lies beside chain0008, chain0018 and has its alleles elsewhere than they do, but it touches them in 1 pair
+IrPhSD_4153:
+    # not displaced: chain0037 (1 chains, 4.49 Mb) lies beside chain0006, chain0015 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0065 (1 chains, 1.69 Mb) lies beside chain0004, chain0031, chain0039 and has its alleles elsewhere than they do, but it touches them in 1 pair that agrees with another
+IrPhSD_4346:
+    # not displaced: chain0023 (1 chains, 9.80 Mb) lies beside chain0025, chain0037, chain0046 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain0034 (1 chains, 5.59 Mb) lies beside chain0019 and has its alleles elsewhere than they do, but it touches them in 1 pair
+human:
+    # displaced: chain0068 (1 chains, 2.26 Mb) lies beside chain0029, chain0069 (2 pairs of chains that touch, with 351 Hi-C pairs) and has its alleles with chain0004, chain0005, which are another chromosome's: its alleles do not count for its set
+human_v2:
+    # displaced: chain000035 (1 chains, 5.86 Mb) lies beside chain000154, chain000842, chain000852, chain000859 (5 pairs of chains that touch, with 142 Hi-C pairs) and has its alleles with chain000050, chain000209, chain001066, which are another chromosome's: its alleles do not count for its set
+    # displaced: chain000050 (1 chains, 4.93 Mb) lies beside chain000039, chain000343, chain000553, chain000643 (2 pairs of chains that touch, with 152 Hi-C pairs) and has its alleles with chain000035, chain000041, which are another chromosome's: its alleles do not count for its set
+    # displaced: chain000583 (1 chains, 1.91 Mb) lies beside chain000126, chain000209, chain001066 (2 pairs of chains that touch, with 383 Hi-C pairs) and has its alleles with chain000113, chain000131, which are another chromosome's: its alleles do not count for its set
+    # displaced: chain000226 (1 chains, 2.73 Mb) lies beside chain000067, chain000131, chain000188, chain000292 (2 pairs of chains that touch, with 74 Hi-C pairs) and has its alleles with chain000380, which are another chromosome's: its alleles do not count for its set
+    # displaced: chain000606 (1 chains, 1.88 Mb) lies beside chain000071, chain000340, chain000578, chain000782 (3 pairs of chains that touch, with 180 Hi-C pairs) and has its alleles with chain001604, which are another chromosome's: its alleles do not count for its set
+    # not displaced: chain000067, chain000131, chain000188 (20 chains, 32.29 Mb) lies beside chain000010, chain000431, chain000541 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain000661, chain000983, chain001151 (5 chains, 6.43 Mb) lies beside chain000089, chain000096, chain000634 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain000583 (1 chains, 1.91 Mb) lies beside chain000073, chain000119, chain000122 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain001066 (1 chains, 1.39 Mb) lies beside chain000583 and has its alleles elsewhere than they do, but it touches them in 1 pair
+    # not displaced: chain001795 (1 chains, 1.02 Mb) lies beside chain000126 and has its alleles elsewhere than they do, but it touches them in 1 pair
+
+-- evaladopt of the builds that differ from main or from b4c8d4e, or have a '# displaced:' line:
+292:
+    main     9 sets, 18 groups; adopted sets recovered 7/9; minority 10.3 Mb of 546 Mb; left out 69.0 Mb; other haplotype 0.5 Mb; shared right/wrong/unassigned 2.0/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c0:0.89/1.00 c8:1.00/0.78
+    b4c8d4e  9 sets, 18 groups; adopted sets recovered 7/9; minority 10.3 Mb of 562 Mb; left out 53.4 Mb; other haplotype 0.5 Mb; shared right/wrong/unassigned 2.0/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c0:0.89/1.00 c8:1.00/0.84
+    f19f37f  9 sets, 18 groups; adopted sets recovered 7/9; minority 10.8 Mb of 567 Mb; left out 48.3 Mb; other haplotype 0.5 Mb; shared right/wrong/unassigned 2.0/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c0:1.00/0.90 c8:0.82/1.00
+    final    9 sets, 18 groups; adopted sets recovered 7/9; minority 10.8 Mb of 567 Mb; left out 48.3 Mb; other haplotype 0.5 Mb; shared right/wrong/unassigned 2.0/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c0:1.00/0.90 c8:0.82/1.00
+IrPhSD_3284:
+    main     9 sets, 18 groups; adopted sets recovered 9/9; minority 1.5 Mb of 601 Mb; left out 23.8 Mb; other haplotype 1.9 Mb; shared right/wrong/unassigned 6.5/0.0/0.0 Mb
+    b4c8d4e  9 sets, 18 groups; adopted sets recovered 9/9; minority 1.5 Mb of 601 Mb; left out 23.8 Mb; other haplotype 1.9 Mb; shared right/wrong/unassigned 6.5/0.0/0.0 Mb
+    f19f37f  9 sets, 18 groups; adopted sets recovered 9/9; minority 1.5 Mb of 601 Mb; left out 23.8 Mb; other haplotype 1.9 Mb; shared right/wrong/unassigned 6.5/0.0/0.0 Mb
+    final    9 sets, 18 groups; adopted sets recovered 9/9; minority 1.5 Mb of 601 Mb; left out 23.8 Mb; other haplotype 1.9 Mb; shared right/wrong/unassigned 6.5/0.0/0.0 Mb
+human:
+    main     23 sets, 46 groups; adopted sets recovered 22/24; minority 66.2 Mb of 5942 Mb; left out 7.3 Mb; other haplotype 0.0 Mb; shared right/wrong/unassigned 0.9/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c21:1.00/0.71 c22:1.00/0.29
+    b4c8d4e  23 sets, 46 groups; adopted sets recovered 22/24; minority 66.2 Mb of 5942 Mb; left out 7.2 Mb; other haplotype 0.0 Mb; shared right/wrong/unassigned 0.9/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c21:1.00/0.71 c22:1.00/0.29
+    f19f37f  23 sets, 46 groups; adopted sets recovered 22/24; minority 66.2 Mb of 5942 Mb; left out 7.3 Mb; other haplotype 0.0 Mb; shared right/wrong/unassigned 0.9/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c21:1.00/0.71 c22:1.00/0.29
+    final    23 sets, 46 groups; adopted sets recovered 22/24; minority 66.2 Mb of 5942 Mb; left out 7.3 Mb; other haplotype 0.0 Mb; shared right/wrong/unassigned 0.9/0.0/0.0 Mb; not recovered (share of adopted set / purity of its run set): c21:1.00/0.71 c22:1.00/0.29
+human_v2:
+    main     23 sets, 46 groups; adopted sets recovered 23/23; minority 2.2 Mb of 5658 Mb; left out 189.6 Mb; other haplotype 78.7 Mb; shared right/wrong/unassigned 28.8/0.9/1.5 Mb
+    b4c8d4e  23 sets, 46 groups; adopted sets recovered 23/23; minority 2.2 Mb of 5658 Mb; left out 189.6 Mb; other haplotype 78.7 Mb; shared right/wrong/unassigned 28.8/0.9/1.5 Mb
+    f19f37f  23 sets, 46 groups; adopted sets recovered 23/23; minority 2.3 Mb of 5658 Mb; left out 190.2 Mb; other haplotype 84.5 Mb; shared right/wrong/unassigned 28.8/0.9/1.5 Mb
+    final    23 sets, 46 groups; adopted sets recovered 23/23; minority 2.2 Mb of 5658 Mb; left out 189.6 Mb; other haplotype 78.7 Mb; shared right/wrong/unassigned 28.8/0.9/1.5 Mb
+WatsonsChoice:
+    main     9 sets, 18 groups; adopted sets recovered 9/9; minority 0.0 Mb of 580 Mb; left out 16.1 Mb; other haplotype 2.0 Mb; shared right/wrong/unassigned 46.3/0.0/0.5 Mb
+    b4c8d4e  9 sets, 18 groups; adopted sets recovered 9/9; minority 0.0 Mb of 580 Mb; left out 16.1 Mb; other haplotype 2.0 Mb; shared right/wrong/unassigned 46.3/0.0/0.5 Mb
+    f19f37f  9 sets, 18 groups; adopted sets recovered 9/9; minority 0.0 Mb of 581 Mb; left out 15.3 Mb; other haplotype 2.0 Mb; shared right/wrong/unassigned 46.8/0.0/0.0 Mb
+    final    9 sets, 18 groups; adopted sets recovered 9/9; minority 0.0 Mb of 580 Mb; left out 16.1 Mb; other haplotype 2.0 Mb; shared right/wrong/unassigned 46.3/0.0/0.5 Mb
+
+-- 292, chains placed otherwise by final than by main (diffgroups.py of the third check: groups matched by shared bp):
+135 chains have another label, 435.04 Mb; after matching groups by shared bp:
+23 chains differ, 52.33 Mb
+chain	Mb	A	B	adopted	A's set as adopted set	B's set as adopted set
+chain0009	18.62	unassigned	c8:g18	c8:g03	-	c8
+chain0034	5.06	unassigned	c8:g18	c8:g03	-	c8
+chain0036	4.76	c2:g06	c0:g01	c8:g09	c8	c0
+chain0043	4.34	c2:g18	c0:g02	c0:g01	c8	c0
+chain0044	4.21	c2:g18	c0:g02	c0:g01	c8	c0
+chain0046	4.13	c2:g06	c0:g01	c8:g09	c8	c0
+chain0055	3.03	c3:g11	unassigned	c2:g13	c2	-
+chain0065	1.90	c2:g18	unassigned	unassigned	c8	-
+chain0076	1.01	c2:g06	c0:g01	c8:g09	c8	c0
+chain0084	0.82	c7:g16	c6:g17	unassigned	c6	c6
+chain0085	0.82	c7:g17	c6:g16	unassigned	c6	c6
+chain0087	0.79	c2:g18	c0:g02	c0:g01	c8	c0
+chain0094	0.66	c2:g18	c0:g02	c0:g01	c8	c0
+chain0097	0.60	c2:g06	c0:g01	c8:g09	c8	c0
+chain0104	0.28	c2:g18	c0:g02	unassigned	c8	c0
+chain0159	0.24	c7:g17	unassigned	unassigned	c6	-
+chain0186	0.20	c2:g06	c0:g01	c0:g01	c8	c0
+chain0197	0.18	c2:g06	c0:g01	c8:g09	c8	c0
+chain0202	0.18	unassigned	c6:g17	unassigned	-	c6
+chain0104b	0.18	c2:g06	c0:g01	unassigned	c8	c0
+chain0235	0.15	c2:g06	c0:g01	c8:g09	c8	c0
+chain0294	0.10	c2:g06	c0:g01	c0:g01	c8	c0
+chain0299	0.09	c2:g06	c0:g01	unassigned	c8	c0
+
+-- 292, final against b4c8d4e:
+133 chains have another label, 431.77 Mb; after matching groups by shared bp:
+17 chains differ, 28.63 Mb
+chain	Mb	A	B	adopted	A's set as adopted set	B's set as adopted set
+chain0034	5.06	unassigned	c8:g18	c8:g03	-	c8
+chain0036	4.76	c2:g06	c0:g01	c8:g09	c8	c0
+chain0043	4.34	c2:g11	c0:g02	c0:g01	c8	c0
+chain0044	4.21	c2:g11	c0:g02	c0:g01	c8	c0
+chain0046	4.13	c2:g06	c0:g01	c8:g09	c8	c0
+chain0065	1.90	c2:g11	unassigned	unassigned	c8	-
+chain0076	1.01	c2:g06	c0:g01	c8:g09	c8	c0
+chain0087	0.79	c2:g11	c0:g02	c0:g01	c8	c0
+chain0094	0.66	c2:g11	c0:g02	c0:g01	c8	c0
+chain0097	0.60	c2:g06	c0:g01	c8:g09	c8	c0
+chain0104	0.28	c2:g11	c0:g02	unassigned	c8	c0
+chain0186	0.20	c2:g06	c0:g01	c0:g01	c8	c0
+chain0197	0.18	c2:g06	c0:g01	c8:g09	c8	c0
+chain0104b	0.18	c2:g06	c0:g01	unassigned	c8	c0
+chain0235	0.15	c2:g06	c0:g01	c8:g09	c8	c0
+chain0294	0.10	c2:g06	c0:g01	c0:g01	c8	c0
+chain0299	0.09	c2:g06	c0:g01	unassigned	c8	c0
+
+-- human, final against b4c8d4e (final is main's):
+1 chains have another label, 0.13 Mb; after matching groups by shared bp:
+1 chains differ, 0.13 Mb
+chain	Mb	A	B	adopted	A's set as adopted set	B's set as adopted set
+chain0132	0.13	c3:g08	unassigned	c3:g08	c3	-
+
+-- WatsonsChoice, f19f37f against main (final is main's):
+7 chains have another label, 1.61 Mb; after matching groups by shared bp:
+7 chains differ, 1.61 Mb
+chain	Mb	A	B	adopted	A's set as adopted set	B's set as adopted set
+chain0187	0.43	unassigned	c2:g18	c8:g18	-	c8
+chain0191	0.40	unassigned	c2:g17	c8:g17	-	c8
+chain0251	0.21	c3:g09	unassigned	c6:g10	c6	-
+chain0253	0.21	unassigned	c2:g17	?:shared	-	c8
+chain0366	0.13	c7:g16	unassigned	c7:g15	c7	-
+chain0370	0.12	unassigned	c2:g18	c8:g18	-	c8
+chain0437	0.10	unassigned	c2:g17	c8:g18	-	c8
+
+-- human_v2, f19f37f against main (final is main's):
+948 chains have another label, 671.68 Mb; after matching groups by shared bp:
+22 chains differ, 9.29 Mb
+chain	Mb	A	B	adopted	A's set as adopted set	B's set as adopted set
+chain000211	2.81	c16:g33	c16:g30	c13:g34	c13	c13
+chain000233	2.69	c16:g31	c16:g33	c13:g38	c13	c13
+chain004000	0.45	c0:g02	unassigned	unassigned	c10	-
+chain004087	0.43	unassigned	c5:g14	c7:g16	-	c7
+chain004367	0.39	c12:g20	unassigned	c15:g25	c15	-
+chain004555	0.36	c16:g33	unassigned	c13:g34	c13	-
+chain005648	0.23	c0:g01	unassigned	unassigned	c10	-
+chain005653	0.23	c3:g10	unassigned	c1:g10	c1	-
+chain005749	0.22	c16:g33	c16:g30	c13:g34	c13	c13
+chain006319	0.18	c0:g01	unassigned	c10:g12	c10	-
+chain006752	0.16	unassigned	c16:g33	unassigned	-	c13
+chain006932	0.15	c8:g22	unassigned	unassigned	c8	-
+chain007608	0.13	unassigned	c16:g33	c19:g39	-	c13
+chain007697	0.12	unassigned	c16:g30	unassigned	-	c13
+chain007939	0.12	c16:g33	unassigned	unassigned	c13	-
+chain008235	0.11	unassigned	c4:g08	unassigned	-	c3
+chain000109b	0.10	c9:g21	unassigned	unassigned	c9	-
+chain008757	0.10	c16:g33	c16:g30	c13:g34	c13	c13
+chain008840	0.10	c7:g16	unassigned	unassigned	c6	-
+chain009594	0.08	unassigned	c1:g04	unassigned	-	c0
+chain009623	0.08	c4:g08	unassigned	unassigned	c3	-
+chain010603	0.04	c16:g33	unassigned	unassigned	c13	-
+
+==== every block displaced() held against a larger block of another home, in any round, on the 13 builds (final), with the figures of its tests:
+     agree/all: pairs of chains that touch and agree, of all that touch (needs 2). cover: share of its bp in the chains of those pairs (needs 0.5).
+     own: the Hi-C pairs in those pairs over those in the pairs of its own chains that touch (needs 0.1; inf for a block of one chain).
+     all: the same over all pairs of chains, as f19f37f counted it. maxR: its strongest pair that agrees, x the first background.
+     NAMED in the round shown; a block named in an early round may have been let go later (WatsonsChoice: all; human_v2: 4 of 9; 292: chain0041).
+
+build	round	verdict	block	chains	Mb	beside	Mb	agree/all	cover	Hi-C pairs	own	all	maxR
+13Q010	1	no: it touches them in 1 pair	chain0010,chain0060,chain0134+2	5	26.64	chain0003,chain0041,chain0074+5	41.42	1/1	0.03	47	0.01	1.04	2.9
+13Q010	1	no: it touches them in 1 pair	chain0010,chain0060,chain0134+2	5	26.64	chain0005,chain0080,chain0100+1	29.19	1/1	0.04	70	0.01	0.65	2.4
+13Q010	1	no: it touches them in 1 pair	chain0031,chain0038,chain0049+2	5	32.53	chain0003,chain0041,chain0074+5	41.42	1/1	0.11	56	0.00	0.28	2.5
+13Q010	1	NAMED	chain0050	1	6.76	chain0018,chain0035,chain0112	25.65	3/3	1.00	10018	inf	inf	11.0
+13Q010	1	NAMED	chain0058	1	5.67	chain0036,chain0043,chain0045+2	34.23	5/5	1.00	8297	inf	inf	9.1
+13Q010	1	NAMED	chain0061,chain0075	2	9.23	chain0015,chain0037,chain0059+3	40.22	12/12	1.00	17005	8.16	8.16	19.2
+13Q010	1	NAMED	chain0128,chain0138	2	2.13	chain0014,chain0026,chain0028	38.65	6/6	1.00	6862	15.11	15.11	21.2
+13Q010	1	no: under 1 Mb, or another block was the o	chain0146	1	0.69	chain0019,chain0083,chain0085+3	27.70	1/1	1.00	32	inf	inf	12.2
+13Q010	1	NAMED	chain0175	1	0.22	chain0016,chain0064,chain0091	23.25	3/3	1.00	293	inf	inf	22.8
+13Q010	1	no: under 1 Mb, or another block was the o	chain0182	1	0.20	chain0017,chain0023,chain0077+1	33.21	1/1	1.00	32	inf	inf	3.4
+13Q010	2	NAMED	chain0014	1	15.97	chain0026,chain0028	22.68	2/2	1.00	11787	inf	inf	6.3
+13Q010	2	NAMED	chain0074,chain0089,chain0140+3	6	9.14	chain0003,chain0041	32.28	12/12	1.00	9522	4.44	4.41	11.6
+13Q010	2	NAMED	chain0074,chain0089,chain0140+3	6	9.14	chain0010,chain0060,chain0134+2	26.64	1/1	0.33	47	0.02	0.88	2.9
+13Q010	2	NAMED	chain0074,chain0089,chain0140+3	6	9.14	chain0031,chain0038,chain0049+2	32.53	1/1	0.08	56	0.03	0.93	2.5
+13Q010	2	NAMED	chain0128,chain0138	2	2.13	chain0014	15.97	2/2	1.00	1270	2.80	2.80	4.9
+13Q010	2	NAMED	chain0128,chain0138	2	2.13	chain0026,chain0028	22.68	4/4	1.00	5592	12.32	12.32	21.2
+14Q044	1	no: it touches them in 1 pair	chain0015,chain0023,chain0072+1	4	24.27	chain0027,chain0037,chain0053+3	25.64	1/1	0.11	37	0.00	1.03	1.9
+17Q015	1	no: it touches them in 1 pair	chain0005b,chain0027	2	35.57	chain0002,chain0016,chain0002c+1	49.41	1/1	0.18	21	0.02	5.15	2.7
+17Q015	1	no: it touches them in 1 pair	chain0019,chain0031,chain0039+2	5	23.73	chain0005b,chain0027	35.57	1/1	0.13	61	0.04	0.83	3.2
+292	1	no: it touches them in 1 pair	chain0024	1	8.03	chain0031,chain0035	11.62	1/1	1.00	506	inf	inf	1.6
+292	1	NAMED	chain0031,chain0035	2	11.62	chain0016,chain0030,chain0161	18.42	4/4	1.00	9097	3.41	3.42	6.0
+292	1	no: it touches them in 1 pair	chain0034	1	5.06	chain0009	18.62	1/1	1.00	4357	inf	inf	3.4
+292	1	no: it touches them in 1 pair	chain0036,chain0046,chain0076	3	9.90	chain0005	26.02	1/1	0.48	4029	16.51	19.91	3.3
+292	1	no: it touches them in 1 pair	chain0036,chain0046,chain0076	3	9.90	chain0019,chain0063,chain0081	12.49	1/1	0.10	41	0.17	1.54	2.1
+292	1	NAMED	chain0041	1	4.41	chain0048,chain0083	4.89	2/2	1.00	116	inf	inf	4.5
+292	1	no: under 1 Mb, or another block was the o	chain0079	1	0.95	chain0008,chain0033,chain0047+2	32.98	1/1	1.00	44	inf	inf	4.6
+292	2	NAMED	chain0059	1	2.41	chain0021,chain0028	16.72	2/2	1.00	667	inf	inf	4.2
+292	2	NAMED	chain0059	1	2.41	chain0027	7.76	1/1	1.00	153	inf	inf	2.5
+WatsonsChoice	1	no: it touches them in 1 pair	chain0006,chain0019,chain0034+2	5	28.92	chain0004,chain0009,chain0022+42	92.36	1/1	0.17	55	0.00	0.94	3.7
+WatsonsChoice	1	no: it touches them in 1 pair	chain0010,chain0033,chain0085+4	7	23.86	chain0004,chain0009,chain0022+42	92.36	1/1	0.11	21	0.00	1.04	3.1
+WatsonsChoice	1	no: it touches them in 1 pair that agrees 	chain0011,chain0030,chain0078+3	6	24.58	chain0004,chain0009,chain0022+42	92.36	1/2	0.21	50	0.00	1.04	3.1
+WatsonsChoice	1	no: it touches them in 1 pair that agrees 	chain0011,chain0030,chain0078+3	6	24.58	chain0013,chain0020,chain0044+8	31.06	1/1	0.07	24	0.00	0.38	3.3
+WatsonsChoice	1	no: it touches them in 1 pair	chain0012,chain0026,chain0028+3	6	29.49	chain0004,chain0009,chain0022+42	92.36	1/1	0.02	55	0.00	0.68	2.4
+WatsonsChoice	1	no: it touches them in 1 pair	chain0013,chain0020,chain0044+8	11	31.06	chain0004,chain0009,chain0022+42	92.36	1/1	0.12	32	0.00	0.59	2.6
+WatsonsChoice	1	no: it touches them in 1 pair	chain0023,chain0041,chain0043+6	9	27.93	chain0004,chain0009,chain0022+42	92.36	1/1	0.07	25	0.00	0.57	3.4
+WatsonsChoice	1	NAMED	chain0060	1	3.58	chain0004,chain0009,chain0022+42	92.36	3/3	1.00	2005	inf	inf	7.5
+WatsonsChoice	1	NAMED	chain0061	1	3.58	chain0090,chain0098,chain0131	5.43	3/3	1.00	2042	inf	inf	8.5
+WatsonsChoice	1	no: it touches them in 1 pair	chain0090,chain0098,chain0131	3	5.43	chain0003,chain0037,chain0104+6	31.13	1/1	0.20	62	0.03	0.90	2.8
+WatsonsChoice	1	no: it touches them in 1 pair	chain0090,chain0098,chain0131	3	5.43	chain0010,chain0033,chain0085+4	23.86	1/1	0.37	102	0.05	1.03	2.3
+WatsonsChoice	1	NAMED	chain0092,chain0169	2	2.76	chain0012,chain0026,chain0028+3	29.49	12/12	1.00	5734	13.09	13.09	24.2
+WatsonsChoice	1	NAMED	chain0093,chain0163	2	2.79	chain0006,chain0019,chain0034+2	28.92	10/10	1.00	6666	13.89	13.89	24.8
+WatsonsChoice	1	NAMED	chain0187	1	0.43	chain0004,chain0009,chain0022+42	92.36	3/3	1.00	194	inf	inf	10.3
+WatsonsChoice	1	NAMED	chain0187	1	0.43	chain0060	3.58	1/1	1.00	273	inf	inf	15.1
+WatsonsChoice	1	NAMED	chain0191	1	0.40	chain0061	3.58	1/1	1.00	283	inf	inf	15.9
+WatsonsChoice	1	NAMED	chain0191	1	0.40	chain0090,chain0098,chain0131	5.43	3/3	1.00	225	inf	inf	11.4
+WatsonsChoice	2	no: under 1 Mb, or another block was the o	chain0006,chain0019,chain0034+4	7	31.72	chain0009,chain0022,chain0048+19	43.42	1/1	0.16	55	0.00	0.43	3.7
+WatsonsChoice	2	no: it touches them in 1 pair	chain0010,chain0033,chain0085+4	7	23.86	chain0009,chain0022,chain0048+19	43.42	1/1	0.11	21	0.00	0.47	3.1
+WatsonsChoice	2	no: it touches them in 1 pair that agrees 	chain0011,chain0030,chain0078+3	6	24.58	chain0009,chain0022,chain0048+19	43.42	1/2	0.21	50	0.00	0.48	3.1
+WatsonsChoice	2	no: under 1 Mb, or another block was the o	chain0012,chain0026,chain0028+5	8	32.25	chain0009,chain0022,chain0048+19	43.42	1/1	0.02	55	0.00	0.32	2.4
+WatsonsChoice	2	no: it touches them in 1 pair	chain0013,chain0020,chain0044+8	11	31.06	chain0009,chain0022,chain0048+19	43.42	1/1	0.12	32	0.00	0.27	2.6
+WatsonsChoice	2	no: it touches them in 1 pair	chain0023,chain0041,chain0043+6	9	27.93	chain0009,chain0022,chain0048+19	43.42	1/1	0.07	25	0.00	0.26	3.4
+WatsonsChoice	2	no: under 1 Mb, or another block was the o	chain0060,chain0095,chain0097+2	5	9.28	chain0004,chain0050,chain0052+17	43.67	1/1	0.22	30	0.01	1.38	4.0
+WatsonsChoice	2	no: under 1 Mb, or another block was the o	chain0060,chain0095,chain0097+2	5	9.28	chain0009,chain0022,chain0048+19	43.42	1/1	0.11	26	0.01	1.36	4.8
+WatsonsChoice	2	no: under 1 Mb, or another block was the o	chain0061,chain0090,chain0098+2	5	9.41	chain0003,chain0037,chain0104+6	31.13	1/1	0.11	62	0.01	0.67	2.8
+WatsonsChoice	2	no: under 1 Mb, or another block was the o	chain0061,chain0090,chain0098+2	5	9.41	chain0010,chain0033,chain0085+4	23.86	1/1	0.21	102	0.02	0.75	2.3
+WatsonsChoice	7	no: it touches them in 1 pair	chain0006,chain0019,chain0034+4	7	31.72	chain0009,chain0022,chain0048+19	43.42	1/1	0.16	55	0.00	0.43	3.7
+WatsonsChoice	7	no: it touches them in 1 pair	chain0012,chain0026,chain0028+5	8	32.25	chain0009,chain0022,chain0048+19	43.42	1/1	0.02	55	0.00	0.32	2.4
+WatsonsChoice	7	no: it touches them in 1 pair	chain0060,chain0095,chain0097+1	4	8.85	chain0004,chain0050,chain0052+17	43.67	1/1	0.23	30	0.01	1.49	4.0
+WatsonsChoice	7	no: it touches them in 1 pair	chain0060,chain0095,chain0097+1	4	8.85	chain0009,chain0022,chain0048+19	43.42	1/1	0.12	26	0.01	1.47	4.8
+WatsonsChoice	7	no: it touches them in 1 pair	chain0061,chain0090,chain0098+1	4	9.01	chain0003,chain0037,chain0104+6	31.13	1/1	0.12	62	0.01	0.72	2.8
+WatsonsChoice	7	no: it touches them in 1 pair	chain0061,chain0090,chain0098+1	4	9.01	chain0010,chain0033,chain0085+4	23.86	1/1	0.22	102	0.02	0.81	2.3
+WatsonsChoice	7	NAMED	chain0187	1	0.43	chain0060,chain0095,chain0097+1	8.85	4/4	1.00	467	inf	inf	15.1
+WatsonsChoice	7	NAMED	chain0191	1	0.40	chain0061,chain0090,chain0098+1	9.01	4/4	1.00	508	inf	inf	15.9
+IP21	1	no: it touches them in 1 pair	chain0048	1	3.49	chain0012,chain0021,chain0045	27.89	1/1	1.00	111	inf	inf	2.3
+IP21	1	no: under 1 Mb, or another block was the o	chain0073	1	0.97	chain0013,chain0035,chain0040+5	37.58	1/1	1.00	623	inf	inf	4.0
+IP21	1	no: under 1 Mb, or another block was the o	chain0080	1	0.80	chain0003	32.05	1/1	1.00	267	inf	inf	1.9
+IP21	1	no: under 1 Mb, or another block was the o	chain0084	1	0.71	chain0019,chain0024,chain0034+1	25.00	1/1	1.00	101	inf	inf	2.5
+minneola	1	no: it touches them in 1 pair	chain0052	1	2.28	chain0008,chain0031	27.20	1/1	1.00	43	inf	inf	1.7
+minneola	1	no: it touches them in 1 pair	chain0052	1	2.28	chain0015	15.00	1/1	1.00	111	inf	inf	2.5
+minneola	1	no: under 1 Mb, or another block was the o	chain0090c	1	0.31	chain0025,chain0028,chain0033	23.64	1/1	1.00	23	inf	inf	2.1
+IrPhSD_3284	1	no: it touches them in 1 pair	chain0006,chain0040,chain0050+1	4	29.91	chain0002,chain0025	48.24	1/1	0.03	38	0.02	2.48	2.0
+IrPhSD_3284	1	no: it touches them in 1 pair	chain0012,chain0033,chain0038+1	4	29.35	chain0002,chain0025	48.24	1/1	0.14	105	0.05	1.64	2.1
+IrPhSD_3284	1	NAMED	chain0046	1	2.26	chain0017,chain0021,chain0043	27.90	2/2	1.00	675	inf	inf	5.5
+IrPhSD_3284	1	no: it touches them in 1 pair	chain0052	1	1.51	chain0008,chain0018	33.46	1/1	1.00	127	inf	inf	3.4
+IrPhSD_4153	1	no: it touches them in 1 pair	chain0037	1	4.49	chain0006,chain0015	23.16	1/1	1.00	1311	inf	inf	1.8
+IrPhSD_4153	1	no: it touches them in 1 pair that agrees 	chain0065	1	1.69	chain0004,chain0031,chain0039+6	36.59	1/2	1.00	811	inf	inf	2.9
+IrPhSD_4346	1	no: it touches them in 1 pair	chain0020	1	10.67	chain0017,chain0026	19.51	1/1	1.00	4511	inf	inf	1.9
+IrPhSD_4346	1	no: it touches them in 1 pair	chain0023	1	9.80	chain0025,chain0037,chain0046+4	23.18	1/1	1.00	1398	inf	inf	2.3
+IrPhSD_4346	1	no: it touches them in 1 pair	chain0034	1	5.59	chain0019	10.70	1/1	1.00	2587	inf	inf	2.4
+human	1	NAMED	chain0068	1	2.26	chain0029,chain0069	95.00	2/2	1.00	351	inf	inf	165.1
+human	6	no: it touches them in 1 pair	chain0068	1	2.26	chain0029	92.88	1/1	1.00	304	inf	inf	17.8
+human_v2	1	NAMED	chain000035	1	5.86	chain000154,chain000842,chain000852+3	9.75	5/5	1.00	142	inf	inf	68.9
+human_v2	1	no: only 5.25 Mb of it is in chains that t	chain000042,chain000459,chain000673+10	13	19.94	chain000107,chain000129,chain000180+12	26.34	7/7	0.26	267	0.22	0.45	161.9
+human_v2	1	no: only 5.23 Mb of it is in chains that t	chain000043,chain000466,chain000672+12	15	21.20	chain000106,chain000125,chain000178+12	26.32	7/7	0.25	252	0.18	0.39	184.7
+human_v2	1	NAMED	chain000050	1	4.93	chain000039,chain000343,chain000553+15	27.80	2/2	1.00	152	inf	inf	117.8
+human_v2	1	no: it touches them in 1 pair	chain000113	1	3.51	chain000069,chain000183,chain000289+16	29.04	1/1	1.00	177	inf	inf	693.8
+human_v2	1	no: only 2.82 Mb of it is in chains that t	chain000126,chain000209,chain001066	3	7.63	chain000073,chain000119,chain000122+45	66.99	2/2	0.37	72	0.29	1.12	70.4
+human_v2	1	no: it touches them in 1 pair	chain000131	1	3.34	chain000010,chain000067,chain000188+52	75.31	1/1	1.00	96	inf	inf	479.2
+human_v2	1	NAMED	chain000211	1	2.81	chain000088,chain000095,chain000177+27	46.72	2/2	1.00	131	inf	inf	316.3
+human_v2	1	no: it touches them in 1 pair	chain000226	1	2.73	chain000010,chain000067,chain000188+52	75.31	1/1	1.00	47	inf	inf	175.5
+human_v2	1	no: it touches them in 1 pair	chain000226	1	2.73	chain000131	3.34	1/1	1.00	27	inf	inf	357.1
+human_v2	1	NAMED	chain000233	1	2.69	chain000087,chain000091,chain000168+25	46.48	2/2	1.00	127	inf	inf	337.1
+human_v2	1	no: it touches them in 1 pair	chain000291	1	2.47	chain000050	4.93	1/1	1.00	378	inf	inf	1321.4
+human_v2	1	NAMED	chain000359	1	2.29	chain000117,chain000604,chain000669+3	10.41	2/2	1.00	70	inf	inf	295.3
+human_v2	1	no: it touches them in 1 pair	chain000418	1	2.17	chain000120,chain000609,chain000678+3	10.32	1/1	1.00	23	inf	inf	85.7
+human_v2	1	NAMED	chain000583	1	1.91	chain000073,chain000119,chain000122+45	66.99	1/1	1.00	20	inf	inf	86.2
+human_v2	1	NAMED	chain000583	1	1.91	chain000126,chain000209,chain001066	7.63	2/2	1.00	383	inf	inf	914.6
+human_v2	1	no: it touches them in 1 pair	chain000661,chain000983,chain001151+2	5	6.43	chain000089,chain000096,chain000634+16	28.04	1/1	0.23	48	0.17	0.21	16.2
+human_v2	1	no: it touches them in 1 pair	chain000720,chain000994,chain002047	3	4.08	chain000087,chain000091,chain000168+25	46.48	1/1	0.42	74	0.63	1.92	224.9
+human_v2	1	NAMED	chain000737,chain001005,chain002585	3	3.87	chain000088,chain000095,chain000177+27	46.72	2/2	0.81	83	0.99	2.44	193.8
+human_v2	1	no: it touches them in 1 pair	chain001383,chain001472,chain001604+9	12	10.18	chain000089,chain000096,chain000634+16	28.04	1/1	0.11	39	0.01	0.04	9.2
+human_v2	1	no: it touches them in 1 pair	chain001795	1	1.02	chain000126,chain000209,chain001066	7.63	1/1	1.00	37	inf	inf	450.5
+human_v2	1	no: under 1 Mb, or another block was the o	chain002880	1	0.68	chain000090,chain000093,chain000097+43	64.77	1/1	1.00	64	inf	inf	2155.9
+human_v2	1	no: under 1 Mb, or another block was the o	chain005046	1	0.29	chain000121,chain000134,chain000488+16	27.32	1/1	1.00	22	inf	inf	692.0
+human_v2	2	no: it touches them in 1 pair	chain000067,chain000131,chain000188+17	20	32.29	chain000010,chain000431,chain000541+33	46.35	1/1	0.13	23	0.01	0.09	17.4
+human_v2	2	NAMED	chain000226	1	2.73	chain000067,chain000131,chain000188+17	32.29	2/2	1.00	74	inf	inf	357.1
+human_v2	2	no: it touches them in 1 pair	chain001066	1	1.39	chain000583	1.91	1/1	1.00	52	inf	inf	914.6
+human_v2	2	no: it touches them in 1 pair	chain001795	1	1.02	chain000126	3.42	1/1	1.00	37	inf	inf	450.5
+human_v2	3	NAMED	chain000606	1	1.88	chain000071,chain000340,chain000578+17	23.70	3/3	1.00	180	inf	inf	333.2
+human_v2	3	NAMED	chain000606	1	1.88	chain001722,chain001960	2.00	2/2	1.00	88	inf	inf	260.9

@@ -1,0 +1,7 @@
+#value	same	switched	no_truth
+no_allele	4	8	117
+phased	597	0	600
+reads_keep	16	0	24
+reads_switch	0	31	28
+unphased	70	79	391
+weak	130	8	330

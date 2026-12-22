@@ -1,7 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''Shared helpers: lift unitig coordinates through a chain AGP; sort keys for chains that survive renumbering.'''
-import collections, gzip, re
+import collections, gzip, os, re
 def read_agp(path):
     '''unitig -> list of (chain, chain_start0, comp_start0, comp_end0_exclusive, strand)'''
     P = collections.defaultdict(list); L = {}
@@ -62,6 +62,25 @@ def is_cut(x, y, cut):
     '''ends x, y (chain or shared copy chain.gNN, with orientation) meet at a unitig cut'''
     b = lambda e: e[:-1].split(".g")[0] + e[-1]
     return bool(cut) and frozenset((b(x), b(y))) in cut
+class UnitigCuts:
+    '''12_broken/unitig_cuts.tsv (split_unitigs.py): from a unitig to the pieces D04 cut it into, and back. The files of stages 02-05 name the
+    unitig, those of stage 06 and later its pieces. Without the file nothing was cut, and every name stands for itself.
+    An end is a name and a strand, "u+" the 3' end and "u-" the 5' end.'''
+    def __init__(self, path):
+        self.size = {}; self.of = {}; self.outer = {}                # piece -> length; piece -> (unitig, start); unitig end -> piece end
+        rows = collections.defaultdict(list)
+        if os.path.exists(path):
+            for l in open(path):
+                if l[0] != "#" and l.strip(): u, piece, s, e = l.split("\t")[:4]; rows[u].append((int(s), int(e), piece))
+        for u, v in rows.items():
+            v.sort(); self.outer[u + "-"] = v[0][2] + "-"; self.outer[u + "+"] = v[-1][2] + "+"
+            for s, e, piece in v: self.size[piece] = e - s; self.of[piece] = (u, s)
+        self.whole = {p: u for u, p in self.outer.items()}           # an end at a cut is no unitig's end, so it stays the piece's
+    def to_piece(self, end): return self.outer.get(end, end)
+    def to_unitig(self, end): return self.whole.get(end, end)
+    def position(self, name, x):
+        '''base x of a piece, as a base of its unitig'''
+        return x + self.of[name][1] if name in self.of else x
 def core_units(names, broken, cores, cut=()):
     '''Units of pieces of chains broken around collapsed cores: each core piece with the pieces next to it, by piece order (break_chain.py
     names the pieces of chainNNNN chainNNNN, chainNNNNb, chainNNNNc, ... along the chain) or across a unitig cut (cut: read_cut_links).

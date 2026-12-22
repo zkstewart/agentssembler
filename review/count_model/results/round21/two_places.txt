@@ -1,0 +1,27 @@
+# The two-places trial (make_trial.py on this code; windows.py at 500 kb, taken 2 at a time) against this code, on 13 adopted builds (human_v2 not run).
+build	groups.tsv	# displaced: this code	trial	evaladopt this code	evaladopt trial
+13Q010	same	7	7	 adopted sets recovered 9/9; minority 0.0 Mb of 933 Mb; left out 6.6 Mb; other haplotype 0.2 Mb	 adopted sets recovered 9/9; minority 0.0 Mb of 933 Mb; left out 6.6 Mb; other haplotype 0.2 Mb
+14Q044	same	0	0	 adopted sets recovered 9/9; minority 0.0 Mb of 613 Mb; left out 3.3 Mb; other haplotype 4.4 Mb	 adopted sets recovered 9/9; minority 0.0 Mb of 613 Mb; left out 3.3 Mb; other haplotype 4.4 Mb
+17Q015	same	0	0	 adopted sets recovered 9/9; minority 0.0 Mb of 593 Mb; left out 37.9 Mb; other haplotype 3.3 Mb	 adopted sets recovered 9/9; minority 0.0 Mb of 593 Mb; left out 37.9 Mb; other haplotype 3.3 Mb
+292	same	2	3	 adopted sets recovered 7/9; minority 11.0 Mb of 582 Mb; left out 56.4 Mb; other haplotype 6.2 Mb	 adopted sets recovered 7/9; minority 11.0 Mb of 582 Mb; left out 56.4 Mb; other haplotype 6.2 Mb
+WatsonsChoice	same	0	0	 adopted sets recovered 9/9; minority 0.0 Mb of 580 Mb; left out 16.1 Mb; other haplotype 2.0 Mb	 adopted sets recovered 9/9; minority 0.0 Mb of 580 Mb; left out 16.1 Mb; other haplotype 2.0 Mb
+irma	same	0	0	 adopted sets recovered 9/9; minority 0.1 Mb of 590 Mb; left out 12.5 Mb; other haplotype 3.1 Mb	 adopted sets recovered 9/9; minority 0.1 Mb of 590 Mb; left out 12.5 Mb; other haplotype 3.1 Mb
+IP21	same	0	1	 adopted sets recovered 7/9; minority 4.4 Mb of 583 Mb; left out 12.7 Mb; other haplotype 18.6 Mb	 adopted sets recovered 7/9; minority 4.4 Mb of 583 Mb; left out 12.7 Mb; other haplotype 18.6 Mb
+minneola	same	0	0	 adopted sets recovered 8/9; minority 4.0 Mb of 584 Mb; left out 22.4 Mb; other haplotype 5.6 Mb	 adopted sets recovered 8/9; minority 4.0 Mb of 584 Mb; left out 22.4 Mb; other haplotype 5.6 Mb
+IrPhSD_3252	same	0	0	 adopted sets recovered 9/9; minority 0.0 Mb of 348 Mb; left out 16.1 Mb; other haplotype 3.3 Mb	 adopted sets recovered 9/9; minority 0.0 Mb of 348 Mb; left out 16.1 Mb; other haplotype 3.3 Mb
+IrPhSD_3284	same	1	1	 adopted sets recovered 9/9; minority 1.5 Mb of 601 Mb; left out 23.8 Mb; other haplotype 1.9 Mb	 adopted sets recovered 9/9; minority 1.5 Mb of 601 Mb; left out 23.8 Mb; other haplotype 1.9 Mb
+IrPhSD_4153	same	0	2	 adopted sets recovered 9/9; minority 0.0 Mb of 358 Mb; left out 2.1 Mb; other haplotype 0.0 Mb	 adopted sets recovered 9/9; minority 0.0 Mb of 358 Mb; left out 2.1 Mb; other haplotype 0.0 Mb
+IrPhSD_4346	differs	0	1	 adopted sets recovered 9/9; minority 0.1 Mb of 545 Mb; left out 16.5 Mb; other haplotype 1.4 Mb	 adopted sets recovered 9/9; minority 0.1 Mb of 549 Mb; left out 12.3 Mb; other haplotype 0.0 Mb
+human	same	1	1	 adopted sets recovered 22/24; minority 66.2 Mb of 5942 Mb; left out 7.3 Mb; other haplotype 0.0 Mb	 adopted sets recovered 22/24; minority 66.2 Mb of 5942 Mb; left out 7.3 Mb; other haplotype 0.0 Mb
+## 292, the trial's lines
+# displaced: chain0031, chain0035 (2 chains, 11.62 Mb) lies beside chain0016, chain0030, chain0161 (28 pairs of chains that touch, with 9097 Hi-C pairs) and has its alleles with chain0005, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0034 (1 chains, 5.06 Mb) lies beside chain0009 (16 pairs of chains that touch, with 4357 Hi-C pairs) and has its alleles with chain0021, chain0059, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0059 (1 chains, 2.41 Mb) lies beside chain0021, chain0028 (14 pairs of chains that touch, with 667 Hi-C pairs) and has its alleles with chain0034, which are another chromosome's: its alleles do not count for its set
+# not displaced: chain0036, chain0046, chain0076 (3 chains, 9.90 Mb) lies beside chain0005 and has its alleles elsewhere than they do, but only 4.76 Mb of it is in chains that touch them
+## IP21, the trial's lines
+# displaced: chain0073 (1 chains, 0.97 Mb) lies beside chain0013, chain0035, chain0040, chain0047 (9 pairs of chains that touch, with 623 Hi-C pairs) and has its alleles with chain0002, which are another chromosome's: its alleles do not count for its set
+## IrPhSD_4153, the trial's lines
+# displaced: chain0037 (1 chains, 4.49 Mb) lies beside chain0006, chain0015 (7 pairs of chains that touch, with 1311 Hi-C pairs) and has its alleles with chain0004, chain0065, which are another chromosome's: its alleles do not count for its set
+# displaced: chain0065 (1 chains, 1.69 Mb) lies beside chain0004, chain0031, chain0039, chain0044 (10 pairs of chains that touch, with 811 Hi-C pairs) and has its alleles with chain0037, which are another chromosome's: its alleles do not count for its set
+## IrPhSD_4346, the trial's lines
+# displaced: chain0023 (1 chains, 9.80 Mb) lies beside chain0025, chain0037, chain0046, chain0047 (7 pairs of chains that touch, with 1398 Hi-C pairs) and has its alleles with chain0003, which are another chromosome's: its alleles do not count for its set

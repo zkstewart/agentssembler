@@ -19,8 +19,12 @@ CO=(--endLinks $D/order_links.tsv --telomeres $D/telomeres.tsv $KD --threads "$A
 if [ "${AS_ORDER_METHOD:-search}" = "count" ] && [ ! -s $D/order.raw.tsv ]; then
   [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ] && CO+=(--alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv)
   python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order.raw.tsv "${CO[@]}" \
-    --runsOut $D/order_runs.tsv --junctionsOut $D/order_junctions.tsv --proposalsOut $D/order_proposals.tsv --flagsOut $D/order_flags.tsv > $D/order_count.log 2>&1 || { tail -5 $D/order_count.log >&2; exit 1; }
+    --runsOut $D/order_runs.tsv --junctionsOut $D/order_junctions.tsv --proposalsOut $D/order_proposals.tsv --flagsOut $D/order_flags.tsv --decisionsOut $D/order_decisions.tsv > $D/order_count.log 2>&1 || { tail -5 $D/order_count.log >&2; exit 1; }
   awk -F'\t' 'BEGIN{OFS="\t"; print "#chain","action","group","where","orientation","reason"} !/^#/{print ".","order",$1,$9,".","D09: homolog proposal, moved runs "$3", homolog-supported junctions "$4" -> "$5"; created "$6}' $D/order_proposals.tsv > $D/order_proposals.edits.tsv
+fi
+if [ "${AS_ORDER_METHOD:-search}" = "count" ] && [ ! -s $D/order_decisions.tsv ]; then
+  echo "Missing count decisions. Reset 09_order before reusing this order." >&2
+  exit 1
 fi
 if [ ! -s $D/order.raw.tsv ]; then
   # the decay model comes from pairs within chains, the same for every chromosome: build it once

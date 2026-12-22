@@ -117,6 +117,31 @@ def r_depth(w, c, s):
     o2, a2 = homozygosity_alarms(w, c, s); out += o2
     out.append(f"Set hap_depth, repeat_depth (about {max(4.4, max(int(c['ploidy']), 2) + 1.4):.1f} x hap_depth: above anything {c['ploidy']} haplotypes can share) and collapsed. See D01.")
     return out, a2
+def join_phase_lines(w):
+    """Stage 04: does each join keep to one haplotype (07_chains2/joins.phase.tsv, from ploidy 2)?"""
+    R = list(rows(f"{w}/07_chains2/joins.phase.tsv"))
+    if not R: return []
+    K = collections.Counter(r[5] for r in R); op = K["unphased"] + K["weak"] + K["no_allele"]
+    out = [f"Haplotype across joins (07_chains2/joins.phase.tsv): {K['phased']} phased by their overlap, {K['reads_keep']} by reads; {op} open "
+           f"({K['unphased']} unphased, {K['weak']} weak, {K['no_allele']} with no allele to compare), which stage 05 tests by a trial grouping for D04."]
+    if K["reads_switch"]:
+        out.append(f"Joins where reads change haplotype, broken by rule (D03): {K['reads_switch']}.")
+        out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" for r in R if r[5] == "reads_switch"]
+    return out
+
+def phase_trial_lines(w):
+    """Stage 05: joins that change haplotype by the trial grouping (10_groups/phase_breaks.d04.tsv). Returns lines and alarms."""
+    f = "10_groups/phase_breaks.d04"; P = list(rows(f"{w}/{f}.tsv"))
+    if not P: return [], []
+    K = collections.Counter(r[-1] for r in P)
+    out = [f"Joins tested for a change of haplotype by a trial grouping ({f}.tsv): {len(P)}. " + ", ".join(f"{n} {k}" for k, n in K.most_common()) + ". Only `break` is a proposal; `lean` is worth a look."]
+    for r in sorted((r for r in P if r[-1] in ("break", "lean")), key=lambda r: (r[-1], -min(int(r[8]), int(r[9])))):
+        out.append(f"- {r[-1]}: {r[0]} at {int(r[1]):,}: overlap {r[5]}, reads keep/switch {r[6]}/{r[7]}; sides {int(r[8]):,} and {int(r[9]):,} bp in trial groups {r[10]} and {r[11]}, Hi-C to them {r[14]} and {r[15]}")
+    n = K["break"]
+    if not n: return out, []
+    return out, [f"{n} join{'s look' if n > 1 else ' looks'} like a change of haplotype inside a chain ({f}.txt, listed above). Grouping puts a whole chain on one haplotype, so one side of each would be on the wrong one. "
+                 "Check them (D04, \"joins that change haplotype\"), then add the lines you accept to edits/chain_breaks.txt. Now they cost nothing; at D06 they cost a `reset 06_evidence --remap`."]
+
 def r_chains(w, c, s):
     out = []; al = []
     o2, a2 = homozygosity_alarms(w, c, s); out += o2; al += a2
@@ -127,6 +152,7 @@ def r_chains(w, c, s):
     if a and b and abs(a - b) > 0.05 * max(a, b): al.append(f"07_chains2 ({Mb(a)}) and 08_final_chains ({Mb(b)}) should hold nearly the same sequence: join verification may have run on incomplete chains.")
     V = list(rows(f"{w}/07_chains2/joins.verify.tsv")); low = [r for r in V if int(r[5]) < 10]; br = [r for r in V if int(r[5]) < 3]
     out.append(f"Joins {len(V)}; under 3 reads {len(br)} (broken by rule); under 10 reads {len(low)} (review in joins.verify.tsv).")
+    out += join_phase_lines(w)
     if os.path.exists(f"{w}/07_chains2/restored_arms.tsv"): out.append(f"Restored arms: {sum(1 for _ in rows(f'{w}/07_chains2/restored_arms.tsv'))}.")
     pin = s.get("length_scale") if isinstance(s, dict) else None; f = f"{w}/state/length_scale.json"
     if pin not in (None, "auto"): out.append(f"Length scale {float(pin):g}, set in config.yaml. Seeds for grouping are chains of {Mb(1e6 * float(pin))} or more.")
@@ -177,6 +203,7 @@ def r_hic(w, c, s):
         if c and int(c["ploidy"]) > 2:
             out.append(f"The rescue is for diploids only, so it stays off at ploidy {c['ploidy']} (D04); these chains are for D16 and D13.")
         else: al += [x[len("ALARM: "):] + f" The setting is now {'on' if on else 'off'}." for x in L_ if x.startswith("ALARM")]
+    o, l = phase_trial_lines(w); out += o; al += l
     return out, al
 def shared_seed_alarms(w, c, mw):
     """(lines, alarms) on grouping's seeds before stage 07: chains of at least the seed length above min_within, and how many are shared
@@ -286,7 +313,11 @@ def grouping_log_alarms(w, want):
     if fl and int(fl.group(1)):
         al.append(f"Allele repair (allele_repair) left {fl.group(1)} warning{'' if fl.group(1) == '1' else 's'} in 10_groups/hic_group.log: each is a place where the alleles and the Hi-C "
                   "disagree about a set, and names the chains or set to check; its `# allele relocation` and `# pair undone` lines say what was already moved (D05, D06).")
-    for t, x in re.findall(r"# WARNING \((D0[56])\): (.*)", log): al.append(f"{x} (10_groups/hic_group.log, {t})")
+    cases = os.path.isfile(f"{w}/10_groups/groups.review.tsv") and os.path.isfile(f"{w}/10_groups/groups.decisions.tsv")
+    for t, x in re.findall(r"# WARNING \((D0[56])\): (.*)", log):
+        if cases and ("lies beside" in x or "aligns as an allele to" in x):
+            continue
+        al.append(f"{x} (10_groups/hic_group.log, {t})")
     cw = re.findall(r"# WARNING \(component\): (.*)", log)
     if cw: al.append(f"{len(cw)} unseeded graph component{'' if len(cw) == 1 else 's'} with no Hi-C to any chromosome set (10_groups/hic_group.log): "
                      + "; ".join(cw[:3]) + (f"; and {len(cw) - 3} more" if len(cw) > 3 else "") + ". Each is a collapsed chromosome, or part of one. "
@@ -315,6 +346,145 @@ def shared_unassigned(w):
                     "seed leaves all its shared chains here (check the 06 report and the D05 warnings). Place them at D14 from the unitig graph, "
                     "alleles and pairwise Hi-C, in edits/group_edits.tsv (D14)."]
     return [t + "."], []
+
+
+def describe_routes(path, cuts, out, alarms):
+    expected = set()
+    for cut in cuts:
+        if cut[-1] != "check_pair" or cut[0] >= cut[15]:
+            continue
+        other = cut[16]
+        expected.add((cut[0], "left", cut[15], other, cut[17]))
+        expected.add((cut[0], "right", cut[15], "left" if other == "right" else "right", cut[18]))
+    routes = list(rows(path))
+    if (len(routes) != len(expected) or any(len(r) != 21 for r in routes)
+            or {tuple(r[:5]) for r in routes} != expected):
+        alarms.append("Inconsistent reciprocal route table. Reset 07_group before using the read comparison.")
+        return
+    tested = [r for r in routes if r[-1] == "compared"]
+    out.append(f"See groups.phase_routes.tsv for {len(routes)} connector routes. "
+               f"{len(tested)} have matched read intervals. These compare sequence inside "
+               "the connector and do not verify both outer flanks.")
+    for r in tested:
+        if int(r[16]) or int(r[17]):
+            alarms.append(f"Inspect {r[0]} {r[1]} to {r[2]} {r[3]} via {r[4]}. "
+                          f"Gaps of at least 2 kb occur in {r[16]}/{r[10]} matched intervals "
+                          f"on the original chains and {r[17]}/{r[10]} on the connector. "
+                          "Check gap positions before attributing them to a join.")
+
+
+def group_cases(w):
+    """Show the highest-priority concern per case. The complete table stays available."""
+    data = list(rows(f"{w}/10_groups/groups.decisions.tsv"))
+    if not data:
+        return [], []
+    total = collections.Counter()
+    for r in data:
+        total[r[4]] += int(r[1])
+    cases = collections.defaultdict(list)
+    for case, reason, affected, evidence, alternatives in rows(f"{w}/10_groups/groups.review.tsv"):
+        cases[case].append((reason, affected, evidence, alternatives))
+    out = [f"Joint grouping before rescue and edits. {Mb(total['accepted'])} accepted, "
+           f"{Mb(total['review'])} for review, {Mb(total['unplaced'])} unplaced. "
+           f"{len(cases)} cases in 10_groups/groups.review.tsv. See groups.decisions.tsv for every chain."]
+    if {r[5] for r in data if r[5] != "."} != set(cases):
+        return out, ["Incomplete review tables. Reset 07_group and rerun before D05."]
+    alarms = []
+    junctions = f"{w}/10_groups/groups.junctions.tsv"
+    if os.path.exists(junctions):
+        peaks = [r for r in rows(junctions) if r[4] in ("set", "phase") and r[15] == "yes"]
+        priority = [r for r in peaks if r[5] == "linear"]
+        out.append(f"See 10_groups/groups.junctions.tsv for oriented alternatives. {len(peaks)} conflicting "
+                   f"terminal peaks survive quarter removal, {len(priority)} with an unbranched graph path. "
+                   "Allelic sequence can also produce peaks.")
+        for r in priority[:6]:
+            ids = ", ".join(sorted(set(r[:2])-{"."})) or "no existing case"
+            alarms.append(f"Inspect {r[2]} to {r[3]} ({r[4]}, {ids}). "
+                          f"{r[13]} of {r[9]} terminal contacts remain. Check both outer anchors and competing placements.")
+    exchanges = [case for case, issues in cases.items() if any(row[0] == "phase_block" for row in issues)]
+    if exchanges:
+        out.append(f"Weak phase exchanges after withholding disputed core chains affect {len(exchanges)} "
+                   f"review case{'s' if len(exchanges) != 1 else ''}. "
+                   "Check every phase_block row together with its dependent placements. "
+                   "Overlapping swaps are alternatives.")
+    switches = sum("phase_switch" in r[6].split(",") for r in data)
+    if switches:
+        out.append(f"Opposite Hi-C preferences across graph joins affect {switches} "
+                   f"chain{'s' if switches != 1 else ''}. Check each phase_switch row at D04 "
+                   "before considering a whole-chain move.")
+        path = f"{w}/10_groups/groups.phase_breaks.tsv"
+        if os.path.isfile(path):
+            cuts = list(rows(path))
+            flagged = {r[0] for r in data if "phase_switch" in r[6].split(",")}
+            if any(len(r) != 28 for r in cuts) or len(cuts) != switches or {r[0] for r in cuts} != flagged:
+                alarms.append("Inconsistent phase break table. Reset 07_group before using the D04 coordinates.")
+            else:
+                pairs = sorted({tuple(sorted((r[0], r[15]))) for r in cuts if r[-1] == "check_pair"})
+                out.append(f"See 10_groups/groups.phase_breaks.tsv for D04 coordinates and read support outside "
+                           f"graph overlaps. {sum(r[-2] == '0' for r in cuts)} switches lack strong support "
+                           "from both adjacent components. Treat their positions as uncertain.")
+                if pairs:
+                    names = ", ".join(f"{a} with {b}" for a, b in pairs[:5])
+                    alarms.append(f"Check {len(pairs)} reciprocal phase alternatives together at D04, starting with "
+                                  f"{names}. Verify both graph routes and unique read anchors before breaking either chain.")
+                    route_file = f"{w}/10_groups/groups.phase_routes.tsv"
+                    if os.path.isfile(route_file):
+                        describe_routes(route_file, cuts, out, alarms)
+    forks = sum("branched_phase" in r[6].split(",") for r in data)
+    if forks:
+        out.append(f"Withholding branched links leaves {forks} late placement{'s' if forks != 1 else ''} "
+                   "below the phase threshold. Check each branched_phase row against competing paths "
+                   "in groups.junctions.tsv when available.")
+    repeats = [r for r in rows(f"{w}/10_groups/groups.repeat_phase.tsv") if r[8] == "1"]
+    if repeats:
+        out.append(f"Omitting zero-contact pairs weakens phase support below threshold for {len(repeats)} "
+                   f"accepted repetitive chain{'s' if len(repeats) != 1 else ''}. "
+                   "This sensitivity check is advisory. See groups.repeat_phase.tsv.")
+    alone = [r for r in data if "sole_allele" in r[6].split(",")]
+    if alone:
+        out.append(f"{len(alone)} later placements depend on a single allele partner. "
+                   "Check the partner and independent physical evidence for each sole_allele case.")
+    if not cases:
+        return out, alarms
+    queue_path = f"{w}/10_groups/groups.queue.tsv"
+    if os.path.exists(queue_path):
+        queue = list(rows(queue_path))
+        listed = [case for row in queue for case in row[-1].split(",")]
+        if (set(listed) != set(cases) or len(listed) != len(cases)
+                or any(len(r) != 9 or str(len(r[-1].split(","))) != r[2]
+                       or r[0] not in {entry[0] for c in r[-1].split(",") for entry in cases[c]}
+                       for r in queue)):
+            return out, ["Incomplete review queue. Check groups.review.tsv and reset 07_group before D05."]
+        out.append(f"{len(queue)} entries in 10_groups/groups.queue.tsv. Inspect phase links for the same group pair "
+                   "together and decide each case separately.")
+        preview = [(r[-1].split(",")[0], r[0], r[1], int(r[2])) for r in queue[:6]]
+    else:
+        # Older runs have the evidence table alone.
+        priority = ("connector_set", "direct_set", "path_set", "fit_limit", "base_limit", "set_count",
+                    "weak_seam", "history", "displaced", "crossing", "rejected", "fit_changed", "set_structure", "dosage")
+        def rank(issue):
+            return priority.index(issue[0]) if issue[0] in priority else len(priority)
+        leaders = [(case, min(v, key=rank)) for case, v in cases.items()]
+        preview = [(case, issue[0], ".", 1) for case, issue in sorted(leaders, key=lambda x: rank(x[1]))[:6]]
+    alarms.append("Review joint grouping at D05/D06 and record changes in edits/group_edits.tsv. "
+                  "Check graph paths and spanning reads before moving chains. Preview of up to six entries follows.")
+    def show(t):
+        return " ".join(t.split()[:4]) + (" ..." if len(t.split()) > 4 else "")
+    for case, reason, view, count in preview:
+        if count > 1 and reason in ("sole_allele", "branched_phase", "phase_switch"):
+            alarms.append(f"Check all {count} {reason} cases in groups.review.tsv, starting with {case}.")
+            continue
+        if count > 1:
+            alarms.append(f"{view} has {count} phase cases. Start at {case} and check every link in groups.review.tsv.")
+            continue
+        _, affected, evidence, alternatives = next(r for r in cases[case] if r[0] == reason)
+        line = f"{case} {reason} {show(affected)}. {show(evidence) if len(evidence) > 250 else evidence}."
+        if alternatives != ".":
+            line += f" Compare {show(alternatives)}."
+        alarms.append(line)
+    return out, alarms
+
+
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
@@ -323,6 +493,9 @@ def r_group(w, c, s):
     sizes = [B[k] for k in gs]; out = [f"Groups: {len(gs)} of {want}; assigned {Mb(sum(sizes))}; unassigned {Mb(B['unassigned'])}; shared {Mb(B['shared'])}.", "Size by group: " + ", ".join(f"{k} {B[k] / 1e6:.1f}" for k in gs)]
     if sizes and max(sizes) > 1.4 * st.median(sizes): al.append("A group is more than 1.4 x the median size: look for satellite chains stacked on it (D06).")
     al += grouping_log_alarms(w, want)
+    notes, alarms = group_cases(w)
+    out += notes
+    al += alarms
     o2, a2 = shared_unassigned(w); out += o2; al += a2
     lg = f"{w}/10_groups/hic_group.log"; fl = re.search(r"# flatness index (\S+) .*?; (.*)", open(lg).read()) if os.path.exists(lg) else None
     if fl: out.append(f"Hi-C flatness index {fl.group(1)} (1.40 on IrPhSD_4153, whose Hi-C barely separates chromosomes; 1.98-3.41 on four other citrus builds): {fl.group(2)}.")
@@ -420,7 +593,34 @@ def r_bridges(w, c, s):
     if wm: al.append(f"{len(wm)} group edit{'s' if len(wm) != 1 else ''} name a chain with `with:` that the edits then moved (10_groups/final.with_moved.tsv): "
                      + ", ".join(f"{r[0]} {r[1]} with:{r[2]} went to {r[3]}, but {r[2]} is now in {r[4]}" for r in wm[:6])
                      + ". `with:` means the named chain's group or chromosome at stage 07, before any edit. Check each row: if it meant where the named chain ends up, name a chain that stays put and `reset 08_bridges --keepDecision`; if it meant the stage 07 group (one another row empties), say so at D05 (D05, D14).")
-    return [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."], al
+    notes = [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."]
+    path = "13_scaffold/bridges/outer/anchors.tsv"
+    panel = list(rows(f"{w}/{path}"))
+    if panel:
+        ranked = [r for r in panel if r[3] == "1"]
+        changed = [r for r in ranked if r[4] == "0"]
+        impossible = [r for r in ranked if r[8] == "0"]
+        supported = sum(int(r[12]) > 0 for r in ranked)
+        notes.append(f"Of {len(ranked)} top-ranked paths, {supported} had qualifying outer reads "
+                     f"and {len(impossible)} lacked testable flanks. See {path} for all paths. "
+                     "The wider targets are for review only. Check the actual stage 10 arm choice separately.")
+        def preview(items):
+            return ", ".join(f"{r[0]} to {r[1]}" for r in items[:5])
+        if changed:
+            al.append(f"Extended targets change the ranking at {len(changed)} "
+                      f"junction{'s' if len(changed) != 1 else ''} ({preview(changed)}). "
+                      "Compare paths and outer anchors at D07 before relying on seam counts.")
+        alternatives = [r for r in panel if r[3] == "0" and int(r[12]) > 0]
+        if alternatives:
+            al.append(f"Qualifying outer reads support {len(alternatives)} alternative "
+                      f"path{'s' if len(alternatives) != 1 else ''} ({preview(alternatives)}). "
+                      "Check competing placements even where the ranking is unchanged.")
+        invalid = [r for r in panel if r[5] != "known"]
+        if invalid:
+            al.append(f"Unknown or overlong overlaps affect {len(invalid)} bridge "
+                      f"candidate{'s' if len(invalid) != 1 else ''} ({preview(invalid)}). "
+                      "Check the broken chains and graph edges.")
+    return notes, al
 def inward_telomeres(order, tel):
     """(group, chain+orientation, chains beyond it) for each telomeric chain end that faces other chains of its group's order.
     A telomere ends an arm, so chains beyond it are misplaced, or the telomeric chain is. hic_order.py rewards an outward telomere but never
@@ -622,6 +822,20 @@ def count_report(w):
     say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
                hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
                telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
+    say.update(uncertain="Competing orders have similar scores", uncertain_turn="Run orientation is uncertain",
+               link_left_out="Review competing end links", pile_up="Check duplicated sequence or a misjoin")
+    decisions = list(rows(f"{w}/12_shared/order_decisions.tsv"))
+    if decisions:
+        counts = collections.Counter(r[3] for r in decisions)
+        pending = collections.defaultdict(list)
+        for g, x, y, status, reasons, *_ in decisions:
+            if status == "review":
+                pending[g].append(f"{x}|{y} ({reasons})")
+        out.append(f"Before edits, including links within runs, {counts['accepted']} accepted joins, "
+                   f"{counts['review']} for review across {len(pending)} groups, {counts['unplaced']} unplaced chains.")
+        if pending or counts["unplaced"]:
+            examples = ", ".join(f"{g} {v[0]}" for g, v in list(pending.items())[:5])
+            al.append(f"Check 12_shared/order_decisions.tsv at D09 and record changes in edits/order_edits.tsv. {examples}")
     for k, v in by.items():
         if k in say: al.append(f"{say[k]} ({len(v)}): " + "; ".join(v[:8]) + (f"; {len(v) - 8} more in 12_shared/order_flags.tsv" if len(v) > 8 else "") + " (D09).")
         else: out.append(f"- {k.replace('_', ' ')} ({len(v)}): " + "; ".join(v[:12]) + ("; ..." if len(v) > 12 else ""))

@@ -8,10 +8,14 @@ the graph overlap trimmed from its first unitig. A chain may have several lines:
 unbroken chain, and the parts from left to right are <chain>, <chain>b, <chain>c, ... Writes a new AGP and
 FASTA, and lifts Hi-C pairs and links. --pairsOnly lifts the pairs alone (outdir/pairs.tsv.gz), for a second pairs file through the
 same breaks: no AGP, FASTA or links, and unitig lengths come from unitigs.fasta.fai.
-Usage: break_chain.py breaks.txt in.agp in.pairs.tsv.gz outdir unitigs.fasta [--pairsOnly]
+--layoutOnly writes AGP, links, pairs and chains.lengths.tsv from the index, without building sequence.
+Use a fresh directory for this diagnostic replay. Its output cannot replace a stage 06 build.
+Usage: break_chain.py breaks.txt in.agp in.pairs.tsv.gz outdir unitigs.fasta [--pairsOnly | --layoutOnly]
 '''
 import sys, gzip, collections, os
 brk, agp, pairs, outdir, unitigs = sys.argv[1:6]; PO = "--pairsOnly" in sys.argv[6:]
+layout = "--layoutOnly" in sys.argv[6:]
+if layout and (PO or os.path.exists(outdir)): sys.exit("--layoutOnly needs a new output directory and no --pairsOnly")
 B = collections.defaultdict(set)
 for l in open(brk):
     if l[0] == "#" or not l.strip(): continue
@@ -21,7 +25,7 @@ SUF = "bcdefghijklmnopqrstuvwxyz"
 for c, ps in B.items():
     if len(ps) > len(SUF): sys.exit(f"{c}: more than {len(SUF)} breaks")
 U = {}; n = None
-if PO: UL = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(unitigs + ".fai")}
+if PO or layout: UL = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(unitigs + ".fai")}
 else:
     for l in open(unitigs):
         if l[0] == ">": n = l[1:].split()[0]; U[n] = []
@@ -35,6 +39,10 @@ for l in open(agp):
     s = l.rstrip("\n").split("\t")
     if s[0] not in A: order.append(s[0])
     A[s[0]].append(s)
+for c, ps in B.items():
+    if c not in A: sys.exit(f"{c}: unknown chain in break list")
+    for letter in SUF[:len(ps)]:
+        if c+letter in A: sys.exit(f"{c}: break would overwrite existing chain {c+letter}")
 shift = {}; new = collections.OrderedDict()
 for c in order:
     if c not in B: new[c] = A[c]; continue
@@ -63,6 +71,10 @@ if not PO:
     o.write("##agp-version 2.1\n")
     for c, rows in new.items():
         for s in rows: o.write("\t".join(s) + "\n")
+if layout:
+  with open(f"{outdir}/chains.lengths.tsv", "w") as o:
+    for c, rows in new.items(): print(c, rows[-1][2], sep="\t", file=o)
+elif not PO:
   with open(f"{outdir}/chains.fasta", "w") as o:
     for c, rows in new.items():
         q = []
