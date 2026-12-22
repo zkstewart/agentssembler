@@ -18,6 +18,9 @@ haplotype it matches best and its MAPQ says how uniquely. A gap is filled only f
 The fill is the medoid read's sequence between the cut points. The cut points sit at the flank
 ends, moved inwards (trimming the flank by <= --maxTrim bp) only where the reads stop matching a
 flank before its end. Where the reads show the flanks overlap, the overlap is removed instead.
+An overlap longer than the component at the gap edge is removed with whole components, but only where
+the read depth of its two copies adds up to one copy (--depth): two copies of a repeat look the same
+to the reads across the gap, and would be made one.
 Each fill is checked by realigning the spanning reads to the new local sequence: >= --minReads
 must align through the fill +/- 1 kb without an indel > 50 bp.
 
@@ -44,6 +47,8 @@ such a copy are unique sequence in the wrong place: they are only reported.
 Usage: readfill.py --agp in.agp --fasta in.fasta --paf reads.paf.gz --reads reads.fasta --out prefix
 '''
 import os, re, sys, gzip, bisect, argparse, tempfile, statistics, subprocess, collections, concurrent.futures
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chainlib import ChainDepth
 try:
     import parasail
 except ImportError:
@@ -69,6 +74,33 @@ def read_agp(path):
         s = l.rstrip("\n").split("\t")
         rows[s[0]].append(s)
     return rows
+
+def clen(r): return int(r[7]) - int(r[6]) + 1
+
+def whole_trim(rs, edits, k, trim, step):
+    '''Whole components off a flank, from row k away from the gap (step -1 or 1), while the trim covers them. -> (rows taken, the row
+    then at the edge, bp left to trim from it), or None where that would take the last component before another gap, or touch a row
+    that another join has changed'''
+    out = []
+    while trim >= clen(rs[k]):
+        n = k + step
+        if not 0 <= n < len(rs) or rs[n][4] in ("N", "U") or k in edits or n in edits: return None
+        trim -= clen(rs[k]); out.append(k); k = n
+    return out, k, trim
+
+def flank_copies(rs, i, i2, n, depth, hap):
+    '''Read depth of the n bp before the gap (rows i to i2) and of the n bp after it, added up, in copies. One overlap written on both
+    sides has one copy's reads between them; two copies of a repeat have two. None where under half of either side has a depth.'''
+    tot = 0
+    for k, step in ((i - 1, -1), (i2 + 1, 1)):
+        bp = s = 0; need = n
+        while need > 0 and 0 <= k < len(rs) and rs[k][4] not in ("N", "U"):
+            r = rs[k]; x0, x1 = int(r[6]) - 1, int(r[7]); m = min(need, x1 - x0)
+            x0, x1 = (x1 - m, x1) if (r[8] == "+") == (step == -1) else (x0, x0 + m)   # the end that faces the gap
+            b, d, _ = depth.over(r[5], x0, x1); bp += b; s += d; need -= m; k += step
+        if bp < n / 2: return None
+        tot += s / bp
+    return tot / hap
 
 class Fasta:
     '''random access through the .fai'''
@@ -182,10 +214,16 @@ def main():
     p.add_argument("--minIdentity", type=float, default=0.98)
     p.add_argument("--target", help="the FASTA the reads were mapped to (assembly + unplaced): enables excision of "
                    "segments that reads skip and that are duplicated elsewhere")
+    p.add_argument("--chains", help="the chain AGP of --depth (12_broken/chains.agp)"); p.add_argument("--hap", type=float, help="read depth of one haplotype, for --depth")
+    p.add_argument("--depth", help="read depth in windows along the chains (11_ont_chains/depth.windows.tsv). With it, a flank overlap longer than the component at the "
+                   "gap edge may remove whole components, where the reads there are one copy's; without it such a gap stays (trim_too_long)")
+    p.add_argument("--maxCopies", type=float, default=1.5, help="whole components go only where the reads of the two sides add up to this many copies or fewer")
     p.add_argument("--maxExcise", type=int, default=2000000, help="longest segment that may be excised")
     p.add_argument("--minDupCover", type=float, default=0.9, help="excise only if >= this fraction of the segment ...")
     p.add_argument("--minDupIdentity", type=float, default=0.99, help="... has a copy elsewhere at >= this identity")
     a = p.parse_args()
+    if a.depth and not (a.chains and a.hap): p.error("--depth needs --chains and --hap")
+    depth = ChainDepth(a.chains, a.depth) if a.depth else None
 
     rows = read_agp(a.agp)
     gaps = [] # (scaf, row index, g0, g1) 0-based half-open
@@ -464,9 +502,18 @@ def main():
                 st, note, cutL, cutR, fill, agree, med, sup = res
                 Lw = min(a.window, g0)
                 tl, tr = Lw - cutL, cutR
-                lL, lR = int(left[7]) - int(left[6]) + 1, int(right[7]) - int(right[6]) + 1
-                if tl >= lL or tr >= lR:
-                    res = ("trim_too_long", "trim would remove a whole component", *res[2:])
+                gone = []
+                if tl >= clen(left) or tr >= clen(right):
+                    # the overlap is longer than the component at the gap edge: whole components go, if the reads there are one copy's
+                    wl, wr = whole_trim(rs, edits, i - 1, tl, -1), whole_trim(rs, edits, i2 + 1, tr, 1)
+                    n = flank_copies(rs, i, i2, tl + tr, depth, a.hap) if depth and wl and wr else None
+                    if n is None or n > a.maxCopies:
+                        res = ("trim_too_long", "trim would remove a whole component" + (f"; the reads there are those of {n:.1f} copies, a repeat rather than one overlap" if n else ""), *res[2:])
+                    else:
+                        gone = wl[0] + wr[0]; left, right = rs[wl[1]], rs[wr[1]]; cut = tl, tr; tl, tr = wl[2], wr[2]
+                        lu, ru = left[5] + left[8], right[5] + right[8]   # audit_joins.py finds a join by the components at it
+                        for k in gone: edits[k] = None
+                        note = (note + "; " if note and note != "." else "") + f"trim removed {len(gone)} whole component(s), {','.join(rs[k][5] for k in gone)}; reads of {n:.1f} copies"
             if res and res[0] == "filled":
                 if tl:
                     if left[8] == "+": left[7] = str(int(left[7]) - tl)
@@ -485,6 +532,7 @@ def main():
                     edits[i] = None
                 method = ("reads_overlap" if not fill else "reads") + ("_excised" if g in excise else "")
                 if g in excise: note = xs + ("; " + note if note else "")
+                if gone: tl, tr = cut   # the whole trim is reported
                 summary[method] += 1; added += len(fill); trimmed += tl + tr
                 rep.write(f"{gid[(sc, i)]}\t{lu}\t{ru}\t{go}\t{method}\tyes\t{ns}\t{nl}\t{ewn}\t{deadend[g]}\t{agree}\t{med:.4f}\t{sup}\t{tl}\t{tr}\t{len(fill)}\t{note or '.'}\n")
                 continue

@@ -57,9 +57,11 @@ def homozygosity_alarms(w, c, s):
     sh, long = r; P = int(c["ploidy"])
     t = f"{100 * sh:.0f}% of long-unitig sequence (unitigs of {Mb(long)} or more) is at 1.54 x hap_depth ({float(s['hap_depth']):g}x) or above"
     if sh > COLLAPSE_ALARM:
+        what = ("group_method joint can still find the chromosomes, but not which heterozygous stretches lie on one haplotype (soy123 at ploidy 2: two halves of the "
+                "Hi-C disagree on 20%)" if s.get("group_method") == "joint" else f"grouping cannot form {P} haplotype groups per chromosome (soy123 at ploidy 2: 87% "
+                "here, 96% of seed bp shared, 4 groups instead of 40)")
         return [], [f"{t}: most of the genome is collapsed, so the haplotypes are largely identical, as in an inbred sample. At ploidy {P} nearly every chain "
-                    f"will be shared and grouping cannot form {P} haplotype groups per chromosome (soy123 at ploidy 2: 87% here, 96% of seed bp shared, 4 groups "
-                    f"instead of 40). Unless the main peak is truly {P} haplotypes collapsed by design, enter ploidy 1 with hap_depth at the main peak and "
+                    f"will be shared, and {what}. Unless the main peak is truly {P} haplotypes collapsed by design, enter ploidy 1 with hap_depth at the main peak and "
                     f"collapsed false ({INB}; D01), and reset to 04_chains."]
     if sh > COLLAPSE_CAUTION:
         return [], [f"{t}: long runs of homozygosity, as in a partly inbred sample. Chains there will be shared, and ordering and arm phase lose the "
@@ -205,7 +207,7 @@ def r_hic(w, c, s):
         else: al += [x[len("ALARM: "):] + f" The setting is now {'on' if on else 'off'}." for x in L_ if x.startswith("ALARM")]
     o, l = phase_trial_lines(w); out += o; al += l
     return out, al
-def shared_seed_alarms(w, c, mw):
+def shared_seed_alarms(w, c, mw, s=None):
     """(lines, alarms) on grouping's seeds before stage 07: chains of at least the seed length above min_within, and how many are shared
     candidates (10_groups/shared.candidates.txt, or edits/shared.txt). Haplotype-first grouping seeds only on the others, so fewer of them than
     chromosomes x ploidy cannot make the groups (soy123 at ploidy 2: 12 of 295 seeds of 1 Mb or more not shared, 96% of seed bp shared,
@@ -219,7 +221,9 @@ def shared_seed_alarms(w, c, mw):
     t = (f"Grouping seeds (chains of {Mb(seed)} or more above min_within): {len(S)}, {Mb(sum(n for _, n in S))}; shared candidates {len(S) - len(ns)} "
          f"({100 * frac:.0f}% of seed bp); haplotype-specific {len(ns)}, for {target} haplotype groups ({c['chromosomes']} x {P})")
     if frac > 0.5 or len(ns) < target:
-        return [], [f"{t}. Haplotype-first grouping seeds on haplotype-specific chains only, so it cannot form the groups: the haplotypes are largely "
+        what = ("With group_method joint the chromosomes can still be found, but the phase between heterozygous stretches is not to be trusted" if s and s.get("group_method") == "joint"
+                else "Haplotype-first grouping seeds on haplotype-specific chains only, so it cannot form the groups")
+        return [], [f"{t}. {what}: the haplotypes are largely "
                     f"identical, as in an inbred sample. Unless that is wrong, enter ploidy 1 with hap_depth at the main depth peak and collapsed false "
                     f"({INB}; D01) and reset to 04_chains, before grouping."]
     return [t + "."], []
@@ -240,7 +244,7 @@ def r_evidence(w, c, s):
         lo = [(int(r[1]), r[0]) for r in rows(f"{w}/10_groups/chain_stats.tsv") if float(r[2]) < mw]
         out.append(f"Chains below min_within: {len(lo)}, {Mb(sum(n for n, _ in lo))}; of 1 Mb or more: {sum(n >= 1e6 for n, _ in lo)}. Mostly satellite arrays: they do not seed grouping, and are ordered after the rest.")
     if int(c.get("ploidy", 1)) >= 2:
-        o2, a2 = shared_seed_alarms(w, c, mw); out += o2; al += a2
+        o2, a2 = shared_seed_alarms(w, c, mw, s); out += o2; al += a2
     out += unitig_cut_lines(w)
     return out, al
 def unitig_cut_lines(w):
@@ -272,6 +276,17 @@ def copies_alarm(w, rel, when):
     return [f"{len(C)} chains are near-identical copies (interior blocks at de <= 0.002 over >= 80%) of another chain in the same group ({rel}): "
             + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}) in {r[3]}, {r[5]}" for r in C[:10]) + (" ..." if len(C) > 10 else "")
             + f". That is one haplotype's sequence twice. Unassign the shorter copy, or move it to the homolog where it is that haplotype's allele ({when})."]
+def placed_copies_report(w, c, rel, final=False, trim=50000):
+    """review/placed_copies.py (ploidy 1): sequence written twice in one scaffold with one copy's reads. An overlap of up to trim bp (readfill.py
+    --maxOverlap) across a gap is left to read filling, so it is an alarm only on the final scaffolds."""
+    if int(c.get("ploidy", 1)) != 1: return [], []
+    R = [r for r in rows(f"{w}/{rel}") if r[13] == "one_copy"]; bp = lambda X: Mb(sum(int(r[6]) for r in X))
+    gap = [] if final else [r for r in R if r[12] == "gap" and int(r[6]) <= trim]; R = [r for r in R if r not in gap]
+    out = [f"Overlaps of up to {trim // 1000} kb written on both sides of a gap ({rel}): {len(gap)}, {bp(gap)}. Read filling may trim them (stages 12-13); stage 15 lists any that stay."] if gap else []
+    if not R: return out, []
+    return out, [f"{len(R)} stretch{'es are' if len(R) != 1 else ' is'} written twice in one scaffold with the reads of one copy, {bp(R)} ({rel}, call one_copy): "
+                 + ", ".join(f"{r[0]}:{int(r[1]) / 1e6:.2f}-{int(r[2]) / 1e6:.2f} and {int(r[3]) / 1e6:.2f}-{int(r[4]) / 1e6:.2f} Mb ({int(r[6]) // 1000} kb, {r[8]}x + {r[9]}x)" for r in R[:8]) + (" ..." if len(R) > 8 else "")
+                 + ". At ploidy 1 these are usually the two arms of a bubble. Check the graph and the reads, then unplace one arm in edits/order_edits.tsv and `reset 09_order --keepDecision` (D09)" + (", or tell the user (D13)." if final else ".")]
 def grouping_log_alarms(w, want):
     """Alarms from the numbers hic_group.log prints with hap_first (D05): a merge-score cliff above the target, a pair with almost no
     allelic bp, a pair whose next best group holds a large share of its own allelic bp, and unpaired groups. HG002 (0.3.11) showed all four."""
@@ -489,8 +504,10 @@ def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
     gs = sorted(k for k in G if re.match(r"g\d+$", k)); al = []
-    if len(gs) != want: al.append(f"{len(gs)} groups, {want} expected. See D05. Do not force the count.")
-    sizes = [B[k] for k in gs]; out = [f"Groups: {len(gs)} of {want}; assigned {Mb(sum(sizes))}; unassigned {Mb(B['unassigned'])}; shared {Mb(B['shared'])}.", "Size by group: " + ", ".join(f"{k} {B[k] / 1e6:.1f}" for k in gs)]
+    # where both haplotypes of a chromosome are collapsed, its groups hold copies of shared chains only (joint grouping): groups all the same
+    ch = dict(r[:2] for r in rows(f"{w}/10_groups/groups.chroms.tsv")); on = {r[2] for r in rows(f"{w}/10_groups/groups.shared.tsv")}; bare = sorted(g for g, k in ch.items() if g not in G and k in on)
+    if len(gs) + len(bare) != want: al.append(f"{len(gs) + len(bare)} groups, {want} expected. See D05. Do not force the count.")
+    sizes = [B[k] for k in gs]; out = [f"Groups: {len(gs) + len(bare)} of {want}" + (f" ({', '.join(bare)} hold copies of shared chains only)" if bare else "") + f"; assigned {Mb(sum(sizes))}; unassigned {Mb(B['unassigned'])}; shared {Mb(B['shared'])}.", "Size by group: " + ", ".join(f"{k} {B[k] / 1e6:.1f}" for k in gs)]
     if sizes and max(sizes) > 1.4 * st.median(sizes): al.append("A group is more than 1.4 x the median size: look for satellite chains stacked on it (D06).")
     al += grouping_log_alarms(w, want)
     notes, alarms = group_cases(w)
@@ -913,6 +930,7 @@ def r_arms(w, c, s):
     A = list(rows(f"{w}/12_shared/arm_report.tsv"))
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
     al = direction_alarms(w, "12_shared/homolog_direction.tsv")
+    po, pa = placed_copies_report(w, c, "12_shared/placed_copies.tsv"); out += po; al += pa
     lo, la = left_out(w, f"12_shared/pre/{c['sample']}.placement.tsv"); out += lo; al += la
     al += swap_alarms(f"{w}/12_shared/rescue_swaps.tsv", pre=True)
     al += [f"{r[0]}:{r[1]}: arm phase conflict by raw reads, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (12_shared/phase_reads.pre.tsv). "
@@ -1129,6 +1147,7 @@ def r_validate(w, c, s):
     elif os.path.exists(m): out.append(f"Inverted homolog blocks to test: {sum(1 for _ in open(m))} (sv/inv/merged.tsv, sv/bp_reads.tsv, sv/inversion_test.txt).")
     o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected"); out += o_; al += a_
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    al += placed_copies_report(w, c, "16_validate/placed_copies.tsv", final=True)[1]
     F = "15_final_raw" if os.path.exists(f"{w}/15_final_raw/{c['sample']}.final.agp") else "15_final"
     al += homolog_lengths(f"{w}/{F}/{c['sample']}.final.fasta.fai", f"{w}/{F}/{c['sample']}.final.agp") + component_alarms(f"{V}/unplaced_components.txt")
     # Hand tables set aside by a reset. Coordinates and haplotype numbers can change in a re-run, so these are lists to re-check, never rows to copy back.

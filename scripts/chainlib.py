@@ -22,6 +22,52 @@ def lift_strand(P, u, x):
     for c, cs, a, b, st in P.get(u, ()):
         if a <= x < b: return c, (cs + x - a if st == "+" else cs + b - 1 - x), st
     return None, None, None
+CG = re.compile(r"(\d+)([MIDNSHP=X])")
+def clip_blocks(P, s):
+    '''A unitig alignment (PAF fields, with cg:Z:) cut to the kept ranges of both unitigs, by walking its CIGAR, and lifted: one tuple per pair of
+    placements it touches, (chain_a, start_a, end_a, chain_b, start_b, end_b, strand between the chains, placement index a, index b).
+    Without a CIGAR nothing is cut: only an alignment inside both kept ranges is returned.'''
+    q, qs, qe, sd, t, ts, te = s[0], int(s[2]), int(s[3]), s[4], s[5], int(s[7]), int(s[8]); cg = None; out = []
+    for i, (c, cs, a, b, o1) in enumerate(P.get(q, ())):
+        for j, (d, ds, u, v, o2) in enumerate(P.get(t, ())):
+            if qs >= b or qe <= a or ts >= v or te <= u: continue
+            if a <= qs and qe <= b and u <= ts and te <= v: x0, x1, y0, y1 = qs, qe, ts, te
+            else:
+                if cg is None: cg = [(int(n), op) for n, op in CG.findall(next((x[5:] for x in s[12:] if x.startswith("cg:Z:")), ""))]
+                x0 = y0 = None; x1 = y1 = 0; x = qs if sd == "+" else qe; y = ts
+                for n, op in cg:
+                    if op in "M=X":
+                        # offsets k in [0, n) whose query and target bases both lie in the kept ranges
+                        lo, hi = (a - x, b - x) if sd == "+" else (x - b, x - a)
+                        lo, hi = max(0, lo, u - y), min(n, hi, v - y)
+                        if hi > lo:
+                            q0, q1 = (x + lo, x + hi) if sd == "+" else (x - hi, x - lo)
+                            if x0 is None: x0, x1, y0, y1 = q0, q1, y + lo, y + hi
+                            else: x0, x1, y1 = min(x0, q0), max(x1, q1), y + hi
+                    if op in "M=XI": x += n if sd == "+" else -n
+                    if op in "M=XDN": y += n
+                if x0 is None: continue
+            A = (cs + x0 - a, cs + x1 - a) if o1 == "+" else (cs + b - x1, cs + b - x0)
+            B = (ds + y0 - u, ds + y1 - u) if o2 == "+" else (ds + v - y1, ds + v - y0)
+            out.append((c, *A, d, *B, sd if o1 == o2 else ("-" if sd == "+" else "+"), i, j))
+    return out
+class ChainDepth:
+    '''Depth of the reads on the chains (stage 06, unitig_depth.py's windows), where each read lies once, asked for by unitig interval.'''
+    def __init__(self, agp, windows):
+        self.C, _ = read_agp(agp); self.W = collections.defaultdict(list)
+        for l in open(windows):
+            if l[0] != "#": s = l.split("\t"); self.W[s[0]].append((int(s[1]), int(s[2]), float(s[3])))
+    def over(self, u, p0, p1):
+        """(bp with a depth, their depths summed, {chain: bp}) over bases p0 to p1 of unitig u"""
+        n = d = 0; ch = collections.Counter()
+        for k, cs, g, h, o in self.C.get(u, ()):
+            i, j = max(p0, g), min(p1, h)
+            if i >= j: continue
+            q0, q1 = (cs + i - g, cs + j - g) if o == "+" else (cs + h - j, cs + h - i); ch[k] += j - i
+            for ws, we, w in self.W.get(k, ()):
+                m = min(q1, we) - max(q0, ws)
+                if m > 0: n += m; d += m * w
+        return n, d, ch
 def stable_key(parts, c):
     '''A sort key for chain c that renumbering chains does not change: its unitig names, sorted, then any copy suffix (.gNN).
     parts: base chain -> [(unitig, strand), ...] from the chain AGP. Ties broken by this key give the same choice when a re-run

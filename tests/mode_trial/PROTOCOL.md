@@ -38,7 +38,7 @@ A level 3 build is never the truth another build is scored by.
 
 ## Steps for each genome
 
-1. **Freeze the code.** One commit for every arm of a genome, stamped as [HPORTALC](../../docs/HPORTALC.md) says.
+1. **Freeze the code.** One commit for every arm of a genome, stamped as [HPORTALC](../../docs/HPORTALC.md) says. **0.3.42 from D01 on, for every genome** (the user, 2026-12-22): it changes how `joint` counts shared chains, and read filling. The opening mappings (stages 01 to 03) ran on 0.3.41, whose stages 01 to 04 are the same. `allele_clip` stays off in every arm.
 2. **Shared start.** One agent takes `shared/` through stage 06 and decides D01, D03 and D04 by the guides, `hic_allele_rescue` among them. It stops there: `agentssembler run shared --to 06_evidence`. It never sees an arm.
 3. **Fork.** Copy `shared/` whole for each run: `raw_A`, `raw_B`, `raw_C`, `A`, `B`, `C`. In each copy's `config.yaml` set both methods, the default ones too. Copy, never link: a stage may write into a file it finds.
 4. **Raw.** `python3 tests/mode_trial/raw_run.py raw_A`, and the same for the others. Score them.
@@ -47,7 +47,16 @@ A level 3 build is never the truth another build is scored by.
 7. **Best effort.** Continue a copy of the guided arm with the fewest gene copies short; within the noise between agents, the fewest gaps; then B.
 8. **The user** decides D13 on the level 3 build.
 
-The pilot goes through all eight before another genome starts. Changes to this protocol after the pilot are listed at the end, and the pilot's scores are then not pooled with the rest.
+**What may overlap** (the user, 2026-12-22):
+
+| Phase | What | When |
+|---|---|---|
+| 1 | Stages 01 to 03, to D01, for every genome. For artichoke only the two mappings of its go/no-go test | At once, beside the pilot. Nothing here is judged, and no arm differs |
+| 2 | Step 2, one agent for each of IrPhSD_3252, minneola, IP21 and 13Q010 | Together, once the pilot's shared start is through stage 06 without a fault |
+| 3 | Steps 3 to 8 for those four, in that order | One genome at a time, once the pilot is through all eight |
+| 4 | Steps 2 to 8 for potato, then artichoke | One genome at a time, after phase 3 |
+
+The next genome starts when the last one's level 3 build has reached D13; the user's decision on it need not have been made. If the pilot changes the code of stages 01 to 06, phases 1 and 2 are run again from the first stage changed. Changes to this protocol after the pilot are listed at the end, and the pilot's scores are then not pooled with the rest.
 
 ## Rules for a guided agent
 
@@ -80,6 +89,8 @@ The pilot goes through all eight before another genome starts. Changes to this p
 | Artichoke | Code of 0.3.41 or later: before it, minimap2 split a target over 8 Gb and gave each read a primary alignment in every part ([TRAPS](../../docs/TRAPS.md) T25). Then the test below, before anything else |
 | Artichoke | Its six haplotypes come from a tetraploid and a diploid parent ([the genome paper](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10943552/)), so they may not be alike. `ploidy: 6` is entered as D05's allele count then shows; if sets come out as four and two, that is a finding, not an error to force |
 | HiFi genomes | No raw reads: stage 13 is skipped. `read_preset: lr:hq` |
+| HiFi genomes | Their Hi-C is in two or three runs, and the config takes one pair of files. `hic_r1` and `hic_r2` point at empty stand-ins until the runs are joined, or mapped in chunks ([PROCESS](../../docs/PROCESS.md), stage 05). Do that before stage 05 |
+| HiFi genomes | Started without a reference. One can be added before stage 04 if the user names one; never the published assembly the genome is scored by |
 
 ## Artichoke: what the jobs need
 

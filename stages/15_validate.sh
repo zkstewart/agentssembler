@@ -7,6 +7,10 @@ V=16_validate; F=15_final; [ -s 15_final_raw/$AS_SAMPLE.final.agp ] && F=15_fina
 AGP=$F/$AS_SAMPLE.final.agp; FA=$F/$AS_SAMPLE.final.fasta; UN=$F/$AS_SAMPLE.final.unplaced.fasta; D=12_shared
 mkdir -p $V/maps/specific $V/maps/scaffold $V/juicebox $V/sv/inv $V/reads $V/compleasm
 python3 "$S/agp_stats.py" $AGP | tee $V/stats.txt
+# Ploidy 1: stage 10's check for sequence written twice, on the final scaffolds: what the edits and read filling left (D09, D13)
+if [ "$AS_PLOIDY" -eq 1 ] && [ -n "${AS_HAP:-}" ]; then
+  python3 "$S/review/placed_copies.py" $AGP "$USELF" 12_broken/chains.agp 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > $V/placed_copies.tsv
+else rm -f $V/placed_copies.tsv; fi
 # The two tables the agent fills by hand (D12, D13, D17). Headers only; never replaced once present.
 [ -e $V/sv/sv_calls.tsv ] || cp "$AS_REPO/config/handover_templates/sv_calls.tsv" $V/sv/sv_calls.tsv
 [ -e $V/curation_targets.tsv ] || cp "$AS_REPO/config/handover_templates/curation_targets.tsv" $V/curation_targets.tsv
@@ -66,7 +70,7 @@ OJ=(); has_rows 13_scaffold/$AS_SAMPLE.graph.overlap_joins.tsv && OJ=(--overlaps
 step $V/join_reads.tsv python3 "$S/validate/join_reads.py" $AGP $V/join_reads.tsv "${PAFS[@]}" "${OJ[@]}"
 if [ -s $D/tails.tsv ] && has_rows edits/accepted_tails.tsv; then python3 "$S/rawreads/tail_joins.py" --tails edits/accepted_tails.tsv --chainsAgp $D/chains.agp --agp $AGP --names 13_scaffold/names.tsv --paf "${PAFS[@]}" --out $V/tail_joins.tsv > $V/tail_joins.log 2>&1 || true; fi
 if [ -n "${AS_JUICER_TOOLS:-}" ] && [ ! -e $V/juicebox/done.ok ]; then
- ( cd $V/juicebox; python3 "$S/pairs_to_jbat.py" "$AS_WORK/$AGP" ../pairs.scaffold.tsv.gz out_JBAT && java -Djava.awt.headless=true -Xmx8g -jar "$AS_JUICER_TOOLS" pre out_JBAT.txt out_JBAT.hic.part out_JBAT.sizes > juicer_tools.log 2>&1 && mv out_JBAT.hic.part out_JBAT.hic && rm -f out_JBAT.txt && touch done.ok )
+ ( cd $V/juicebox; python3 "$S/pairs_to_jbat.py" "$AS_WORK/$AGP" ../pairs.scaffold.tsv.gz out_JBAT && java -Djava.awt.headless=true -Xmx"${AS_JUICER_GB:-8}g" -jar "$AS_JUICER_TOOLS" pre out_JBAT.txt out_JBAT.hic.part out_JBAT.sizes > juicer_tools.log 2>&1 && mv out_JBAT.hic.part out_JBAT.hic && rm -f out_JBAT.txt && touch done.ok )
 fi
 if [ -n "${AS_COMPLEASM:-}" ]; then
  ( cd $V/compleasm

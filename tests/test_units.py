@@ -314,6 +314,7 @@ class T(unittest.TestCase):
             depth([66] * 9 + [33]); o, al = report.homozygosity_alarms(d, c, dict(hap_depth=33))
             self.assertEqual(len(al), 1); self.assertIn("90% of long-unitig sequence", al[0]); self.assertIn("enter ploidy 1", al[0])
             self.assertEqual(report.homozygosity_alarms(d, dict(c, ploidy=1), dict(hap_depth=66)), ([], []))          # ploidy 1: nothing to say
+            al = report.homozygosity_alarms(d, c, dict(hap_depth=33, group_method="joint"))[1]; self.assertIn("can still find the chromosomes", al[0]); self.assertNotIn("cannot form", al[0])
             self.assertEqual(report.homozygosity_alarms(d, c, {}), ([], []))                                         # before D01
             al = report.homozygosity_alarms(d, c, dict(hap_depth=66))[1]; self.assertEqual(al, [])                  # the peak as 1x: fine
             depth([66] * 3 + [33] * 7); al = report.homozygosity_alarms(d, c, dict(hap_depth=33))[1]
@@ -323,6 +324,7 @@ class T(unittest.TestCase):
             open(f"{d}/10_groups/chain_stats.tsv", "w").write("#chain\tlength\twithin_per_mb\n" + "".join(f"c{i}\t3000000\t5000\n" for i in range(8)) + "lo\t3000000\t10\n")
             open(f"{d}/10_groups/shared.candidates.txt", "w").write("".join(f"c{i}\n" for i in range(7)))
             al = report.shared_seed_alarms(d, c, 700)[1]; self.assertEqual(len(al), 1); self.assertIn("haplotype-specific 1, for 4 haplotype groups", al[0])
+            al = report.shared_seed_alarms(d, c, 700, dict(group_method="joint"))[1]; self.assertIn("the chromosomes can still be found", al[0]); self.assertNotIn("cannot form", al[0])
             open(f"{d}/10_groups/shared.candidates.txt", "w").write("c0\n"); o, al = report.shared_seed_alarms(d, c, 700)
             self.assertEqual(al, []); self.assertIn("shared candidates 1 (12% of seed bp); haplotype-specific 7", o[0])   # lo is below min_within: not a seed
             # stage 07: hic_group.py warns, and the report raises it
@@ -416,7 +418,7 @@ class T(unittest.TestCase):
             g = np.random.default_rng(7)
             with gzip.open(f"{S}/pairs.tsv.gz", "wt") as fh:
                 for c, n in L.items():
-                    for _ in range(400): u = int(g.integers(0, n)); fh.write(f"{c}\t{u}\t{c}\t{min(n - 1, u + int(g.exponential(50000)))}\n")
+                    for _ in range(1500): u = int(g.integers(0, n)); fh.write(f"{c}\t{u}\t{c}\t{min(n - 1, u + int(g.exponential(50000)))}\n")
                 for _ in range(3500): fh.write(f"a2\t{int(g.integers(900_000, 1_200_000))}\ta3\t{int(g.integers(0, 300_000))}\n")
                 for _ in range(300): fh.write(f"a4\t{int(g.integers(0, 200_000))}\ta1\t{int(g.integers(800_000, 1_000_000))}\n")
             with gzip.open(f"{S}/pairs.rescue_order.tsv.gz", "wt") as fh:
@@ -655,6 +657,43 @@ class T(unittest.TestCase):
             o = [l.split("\t") for l in open(f"{d}/o.agp").read().splitlines() if l[0] != "#"]
             self.assertEqual([x[5] for x in o], ["c", "b", "10", "a"])
             self.assertEqual(o[1][6:8], ["11", "100"]); self.assertEqual(o[3][6:8], ["1", "100"])
+    def test_join_reversal_whole_components(self):
+        # b and c went with the trim of a join (a and d now meet, with or without a fill between them), and an excision took b to c, gaps included:
+        # every row between comes back, and the ends of a and d that face it. e's trim at the other end of d stays. A second a elsewhere does not mislead.
+        w = lambda p, R: open(p, "w").write("".join("\t".join(map(str, r)) + "\n" for r in R)); W = lambda u, x, y, o="+": ("s", 0, 0, 0, "W", u, x, y, o); G = ("s", 0, 0, 0, "U", 10, "scaffold", "yes", "p")
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/dec.tsv", "w").write("s\ta\td\ta repeat, not one overlap\n")
+            def go(pre, cand):
+                w(f"{d}/pre.agp", pre); w(f"{d}/cand.agp", cand); r = run("apply_join_decisions.py", f"{d}/cand.agp", f"{d}/pre.agp", f"{d}/dec.tsv", f"{d}/o.agp")
+                return r, [tuple(l.split("\t")[5:8]) for l in open(f"{d}/o.agp").read().splitlines() if l[0] != "#"] if r.returncode == 0 else None
+            pre = [W("a", 1, 50), W("x", 1, 90), W("a", 1, 100), W("b", 1, 30), G, W("c", 1, 20, "-"), W("d", 1, 100, "-"), G, W("e", 1, 80)]
+            back = [("a", "1", "50"), ("x", "1", "90"), ("a", "1", "100"), ("b", "1", "30"), ("10", "scaffold", "yes"), ("c", "1", "20"), ("d", "11", "100"), ("e", "1", "80")]
+            for mid in ([], [W("rf_raw_s_1", 1, 7)]):
+                r, o = go(pre, [W("a", 1, 50), W("x", 1, 90), W("a", 1, 95)] + mid + [W("d", 11, 88, "-"), W("e", 1, 80)]); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(o, back)
+            pre = [W("a", 1, 100), G, W("b", 1, 30), W("c", 1, 20), G, W("d", 1, 100)]; r, o = go(pre, [W("a", 1, 100), G, W("d", 5, 100)]); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual([x[0] for x in o], ["a", "10", "b", "c", "10", "d"]); self.assertEqual(o[-1][1:], ("1", "100"))
+            r, _ = go(pre, pre); self.assertNotEqual(r.returncode, 0); self.assertIn("meet at 0 places", r.stderr)      # nothing was removed there
+            r, _ = go([W("a", 1, 100), W("d", 1, 100)], [W("a", 1, 100), W("d", 1, 100)]); self.assertIn("no gap between", r.stderr)
+    @unittest.skipUnless((os.environ.get("MINIMAP2") or shutil.which("minimap2")) and (os.environ.get("SEQKIT") or shutil.which("seqkit")), "needs minimap2 and seqkit")
+    def test_readfill_whole_components(self):
+        # one 15 kb overlap written on both sides of a gap, longer than the unitig at either edge (u2 10 kb, u3 8 kb). With one copy's reads on the
+        # two sides the overlap is taken out with the whole unitig; with two copies' reads, or no depth, the gap stays. The report names the unitigs now at the join.
+        mm, sk = os.environ.get("MINIMAP2") or shutil.which("minimap2"), os.environ.get("SEQKIT") or shutil.which("seqkit")
+        import random; rnd = random.Random(4); T = "".join(rnd.choice("ACGT") for _ in range(160000))   # the truth: left flank 0-80000, right flank 65000-160000
+        with tempfile.TemporaryDirectory() as d:
+            S = T[:80000] + "N" * 100 + T[65000:]; open(f"{d}/s.fa", "w").write(f">s\n{S}\n"); open(f"{d}/s.fa.fai", "w").write(f"s\t{len(S)}\t3\t{len(S)}\t{len(S) + 1}\n")
+            rows = [("u1", 70000), ("u2", 10000), (None, 100), ("u3", 8000), ("u4", 87000)]; p = 0; A = []; C = []
+            for i, (u, n) in enumerate(rows, 1): A.append(f"s\t{p + 1}\t{p + n}\t{i}\t" + (f"W\t{u}\t1\t{n}\t+" if u else "U\t100\tscaffold\tyes\tproximity_ligation")); p += n; C += [f"c{u}\t1\t{n}\t1\tW\t{u}\t1\t{n}\t+"] if u else []
+            open(f"{d}/s.agp", "w").write("\n".join(A) + "\n"); open(f"{d}/c.agp", "w").write("\n".join(C) + "\n")
+            open(f"{d}/r.fa", "w").write("".join(f">r{i}\n{T[x:x + 45000]}\n" for i, x in enumerate(range(42000, 62000, 2500))))
+            open(f"{d}/r.paf", "w").write(subprocess.run([mm, "-x", "lr:hq", "--secondary=no", f"{d}/s.fa", f"{d}/r.fa"], capture_output=True, text=True).stdout); subprocess.run(["gzip", "-f", f"{d}/r.paf"])
+            def go(dep):
+                x = ()
+                if dep: open(f"{d}/w.tsv", "w").write("".join(f"c{u}\t{k}\t{k + 1000}\t{dep}\t0\t0\n" for u, n in rows if u for k in range(0, n, 1000))); x = ("--depth", f"{d}/w.tsv", "--chains", f"{d}/c.agp", "--hap", "30")
+                r = run("readfill.py", "--agp", f"{d}/s.agp", "--fasta", f"{d}/s.fa", "--paf", f"{d}/r.paf.gz", "--reads", f"{d}/r.fa", "--out", f"{d}/o", "--seqkit", sk, "--minimap2", mm, "--threads", "2", *x); self.assertEqual(r.returncode, 0, r.stderr)
+                return [l.split("\t") for l in open(f"{d}/o.report.tsv") if l[0] != "#"][0], [l.rstrip("\n").split("\t") for l in open(f"{d}/o.agp") if l[0] != "#"]
+            r, o = go(15); self.assertEqual((r[4], r[5]), ("reads_overlap", "yes"), r); self.assertEqual(int(r[13]) + int(r[14]), 15000); self.assertIn("whole component", r[16]); self.assertIn("reads of 1.0 copies", r[16])
+            self.assertEqual(sum(int(x[7]) - int(x[6]) + 1 for x in o), 160000); self.assertNotIn("U", [x[4] for x in o]); self.assertEqual([r[1][:-1], r[2][:-1]] in [[a[5], b[5]] for a, b in zip(o, o[1:])], True)
+            for dep, why in ((30, "those of 2.0 copies"), (None, "trim would remove a whole component")): r, o = go(dep); self.assertEqual((r[4], r[5]), ("trim_too_long", "no")); self.assertIn(why, r[16]); self.assertEqual(len(o), 5)
     def test_homolog_and_tail_alarms(self):
         sys.path.insert(0, R)
         from agentssembler import report as r
@@ -1499,6 +1538,17 @@ class T(unittest.TestCase):
             self.assertEqual(sorted((s[0], s[3], s[1]) for s in rows(f"{d}/al.blocks.tsv")), [("A", "B", "35000"), ("A", "C", "0"), ("C", "D", "5000")])
             P = {(s[0], s[1]): int(s[2]) for s in rows(f"{d}/al.pairs.tsv")}
             self.assertEqual(P[("A", "B")], 25000); self.assertNotIn(("A", "D"), P)
+    def test_allele_table_clip(self):
+        # a (one unitig) and e (its last 5 kb trimmed: the neighbour f writes them) are alleles over 60 kb, and the alignment runs to the end of
+        # e's unitig: dropped, or with --clip cut to 55 kb and kept. The part of an alignment left after the cut must still be --minLen.
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/c.agp", "w").write("A\t1\t100000\t1\tW\tua\t1\t100000\t+\nE\t1\t55000\t1\tW\tue\t1\t55000\t+\nE\t55001\t155000\t2\tW\tuf\t1\t100000\t+\nG\t1\t90000\t1\tW\tug\t10001\t100000\t+\n")
+            with gzip.open(f"{d}/s.paf.gz", "wt") as o:
+                o.write("ua\t100000\t20000\t80000\t+\tue\t60000\t0\t60000\t60000\t60000\t60\tde:f:0.001\tcg:Z:60000M\n")
+                o.write("ua\t100000\t0\t25000\t+\tug\t100000\t0\t25000\t25000\t25000\t60\tde:f:0.001\tcg:Z:25000M\n")
+            rows = lambda: [l.split("\t")[:6] for l in open(f"{d}/al.blocks.tsv") if l[0] != "#"]
+            r = run("allele_table.py", f"{d}/c.agp", f"{d}/s.paf.gz", f"{d}/al", "--clip"); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(rows(), [["A", "20000", "75000", "E", "0", "55000"]])
+            r = run("allele_table.py", f"{d}/c.agp", f"{d}/s.paf.gz", f"{d}/al"); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(rows(), [])
     def test_rescue_dovetail_link(self):
         # x's end overlaps a2's end identically (a dovetail, not an allele): it is a graph link to g2, so x goes with a2 (call graph)
         with tempfile.TemporaryDirectory() as d:
@@ -1903,6 +1953,56 @@ class T(unittest.TestCase):
             r = run("review/group_copies.py", f"{d}/g.tsv", f"{d}/b.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
             got = sorted((l.split("\t")[0], l.split("\t")[3], l.split("\t")[5]) for l in r.stdout.splitlines() if l[0] != "#")
             self.assertEqual(got, [("c", "b", "g1"), ("c2", "s", "g1")])
+    def test_clip_blocks(self):
+        # random alignments cut to random kept ranges, on both strands and orientations, against a base-by-base walk
+        import random; sys.path.insert(0, f"{R}/scripts"); import chainlib
+        rnd = random.Random(3); n = 0
+        for _ in range(1500):
+            ops = [(rnd.randint(1, 30), "MID"[k % 2 and rnd.choice((1, 2))]) for k in range(rnd.choice((1, 3, 5, 7)))]
+            ql = sum(k for k, o in ops if o in "MI"); tl = sum(k for k, o in ops if o in "MD"); qs, ts = rnd.randint(0, 9), rnd.randint(0, 9); Q, T_ = qs + ql + 5, ts + tl + 5
+            a, u = rnd.randint(0, Q - 2), rnd.randint(0, T_ - 2); b, v = rnd.randint(a + 1, Q), rnd.randint(u + 1, T_); sd, o1, o2 = (rnd.choice("+-") for _ in range(3))
+            P = {"q": [("A", 100, a, b, o1)], "t": [("B", 200, u, v, o2)]}; f = ["q", Q, qs, qs + ql, sd, "t", T_, ts, ts + tl, 0, 0, 60, "cg:Z:" + "".join(f"{k}{o}" for k, o in ops)]
+            x, y = (qs if sd == "+" else qs + ql - 1), ts; hit = []
+            for k, o in ops:
+                for _ in range(k):
+                    if o == "M" and a <= x < b and u <= y < v: hit.append((x, y))
+                    if o in "MI": x += 1 if sd == "+" else -1
+                    if o in "MD": y += 1
+            got = chainlib.clip_blocks(P, [str(z) for z in f])
+            if a <= qs and qs + ql <= b and u <= ts and ts + tl <= v: hit = [(qs, ts), (qs + ql - 1, ts + tl - 1)]
+            if not hit: self.assertEqual(got, []); continue
+            n += 1; L = lambda z, s, g, h, o: (s + min(z) - g, s + max(z) + 1 - g) if o == "+" else (s + h - max(z) - 1, s + h - min(z))
+            self.assertEqual(got, [("A", *L([h[0] for h in hit], 100, a, b, o1), "B", *L([h[1] for h in hit], 200, u, v, o2), sd if o1 == o2 else "-+"[sd == "-"], 0, 0)])
+        self.assertGreater(n, 500)
+    def test_groups_of_shared_copies(self):
+        # a chromosome whose haplotypes are both collapsed has two groups with no chain of their own: they count, and are named
+        sys.path.insert(0, R); from agentssembler import report as rp
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/10_groups"); w = lambda n, t: open(f"{d}/10_groups/{n}", "w").write(t)
+            w("groups.tsv", "#c\ta\tb\na\t9000000\tg01\nb\t8000000\tg02\ns\t9000000\tshared\nt\t9000000\tshared\n"); w("groups.chroms.tsv", "g01\tc0\ng02\tc0\ng03\tc1\ng04\tc1\n"); w("groups.shared.tsv", "#c\ns\t9000000\tc1\nt\t9000000\tunassigned\n")
+            c = dict(chromosomes=2, ploidy=2, sample="x"); out, al = rp.r_group(d, c, dict(group_method="cluster")); self.assertIn("Groups: 4 of 4 (g03, g04 hold copies", out[0]); self.assertFalse([x for x in al if "expected" in x], al)
+            w("groups.shared.tsv", "#c\ns\t9000000\tc0\n"); out, al = rp.r_group(d, c, dict(group_method="cluster")); self.assertTrue(al[0].startswith("2 groups, 4 expected"), al)
+    def test_placed_copies(self):
+        # s1: u1 | u2 u3 | gap | u4. u2 and u3 are two chains that together copy u1 (a mosaic):
+        # 33x + 33x at --hap 66 is one copy. s2: u5 and u6 are alike at full depth: two copies. s3: u7's end and u8's start, across a gap: one
+        # overlap written twice. u9 copies u1 on another scaffold: not listed.
+        with tempfile.TemporaryDirectory() as d:
+            A = [("s1", "u1", 1, 60000), ("s1", "u2", 1, 30000), ("s1", "u3", 1, 30000), ("s1", None, 0, 100), ("s1", "u4", 1, 50000), ("s2", "u5", 1, 40000), ("s2", "u6", 1, 40000),
+                 ("s3", "u7", 1, 80000), ("s3", None, 0, 100), ("s3", "u8", 1, 80000), ("s4", "u9", 1, 60000)]; at = {}; L = []
+            for s, u, x, y in A:
+                n = y - x + 1 if u else y; p = at.get(s, 0); at[s] = p + n; L.append(f"{s}\t{p + 1}\t{p + n}\t1\t" + (f"W\t{u}\t{x}\t{y}\t+\n" if u else f"U\t{n}\tscaffold\tyes\tproximity_ligation\n"))
+            open(f"{d}/a.agp", "w").write("".join(L)); depth = dict(u1=33, u2=33, u3=33, u4=66, u5=66, u6=66, u7=33, u8=33, u9=66)
+            open(f"{d}/c.agp", "w").write("".join(f"c{u}\t1\t{y}\t1\tW\t{u}\t1\t{y}\t+\n" for _, u, x, y in A if u))
+            open(f"{d}/w.tsv", "w").write("#h\n" + "".join(f"c{u}\t{k}\t{k + 10000}\t{depth[u]}\t0\t0\n" for _, u, x, y in A if u for k in range(0, y, 10000)))
+            aln = lambda q, qs, qe, t, ts, te: f"{q}\t90000\t{qs}\t{qe}\t+\t{t}\t90000\t{ts}\t{te}\t{qe - qs}\t{qe - qs}\t60\tde:f:0.001\tcg:Z:{qe - qs}M\n"
+            with gzip.open(f"{d}/p.gz", "wt") as o: o.write(aln("u1", 0, 30000, "u2", 0, 30000) + aln("u1", 30000, 60000, "u3", 0, 30000) + aln("u5", 0, 40000, "u6", 0, 40000) + aln("u7", 50000, 80000, "u8", 0, 30000) + aln("u1", 0, 60000, "u9", 0, 60000))
+            r = run("review/placed_copies.py", f"{d}/a.agp", f"{d}/p.gz", f"{d}/c.agp", f"{d}/w.tsv", "--hap", "66"); self.assertEqual(r.returncode, 0, r.stderr)
+            got = sorted((s[0], int(s[6]), s[12], s[13], s[15]) for s in (l.split("\t") for l in r.stdout.splitlines()) if s[0][0] != "#")
+            self.assertEqual(got, [("s1", 60000, "0", "one_copy", "cu2,cu3"), ("s2", 40000, "0", "two_copies", "cu6"), ("s3", 30000, "gap", "one_copy", "cu8")])
+            sys.path.insert(0, R); from agentssembler.report import placed_copies_report as rep
+            os.makedirs(f"{d}/x"); open(f"{d}/x/t.tsv", "w").write(r.stdout)
+            out, al = rep(d, {"ploidy": 1}, "x/t.tsv"); self.assertIn(": 1, ", out[0]); self.assertIn("1 stretch is written twice", al[0]); self.assertNotIn("s3", al[0])
+            self.assertIn("2 stretches are", rep(d, {"ploidy": 1}, "x/t.tsv", final=True)[1][0]); self.assertEqual(rep(d, {"ploidy": 2}, "x/t.tsv"), ([], []))
     def test_inward_telomeres(self):
         sys.path.insert(0, R); from agentssembler.report import inward_telomeres
         with tempfile.TemporaryDirectory() as d:
@@ -2777,6 +2877,32 @@ class CountModel(unittest.TestCase):
                 C = self.model(d, spans, 100, extra=f"c002\t{last}\t2700000\t2700000\t0.00001\n"); log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 2)
                 G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; M = {r[0]: r for r in self.rows(f"{d}/g.margins.tsv")}; other = C[spans.index((0, 1, 10.0, 20.0))]
                 self.assertEqual((G[last], M[last][6]), (G[other], "identical") if gap else ("unassigned", "own_allele"), log)
+
+    def test_group_joint_ploidy_one(self):
+        """at ploidy 1 a chain identical to a longer one of its chromosome is left out: there is no other haplotype to put it on (once each made a group of its own)"""
+        spans = [(k, 0, 10.0 * x, 10.0 * x + 10) for k in range(4) for x in range(5)] + [(0, 0, 20.0, 23.0)]; last = f"c{len(spans) - 1:03d}"
+        with tempfile.TemporaryDirectory() as d:
+            C = self.model(d, spans, 100, extra=f"c002\t{last}\t2700000\t2700000\t0.00001\n"); log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 1)
+            G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual(G.pop(last), "unassigned", log); self.assertEqual(len(set(G.values())), 4, log); self.assertNotIn("unassigned", G.values())
+            self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}[last], "own_allele"); self.assertEqual(len(self.rows(f"{d}/g.chroms.tsv")), 4)
+
+    def test_group_joint_satellite_alleles_at_ploidy_one(self):
+        """two satellite chains that align as alleles: with one copy's reads between them the shorter is left out, with two copies' reads, or no depth given, both stay"""
+        spans = [(k, 0, 10.0 * x, 10.0 * x + 10) for k in range(4) for x in range(5)] + [(0, 0, 20.0, 23.0)]; last = f"c{len(spans) - 1:03d}"
+        with tempfile.TemporaryDirectory() as d:
+            C = self.model(d, spans, 100, extra=f"c002\t{last}\t2700000\t2700000\t0.004\n"); self.write(f"{d}/rep", "".join(f"{c}\t1\t{0.7 if c in ('c002', last) else 0.01}\n" for c in C))
+            for dep, want in ((33, "unassigned"), (66, None), (0, None)):
+                self.write(f"{d}/cls", "".join(f"{c}\t1\t{dep if c in ('c002', last) else 66}\n" for c in C)); x = ("--classDepth", f"{d}/cls", "--hap", 66) if dep else ()
+                log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 1, "--repeat", f"{d}/rep", *x)
+                G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual(G[last], want or G["c002"], (dep, log)); self.assertNotEqual(G["c002"], "unassigned", log); self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}[last] == "own_allele", bool(want))
+
+    def test_group_joint_far_pairs(self):
+        """two chains of one chromosome that touch no more than strangers count little against a set where the pair says nothing of haplotypes (a shared
+        chain, or ploidy 1), and in full between chains of a haplotype, whose missing contact is what tells the haplotypes apart"""
+        sys.path.insert(0, f"{R}/scripts"); import group_joint as gj, numpy as np
+        v = np.array([-36.0, -5.0, 0.0, 5.0, 40.0]); z = np.zeros(5); hc, _, hs = gj.robust(v, z, v, False); h1, _, s1 = gj.robust(v, z, v, True); f = np.log(0.1)
+        self.assertLess(hc[0], -35); self.assertTrue(np.allclose(hs, s1) and np.allclose(h1, hs)); self.assertTrue(f - 0.01 < hs[0] < f + 0.01 and hs[0] < hs[1] < hs[2] < hs[3] < hs[4] < 7, hs)
+        self.assertTrue(np.allclose(hs[3:], hc[3:], atol=0.11))   # what speaks for a set is as it was
 
     def test_group_joint_whole_chromosomes(self):
         """chains that are whole chromosomes or arms; X keeps its one haplotype though a small chain is its allele"""
