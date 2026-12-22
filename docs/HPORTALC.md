@@ -18,7 +18,7 @@ The rules that remain are about fair use and PBS:
 |---|---|---|
 | `#PBS -P <code>` on every job, if the site wants a project code (QUT aqua: the RPID) | Site accounting; a job without it is refused | Ask the user for it before the first job |
 | Job name `agent_<p>_<step>`, explicit `walltime`/`ncpus`/`mem`, `set -u` | Gate policy | Template below |
-| At most 24 cpus, 220G, 48 h; 5 active jobs per project; no array jobs, no `-q` | Fair use | No stage comes close |
+| At most 48 cpus, 400G, 48 h (24 and 220G until 2026-12-22); 5 active jobs per project; no array jobs, no `-q` | Fair use | Keep to 24 cpus and 220G, which every genome up to 6 Gb fitted. Larger jobs wait longer, and only a target of over 8 Gb or so needs them |
 | No `#PBS -o`/`-e` | PBS writes those files outside the sandbox | Output lands in `projects/<p>/logs/`, and only when the job ends |
 | `run`: 120 s wall, 60 CPU-s and 4 GB per process, 1 MiB of output, one at a time per project, one line, no network | Fair use of the login node | Anything heavier is a job |
 | Keep `#!/bin/bash -l` in job scripts | The login profile puts the tools on PATH | A site profile may print noise in every login shell (aqua: three `ssh-oscar.sh ... Permission denied` lines and a banner). The gate's `RUN_OUTPUT_FILTER` drops it from `run` output; job logs keep it, so ignore it there |

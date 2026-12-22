@@ -64,6 +64,7 @@ The stage scripts read everything from `AS_*` variables, so a stage runs anywher
 ## What must match
 
 - **The same input files.** A mapping to a different unitig FASTA gives no error, only wrong depths.
+- **`-I 1000G` on every mapping made by hand**, as the stages give it: over 8 Gb of target minimap2 otherwise splits the index, and each read gets a primary alignment in every part.
 - **minimap2 2.27 or later**, for `-x lr:hq`, and the same preset: `AS_READ_PRESET` in `env.sh`.
 - **Stage 05 only: the same chains.** Compare `08_final_chains/chains.fasta.fai` on both sides before mapping, and again before using `pairs.tsv.gz` (T16).
 

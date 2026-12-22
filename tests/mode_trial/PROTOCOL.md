@@ -1,0 +1,103 @@
+# Trial of grouping and ordering modes: protocol
+
+For the orchestrator, and for each agent running a build. **Status: approved by the user, 2026-12-22.** What is measured, and the pass marks, are in [SCORING.md](SCORING.md). Once a genome has started, neither file changes for it.
+
+## The question
+
+| Arm | `group_method` | `order_method` | What it is |
+|---|---|---|---|
+| A | `cluster` | `search` | The default before 0.3.40 |
+| B | `cluster` | `count` | The default now |
+| C | `joint` | `count` | The candidate |
+
+B against A tests ordering. C against B tests grouping. A against C tests nothing by itself.
+
+| Genome | Ploidy, chromosomes | Reads | Role |
+|---|---|---|---|
+| 14Q044 | 2, 9 | ONT, raw ONT | Pilot, then comparison. Arm B is run by two agents |
+| IrPhSD_3252 | 2, 9 | ONT, raw ONT | Comparison |
+| minneola | 2, 9 | ONT, raw ONT | Comparison; very sparse Hi-C |
+| IP21 | 2, 9 | ONT, raw ONT | Comparison; has an answer key; `joint`'s weakest build so far |
+| 13Q010 | 3, 9 | ONT, raw ONT | Development |
+| Potato, Otava | 4, 12 | HiFi | Development; has an answer key |
+| Jerusalem artichoke | 6, 17 | HiFi | Development; has an answer key; last, if it fits |
+
+**Only diploids decide a default.** Above ploidy 2 the aim is to find what breaks. No pass mark applies there.
+
+**Of these diploids only IP21 has an answer key.** So grouping is also scored, at the raw level only, on finished builds that have one: 292, irma, IP21, IrPhSD_3284, IrPhSD_4153 and IrPhSD_4346 (Murcott, one genotype), and human_v2 (HG002). That costs minutes.
+
+## Three levels
+
+| Level | Who | Curation after stage 06 |
+|---|---|---|
+| 1. Raw | `raw_run.py`, no agent | None. Every decision is recorded as "none taken". Ends at stage 11 |
+| 2. Guided | One agent for each arm | Only where the pipeline raises something (below). Ends at D13 |
+| 3. Best effort | One agent for each genome, after the scores are locked | Anything the guides and the evidence support. Ends at D13, for the user |
+
+A level 3 build is never the truth another build is scored by.
+
+## Steps for each genome
+
+1. **Freeze the code.** One commit for every arm of a genome, stamped as [HPORTALC](../../docs/HPORTALC.md) says.
+2. **Shared start.** One agent takes `shared/` through stage 06 and decides D01, D03 and D04 by the guides, `hic_allele_rescue` among them. It stops there: `agentssembler run shared --to 06_evidence`. It never sees an arm.
+3. **Fork.** Copy `shared/` whole for each run: `raw_A`, `raw_B`, `raw_C`, `A`, `B`, `C`. In each copy's `config.yaml` set both methods, the default ones too. Copy, never link: a stage may write into a file it finds.
+4. **Raw.** `python3 tests/mode_trial/raw_run.py raw_A`, and the same for the others. Score them.
+5. **Guided.** One agent for each arm, all started from the same brief.
+6. **Lock the scores.** Fill the sheet, settle the disputes ([SCORING](SCORING.md#disputes)), commit both.
+7. **Best effort.** Continue a copy of the guided arm with the fewest gene copies short; within the noise between agents, the fewest gaps; then B.
+8. **The user** decides D13 on the level 3 build.
+
+The pilot goes through all eight before another genome starts. Changes to this protocol after the pilot are listed at the end, and the pilot's scores are then not pooled with the rest.
+
+## Rules for a guided agent
+
+1. **What may start an edit.** An alarm in `reports/STAGE.md`; a `# WARNING` line of the stage's log that the report raises; a case in `10_groups/groups.queue.tsv`; a ready-made row (`order_proposals.edits.tsv`, `overlap_joins.edits.tsv`, `order_crosscheck.edits.tsv`); a tail the D16 guide says to test. Nothing else does, whatever you notice. Write what you noticed in `NOTES.md` for level 3.
+2. **What may not.** An alarm that rests on the reference (`eval_order`, `eval_groups`, `dosage`, `sv_candidates`), and browsing contact maps for more.
+3. **What an edit needs.** Evidence of level 1 to 4 (AGENTS.md), as the decision's guide asks. The reason in the `edits/` row starts with its trigger: `[07 alarm 3]`, `[queue J0012]`, `[proposal g05]`.
+4. **How much.** Everything raised is looked at and answered, as in a real run: every alarm, every case of `groups.queue.tsv`, every row of `order_flags.tsv`, every proposal. Leaving one as it is, with a reason, is an answer. **Potato and artichoke only:** every alarm, then the first 150 of the rest at each stop, in the order the files give; write down how many were left.
+   What to expect, from the builds so far: 14 to 55 alarms from stage 07 on for a citrus genome and 23 at most at one stop, 68 and 49 for soybean; 1 to 33 queue cases for citrus with `joint`, 126 for human_v2; 5 to 134 flags for citrus with `count`, 605 for human_v2.
+5. **Going back.** Once to `07_group`, twice to `09_order`, once to `10_arms_tails` or later. Never before stage 07, which the arms share: note it for level 3.
+6. **Unsure means unplaced.** No tail, chain or join is taken on for completeness alone. This stands in for the risk choices the user makes at D13.
+7. **Stop at D13.** Do not record it. Hand over what D13 lists, and `NOTES.md`.
+8. **What not to read.** Other arms; any earlier build of this genome, here or on the HPC; `docs/RECORD.md`, `docs/TESTING.md`, `docs/LESSONS.md`; the memory notes. They hold answers for these genomes. The guides hold a few as well, 14Q044's among them. That cannot be helped and is the same for every arm: a guide's example is not evidence.
+9. **A bug.** Do not work around it in one arm. Stop, and tell the orchestrator. The fix goes into the repository, and every arm of the genome is run again from the first stage it touches.
+
+**`NOTES.md`**, kept as you go: each stop, what was raised, what you looked at, what you did, what you left, and the time.
+
+## The orchestrator
+
+- **Agents:** Opus 5.6 at medium effort, a new one for each run. An arm's agent is told its folder and this file, not what is expected of its arm. The method names cannot be hidden: the logs give them.
+- **HPC:** everything of the trial lies in `projects/<p>/workdir/modes_trial/`. Older work directories there are not touched. At most 5 jobs of a project at once, so at most two arms of a genome in a mapping stage together.
+- **Waiting for jobs** is the orchestrator's: an agent hands over the job IDs and is called again.
+- **Check an agent's report** against its files before relying on it.
+- **`issues.tsv`:** every failure, wrong message or gap in a guide, whatever the ploidy: genome, arm, stage, what happened, what fixed it.
+
+## Before particular genomes
+
+| Genome | First |
+|---|---|
+| Potato | `clone_key.py` for more than two haplotypes. The [Otava assembly](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8920897/). A look at D01: unitig N50 is 0.2 Mb, and only 1.2 of 3.4 Gb is in unitigs of 1 Mb or more, so grouping may have few seeds |
+| Artichoke | Code of 0.3.41 or later: before it, minimap2 split a target over 8 Gb and gave each read a primary alignment in every part ([TRAPS](../../docs/TRAPS.md) T25). Then the test below, before anything else |
+| Artichoke | Its six haplotypes come from a tetraploid and a diploid parent ([the genome paper](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10943552/)), so they may not be alike. `ploidy: 6` is entered as D05's allele count then shows; if sets come out as four and two, that is a finding, not an error to force |
+| HiFi genomes | No raw reads: stage 13 is skipped. `read_preset: lr:hq` |
+
+## Artichoke: what the jobs need
+
+Inputs: 210,771 unitigs, 23.8 Gb; 240 GB of HiFi and 289 GB of Hi-C, gzipped. Estimates, scaled from HG002 ([RESOURCES](../../docs/RESOURCES.md): 6.06 Gb of unitigs) and from the minimap2 index of a 0.61 Gb citrus genome measured here (4.3 GB per Gb with `lr:hq`, 6.9 with `asm20`). None is measured at this size.
+
+| Job | Expected peak | Request |
+|---|---|---|
+| 01 compleasm on the unitigs | 230 GB (HG002: 59) | 24 cpus, 340G |
+| 02 reads to unitigs, one index | 120 GB | 48 cpus, 200G |
+| 02 unitigs to themselves, one index | 164 GB, and 1.8 for each thread: 250 GB | 48 cpus, 380G, 48 h |
+| 05 bwa index | 35 GB, about 11 h, one thread | 4 cpus, 64G |
+| 05 bwa mem, in about 20 chunks | 75 GB each | 24 cpus, 110G |
+| Everything else | up to 140 GB (HG002: 35) | 24 cpus, 220G |
+
+**The gate allows 48 cpus and 400 GB since 2026-12-22, for this. Every other genome stays within 24 cpus and 220 GB**, unless a measured peak says it cannot. The self-alignment is the job most likely to pass 48 h. If it does, it can be cut by query and run in parts against the one index.
+
+**Go or no go:** the two mappings of stage 02 first, alone. If either fails at these limits, stop and report before anything else is run.
+
+## Changes after the pilot
+
+None yet.

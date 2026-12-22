@@ -21,6 +21,9 @@ step() {
   if [ "$rc" -ne 0 ]; then [ -e "$o" ] && mv "$o" "$o.failed"; echo "ERROR: step failed with exit $rc: $o" >&2; exit "$rc"; fi
   need "$o"
 }
+# minimap2 cuts a target over -I bases (8G unless told) into parts and maps to each as if it were alone: a read then has a primary alignment, with
+# a good MAPQ, in every part, and nothing is said. So the whole target is always one index, whatever its size (test_minimap2_one_index).
+ONE_INDEX=(-I 1000G)
 # map_paf OUT.paf.gz minimap2-args...: a guarded mapping that writes OUT only when complete
 # A kept mapping (`keep` in stages.py) survives a reset without --remap. OUT.target holds the checksum of the sequence it was mapped to, so
 # a kept mapping whose target has since changed stops the stage instead of being reused. Mappings made before this have no OUT.target.
@@ -34,7 +37,7 @@ map_paf() {
   local o="$1"; shift; local t="${@: -2:1}"
   [ -s "$o" ] && { check_target "$o" "$t"; log "skip, exists: $o"; return 0; }
   guard; log "map: $o"
-  "$AS_MINIMAP2" "$@" 2> "$o.log" | gzip -1 > "$o.part" &
+  "$AS_MINIMAP2" "${ONE_INDEX[@]}" "$@" 2> "$o.log" | gzip -1 > "$o.part" &
   local p=$!
   while kill -0 $p 2>/dev/null; do
     local f; f=$(df -B1G "$AS_GUARD_PATH" | awk 'NR==2{print $4}')
@@ -101,7 +104,7 @@ stream() { # stream TAB|- : FASTA of reads >= 5 kb to stdout
 map_stream() { # OUT target tab
   local o="$1" t="$2" tab="$3"; [ -s "$o" ] && { check_target "$o" "$t"; log "skip, exists: $o"; return 0; }
   guard; log "stream map: $o"
-  stream "$tab" | "$AS_MINIMAP2" -x "$AS_RAW_PRESET" -t "$AS_THREADS" --secondary=no "$t" - 2> "$o.log" | gzip -1 > "$o.part" &
+  stream "$tab" | "$AS_MINIMAP2" "${ONE_INDEX[@]}" -x "$AS_RAW_PRESET" -t "$AS_THREADS" --secondary=no "$t" - 2> "$o.log" | gzip -1 > "$o.part" &
   local p=$! f
   while kill -0 $p 2>/dev/null; do f=$(df -B1G "$AS_GUARD_PATH" | awk 'NR==2{print $4}'); if [ "$f" -lt "$AS_MIN_FREE_GB" ]; then kill $p; pkill -P $$ || true; echo "ERROR: disk guard" >&2; exit 3; fi; sleep 30; done
   wait $p; gzip -t "$o.part"; mv "$o.part" "$o"; target_sum "$t" > "$o.target"
