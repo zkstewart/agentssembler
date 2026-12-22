@@ -1,8 +1,0 @@
-0a1
-> # Local copy of tests/specs/13Q010.yaml at b74c639: Hi-C reads deleted, empty stand-ins (09_hic_map/pairs.tsv.gz is seeded).
-10,11c11,12
-<     hic_r1: 00_inputs/hic_R1.fq.gz
-<     hic_r2: 00_inputs/hic_R2.fq.gz
----
->     hic_r1: LOCALDISK/regress_13Q010_b74c639/standins/hic_R1.fq.gz
->     hic_r2: LOCALDISK/regress_13Q010_b74c639/standins/hic_R2.fq.gz

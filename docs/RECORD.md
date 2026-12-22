@@ -557,7 +557,7 @@ A second HG002 build (hifiasm ONT unitigs, so far more chains than the Verkko bu
 | Gene copies short of 2 | 58 in 49 genes | 53 in 44 genes |
 | Unlocalized | 4.51 Mb | 3.66 Mb |
 
-**With no cut, the plumbing changes nothing:** 292 rebuilt from stage 06 with no inside row gave byte-identical AGPs, groups, orders and FASTAs (114 key outputs). That run reverted `hub_cores.py`, `chainlib.py` and the rescue, so it tests the plumbing only; the changes to those that act without a cut are in [TESTING](TESTING.md#unitig-cuts-038).
+**With no cut, the plumbing changes nothing:** 292 rebuilt from stage 06 with no inside row gave byte-identical AGPs, groups, orders and FASTAs (114 key outputs). That run reverted `hub_cores.py`, `chainlib.py` and the rescue, so it tests the plumbing only; the changes to those that act without a cut are in [TESTING](TESTING.md#unitig-cuts-0338).
 
 **292 with automatic D04 hub breaks** (the six hand hub breaks removed, `yes` rows of `hub_cores.d04.tsv` taken). 292 has no inside cut: all eight breaks fall between unitigs, so it tests the hub test, the cut units and the rescue, not `split_unitigs.py` or the cut links. The same six cuts at the same positions plus two end cuts; placed size 638.1 to 639.1 Mb, gene copies short of 2 176 to 167, 2x chains placed as specific (100 kb or more) 13 to 9. Then, with the cut units (core lending, unit pass, rounds again, tails cut before placed chains), against the same hand-cut build: gene copies short of 2 176 to 154, unlocalized 7.50 to 5.60 Mb, T2T 11 of 18; four chr02 chains placed and four more given their chromosome, all on the reference's chromosome. The two duplicates it showed on the way (a chain placed by both the order and an accepted tail; a 37.6 kb identical overlap written twice) are fixed by the tail cut and by D10's `overlap:N` rows.
 
@@ -606,6 +606,156 @@ The first trial lost chr06 sequence: a 1.1 Mb end core cut out of chain0003 had 
 - All four columns hold a fault found afterwards: a hand row older than the cuts kept `chain0047`, by then an 840 kb core at 2x, on one haplotype of chr08. It is also joint's missing link, `chain0047+|chain0047b-`. And a piece one haplotype lacks left its neighbours unlinked there (`chain0046d` written backwards in the three 0.3.38 runs). Both are fixed in the code and replayed at stage 09, not yet built: see TESTING, Unitig cuts. No tail alarm in any run.
 
 **A rescue that carried accepted tails** (tail chains placed in their tail's group) was tried on 292 and dropped: against the reference, 8 new calls right and 9 wrong plus 2 chromosome changes wrong, from group numbers in the tails that regrouping had made stale ([TRAPS](TRAPS.md) T24). The build cuts such a tail instead, with an alarm.
+
+## Count-based ordering and joint grouping
+
+`order_count.py` (`order_method: count`) and `group_joint.py` (`group_method: joint`) were written to replace `hic_order.py` and `hic_group.py`. Both are off by default ([SETTINGS](SETTINGS.md)). They came out of 31 rounds of work between agents on two machines (0.3.34 to 0.3.39, 2026-12), and this section condenses the reports. The full pages, tables and scripts are in the history at 9ec3b4c, the last commit that has them:
+
+```bash
+git show 9ec3b4c:review/count_model/RESULTS20.md     # round 20; HANDOVER.md there has the design
+git checkout 9ec3b4c -- review/count_model           # the whole folder
+```
+
+What the tests need, and the regression sets, are in [`tests/grouping/`](../tests/grouping/README.md).
+
+**The idea.** `hic_order.py` adds up the pairs it sees and never charges an order for pairs that should be there and are not. A chain Hi-C sees badly therefore costs least at the end of the scaffold, and bonuses, a cross-check and stage 3 work around that. `order_count.py` scores pairs seen against pairs expected, from a distance decay and a visibility per chain, and keeps links rigid. `group_joint.py` gives a whole grouping one score, the sum over pairs of chains of the log-odds from Hi-C, alleles and links, with the background fitted to the library. The number of sets is a result, not a setting.
+
+### Where they stand
+
+**Ordering,** neighbours that agree with the reference, in the same groups and with the same links. Better than the search on 10 of 14 orders, equal on 2 (IrPhSD_4153, HG002 v1), worse on 2:
+
+| Build | `search` | `count` | Hand-edited |
+|---|---|---|---|
+| 14Q044 | 114 of 127 | 121 of 127 | 119 of 127 |
+| 17Q015 | 147 of 157 | 152 of 157 | 151 of 157 |
+| 292 | 185 of 200 | 191 of 200 | 186 of 199 |
+| WatsonsChoice, two builds | 445 of 476, 449 of 482 | 452, 460 | 450 of 473, 453 of 480 |
+| IrPhSD_3284 | 148 of 171 | 158 of 171 | 152 of 171 |
+| IP21 (worse) | 60 of 64 | 58 of 64 | 59 of 62 |
+| minneola (worse; very sparse Hi-C) | 161 of 189 | 131 of 182 | 186 of 189 |
+
+It takes 10 to 65 s on most builds and 4 min on soy123. On minneola nearly every wrong junction is flagged `uncertain`, so the order says that it does not know, but such a build still needs its order settled by hand or from the homologs.
+
+**Grouping,** adopted sets recovered and Mb in a wrong set (`evaladopt.py`):
+
+| Build | `cluster` (0.3.33) | `joint` |
+|---|---|---|
+| IrPhSD_4346, IrPhSD_4153, irma, IP21 (flat libraries) | 7/9, 8.8; 8/9, 1.9; 9/9, 1.6; 7/9, 7.9 | 9/9, 0.1; 9/9, 0; 9/9, 0.2; 7/9, 4.4 |
+| 14Q044, 17Q015, WatsonsChoice, IrPhSD_3252 | 9/9, 0 | 9/9, 0 |
+| 13Q010 (ploidy 3) | 9/9, 0; 1.3 Mb left out | 9/9, 0; 6.6 Mb left out |
+| 292 | 9/9, 0 | **7/9, 11.0** |
+| minneola | 9/9, 0 | **8/9, 6.0** |
+| IrPhSD_3284 | 9/9, 0 | 9/9, 1.5 |
+| HG002 v2 | 23/23, 1.6 | 23/23, 2.2 |
+
+The adopted groups were made with `hic_group.py` and hand edits, so they are not an independent truth. Neither method wins everywhere: `joint` is better on the flat libraries and worse where a segment is translocated.
+
+**One full build, a trial of 14Q044 with both.** It stands beside the adopted build, which stayed the current one:
+
+| | Trial | Adopted |
+|---|---|---|
+| Hand-edit rows, beside the 6 chain breaks both share | 12, 7 of them overlap joins | 31, 18 of them names |
+| Gaps, contig N50 | 25, 24.88 Mb | 30, 22.44 Mb |
+| Duplicated genes | 35 | 40 |
+| Gene copies short of 2 | 28 | 34 |
+| Unplaced | 12.17 Mb | 13.80 Mb |
+
+The adopted build was made by 0.3.11, so not every difference comes from the two settings. Raw reads settled one of the places where the layouts differ, for the trial.
+
+**The default path did not change.** Two copies of the adopted 14Q044 build, one on `main` at 0.3.33 and one on this work at 0.3.36, gave byte-identical AGPs, FASTAs, gaps, telomeres and `.hic` from stage 09 to D12.
+
+### What went wrong, and what it taught
+
+| What happened | Cause | Now |
+|---|---|---|
+| WatsonsChoice: chr8 and chr9 in one set, chr3 in two. Nine sets for nine chromosomes, every margin over 100, no warning | While chr3 was in two sets its own contact was learned as background | Each pair of sets is judged on a background fitted without it, and two sets that look like one chromosome are a D05 warning |
+| The first 14Q044 trial looked more complete than the adopted build. It held 30 overlaps twice, 1.15 Mb | `joint` put connectors in groups, so the other haplotype lost its bridge | Connectors, and chains with graph links alone, are in no group. `written_twice.tsv` checks either method |
+| Both 14Q044 builds held 0.4-0.5 Mb twice, at seven places each, and HG002 v2 1.7 Mb | Two chain ends with the same sequence and no graph link between them | `overlap:N` rows for D10. Of 56 such pairs the reference holds 51 once; the other 5 are repeats or duplications, so the rows are proposals |
+| The builder left out 13 chains, 3.9 Mb | Its threshold was on the search's scale | `--minConf 20`, which holds for linked pieces too |
+| Stage 13 counted a read across a gap only at 60% matching bases | A second group of low-matching alignments was taken for junk. It was reads in repeats, where the PAF figure is low for well-placed reads: the rule emptied 110 of 1,078 control sites | Withdrawn. The table shows how well the best read matches beside what is usual there ([D18](decisions/D18_raw_read_joins.md)) |
+| A chain that is a whole chromosome was left out, or joined the largest set | Its balance of contacts is all background, and a fit between two sides has no fixed scale | It is a set of its own. The first rule for this changed 3 of 12 real builds that its author expected to be unchanged, and was narrowed |
+| 13Q010's translocated chains (8, 31.9 Mb) followed their alleles to another set, against their Hi-C | An allele pair is worth 12 or more, a pair of chains at most 6.9 by Hi-C | A block that lies beside one chromosome and has its alleles on another is grouped by its Hi-C ([D05](decisions/D05_group_count.md)) |
+
+**The check for translocated segments is the one to learn from.** The first version was right on 106 of 120 made-up genomes and named nothing on 13Q010. Real builds have what those genomes lacked: chains of 0.2-0.8 Mb, stray pairs between chromosomes, short stray alignments, and chains that run past the breakpoint. The second version was built on genomes that have them, and still needed three fixes that only the 13 saved builds showed. So a rule is tried on every saved build before it is believed (`tests/grouping/real_builds.py`, 14 builds in about 5 minutes).
+
+### What still goes wrong
+
+- **292's block at the t(5;8), 10.6 Mb, and IrPhSD_3284's `chain0052`, 1.5 Mb,** are in another set than their scaffold. The builds' translocation calls there are graded on 29 reads each, though those cross a breakpoint inside a chain, not the join between two. **Judge any change to `group_joint.py` by these two.** Each block touches one long neighbour in one pair of chains, and one pair can be a misjoined chain. On 292 `chain0036` holds 48% of its block where half is asked. Neither bar was moved to fit.
+- **A chain across a breakpoint** still joins the two chromosomes in most made-up genomes with one.
+- **A link to a chain Hi-C hardly sees** can decide between two competing links in `count`. It is flagged.
+- **Above ploidy 2** there is one real run, a triploid without shared chains. The dosage calls have never met real data. Build with `cluster` there.
+- **The fixed numbers** (`--alleleOdds 12`, `--linkOdds 3.5`, `--minMargin 3`, `--poolZ 5`, `--tie 5`) were set by reasoning and simulation. Find out why a build failed before tuning one.
+
+**Reads on the wrong copy are rare.** Counted inside allele blocks, 0.1 to 0.6% of read ends on the citrus builds and 1.1% on HG002 v2, as rough estimates. The made-up genomes that fail have 10%; at 1%, 23 of 24 are right.
+
+### Which calls can pass without a look
+
+`joint` marks each placement `accepted`, `review` or `unplaced` ([D05](decisions/D05_group_count.md)). Over 14 builds the accepted part is about 59% of the sequence. No accepted chain that can be compared is in another adopted set, and about 20 Mb is on another haplotype, 18 of it on HG002 v2. In 432 made-up exchanges no accepted sequence is wrong. Each rule moves sequence to review and repairs nothing:
+
+- **`sole_allele`:** a late placement resting on one allele partner. It caught all six accepted chromosome errors, at 62 more chains to review. The broad form, withholding any single neighbour, would have added 311.
+- **`phase_block`:** two chains that each seem secure because they hold each other. HG002 v2 `chain001245` and `chain001300` had haplotype margins of 30 and 28, and 2 together.
+- **`branched_phase`:** a phase that rests on a link at a forked end.
+- **Repeats** (`groups.repeat_phase.tsv`) stay advice. A veto on repeats with few contacts would send 389 of 738 right placements to review.
+- **An iteration limit** no longer sends the whole build to review where the last three rounds agree.
+
+### Phase inside a chain, checked against a trio
+
+HG002 has been assembled twice here, once by Verkko with trio phasing. Words of 31 and 21 bases that occur once in each assembly carry the trio's labels to human_v2, which gives a phase truth that does not come from its own Hi-C (`tests/grouping/marker_phase.py`).
+
+- **`phase_switch` warned of 25 chains,** and the markers agreed on both sides of all 25. Splitting them on a scratch layout put all 48 pieces that were placed on the right haplotype; two were left out.
+- **The place of the change is less sure than the change.** Markers beside the join support 19 of the 25 cuts.
+- **Changes come in pairs,** where two chains have swapped ends. Three such pairs were followed to the reads:
+
+| Pair | Hi-C across the two current joins | Across the two swapped ones | Reads that fit a swapped path best / a current one |
+|---|---|---|---|
+| `chain000413`, `chain000452` | 0, 0 | 12, 7 | 9 / 0, and 7 ties; most by one edit |
+| `chain000563`, `chain000574` | 1, 0 | 9, 9 | 5 / 0; one read changes side with how the overlap is trimmed |
+| `chain001035`, `chain001047` | 1, 3 | 22, 19 | 27 / 0, by 2 edits or more |
+
+- **No read crossed a whole connector** beyond both its overlaps (78 to 110 kb), on any path, the current ones included. Counting reads that span only the shared middle says nothing about which arm follows.
+- **A read that fits one arm better by dozens of edits can say nothing about the other.** So every path, current and swapped, has to compete for the same reads.
+
+### Joins that change haplotype, before D04
+
+**A chain changes haplotype where two unitigs overlap in sequence that both haplotypes share.** On human_v2, 109 of the 184 joins with no differing site in their overlap were wrong, against 6 of 83 with one site, 3 of 67 with two, and none of 597 with three or more. `join_phase.py` (stage 04) and `phase_trial.py` (stage 05) act on this from ploidy 2, whatever the `group_method` ([D03](decisions/D03_weak_joins.md), [D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype)).
+
+| Verdict or call on human_v2 | Same haplotype | Changes haplotype | No truth |
+|---|---:|---:|---:|
+| `phased`, by the overlap | 597 | 0 | 600 |
+| `reads_keep` | 16 | 0 | 24 |
+| `reads_switch`, broken by rule | 0 | 31 | 28 |
+| `unphased` | 70 | 79 | 391 |
+| `weak`, 1 or 2 sites | 130 | 8 | 330 |
+| `no_allele` | 4 | 8 | 117 |
+| Trial `break`, the 59 `reads_switch` included | 0 | 97 | 50 |
+| Trial `lean` | 0 | 14 | 19 |
+
+- **Effect on grouping,** Mb on the wrong haplotype by the trio: `joint` 55.0 to 17.5, `cluster` 72.7 to 45.1. Breaking 592 phased joins at random instead gives 53.6 (`joint`).
+- **11 citrus builds:** 6 `break` proposals. Four are hand breaks on 14Q044 at the same positions, one is irma `chain0040`, and one is new and unchecked: 14Q044 `chain0056` at 3,005,835.
+- **On 292,** the only citrus build whose reads were at hand, they break two joins: `chain0054` at 2,899,136 (22 of 23 reads) and `chain0121` at 202,120 (4 of 4).
+- **Reads tiled across the overlap cannot carry the phase.** Two reads can hand it on only at a site where the haplotypes differ. Where there is one, the graph has used it already. Only a single read that reaches a site on both sides helps. The three pairs above need 5 to 32 kb by this test, not 78 to 110.
+- **The usual count of spanning reads does not see it.** Over 13 builds, 1,749 of 2,646 joins with overlaps of 25 to 50 kb have no read across the whole overlap, against 64 of the control intervals.
+- **Cost:** on human_v2 26 min for the reads (114 GB of FASTQ.gz) and 2.3 min for the trial; on 292 19 s and 15 s, and 84 s for the repeat table.
+- **Limits.** The thresholds were chosen on these same builds. No whole build has been made with the breaks, and the read rule has not met real reads above ploidy 2.
+
+### Tried and turned down
+
+- **Two places along one long chain as two pairs of chains,** to solve 292: it does not, and it made IrPhSD_4346 worse (7 of 9 sets for 9) until an allele that nothing holds stopped deciding another chain's home. With that, 12 of 13 builds are unchanged and one is better. It needs Hi-C by window, which no stage writes.
+- **Leaving out every allele that is in another set than most of its own:** broke two made-up diploids, whose exchanged segments are each other's only alleles.
+- **Breaking every open join:** best on human_v2 (10.7 Mb wrong), but it gave 10 sets for 9 chromosomes on two citrus builds.
+- **Counting every difference as a site:** a tandem array gives hundreds in one place. Sites count 1 kb apart.
+- **Comparing an overlap with every aligned unitig:** redundant copies of the same haplotype match it, and 1,410 of 2,433 joins looked unphased. Only the unitigs stage 04 keeps are compared.
+- **Ranking bridges by reads on targets that reach past the overlaps:** changed 9 of 89 winners on 292 with nothing to say which is right. The wider mapping is evidence only ([D07](decisions/D07_telomere_tips.md)).
+
+### Allele repair on flat libraries: what was tried first
+
+The rule of 0.3.31 and its scores are in [TESTING](TESTING.md). It was chosen from these, on 13 builds:
+
+- **Alleles alone cannot define sets.** 8 of 12 diploid builds have allele edges between different chromosomes, some at the divergence of homologs: 292 `chain0036` and `chain0043`, 2.63 Mb at 0.60%.
+- **What worked** is one Hi-C ratio of four scores that share their chains, so that depth cancels and no background is needed. It checks every move the alleles suggest. Repair after clustering beat prevention during it.
+- **What failed:** a veto on allele partners during clustering (minneola 9/9 to 6/9 with 43.9 Mb wrong), masking allele partners in `refine_chroms` (17Q015 9/9 to 7/9), a split test at 1.35 x background (declined a true merge on 17Q015), and joining an unpaired group by Hi-C over background (1.01 to 1.06 on the flat builds).
+- **The fitted cut of 1.10** (own over target Hi-C) was held against 642 labelled decisions from thinned and flattened copies of 11 builds. Below it 34 moves were right and 5 wrong; from 1.10 to 1.15, 12 and 9. At full depth 1.15 adds 8 wrong moves and saves none. The D06 flag at 1.5 catches every part left in a wrong set at full depth, and 122 of 148 over all depths.
+- **Depth matters.** HG002 v2 keeps its sets at half its pairs and loses them at a quarter (16 of 23).
 
 ## Automated labels that were wrong
 

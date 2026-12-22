@@ -1,1 +1,0 @@
-9 sets, 18 groups; adopted sets recovered 6/9; minority 76.7 Mb of 579 Mb; left out 17.3 Mb; other haplotype 2.4 Mb; shared right/wrong/unassigned 40.6/5.2/0.5 Mb; not recovered (share of adopted set / purity of its run set): c3:1.00/0.52 c6:1.00/0.48 c8:0.57/1.00

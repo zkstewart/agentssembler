@@ -3080,7 +3080,7 @@ class CountModel(unittest.TestCase):
         four ends of the exchange are named: neither arrangement is the first. Without an exchange nothing is named. The last two
         genomes have what real builds showed and round 19's lacked: stray pairs and graph links between chromosomes, short stray
         alignments, chains of 0.2-0.8 Mb, and a chain that runs 3 Mb past the breakpoint"""
-        sys.path.insert(0, f"{R}/review/count_model/results/round20"); import real_like_cases as rl, importlib.util, numpy as np
+        sys.path.insert(0, f"{R}/tests/grouping"); import real_like_cases as rl, importlib.util, numpy as np
         spec = importlib.util.spec_from_file_location("gj", f"{R}/scripts/group_joint.py"); gj = importlib.util.module_from_spec(spec); spec.loader.exec_module(gj)
         E = np.zeros((6, 6), bool); E[0, 1] = E[1, 0] = E[1, 2] = E[2, 1] = E[4, 5] = E[5, 4] = True; self.assertEqual(gj.components(E)[0].tolist(), [0, 0, 0, 1, 2, 2])
         # touching(): a pair needs its score and 20 Hi-C pairs, and is not one where an allele of either shows the other as much
@@ -3646,7 +3646,7 @@ class PhaseBreaks(unittest.TestCase):
 class PhaseMarkers(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, f"{R}/review/count_model")
+        sys.path.insert(0, f"{R}/tests/grouping")
         import marker_phase
         cls.audit = marker_phase
 
@@ -3674,7 +3674,7 @@ class PhaseMarkers(unittest.TestCase):
             return {w: items[0] for w, items in found.items() if len(items) == 1}
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d)/"markers"
-            subprocess.run(["c++", "-std=c++17", "-pthread", f"{R}/review/count_model/unique_markers.cpp", "-o", exe], check=True)
+            subprocess.run(["c++", "-std=c++17", "-pthread", f"{R}/tests/grouping/unique_markers.cpp", "-o", exe], check=True)
             files = [Path(d)/name for name in ("query", "panel")]
             for f, records in zip(files, (query, panel)):
                 f.write_text("".join(f">{name} test\n{seq[:75].lower()}\n{seq[75:]}\n" for name, seq in records.items()))
@@ -3904,7 +3904,7 @@ class JoinPhase(unittest.TestCase):
 class CountDecisions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path[:0] = [R, f"{R}/scripts", f"{R}/review/count_model"]
+        sys.path[:0] = [R, f"{R}/scripts", f"{R}/tests/grouping"]
         import group_joint, count_decisions, order_count, real_builds
         cls.gj, cls.audit, cls.oc, cls.rb = group_joint, count_decisions, order_count, real_builds
 
@@ -4419,7 +4419,7 @@ class CountDecisions(unittest.TestCase):
             self.assertIn("Incomplete review queue", group_cases(d)[1][0])
 
     def test_limit_simulations(self):
-        sys.path.insert(0, f"{R}/review/count_model/results/round22")
+        sys.path.insert(0, f"{R}/tests/grouping")
         import accepted
         # Comparison cap and a mask cycle each leave unrelated sets available.
         # A moving fit and a count mismatch still require global review.

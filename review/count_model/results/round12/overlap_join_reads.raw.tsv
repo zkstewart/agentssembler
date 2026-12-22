@@ -1,8 +1,0 @@
-#scaffold	first	last	end_a	end_b	overlap	through_2000	through_10000	pass_first	pass_last	turn_first	turn_last	flag
-C.murc_hap1_01_h2	11194180	11297380	chain0137-	chain0174-	103201	1	1	87	100	0	0	ok
-C.murc_hap1_02_h1	10382501	10480359	chain0077+	chain0044+	97859	0	0	88	83	1	0	unspanned
-C.murc_hap1_02_h2	33208016	33236164	chain0136+	chain0080-	28149	6	1	125	80	1	1	ok
-C.murc_hap1_04_h2	3667066	3778530	chain0055-	chain0099+	111465	0	0	87	98	0	0	unspanned
-C.murc_hap1_05_h1	39094020	39143577	chain0028b-	chain0021b-	49558	0	0	126	92	0	0	unspanned
-C.murc_hap1_06_h1	4401434	4454879	chain0085+	chain0043+	53446	2	1	130	92	0	0	ok
-C.murc_hap1_07_h1	26443301	26484362	chain0035-	chain0001+	41062	3	2	77	114	1	2	ok

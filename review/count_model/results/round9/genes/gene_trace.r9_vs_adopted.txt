@@ -1,7 +1,0 @@
-# trial: duplicated h1 18, h2 23, in all 41; genes duplicated on either 30
-# adopted: duplicated h1 21, h2 19, in all 40; genes duplicated on either 30
-# duplicated in the trial and in neither haplotype of the adopted build: 1; the reverse: 1
-trial_only	299899at71240	h2	C.murc_hap1_01_h2:11218952-11224197	utg000718l[chain0174:73184-78429]
-trial_only	299899at71240	h2	C.murc_hap1_01_h2:11322253-11327498	utg000511l[chain0137:24773-30018]
-adopted_only	922922at71240	h2	C.murc_hap1_01_h2:708020-710154	utg000756l[chain0111:708020-710154]
-adopted_only	922922at71240	h2	C.murc_hap1_01_h2:744423-746557	utg000304l[chain0063:15775-17909]

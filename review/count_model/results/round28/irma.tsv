@@ -1,2 +1,0 @@
-#chain	cut_bp	d04_chain	d04_bp	left_phase	right_phase	other_cuts	left_exit	right_exit	restore_bp	graph_edge	nominal	nominal_q20	outer	outer_q20	peer	peer_side_for_left	via_left	via_right	window_bp	original	peer_original	reroute_left	reroute_right	adjacent_left	adjacent_right	localized	review
-chain0040	3356987	chain0040	3356987	g05	g06	3196408	utg000552l-	utg000073l-	9903	1	29	1	20	0	.	.	.	.	.	.	.	.	.	0.69	15.86	0	uncertain_cut

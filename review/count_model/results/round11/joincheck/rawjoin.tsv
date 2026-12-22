@@ -1,8 +1,0 @@
-#pair	end_a	end_b	overlap	through	stop_left	stop_right	into	longest_through_read
-pair1	chain0028b-	chain0021b-	49558	0	0	0	59	0
-pair2	chain0077+	chain0044+	98087	0	0	0	64	0
-pair3	chain0136+	chain0080-	28149	4	0	0	51	97478
-pair4	chain0035-	chain0001+	41269	5	0	0	70	100288
-pair5	chain0055-	chain0099+	111462	0	0	0	73	0
-pair6	chain0137-	chain0174-	103204	0	0	0	83	0
-pair7	chain0085+	chain0043+	53446	1	0	0	73	98279
