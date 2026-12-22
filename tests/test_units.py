@@ -2868,6 +2868,16 @@ class CountModel(unittest.TestCase):
             G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual(G.pop(last), "unassigned", log); self.assertEqual(len(set(G.values())), 4, log); self.assertNotIn("unassigned", G.values())
             self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}[last], "own_allele"); self.assertEqual(len(self.rows(f"{d}/g.chroms.tsv")), 4)
 
+    def test_group_joint_satellite_alleles_at_ploidy_one(self):
+        """two satellite chains that align as alleles: with one copy's reads between them the shorter is left out, with two copies' reads, or no depth given, both stay"""
+        spans = [(k, 0, 10.0 * x, 10.0 * x + 10) for k in range(4) for x in range(5)] + [(0, 0, 20.0, 23.0)]; last = f"c{len(spans) - 1:03d}"
+        with tempfile.TemporaryDirectory() as d:
+            C = self.model(d, spans, 100, extra=f"c002\t{last}\t2700000\t2700000\t0.004\n"); self.write(f"{d}/rep", "".join(f"{c}\t1\t{0.7 if c in ('c002', last) else 0.01}\n" for c in C))
+            for dep, want in ((33, "unassigned"), (66, None), (0, None)):
+                self.write(f"{d}/cls", "".join(f"{c}\t1\t{dep if c in ('c002', last) else 66}\n" for c in C)); x = ("--classDepth", f"{d}/cls", "--hap", 66) if dep else ()
+                log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 1, "--repeat", f"{d}/rep", *x)
+                G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual(G[last], want or G["c002"], (dep, log)); self.assertNotEqual(G["c002"], "unassigned", log); self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}[last] == "own_allele", bool(want))
+
     def test_group_joint_far_pairs(self):
         """two chains of one chromosome that touch no more than strangers count little against a set where the pair says nothing of haplotypes (a shared
         chain, or ploidy 1), and in full between chains of a haplotype, whose missing contact is what tells the haplotypes apart"""

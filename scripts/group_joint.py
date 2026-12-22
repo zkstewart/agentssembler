@@ -64,6 +64,8 @@ set or haplotype it leans to in OUT.margins.tsv. A chain alone in a set of a chr
 chromosome in one chain and joins nothing, so there is nothing to refuse. A small margin there is a D05 warning. So is a chain that is an allele of a longer
 chain on its own haplotype (--ownAllele). turn_margin there is what a chain loses by changing haplotype together with a block of others: two arms
 can each be phased well and not to each other, and no chain's own margin shows it. Those rows, and the warnings, are what the agent has to decide.
+At ploidy 1 that is all that keeps a heterozygous stretch from being written twice, so there it holds for satellite chains (--repeat) too, whose
+alleles count for nothing elsewhere, where the two chains' depths add up to one copy (--classDepth, --hap): two arrays that merely look alike have two.
 
 More than two haplotypes (--ploidy 3 and up). The score is the same; three things differ.
   how many haplotypes a set has is decided by its alleles, never by Hi-C: chains far apart on one haplotype touch about as much as homologs
@@ -796,7 +798,7 @@ def main():
     p.add_argument("--phaseJoins", nargs=2, metavar=("CHAIN_AGP", "PAIRS_GZ"),
                    help="check for opposing haplotype contacts across graph joins")
     p.add_argument("--alleleBlocks", help="aligned intervals for a physical crossing check")
-    p.add_argument("--classDepth", help="chain_class.tsv: median depth per chain, for the dosage of shared chains above ploidy 2"); p.add_argument("--hap", type=float, help="haplotype depth, with --classDepth")
+    p.add_argument("--classDepth", help="chain_class.tsv: median depth per chain, for the dosage of shared chains above ploidy 2, and at ploidy 1 to know a satellite chain's allele"); p.add_argument("--hap", type=float, help="haplotype depth, with --classDepth")
     a = p.parse_args(); t0 = time.time(); P = a.ploidy
     if a.phaseBreaks and not a.phaseJoins: p.error("--phaseBreaks needs --phaseJoins")
     if P < 1: p.error("--ploidy must be 1 or more")
@@ -819,10 +821,10 @@ def main():
     if a.ploidy == 1: shared[:] = False
     # dosage: how many haplotypes a chain stands for. A shared chain stands for all of them unless its depth says fewer (above ploidy 2)
     dosN = np.where(shared, float(P), 1.0); med = {}
-    if P > 2 and a.classDepth and a.hap:
+    if P != 2 and a.classDepth and a.hap:
         med = {l.split("\t")[0]: float(l.split("\t")[2]) for l in open(a.classDepth) if l[0] != "#" and l.strip()}
         for c, v in med.items():
-            if c in ix and shared[ix[c]]: dosN[ix[c]] = min(max(int(round(v / a.hap)), 2), P)
+            if P > 2 and c in ix and shared[ix[c]]: dosN[ix[c]] = min(max(int(round(v / a.hap)), 2), P)
     conn = np.zeros(N, bool)
     if a.connectors:
         for l in open(a.connectors):
@@ -834,10 +836,13 @@ def main():
     cut_ends = read_cut_links(a.cutLinks); links, branched = phase_links(a.endLinks, ix, conn, a.minOverlap, cut_ends)
     cuts = {tuple(sorted(ix[e[:-1]] for e in p)) for p in cut_ends if len({e[:-1] for e in p}) == 2 and all(e[:-1] in ix and not conn[ix[e[:-1]]] for e in p)}
     odds = lambda e: a.cutOdds if e in cuts else a.linkOdds; iscut = {i for e in cuts for i in e}
-    al = []
+    al = []; onecopy = []
     for l in open(a.alleles):
         if l[0] == "#" or not l.strip(): continue
         s = l.rstrip("\n").split("\t")
+        if P == 1 and s[0] in ix and s[1] in ix and sat[[ix[s[0]], ix[s[1]]]].any() and s[0] in med and s[1] in med and med[s[0]] + med[s[1]] <= 1.5 * a.hap and float(s[4]) <= 0.01:
+            # a satellite chain's alignments are no evidence for grouping, but two of them with one copy's reads between them are one locus (below)
+            i, j = sorted((ix[s[0]], ix[s[1]])); onecopy.append((i, j, int(s[3] if ix[s[1]] == j else s[2])))
         if s[0] in ix and s[1] in ix and not (sat | conn)[[ix[s[0]], ix[s[1]]]].any():
             i, j = ix[s[0]], ix[s[1]]; bp = min(int(s[2]), int(s[3])); de = float(s[4]) if len(s) > 4 and s[4] != "nan" else 0.0
             if bp >= a.minAllele: al.append((i, j, bp, bp / min(ln[i], ln[j]), de))
@@ -1193,6 +1198,13 @@ def main():
         k, y = assigned[u]; there, y2 = min((sum(b for x, b in near[u] if x in assigned and assigned[x][0] == k and (shared[x] or assigned[x][1] == t)), t) for t in range(max(P, 2)) if t != y)   # the haplotype with least of it
         if a.ploidy > 1 and diff[u] < 0.001 * bp and there < a.ownAllele * ln[u]: assigned[u] = (k, y2); row[u] = (k, y2, row[u][2], -row[u][3]); swapped[u] = bp
         else: twice[u] = bp; del assigned[u]
+    # At ploidy 1 the same for satellite chains, whose alleles count for nothing above: two arrays that merely look alike have their own reads each,
+    # so where the two chains' depths add up to one copy (--classDepth, --hap) the shorter is the other haplotype's
+    own = collections.Counter()
+    for i, j, bp in onecopy:                                                                       # j is the shorter
+        if i in assigned and j in assigned and assigned[i] == assigned[j]: own[j] += bp
+    for u, bp in sorted(own.items()):
+        if bp >= a.ownAllele * ln[u]: twice[u] = bp; del assigned[u]
     gb = collections.Counter(); has = collections.defaultdict(set)
     for u, (k, y) in assigned.items():
         if not shared[u]: gb[(k, y)] += ln[u]; has[k].add(y)
