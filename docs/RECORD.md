@@ -609,7 +609,7 @@ The first trial lost chr06 sequence: a 1.1 Mb end core cut out of chain0003 had 
 
 ## Count-based ordering and joint grouping
 
-`order_count.py` (`order_method: count`) and `group_joint.py` (`group_method: joint`) were written to replace `hic_order.py` and `hic_group.py`. Both are off by default ([SETTINGS](SETTINGS.md)). They came out of 31 rounds of work between agents on two machines (0.3.34 to 0.3.39, 2026-12), and this section condenses the reports. The full pages, tables and scripts are in the history at 9ec3b4c, the last commit that has them:
+`order_count.py` (`order_method: count`) and `group_joint.py` (`group_method: joint`) were written to replace `hic_order.py` and `hic_group.py`. `count` is the default since 0.3.40, `joint` is off by default ([SETTINGS](SETTINGS.md)). They came out of 31 rounds of work between agents on two machines (0.3.34 to 0.3.39, 2026-12), and this section condenses the reports. The full pages, tables and scripts are in the history at 9ec3b4c, the last commit that has them:
 
 ```bash
 git show 9ec3b4c:review/count_model/RESULTS20.md     # round 20; HANDOVER.md there has the design
@@ -636,6 +636,8 @@ What the tests need, and the regression sets, are in [`tests/grouping/`](../test
 
 It takes 10 to 65 s on most builds and 4 min on soy123. On minneola nearly every wrong junction is flagged `uncertain`, so the order says that it does not know, but such a build still needs its order settled by hand or from the homologs.
 
+The reference is one Murcott haplotype, the groups and links were the adopted ones, and several builds are one clone. [Cut and recover](#cut-and-recover-an-order-test-with-a-made-answer) rests on none of that, and shows a smaller lead.
+
 **Grouping,** adopted sets recovered and Mb in a wrong set (`evaladopt.py`):
 
 | Build | `cluster` (0.3.33) | `joint` |
@@ -650,6 +652,22 @@ It takes 10 to 65 s on most builds and 4 min on soy123. On minneola nearly every
 
 The adopted groups were made with `hic_group.py` and hand edits, so they are not an independent truth. Neither method wins everywhere: `joint` is better on the flat libraries and worse where a segment is translocated.
 
+**The irma row depends on which adopted build it is held to.** One and the same `hic_group.py` output scores 9/9 and 1.6 Mb against the older adopted groups used here, and 7/9 and 13.2 Mb against the present ones. The older groups left out `chain0029` and `chain0039`, and a chain with no adopted place is not scored. The clone key below puts both, and `chain0062`, on another chromosome than `cluster` does.
+
+**Against a published assembly of the same clone** (`tests/grouping/clone_key.py`, 2026-12-22, 0.3.39). Six builds are irradiated Murcott: each holds 91 to 99% of the published Murcott's sampled words. That assembly (University of Queensland, both haplotypes) therefore gives each chain a chromosome and haplotype that no build had a part in. Mb over the six, before edits for the two methods, translocations with their own read or unitig support scored apart:
+
+| | Wrong chromosome | Wrong haplotype | Translocated piece in the wrong set | Left out | Right |
+|---|---:|---:|---:|---:|---:|
+| `cluster` | 28.5 | 59.4 | 2.0 | 41.0 | 2,873 |
+| `joint` | 6.0 | 59.5 | 10.3 | 48.6 | 2,889 |
+| Adopted, after edits | 3.6 | 50.8 | 0.0 | 23.3 | 2,923 |
+
+- **`joint` puts less on a wrong chromosome,** most of the difference on irma (12.4 to 0) and IrPhSD_4346 (7.5 to 0). It is worse at translocations, as the adopted groups had said: 8.9 of its 10.3 Mb are 292's t(5;8).
+- **On haplotypes they are even in total and not by build:** `joint` is worse on IP21 (22.7 to 8.4, one chain, `chain0009`) and better on IrPhSD_3284 (1.6 to 10.9) and IrPhSD_4346 (6.5 to 12.3).
+- **The adopted groups share most of the haplotype errors,** which is why `evaladopt.py` cannot see them. On IrPhSD_4153 it gives both methods 0.0 Mb on the other haplotype, and the key 22 to 23. Eight chains of 1 Mb or more are against the key in all three: irma `chain0035`, `chain0040`; IP21 `chain0022`; IrPhSD_3284 `chain0051`; IrPhSD_4153 `chain0011`, `chain0020`, `chain0026`; IrPhSD_4346 `chain0038`. No place is wrong in more than two of the six builds, so the key is not the likely cause. None has been tested against reads.
+- **The key can be trusted this far:** all 18 stretches it wanted elsewhere and that were masked have both a graded call and a unitig across the junction. Two on IrPhSD_4346 have neither and stay in the score (chr02 at 20 Mb on both haplotypes, chr05 by the key). A third of the words gives the same picture on three builds. Clones had 0.1% of bins or less with words of both haplotypes, five relatives 6 to 96%.
+- **One clone is one genotype.** Six builds here are not six votes, and ordering is not scored.
+
 **One full build, a trial of 14Q044 with both.** It stands beside the adopted build, which stayed the current one:
 
 | | Trial | Adopted |
@@ -663,6 +681,61 @@ The adopted groups were made with `hic_group.py` and hand edits, so they are not
 The adopted build was made by 0.3.11, so not every difference comes from the two settings. Raw reads settled one of the places where the layouts differ, for the trial.
 
 **The default path did not change.** Two copies of the adopted 14Q044 build, one on `main` at 0.3.33 and one on this work at 0.3.36, gave byte-identical AGPs, FASTAs, gaps, telomeres and `.hic` from stage 09 to D12.
+
+### Cut and recover: an order test with a made answer
+
+`tests/ordering/cut_recover.py`, 2026-12-22, 0.3.39. Pieces of 50 kb to 2 Mb were cut out of the inside of long unitigs, with 50 kb thrown away on each side, given random names and strands, and ordered again by the real stage 09 with each method: automatic links only, no edits, no stage 3. Three sets of cuts a build. Pieces back between their two neighbours, the right way round:
+
+| Build | Pieces | `search` | `count` | Only `search` right | Only `count` right |
+|---|---:|---:|---:|---:|---:|
+| 14Q044 | 180 | 78% | 86% | 11 | 25 |
+| 292 | 180 | 71% | 68% | 18 | 13 |
+| minneola | 162 | 54% | 57% | 4 | 9 |
+| 17Q015 | 180 | 79% | 79% | 14 | 13 |
+| WatsonsChoice | 162 | 81% | 81% | 13 | 13 |
+| IrPhSD_3252 | 108 | 56% | 65% | 11 | 20 |
+| All | 972 | 71% | 73% | 71 | 93 (sign test 0.10) |
+
+**`count` did not pass the mark set before the first run,** on the first three builds or on the three added after it:
+
+| Asked of `count` | First three | Next three |
+|---|---|---|
+| Not over 2 points behind `search` on any build | No: 292, 2.8 points | Yes |
+| More right over all, sign test under 0.05 | No: 47 to 33, 0.15 | No: 46 to 38, 0.45 |
+| At least 95% right at a confidence of 10 or more, on every build | No: 94.7% and 93.2% on 14Q044 and 292 | No: 89 to 94% on all three |
+
+- **Not worse, and much faster:** 3 to 10 s against 15 to 122 s. Its lead is no more than a trend. The 10 of 14 orders above, against the reference, had suggested more.
+- **Its confidence means something.** Right: 56% under 5, 90% from 5 to 10, 93% at 10 and over (410 pieces). So 10 is not quite as firm as [D09](decisions/D09_order.md) has it.
+- **Most of its confident errors are other chains in a sound junction.** Of the 27 wrong at 10 or more, 18 have the piece and both neighbours in the right order with something between them. Of the nine on the first three builds, six are a single chain of 1.0 to 1.7 Mb with a confidence of 8 or less, and three are blocks of 4 to 14 chains. A chain Hi-C cannot place is put inside the scaffold, where it breaks a junction that was certain. That was the first thing to improve: next section.
+- **Short pieces are hard for both:** 50% and 54% right at 50 kb, 82% and 88% at 2 Mb. So are those with little Hi-C (37% and 42% under half the build's median).
+- **Control:** with Hi-C positions scrambled, 14% are right, as many as are turned round (119 and 124 of 870). Nothing else gives the direction away.
+- **A rule that was changed, and changed back.** Just before the first run, pieces with another chain in the junction were excused from the third test, after one such case in a trial with other cuts. With that the third test was passed. The cases then turned out to include whole blocks, so the wording first agreed stands, and the report gives the number beside it.
+- **Limits.** Clean sequence only, inside unitigs of over 350 kb: repeats, collapsed stretches and misjoins are not tested, and grouping is not.
+
+### Chains Hi-C hardly sees, put in last
+
+Same day, after the test above. **One cause of `count`'s confident errors,** 4 of the 11 on the first three builds: a satellite or other chain with under 2% of the usual pairs stood in a sound junction. Its own pairs were not the reason. With them taken out, the score still preferred that place to the scaffold's end by most of the same margin on 14Q044 and 292 (`chain0099`: 62 of 78). Two true neighbours often show somewhat fewer pairs than the model expects. A chain that expects none itself mends that by standing between them, for nothing.
+
+**The change** (`order_count.py --faint 0.13`, the share of the library's density that `min_within` uses): such chains, unless a link or a telomere places them, are held back until the rest is ordered. Each then goes where its own pairs fit best. What the others lose by making room is charged to it, and what they gain is not credited. `--faint 0` gives the old output to the byte on 12 builds.
+
+**Tuned on nothing:** written from 14Q044, 292 and minneola (14 pieces gained, 2 lost on their cuts), then frozen and run once on builds it had not been tried on, with new cuts (seed 7; 4 sets, 2 for human at one piece per 60 Mb):
+
+| Build | Pieces | `search` | `count` before | `count` now | Right at a confidence of 10 or more |
+|---|---:|---:|---:|---:|---:|
+| 13Q010 (ploidy 3) | 336 | 90% | 90% | 92% | 205 of 206 |
+| 17Q015 | 240 | 74% | 79% | 79% | 102 of 103 |
+| WatsonsChoice | 216 | 79% | 78% | 81% | 103 of 108 |
+| IrPhSD_3252 | 144 | 58% | 64% | 65% | **44 of 47** |
+| HG002 v1 | 204 | 76% | 78% | 78% | 62 of 62 |
+| All | 1,140 | 78% | 80% | 81% | 516 of 526 |
+
+- **Against itself:** 27 pieces gained, 9 lost (sign test 0.004). **Against `search`:** 68 to 30 (0.0002), and not behind on any build.
+- **The pass mark is still not met.** The first two conditions are. The third fails on IrPhSD_3252, 93.6% where 95% is asked: one piece short. The mark was not moved.
+- **Those three errors are of another kind:** two pieces at a scaffold's end with one true neighbour and the other elsewhere, and one with a short unsure piece beside it, a junction `count` flags.
+- **Real orders hardly change:** neighbours that agree with the reference on the 12 citrus builds, one more on two, one fewer on one, the same on nine.
+- **It does nothing for sparse Hi-C:** minneola lost two pieces and gained none.
+- **Made the default all the same** (0.3.40, 2026-12-22): the user's decision, knowing the condition was missed. Several full builds are to follow, and what they show belongs here.
+- **All eight builds have now been used,** three to write the change and five to test it. A further change needs new cuts at least, and better a new genotype.
 
 ### What went wrong, and what it taught
 

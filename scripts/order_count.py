@@ -13,6 +13,10 @@ process, so the pairs are read once.
    log of the rate expected at the distance the order gives it, minus the number of pairs the order expects in all. The second term is what
    hic_order.py lacks. Without it, an order is never charged for contacts it predicts and Hi-C does not show, so pushing a chain that Hi-C
    sees badly out of the way always looks good.
+   Chains Hi-C hardly sees (--faint: satellites mostly) are held back until the rest is ordered, unless a link or a telomere places them. In the
+   search they would be free spacers: two true neighbours often show somewhat fewer pairs than expected, and a chain that expects none itself
+   mends that by standing between them, whatever its own pairs say. Each is then put where its own pairs fit best. What the others lose by
+   standing further apart there is charged to it, and what they gain is not credited.
 3. A telomeric end faces out, as far as a scaffold's two ends allow; if Hi-C disagrees it is flagged.
 4. Every junction between runs gets a confidence: the score lost by the best other arrangement that breaks it, divided by phi (hic_model.py).
    An arrangement here is any move of a block of runs, either way round, any one or two turns in place, and any other choice of competing
@@ -77,6 +81,9 @@ class Search:
         p, t = ctypes.c_int(), ctypes.c_int(); self.lib.oc_insert(len(o[0]), P_(o[0]), P_(o[1]), int(v), ctypes.byref(p), ctypes.byref(t))
         if p.value < 0: sys.exit("order_count: out of memory")
         return I_(np.insert(o[0], p.value, v)), I_(np.insert(o[1], p.value, t.value))
+    def places(self, o, v):
+        """unit v before each place of an order without it: (n + 1, 2) scores of its own pairs, as it is and turned, and what the others gain by making room"""
+        n = len(o[0]); own = np.zeros(2 * (n + 1)); shift = np.zeros(n + 1); self.lib.oc_place(n, P_(o[0]), P_(o[1]), int(v), P_(own), P_(shift)); return own.reshape(-1, 2), shift
     def climb(self, o, maxscan):
         o = (o[0].copy(), o[1].copy()); s = ctypes.c_double(); d = ctypes.c_int(); r = self.lib.oc_climb(len(o[0]), P_(o[0]), P_(o[1]), ctypes.byref(s), maxscan, ctypes.byref(d))
         if r < 0: sys.exit("order_count: " + ("out of memory" if r == -1 else "a move's score is not its order's total: a bug, please report it"))
@@ -175,6 +182,23 @@ class Grid:
                     H = H.reshape(2 * u, self.D); k = H.any(1); R[k] += H[k] @ self.logr
                 T[q * (q - 1) // 2:q * (q - 1) // 2 + 2 * u] = R
         return T
+
+
+def put_faint(S, tb, order, faint, R):
+    """Puts the units `faint` into an order of the others, one at a time as given, each where its own score less any harm it does the others is best,
+    and never outside a telomere (tb). R: jl (n + 1), hu and ul (n, 2), and ties of the order without them; returned for the whole order. A junction
+    beside a faint unit is as sure as that unit's place."""
+    u, o = order; jl, hu, ul, ties = R; at = list(range(len(u) + 1))                         # at: each old cut's place in the new order
+    for v in faint:
+        own, shift = S.places((u, o), v); n = len(u); val = own + np.minimum(shift, 0.0)[:, None]
+        if n and tb[2 * u[0] + o[0]] > 0: val[0] = -np.inf
+        if n and tb[2 * u[-1] + 1 - o[-1]] > 0: val[n] = -np.inf
+        if not np.isfinite(val).any(): val = own.copy()                                       # a telomere at either end of a single run: no place is right
+        p, t = divmod(int(np.argmax(val)), 2); best = val[p, t]; else_ = np.delete(val, p, 0); lose = np.array([best - val[p, 1 - t], best - else_.max() if else_.size else np.inf])
+        u = I_(np.insert(u, p, v)); o = I_(np.insert(o, p, t)); ul = np.insert(ul, p, lose, 0); hu = np.insert(hu, p, lose, 0)
+        jl = np.concatenate([jl[:p], [lose[1], lose[1]], jl[p + 1:]]); at = [x + (x >= p and x > 0) for x in at]
+    at[0], at[-1] = 0, len(u)
+    return (u, o), (jl, hu, ul, [(x, (m[0], *(at[c] for c in m[1:]))) for x, m in ties])
 
 
 def canon(o):
@@ -389,6 +413,7 @@ def main():
     p.add_argument("--kicks", type=int, default=12, help="climbs from disturbed copies of the best order; fewer above 60 runs"); p.add_argument("--threads", type=int, default=1)
     p.add_argument("--alleleBlocks"); p.add_argument("--repeat", help="chain_repeat.tsv: chains over --maxRepeat are not lifted to a homolog"); p.add_argument("--maxRepeat", type=float, default=0.5)
     p.add_argument("--tie", type=float, default=5.0, help="arrangements losing less than this (LLR / phi) are ones Hi-C cannot tell from the best")
+    p.add_argument("--faint", type=float, default=0.13, help="chains with under this share of a typical chain's pairs per bp inside them, and no link or telomere, are put in after the rest is ordered (0.13: as settings.min_within); 0: never")
     p.add_argument("--window", type=int, default=500000, help="bp each side of a junction for its count of seen and expected pairs")
     p.add_argument("--runsOut"); p.add_argument("--junctionsOut"); p.add_argument("--proposalsOut"); p.add_argument("--flagsOut"); p.add_argument("--decisionsOut"); p.add_argument("--scoreOrders"); p.add_argument("--kernelDir")
     a = p.parse_args(); t0 = time.time(); lib = library(a.kernelDir); log = lambda s: print(s, file=sys.stderr, flush=True)
@@ -412,6 +437,7 @@ def main():
     for c, k in ix.items():
         if plain[k]: ex[gi[k]] += M.exposure(k)[1][-1]
     cross = cross.reshape(G, G); r = [(cross[i, j] + cross[j, i]) / (ex[i] * ex[j]) for i in range(G) for j in range(i) if ex[i] > 0 and ex[j] > 0]
+    bare = M.V * np.sqrt(M.copies)                                                             # how well Hi-C sees each chain, copies apart: 1 for a typical one
     lam = M.decay; lam.bg = max(float(np.median(r)) if len(r) else 0.0, float(lam.lam(1e8)) * 0.05)
     cop = collections.defaultdict(set)
     for c in names: cop[COPY.sub("", c)].add(of[c])
@@ -489,6 +515,7 @@ def main():
         seen = lambda c: c in tel or (L[c] >= a.minLen and cnt[ix[c]] >= a.minPairs); live = without_stubs(mine, seen)
         chosen, out = choose_links(live, jn); linked = {x[0] for e in live for x in e}
         use = cs if len(cs) == 1 else [c for c in cs if c in linked or seen(c)]; us = set(use); rest = [c for c in cs if c not in us]      # a chain Hi-C hardly sees is ordered by its links, so it takes part until they are chosen
+        faint = [c for c in use if a.faint and c not in linked and c not in tel and bare[ix[c]] ** 2 < a.faint]; faint = faint if len(faint) < len(use) else []; use = [c for c in use if c not in set(faint)]
         single, many = tangles(live); free = set(single)
         met = set()                                                                            # the junctions of the order in hand: a ring is opened where it already is
         weak = lambda E: min(range(len(E)), key=lambda q: (frozenset(E[q]) in met, tuple(sorted(E[q])) in free, bool(mine.get(tuple(sorted(E[q])))), jn(*E[q])))
@@ -539,7 +566,7 @@ def main():
         k = {x[0] for e in chosen for x in e}; idle = {c for c in use if c not in k and not seen(c)} if len(cs) > 1 else set()
         if idle:                                                                               # no link chosen and no Hi-C: not ordered
             v = [(c, o if not t else FL[o]) for u, t in zip(*(x.tolist() for x in order)) for c, o in (runs[u] if not t else reversed(runs[u])) if c not in idle]
-            use = [c for c in use if c not in idle]; rest = [c for c in cs if c not in set(use)]; runs, cut, S, tb, inside, order = set_up(v); n = len(runs)
+            use = [c for c in use if c not in idle]; rest = [c for c in cs if c not in set(use) | set(faint)]; runs, cut, S, tb, inside, order = set_up(v); n = len(runs)
             H = Wide(S) if n > Wide.FULL else S; cap = 60 + 4 * n; cur, order, k, ok = H.climb(order, cap); scans += k
         k = set(chosen); out = [e for e in sorted(mine) if e not in k]; flags += inside
         for e in cut: flags.append(("ring", f"links close a ring; opened at {e[0][0]}{e[0][1]} {e[1][0]}{e[1][1]}, where Hi-C supports it least"))
@@ -564,8 +591,11 @@ def main():
         if n > 1 and (tb > 0).any():
             b = int(np.argmin(hj[1:n])) + 1
             if hj[b] < -10 * M.phi: flags.append(("telomere_against_hic", f"Hi-C alone prefers another order by {-hj[b] / M.phi:.0f}: the telomeric ends facing out hold this one"))
+        if faint:
+            m = len(runs); runs = runs + [[(c, "+")] for c in faint]; S, mass = build(g, runs); tb = np.concatenate([tb, np.zeros(2 * len(faint))])
+            order, (jl, hu, ul, ties) = put_faint(S, tb, order, sorted(range(m, len(runs)), key=lambda q: (-mass[q], q)), (jl, hu, ul, ties))
         return dict(order=[(int(u), int(o)) for u, o in zip(*order)], runs=runs, rest=rest, jl=jl / M.phi, hu=hu / M.phi, ul=ul / M.phi, cnt={c: int(cnt[ix[c]]) for c in cs}, flags=flags, chosen=chosen, out=out, ties=[(x / M.phi, m) for x, m in ties], left={e: (x, y / M.phi, z) for e, (x, y, z) in left.items()},
-                    piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h}, stat=f"{len(use)} chains in {n} runs ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; {time.time() - t1:.1f} s")
+                    piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h}, stat=f"{len(use) + len(faint)} chains in {len(runs)} runs, {len(faint)} of them Hi-C hardly sees and put in last ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; {time.time() - t1:.1f} s")
     todo = sorted(gs, key=lambda g: -len(gr[g])); res = {}
     if a.threads > 1 and len(todo) > 1:
         global _solve; _solve = solve

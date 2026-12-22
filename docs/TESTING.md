@@ -60,8 +60,8 @@ Differences understood:
 Three changes followed the citrus builds: `hap_first` at any ploidy, a dosage for shared chains, and depth bounds that rise with ploidy ([SETTINGS](SETTINGS.md)). **No regression has been run since.**
 
 - **Unit tests** cover them on made-up data: `test_hap_first_any_ploidy` and `test_shared_dosage`.
-- **`group_method: joint` and `order_method: count`.** What they were run on, what went wrong and what still does is in [RECORD](RECORD.md#count-based-ordering-and-joint-grouping). To test a change to either, start from [`tests/grouping/`](../tests/grouping/README.md): the saved builds first, then the made-up genomes.
-  - **Unit tests:** `CountModel`, `CountDecisions`, `PhaseBreaks`, `PhaseMarkers` and `JoinPhase`.
+- **`group_method: joint` and `order_method: count`.** What they were run on, what went wrong and what still does is in [RECORD](RECORD.md#count-based-ordering-and-joint-grouping). To test a change to either, start from [`tests/grouping/`](../tests/grouping/README.md): the saved builds first, then the answers from outside (`clone_key.py`, the trio), then the made-up genomes. For ordering, [`tests/ordering/`](../tests/ordering/README.md) cuts pieces out of saved builds and sees whether they come back.
+  - **Unit tests:** `CountModel`, `CountDecisions`, `PhaseBreaks`, `PhaseMarkers`, `CloneKey`, `CutRecover` and `JoinPhase`.
   - **Joint grouping above ploidy 2:** right on 32 made-up genomes of ploidy 3, 4 and 6, and on one real build. 13Q010 recovers its 9 adopted sets, as with `hic_group.py`, and leaves out 6.6 Mb where that leaves 1.3. One triploid shows no more than that. The dosage calls have never run on real data.
   - **The checks for joins that change haplotype** (stages 04 and 05, from ploidy 2 with either method) ran through the driver on 292 with its real reads, from saved mappings.
   - **Not run:** a build made from joint groups above ploidy 2, any second genome there, a whole build with the haplotype breaks, and the read rule on real reads above ploidy 2.
@@ -70,6 +70,13 @@ Three changes followed the citrus builds: `hap_first` at any ploidy, a dosage fo
 - **`min_within`** is pinned to 700 in both specs. On copies of four builds' `chain_stats.tsv`, the driver measured 727, 611, 708 and 2,984 (13Q010, WatsonsChoice, irma, Busk 2026 rebuild; 3,025 on the first; the WatsonsChoice 0.3.10 rebuild measured 610 in its own run), matching the table in [SETTINGS](SETTINGS.md). `test_hic_density` covers the arithmetic.
 - **The length scale** ([SETTINGS](SETTINGS.md)) is pinned to 1 in both specs, so they replay with the fixed windows their builds used. A new citrus build measures 0.97 to 1.03: on the four builds measured, that moved at most one chain of about 1 Mb across the seed length, so expect a near match with an old build, not an exact one. A work directory already past stage 05 keeps scale 1. `test_length_scale` covers the arithmetic only.
 - **Ploidy 4 and 6** grouped, gathered and chose dosage haplotypes correctly on simulated data with clean Hi-C. That shows the code does what it says, and nothing about a real autopolyploid.
+
+## `count` as the default order method (0.3.40)
+
+- **Old builds keep their method.** A work directory with an order made by `search`, and no `order_method` in its config or decisions, stays on `search` until stage 09 or an earlier one is reset (`cli.ordered_by_search`, `test_order_method_of_a_standing_order`). Without this, stage 10 would hold `search`'s confidences to `count`'s threshold.
+- **The two regression specs** pin `order_method: search`, since the saved builds they replay were made with it.
+- **Stage 01 stops** when `count` is to run and there is no C compiler.
+- **Not run yet:** a build from stage 01 to D13 with 0.3.40.
 
 ## Spike-in test of `hic_crosstalk.py`
 

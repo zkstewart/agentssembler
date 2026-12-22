@@ -12,7 +12,7 @@ dependencies:
   - bwa
   - samblaster
   - openjdk               # juicer_tools
-  - c-compiler            # stage 09's ordering kernel; without one the search runs in Python (same results, slower)
+  - c-compiler            # stage 09's ordering needs one (order_count.py); order_method: search can do without, slower
   # Separately:
   #   juicer_tools (optional, for the Juicebox map), e.g. from HapHiC's utils: https://github.com/zengxiaofei/HapHiC
   #   compleasm in its own environment, with a lineage library

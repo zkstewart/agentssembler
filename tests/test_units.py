@@ -608,6 +608,9 @@ class T(unittest.TestCase):
         self.assertEqual(b(cli.stage_env(env(5000, done=("04_chains", "06_evidence", "07_group", "08_bridges", "09_order")))), ("20000", "20000"))  # ordered before this
         d = env(5000, "settings: {link_bonus: 480000}\n"); self.assertEqual(b(cli.stage_env(d)), ("480000", "480000"))
         self.assertIn("link_bonus set in config.yaml", report.order_bonus_line(d, cli.settings(d)))
+        os.makedirs(f"{d}/12_shared", exist_ok=True); said = lambda: any("Order bonuses" in x for x in report.r_order(d, {}, cli.settings(d))[0]); self.assertTrue(said())
+        with open(f"{d}/12_shared/order_flags.tsv", "w") as o: o.write("#group\tflag\twhat\n")
+        self.assertFalse(said())    # an order made by order_count.py has no bonuses to report
         self.assertEqual(b(cli.stage_env(env(5000, "settings: {tel_bonus: 20000}\n"))), ("60000", "20000"))
         self.assertEqual(b(cli.stage_env(env(5000, "settings: {min_within: 700}\n"))), ("60000", "60000"))   # H measured even with min_within pinned
     def test_validate_one_haplotype(self):
@@ -2833,6 +2836,50 @@ class CountModel(unittest.TestCase):
             o2 = W.unpack(o, [0, 5, 6, 20, 36], (oc.I_([2, 0, 1, 3]), oc.I_([1, 0, 0, 0]))); self.assertAlmostEqual(b - a, S.total(o2) - S.total(o), delta=1e-2 * abs(b - a) + 0.5)
             start = (oc.I_(np.r_[np.arange(20, 30), np.arange(0, 20), np.arange(30, 36)]), oc.I_(np.zeros(36))); f = S.climb(start, 200); w = W.climb(start, 200); self.assertAlmostEqual(f[0], w[0], delta=0.05); self.assertEqual(oc.canon(f[1]), oc.canon(w[1]))
 
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_faint_places(self):
+        """a unit's own score and the room it makes, against whole sums; the place taken pays for harm and earns nothing for room; confidences and moves follow the new places"""
+        import itertools, numpy as np
+        sys.path.insert(0, f"{R}/scripts"); import order_count as oc
+        with tempfile.TemporaryDirectory() as d:
+            lib = oc.library(d); kn = 12 * 18; sep = np.concatenate([2.0 ** (16 + o) * (1 + np.arange(18) / 16) - 65536 for o in range(12)])
+            for seed in range(12):
+                rg = np.random.default_rng(seed); n = 7; ln = rg.integers(100000, 3000000, n); a, b = rg.normal(0, 30, (2, n * (2 * n - 1), 1)); T = (a / (1 + sep / 1e6) + b / (1 + sep / 1e5)).astype(np.float32); S = oc.Search(lib, T, kn, ln, 20000, np.zeros(2 * n))
+                o = (oc.I_(rg.permutation(5)), oc.I_(rg.integers(0, 2, 5))); own, shift = S.places(o, 5); base = S.total(o); put = lambda o, v, p, t: (oc.I_(np.insert(o[0], p, v)), oc.I_(np.insert(o[1], p, t)))
+                for p in range(6):
+                    for t in (0, 1): self.assertAlmostEqual(S.total(put(o, 5, p, t)) - base, own[p, t] + shift[p], places=2)
+                self.assertEqual((shift[0], shift[5]), (0.0, 0.0))                                       # outside, nobody makes room
+                val = {(p, t): own[p, t] + min(shift[p], 0) for p in range(6) for t in (0, 1)}; (p, t), best = max(val.items(), key=lambda x: x[1])
+                jl = np.arange(10.0, 16.0); hu = np.arange(10.0).reshape(5, 2); ul = hu + 50; tie = [(1.0, (2, i, j, k)) for i, j, k in itertools.combinations(range(6), 3)]
+                q, (jl2, hu2, ul2, tie2) = oc.put_faint(S, np.zeros(2 * n), o, [5], (jl, hu, ul, tie)); self.assertEqual([x.tolist() for x in q], [x.tolist() for x in put(o, 5, p, t)])
+                turn, move = best - val[p, 1 - t], best - max(v for (x, _), v in val.items() if x != p); np.testing.assert_allclose(ul2[p], (turn, move)); np.testing.assert_allclose(hu2[p], (turn, move))
+                np.testing.assert_allclose(jl2[[p, p + 1]], move); np.testing.assert_allclose(np.delete(jl2, [p, p + 1]), np.delete(jl, p)); np.testing.assert_allclose(np.delete(ul2, p, 0), ul)
+                for (_, m), (_, m2) in zip(tie, tie2):                                                  # the same move of the others, whatever the faint unit goes with
+                    x, y = S.apply(o, m), S.apply(q, m2); k = y[0] != 5; self.assertEqual((x[0].tolist(), x[1].tolist()), (y[0][k].tolist(), y[1][k].tolist()))
+                # a telomere faces out at the left end, then at both
+                tb = np.zeros(2 * n); tb[2 * o[0][0] + o[1][0]] = oc.BIG; self.assertNotEqual(oc.put_faint(S, tb, o, [5, 6], (jl, hu, ul, tie))[0][0][0], 5); tb[2 * o[0][-1] + 1 - o[1][-1]] = oc.BIG
+                q, (jl2, hu2, ul2, _) = oc.put_faint(S, tb, o, [5, 6], (jl, hu, ul, tie)); self.assertEqual((q[0][0], q[0][-1]), (o[0][0], o[0][-1])); self.assertEqual((sorted(q[0].tolist()), len(jl2), len(hu2), len(ul2)), (list(range(7)), 8, 7, 7))
+
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_faint_chain(self):
+        """a chain Hi-C hardly sees is no spacer between two neighbours that show few pairs, and still goes where its own pairs say; a link holds it as any other"""
+        import numpy as np, gzip
+        cut = [0, 5e6, 9e6, 10.5e6, 14e6, 18e6, 23e6]; true = ["c0", "c1", "c3", "c4", "c5"]                    # c2, 1.5 Mb, is seen at one read in 25
+        def run(d, stray, faint, link=""):
+            rg = np.random.default_rng(4); x = rg.uniform(0, 23e6, 90000); y = x + 10 ** rg.uniform(3.5, 7.3, 90000); k = y < 23e6; x, y = x[k], y[k]; a, b = (np.searchsorted(cut, v, side="right") - 1 for v in (x, y)); f = lambda c, u: int(u - cut[c] + 1)
+            k = ((a != 2) | (rg.random(len(x)) < .04)) & ((b != 2) | (rg.random(len(x)) < .04)) & ~((a <= 3) & (b >= 4) & (rg.random(len(x)) < .7)); x, y, a, b = x[k], y[k], a[k], b[k]
+            if stray: k = (a == 2) == (b == 2); x, y, a, b = x[k], y[k], a[k], b[k]                          # nothing says where c2 is but 12 stray pairs
+            with gzip.open(f"{d}/p.gz", "wt") as o:
+                o.writelines(f"c{i}\t{f(i, u)}\tc{j}\t{f(j, v)}\n" for i, u, j, v in zip(a, x, b, y)); o.writelines(f"c2\t{int(rg.uniform(1, 1.5e6))}\tc{j}\t{int(rg.uniform(1, 3e6))}\n" for j in (0, 1, 3, 4, 5, 0, 1, 3, 4, 5, 0, 5))
+            self.write(f"{d}/groups", "#\n" + "".join(f"c{i}\t.\tg01\n" for i in range(6))); self.write(f"{d}/fai", "".join(f"c{i}\t{int(cut[i + 1] - cut[i])}\n" for i in range(6))); self.write(f"{d}/l", "#\n" + link); self.write(f"{d}/t", "#\n")
+            log = self.py(f"{R}/scripts/order_count.py", f"{d}/groups", f"{d}/p.gz", f"{d}/fai", f"{d}/o", "--endLinks", f"{d}/l", "--telomeres", f"{d}/t", "--kernelDir", d, *faint); r = [x for x in self.rows(f"{d}/o") if x[1] != "."]
+            o = [x[2] for x in r]; self.assertEqual(sorted(o), [f"c{i}" for i in range(6)], log); return (o if o.index("c0") < o.index("c5") else o[::-1]), {x[2]: x for x in r}, log
+        with tempfile.TemporaryDirectory() as d:
+            o, _, log = run(d, True, ("--faint", "0")); self.assertEqual(o, ["c0", "c1", "c3", "c2", "c4", "c5"], log)     # the fault: it stands where c3 and c4 show too few pairs
+            o, r, log = run(d, True, ()); self.assertEqual([c for c in o if c != "c2"], true, log); self.assertIn("c2", (o[0], o[-1]), log); self.assertIn("1 of them Hi-C hardly sees", log); self.assertLess(float(r["c2"][7]), 10)
+            o, r, log = run(d, False, ()); self.assertEqual(o, [f"c{i}" for i in range(6)], log); self.assertGreater(float(r["c2"][7]), 10)
+            o, _, log = run(d, True, (), "c2-\tc1-\tdirect\n"); self.assertEqual(abs(o.index("c1") - o.index("c2")), 1, log); self.assertIn("0 of them Hi-C hardly sees", log)
+
     def test_choose_links(self):
         """competing links at one end: the hand-made one, then more links, then more Hi-C"""
         sys.path.insert(0, f"{R}/scripts"); import order_count as oc
@@ -3268,13 +3315,28 @@ class CountModel(unittest.TestCase):
     def test_method_settings(self):
         """a method that does not exist stops the run; the stages name both scripts; compare_models.py will not write inside WORK"""
         sys.path.insert(0, R); from agentssembler import cli
-        self.assertEqual((cli.DEFAULTS["group_method"], cli.DEFAULTS["order_method"]), ("cluster", "search"))
+        self.assertEqual((cli.DEFAULTS["group_method"], cli.DEFAULTS["order_method"]), ("cluster", "count"))
         for k, v in cli.METHODS.items(): self.assertIn(cli.DEFAULTS[k], v)
         with open(f"{R}/stages/07_group.sh") as f: self.assertIn("group_joint.py", f.read())
         with open(f"{R}/stages/09_order.sh") as f: self.assertIn("order_count.py", f.read())
         with tempfile.TemporaryDirectory() as d:
             o = subprocess.run([sys.executable, f"{R}/scripts/review/compare_models.py", d, f"{d}/out"], capture_output=True, text=True); self.assertNotEqual(o.returncode, 0); self.assertIn("outside WORK", o.stderr)
 
+
+    def test_order_method_of_a_standing_order(self):
+        """a build ordered by the search before count was the default keeps the search, so that stage 10 reads its confidences on their scale, until stage 09 is reset"""
+        sys.path.insert(0, R); from agentssembler import cli
+        with tempfile.TemporaryDirectory() as d:
+            for x in ("12_shared", "decisions", "state"): os.makedirs(f"{d}/{x}")
+            conf = lambda t: self.write(f"{d}/config.yaml", "sample: x\nchromosomes: 2\nploidy: 2\ninputs: {}\n" + t); m = lambda: cli.settings(d)["order_method"]; conf("")
+            self.assertEqual(m(), "count"); self.write(f"{d}/12_shared/order_links.tsv", ""); self.assertEqual(m(), "count")   # stage 09 stopped before an order
+            self.write(f"{d}/12_shared/order.raw.tsv", ""); self.assertEqual(m(), "search")
+            conf("settings: {order_method: count}\n"); self.assertEqual(m(), "count"); conf("settings: {hops: 8}\n"); self.assertEqual(m(), "search")
+            self.write(f"{d}/decisions/D09.yaml", "decision: D09\nset: {order_method: count}\n"); self.assertEqual(m(), "count"); os.remove(f"{d}/decisions/D09.yaml")
+            self.write(f"{d}/12_shared/order_count.log", ""); self.assertEqual(m(), "count"); os.remove(f"{d}/12_shared/order_count.log"); self.assertEqual(m(), "search")
+            o = subprocess.run([sys.executable, f"{R}/bin/agentssembler", "reset", d, "09_order"], capture_output=True, text=True); self.assertEqual(o.returncode, 0, o.stderr); self.assertEqual(m(), "count")
+        for f in ("08_bridges", "09_order", "10_arms_tails"):
+            with open(f"{R}/stages/{f}.sh") as fh: self.assertNotIn("AS_ORDER_METHOD:-search", fh.read())    # one default, the driver's
 
     def test_split_unitigs_inside_breaks(self):
         # u1 (40 bp) holds a 2x core at 15-30 in chain c (forward) and chain d (reversed); u2 follows u1 in c with a 5 bp overlap.
@@ -3641,6 +3703,189 @@ class PhaseBreaks(unittest.TestCase):
             f.write("bad\t30000\t0\t24000\t+\txb\t25000\t0\t24000\t1\t1\t40\ttp:A:P\n")
         with self.assertRaisesRegex(ValueError, "length mismatch"):
             self.audit()
+
+
+class CloneKey(unittest.TestCase):
+    """tests/grouping/clone_key.py: groupings against somebody else's phased assembly of the same clone"""
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, f"{R}/tests/grouping")
+        import clone_key
+        cls.ck = clone_key
+
+    def test_key_names(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); a, b = d/"a.fa.gz", d/"b.fa"
+            with gzip.open(a, "wb") as f: f.write(b">k_hap1_01 x\r\nACGTACGTAC\r\nACGT\r\n>scaffold_12\r\nACGTACGTACGT\r\n>k_hap1_02\r\nACG\r\n")
+            b.write_text(">k_hap2_01\nACGTACGTACGT\n")
+            # Windows line ends, unplaced sequence and short sequences: only chr01 is long enough and named
+            self.assertEqual(self.ck.write_key((a, b), d/"k", r"hap\d_(\d+)$", 10), {"1|k_hap1_01": ("01", 1), "2|k_hap2_01": ("01", 2)})
+            self.assertEqual((d/"k").read_text().count(">"), 4); self.assertNotIn("\r", (d/"k").read_text())
+            with self.assertRaisesRegex(ValueError, "same chromosomes"): self.ck.write_key((a, b), d/"k", r"(\d+)$", 10)
+
+    def test_labels(self):
+        L = {"1|a": ("1", 1), "2|a": ("1", 2)}
+        hits = [f"c {i} 1|a {5000+i} 31" for i in range(8)] + [f"c {100000+i} {k}|a 7 31" for i in range(10) for k in (1, 2)] + [f"c {200000+i} 2|a 9 31" for i in range(7)]
+        hits += [f"c {300000+i} 2|a 9 31" for i in range(8)] + [f"c {300100+i} 1|a 9 31" for i in range(2)] + ["c 1 1|scrap 5 31"]*50
+        bins, mixed = self.ck.label_bins(["#query"]+hits, L, 8, .8)
+        self.assertEqual({b: x[:2] for b, x in bins["c"].items()}, {0: ("1", 1), 3: ("1", 2)})   # bin 1 holds both, bin 2 too few words
+        self.assertAlmostEqual(mixed, 1/3); self.assertEqual(self.ck.label_bins([], L, 8, .8), ({}, 1.0))
+
+    def bins(self, **chains):
+        """name="1a*5 2b*1": five bins on chromosome 1 haplotype 1, then one on chromosome 2 haplotype 2"""
+        out = {}
+        for c, t in chains.items():
+            v = [(x[0], "ab".index(x[1])+1, 0) for x, n in (y.split("*") for y in t.split()) for _ in range(int(n))]; out[c] = dict(enumerate(v))
+        return out
+
+    def test_score(self):
+        B = self.bins(a="1a*50", b="1b*40 1a*2", c="2a*60", d="2b*50", e="1a*10", f="1b*5", g="2a*7", h="2b*3", i="1a*4")
+        good = dict(a=("s", "x"), b=("s", "y"), c=("t", "p"), d=("t", "q"), e=("s", "x"), f=("s", "y"), g=("t", "p"), h=("t", "q"), i=("s", "x"))
+        T, V, _ = self.ck.score(B, {}, good)
+        self.assertEqual((round(T["right"], 1), round(T["in_chain"], 1), set(V.values())), (22.9, .2, {"right"}))   # b's two odd bins are not grouping's
+        # group names carry no meaning, in either haplotype or set
+        self.assertEqual(self.ck.score(B, {}, {c: ("ts"[s == "t"], {"x": "q", "y": "p", "p": "y", "q": "x"}[g]) for c, (s, g) in good.items()})[0], T)
+        bad = dict(good, e=("s", "y"), g=("s", "x")); del bad["f"], bad["h"]
+        T, V, _ = self.ck.score(B, {}, bad, {"h"})
+        self.assertEqual({k: round(T[k], 1) for k in ("wrong_hap", "wrong_set", "left_out", "shared")}, dict(wrong_hap=1.0, wrong_set=.7, left_out=.5, shared=.3))
+        self.assertEqual((V["e"], V["g"], V["f"], V["h"], V["a"]), ("wrong_hap", "wrong_set", "left_out", "shared", "right"))
+        # a chromosome in two sets: the smaller is wrong. A third group in a set is no haplotype of it
+        V = self.ck.score(B, {}, dict(good, e=("u", "z"), f=("s", "z")))[1]; self.assertEqual((V["e"], V["f"], V["a"]), ("wrong_set", "wrong_hap", "right"))
+        # a set with one group
+        self.assertEqual(self.ck.score(B, {}, dict(a=("s", "x"), i=("s", "x")))[1]["i"], "right")
+
+    def test_score_translocation(self):
+        """a runs over the junction and w lies wholly on the moved piece: both belong with chromosome 1"""
+        B = self.bins(a="1a*50 2a*6", b="1b*50", w="2a*10", c="2a*40", d="2b*50"); M = {("a", i): "1" for i in range(50, 56)} | {("w", i): "1" for i in range(10)}
+        g = dict(a=("s", "x"), b=("s", "y"), c=("t", "p"), d=("t", "q"), w=("s", "x"))
+        T, V, lab = self.ck.score(B, M, g); self.assertEqual((round(T["sv_ok"], 1), T["sv_wrong"], T["wrong_set"], T["in_chain"], V["w"], lab["w"]), (1.6, 0, 0, 0, "sv_ok", ("2", 1, 10)))
+        T, V, _ = self.ck.score(B, M, dict(g, w=("t", "p"))); self.assertEqual((round(T["sv_ok"], 1), T["sv_wrong"], V["w"], V["a"]), (.6, 1.0, "sv_wrong", "right"))
+        self.assertEqual(self.ck.score(B, {}, dict(g, w=("t", "p")))[1]["w"], "right")          # without the mask the key's own answer counts
+
+    def test_translocated(self):
+        n = self.ck.BIN
+        def agp(*r): return [[o, str(s+1), str(e), "1", "W", c, str(a+1), str(b), sg] for o, s, e, c, a, b, sg in r]
+        # chain c: unitig u over the junction, then v. The scaffold holds it reversed after chain k's unitig
+        chains = agp(("c", 0, 10*n, "u", 0, 10*n, "+"), ("c", 10*n, 14*n, "v", 0, 4*n, "-"), ("k", 0, 20*n, "w", 0, 20*n, "+"))
+        final = agp(("S", 0, 20*n, "w", 0, 20*n, "+"), ("S", 20*n, 24*n, "v", 0, 4*n, "+"), ("S", 24*n, 34*n, "u", 0, 10*n, "-"))
+        B = self.bins(k="1a*20", c="2a*5 1a*9"); at = self.ck.on_scaffolds(B, chains, final); pos = {(c, b): p for _, p, _, c, b in at}
+        self.assertEqual(len(at), 34); self.assertEqual((pos["k", 0]//n, pos["c", 13]//n, pos["c", 0]//n), (0, 20, 33))
+        M, seg = self.ck.translocated(B, at, [], n); self.assertEqual((set(M), set(M.values())), ({("c", i) for i in range(5)}, {"1"})); self.assertEqual(seg[0][3:], ("1", "2", .5, "unitig:u"))
+        # a whole chain from elsewhere, with nothing across the junction, is an error until a graded call lies on it
+        B = self.bins(k="1a*20", c="2a*14"); at = self.ck.on_scaffolds(B, chains, final); M, seg = self.ck.translocated(B, at, [], n); self.assertEqual((M, seg[0][-1]), ({}, "none"))
+        call = lambda sc, x: [("translocation", "high", sc, x, x)]
+        self.assertEqual(len(self.ck.translocated(B, at, call("S", 20*n), n)[0]), 14)
+        for e in (call("S", 5*n), call("other", 20*n)): self.assertEqual(self.ck.translocated(B, at, e, n)[0], {})
+
+    def test_cluster_flags(self):
+        """every option stage 07 can give hic_group.py is given here, and no other"""
+        from pathlib import Path
+        lines = [l for l in Path(R, "stages/07_group.sh").read_text().splitlines() if re.search(r"(^|[^J])ARGS\+?=\(", l)]
+        want = set(re.findall(r"--\w+", " ".join(l.split("#")[0] for l in lines))) | {"--cutLinks"}
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("12_broken/breaks.txt", "12_broken/cut_links.tsv", "11_ont_chains/chain_class.tsv"): (Path(d)/f).parent.mkdir(exist_ok=True); (Path(d)/f).write_text("x\n")
+            env = dict(AS_CHROMS="9", AS_PLOIDY="2", AS_SEED_LEN="1", AS_MIN_WITHIN="1", AS_HAP="30", AS_HAP_FIRST="true", AS_REFINE_CHROMS="true", AS_ALLELE_REPAIR="false", AS_COLLAPSED="true", AS_FOUND_SETS="true")
+            self.assertEqual({x for x in map(str, self.ck.cluster_flags(Path(d), env)) if x.startswith("--")}, want)
+            self.assertNotIn("--noAlleleRepair", self.ck.cluster_flags(Path(d), dict(env, AS_ALLELE_REPAIR="true")))
+
+    def test_key_check(self):
+        B = {"c": {0: ("1", 1, 2_500_000)}}
+        def res(name, *v): return name, 0, [1], dict(zip(("cluster", "joint"), ({"c": x} for x in v))), {"c": ("1", 1, 1)}, [], B
+        self.assertEqual(self.ck.key_check([res("p", "wrong_hap", "wrong_hap"), res("q", "wrong_hap", "right"), res("r", "wrong_hap", "wrong_hap")]), [("1", 1, 2, 2, 3, "p,r")])
+
+
+class CutRecover(unittest.TestCase):
+    """tests/ordering/cut_recover.py: pieces cut out of long unitigs, and whether stage 09 puts them back"""
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, f"{R}/tests/ordering")
+        import cut_recover
+        cls.cr = cut_recover
+
+    def test_choose(self):
+        import random
+        n = 10_000_000; row = lambda c, a, b, u: [c, str(a+1), str(b), "1", "W", u, "1", str(b-a), "+"]
+        agp = [row("a", 0, n, "u1"), row("a", n, 2*n, "u2"), row("b", 0, 900_000, "u3"), row("c.g01", 0, n, "u4"), row("d", 0, n, "u5"), row("e", 0, n, "u6")]
+        group = {"a": "g01", "b": "g01", "c.g01": "g01", "d": "unassigned"}
+        for seed in range(20):
+            v = self.cr.choose(agp, group, [50_000, 1_000_000], 50_000, 100_000, 1_000_000, 2e6, random.Random(seed)); self.assertTrue(v)
+            self.assertEqual({c for c, _, _ in v}, {"a"})                                            # not too short, copied, ungrouped or in no group
+            self.assertEqual({e-s for _, s, e in v}, {50_000, 1_000_000})
+            for _, s, e in v: self.assertTrue(any(u+150_000 <= s and e <= u+n-150_000 for u in (0, n))); self.assertTrue(s >= 1_050_000 and e <= 2*n-1_050_000)
+            for (_, _, e), (_, s, _) in zip(v, v[1:]): self.assertGreaterEqual(s-e, 1_100_000)       # a whole anchor and both gaps
+        self.assertEqual(self.cr.choose(agp[2:3], group, [1_000_000], 50_000, 100_000, 1_000_000, 2e6, random.Random(1)), [])
+
+    def test_cut_and_lift(self):
+        """each kept base is found where the piece's own sequence has it, on either strand"""
+        import random
+        rng = random.Random(5); seq = "".join(rng.choices("ACGT", k=400)); rc = lambda s: s[::-1].translate(str.maketrans("ACGT", "TGCA")); strands = set()
+        for _ in range(12):
+            P, truth = self.cr.cut([("c", 100, 130), ("c", 250, 300)], {"c": 400}, 10, rng); v = P["c"]; strands |= {p.strand for p in v}
+            self.assertEqual([(p.a, p.b) for p in v], [(0, 90), (100, 130), (140, 240), (250, 300), (310, 400)])
+            self.assertEqual([(t[1], t[0], t[2]) for t in truth], [tuple(v[:3]), tuple(v[2:])]); self.assertEqual(len({p.name for p in v}), 5)
+            s = {p.name: seq[p.a:p.b] if p.strand == "+" else rc(seq[p.a:p.b]) for p in v}; strand = {p.name: p.strand for p in v}; lost = 0
+            for x in range(1, 401):
+                at = self.cr.lift(P, "c", x)
+                if at is None: lost += 1; continue
+                b = s[at[0]][at[1]-1]; self.assertEqual(b if strand[at[0]] == "+" else rc(b), seq[x-1])
+            self.assertEqual(lost, 40)
+        self.assertEqual(strands, {"+", "-"}); self.assertEqual(self.cr.lift(P, "other", 7), ("other", 7))
+
+    def test_judge(self):
+        import itertools
+        Q = self.cr.Piece
+        def order(*g): return [["g01", str(i+1), c[:-1], c[-1], "1", "9", "30.0", "20.0", "."] for i, c in enumerate(g)]
+        for sl, sp, sr in itertools.product("+-", repeat=3):
+            l, p, r = Q("L", "c", 0, 9, sl), Q("P", "c", 10, 19, sp), Q("R", "c", 20, 29, sr); T = [(p, l, r)]; f = self.cr.FLIP
+            L, C, D = "L"+sl, "P"+sp, "R"+sr; t = lambda x: x[0]+f[x[1]]
+            for want, o in (("right", (L, C, D)), ("right", ("x+", L, C, D, "y-")), ("turned", (L, t(C), D)), ("interrupted", (L, "x+", C, D)), ("one_side", (L, C, "x+")), ("one_side", (L, C, t(D))),
+                            ("moved", (L, D, C)), ("moved", (C, "x+", L, D)), ("moved", (L, "x+", t(C), D)), ("out", (L, D))):
+                back = tuple(t(x) for x in reversed(o))                                              # the same scaffold written the other way
+                for v in (o, back): self.assertEqual(self.cr.judge(order(*v), T)[0][0], want, (v, want))
+        self.assertEqual(self.cr.judge(order(L, C, D), T), [("right", 20.0)])
+        self.assertEqual(self.cr.judge(order(L, D)+[["g01", ".", "P", "+", "1", "0", "0", "0", "."]], T), [("out", 0.0)])
+        # an unordered chain is between nothing, and groups do not run into each other
+        o = order(L, C)+[["g02", "1", "R", sr, "1", "9", "1", "1", "."]]; self.assertEqual(self.cr.judge(o, T)[0][0], "one_side")
+
+    def test_lay_out(self):
+        """links and telomeres go to the outer ends of the cut chain, on the right strand; pairs in the gaps go; the build is not written to"""
+        import random
+        from pathlib import Path
+        for seed in range(6):
+            with tempfile.TemporaryDirectory() as d:
+                w, o = Path(d)/"w", Path(d)/"o"; D = w/"12_shared"; D.mkdir(parents=True); (w/"10_groups").mkdir()
+                for f, x in (("groups.tsv", "#c\nc\t400\tg01\ne\t50\tg01\n"), ("chains.fasta.fai", "c\t400\t0\t0\t0\ne\t50\t0\t0\t0\n"), ("order_links.base.tsv", "c-\te+\tdirect\nc+\te-\tcut_skip\n"),
+                             ("telomeres.tsv", "c\t400\t0\t80\t-T\ne\t50\t0\t0\t--\n"), ("../10_groups/final.chroms.tsv", "g01\tc0\n")): (D/f).write_text(x)
+                with gzip.open(D/"pairs.tsv.gz", "wt") as f: f.write("c\t10\tc\t350\nc\t95\te\t5\nc\t110\te\t50\ne\t1\te\t2\nc\t1\te\t3\n")
+                before = {f: f.read_bytes() for f in w.rglob("*") if f.is_file()}; rng = random.Random(seed)
+                P, _ = self.cr.cut([("c", 100, 130)], {"c": 400}, 10, rng); a, p, b = P["c"]; seen = self.cr.lay_out(w, o, P, rng, False); q = o/"12_shared"
+                table = lambda f: {tuple(x) for x in self.cr.rows(q/f)}
+                self.assertEqual(table("order_links.base.tsv"), {(a.name+a.strand.translate({43: 45, 45: 43}), "e+", "direct"), (b.name+b.strand, "e-", "cut_skip")})
+                self.assertEqual({x[0]: x[4] for x in table("telomeres.tsv")}, {a.name: "--", p.name: "--", b.name: "-T" if b.strand == "+" else "T-", "e": "--"})
+                self.assertEqual(table("groups.tsv"), {(x.name, str(x.b-x.a), "g01") for x in P["c"]} | {("e", "50", "g01")})
+                with gzip.open(q/"pairs.tsv.gz", "rt") as f: got = [tuple(l.split()) for l in f]
+                at = lambda x, y: (x.name, str(y-x.a if x.strand == "+" else x.b-y+1))
+                self.assertEqual(got, [at(a, 10)+at(b, 350), at(p, 110)+("e", "50"), ("e", "1", "e", "2"), at(a, 1)+("e", "3")]); self.assertEqual(seen, {a.name: 2, b.name: 1, p.name: 1})
+                self.assertEqual({f: f.read_bytes() for f in w.rglob("*") if f.is_file()}, before); self.assertFalse(any(f.is_symlink() for f in o.rglob("*")))
+
+    def test_pass_mark(self):
+        """count: a piece with another chain in its junction is not right, and each of the three conditions can fail alone"""
+        import types
+        from pathlib import Path
+        a = types.SimpleNamespace(gap=50000, seed=1, code=Path("x"), scramble=False)
+        def mark(search, count, builds=1):
+            R = [[f"b{b}", 1, m, "g", "c", i, i+9, 50000, 100, f"p{i}", "l", "r", v, q, 1] for b in range(builds) for m, x in (("search", search), ("count", count)) for i, (v, q) in enumerate(x)]
+            return [("yes" in l, l) for l in self.cr.report(R, ["search", "count"], a)[0].splitlines() if re.match(r"\d\. ", l)]
+        ok = lambda n: [("right", "30.0")]*n
+        self.assertEqual([x for x, _ in mark(ok(80)+[("moved", "1.0")]*20, ok(100))], [True]*3)
+        self.assertEqual([x for x, _ in mark(ok(100), ok(100))], [True, False, True])                                    # no better
+        self.assertEqual([x for x, _ in mark(ok(100), ok(90)+[("turned", "2.0")]*10)], [False, False, True])
+        self.assertEqual([x for x, _ in mark(ok(60)+[("out", "0.0")]*40, ok(90)+[("interrupted", "30.0")]*10)], [True, True, False])
+        self.assertIn("none so confident", mark(ok(60)+[("out", "0.0")]*40, [("right", "3.0")]*100)[2][1])
+
+    def test_sign_test(self):
+        self.assertEqual((self.cr.sign_test(0, 0), self.cr.sign_test(3, 3)), (1.0, 1.0)); self.assertAlmostEqual(self.cr.sign_test(0, 6), 2/64); self.assertAlmostEqual(self.cr.sign_test(9, 1), 22/1024)
 
 
 class PhaseMarkers(unittest.TestCase):

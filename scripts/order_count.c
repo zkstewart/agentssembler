@@ -57,6 +57,24 @@ double oc_total(int n_, const int *u, const int *o) {
     if (n_) s += TB[2 * u[0] + (o[0] ? 1 : 0)] + TB[2 * u[n_ - 1] + (o[n_ - 1] ? 0 : 1)];
     return s;
 }
+/* Unit v, not in the order, put before place p (0 to n). own[2 p + t]: its own score there, turned if t. shift[p]: what the units on either
+ * side of p gain or lose among themselves by standing its length and a gap further apart. */
+void oc_place(int n_, const int *u, const int *o, int v, double *own, double *shift) {
+    int64_t w = LEN[v] + GAP, pv = 0;
+    for (int p = 0; p <= n_; p++) {
+        double s[2] = {0, 0}, d = 0; int64_t pa = 0;
+        for (int a = 0; a < p; a++) {
+            int ra = 2 * u[a] + (o[a] ? 0 : 1); int64_t ea = pa + LEN[u[a]], pb = pv;
+            for (int t = 0; t < 2; t++) s[t] += f(ra, 2 * v + t, pv - ea);
+            for (int b = p; b < n_; b++) { int lb = 2 * u[b] + (o[b] ? 1 : 0); d += f(ra, lb, pb - ea + w) - f(ra, lb, pb - ea); pb += LEN[u[b]] + GAP; }
+            pa = ea + GAP;
+        }
+        int64_t pb = pv;
+        for (int b = p; b < n_; b++) { for (int t = 0; t < 2; t++) s[t] += f(2 * v + 1 - t, 2 * u[b] + (o[b] ? 1 : 0), pb - pv + GAP); pb += LEN[u[b]] + GAP; }
+        own[2 * p] = s[0]; own[2 * p + 1] = s[1]; shift[p] = d;
+        if (p < n_) pv += LEN[u[p]] + GAP;
+    }
+}
 /* types: 0 A turned in place (k unused: j); 1 both turned in place; 2 B A; 3 turned B, A; 4 B, turned A */
 static void apply(int *u, int *o, const cand *c) {
     int w = c->k - c->i, *tu = malloc(w * sizeof(int)), *to = malloc(w * sizeof(int)), m = 0;

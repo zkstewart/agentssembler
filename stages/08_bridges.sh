@@ -31,7 +31,7 @@ step "$BR/choices.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR" "$
 rm -f "$BR/reads.fasta"
 # Extending overlaps changes the competing targets and read pool. Keep
 # the independent remap out of the observation counts used by stage 10.
-if [ "${AS_GROUP_METHOD:-cluster}" = joint ] || [ "${AS_ORDER_METHOD:-search}" = count ]; then
+if [ "${AS_GROUP_METHOD:-cluster}" = joint ] || [ "${AS_ORDER_METHOD:-count}" = count ]; then
   step "$BR/outer/anchors.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR/outer" "${BR_TOOLS[@]}" --auditChoices "$BR/choices.tsv"
   rm -f "$BR/outer/reads.fasta"
 fi
