@@ -718,6 +718,14 @@ def r_order(w, c, s):
                           + ". A telomere ends an arm: the chains beyond it are misplaced, or the telomeric chain is. Check the graph links and the homolog's order there (D09).")
         gone = [x for x in raw if x[:2] not in {f[:2] for f in fin}]
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
+    HL = list(rows(f"{w}/12_shared/hand_links.tsv")); bad = [r for r in HL if r[0] != "old_name"]; old = [r for r in HL if r[0] == "old_name"]
+    if bad:
+        say = {"gone": lambda r: f"{r[1]} names no chain here" + (f" (now {r[4]})" if r[4] != "." else "") + f", so its link to {r[2]} does nothing",
+               "moved_end": lambda r: f"{r[1]} to {r[2]}: the graph has that link at {r[4]}, the old chain's right end",
+               "against_cut": lambda r: f"{r[1]} to {r[2]} outranks the unitig cut {r[1]}|{r[5]}"}
+        al.append(f"Hand-made links in edits/order_links.tsv name the wrong end, or none, at {len(bad)} place{'s' if len(bad) != 1 else ''} (12_shared/hand_links.tsv): " + "; ".join(say[r[0]](r) for r in bad[:6]) + ("; ..." if len(bad) > 6 else "")
+                  + ". After a D04 break the old name is the first piece alone. Correct or drop each row, then `reset 09_order --keepDecision` (D09).")
+    if old: out.append("Hand-made links at the right end of a broken chain's first piece, with no graph link to say which end was meant (12_shared/hand_links.tsv): " + ", ".join(f"{r[1]} to {r[2]} (or {r[4]})" for r in old[:6]) + ". Right if written since the break.")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
     WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3])); SQ = [r for r in WT if r[6:] == ["sequence"]]; WT = [r for r in WT if r not in SQ]

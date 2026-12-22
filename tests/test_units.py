@@ -2440,6 +2440,29 @@ class T(unittest.TestCase):
             for kind, want in (("direct", "1"), ("cut_skip", "0")):
                 open(f"{d}/ol", "w").write(f"k+\tn-\t{kind}\n"); r = run("hic_calibrate.py", f"{d}/or", f"{d}/p.gz", f"{d}/fai", f"{d}/ol", f"{d}/hc"); self.assertEqual(r.returncode, 0, r.stderr)
                 with open(f"{d}/hc") as f: self.assertRegex(f.read(), rf"linked_junctions\t{want}\b")
+    def test_hand_links_after_a_break(self):
+        # chain0001 was broken into chain0001 | b | c, the first edge a unitig cut; b is a shared core. chain0004 is shared and has copies only
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/agp", "w").write("".join(f"{c}\t1\t9\t1\tW\tutg{i}l\t1\t9\t+\n" for i, c in enumerate(("chain0001", "chain0001b", "chain0001c", "chain0002", "chain0003"))))
+            open(f"{d}/br", "w").write("# D04\nchain0001 60000 inside core\nchain0001 110000 hub\n"); open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nchain0001+\tchain0001b-\ta|b\n")
+            G = "#chain\tlength\tgroup\nchain0001\t60000\tg1\nchain0001b.g1\t50000\tg1\nchain0001b.g2\t50000\tg2\nchain0001c\t800000\tg1\nchain0002\t90000\tg1\nchain0003\t90000\tg2\nchain0004.g1\t9\tg1\nchain0004.g2\t9\tg2\n"
+            def go(hand, ends="", groups=G, cut=True):
+                for n, t in (("h", "# D09\n" + hand), ("e", "#h\n" + ends), ("g", groups)): open(f"{d}/{n}", "w").write(t)
+                r = run("review/hand_links.py", f"{d}/h", f"{d}/agp", f"{d}/g", f"{d}/e", f"{d}/br", *(["--cutLinks", f"{d}/cl"] if cut else [])); self.assertEqual(r.returncode, 0, r.stderr)
+                return [tuple(l.split("\t")) for l in r.stdout.splitlines()[1:]]
+            row = "chain0002-\tchain0001+\tttt\twhy\n"; old = "chain0001c+\tchain0002-\t0\tNA\t85448\n"
+            self.assertEqual(go(row, old), [("moved_end", "chain0001+", "chain0002-", "ttt", "chain0001c+", "chain0001b-")])
+            self.assertEqual(go(row.replace("chain0002", "utg:utg3l"), old)[0][:3], ("moved_end", "chain0001+", "chain0002-"))
+            self.assertEqual(go(row), [("against_cut", "chain0001+", "chain0002-", "ttt", ".", "chain0001b-")])                 # no graph link, but it outranks the cut link
+            self.assertEqual(go(row, cut=False), [("old_name", "chain0001+", "chain0002-", "ttt", "chain0001c+", ".")])
+            self.assertEqual(go(row, "chain0001+\tchain0002-\t9\t20\t9000\n", cut=False), [])                                # the graph has it where the row says
+            self.assertEqual(go("chain0001+\tchain0001b.g1-\tcurated\n"), [])                                                # the cut link itself
+            self.assertEqual(go("chain0001+\tchain0001c-\tcurated\n", cut=False), [])                                        # names a later piece: written since
+            self.assertEqual(go("chain0001-\tchain0002+\tttt\nchain0002+\tchain0003-\tttt\n"), [])                          # the left end did not move
+            self.assertEqual(go("chain0002+\tchain0004-\tttt\nchain0002-\tchain0009+\tttt\n"),
+                             [("gone", "chain0004-", "chain0002+", "ttt", "chain0004.g1-,chain0004.g2-", "."), ("gone", "chain0009+", "chain0002-", "ttt", ".", ".")])
+            # the core in g2, whose arm is not there: its hand link there has nothing to outrank
+            self.assertEqual(go("chain0001b.g2-\tchain0003+\tttt\n"), [])
 class CountModel(unittest.TestCase):
     """group_joint.py, order_count.py and compare_models.py (settings group_method: joint, order_method: count)"""
     def genome(self, d, seed=1, chroms=3):

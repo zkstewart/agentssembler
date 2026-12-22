@@ -7,6 +7,9 @@ source "$AS_REPO/stages/lib.sh"
 D=12_shared
 step $D/order_links.base.tsv python3 "$S/make_order_links.py" $D/groups.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/order_links.base.tsv $CL $([ -s 10_groups/alleles.pairs.tsv ] && echo --alleles 10_groups/alleles.pairs.tsv)
 { cat $D/order_links.base.tsv; if has_rows edits/order_links.tsv; then python3 "$S/resolve_utg.py" 12_broken/chains.agp edits/order_links.tsv --keep 3; fi; } > $D/order_links.tsv
+# hand links written before D04 broke a chain can name the wrong piece, and they outrank the true link: listed for D09
+if has_rows edits/order_links.tsv; then python3 "$S/review/hand_links.py" edits/order_links.tsv 12_broken/chains.agp $D/groups.tsv $D/end_links.tsv 12_broken/breaks.txt $CL > $D/hand_links.tsv
+else rm -f $D/hand_links.tsv; fi
 mkdir -p $D/by_chrom; CH=10_groups/final.chroms.tsv
 # hic_order.py's C scoring kernel, built once here (by_chrom/order_kernel.TAG.so, TAG from the source): same orders and logs, several
 # times faster on large groups. If it cannot be built, every run scores in Python with identical results and says so in its log.
