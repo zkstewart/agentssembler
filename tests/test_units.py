@@ -403,7 +403,7 @@ class T(unittest.TestCase):
             g = np.random.default_rng(7)
             with gzip.open(f"{S}/pairs.tsv.gz", "wt") as fh:
                 for c, n in L.items():
-                    for _ in range(400): u = int(g.integers(0, n)); fh.write(f"{c}\t{u}\t{c}\t{min(n - 1, u + int(g.exponential(50000)))}\n")
+                    for _ in range(1500): u = int(g.integers(0, n)); fh.write(f"{c}\t{u}\t{c}\t{min(n - 1, u + int(g.exponential(50000)))}\n")
                 for _ in range(3500): fh.write(f"a2\t{int(g.integers(900_000, 1_200_000))}\ta3\t{int(g.integers(0, 300_000))}\n")
                 for _ in range(300): fh.write(f"a4\t{int(g.integers(0, 200_000))}\ta1\t{int(g.integers(800_000, 1_000_000))}\n")
             with gzip.open(f"{S}/pairs.rescue_order.tsv.gz", "wt") as fh:
@@ -1887,6 +1887,48 @@ class T(unittest.TestCase):
             r = run("review/group_copies.py", f"{d}/g.tsv", f"{d}/b.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
             got = sorted((l.split("\t")[0], l.split("\t")[3], l.split("\t")[5]) for l in r.stdout.splitlines() if l[0] != "#")
             self.assertEqual(got, [("c", "b", "g1"), ("c2", "s", "g1")])
+    def test_clip_blocks(self):
+        # random alignments cut to random kept ranges, on both strands and orientations, against a base-by-base walk
+        import random; sys.path.insert(0, f"{R}/scripts"); import chainlib
+        rnd = random.Random(3); n = 0
+        for _ in range(1500):
+            ops = [(rnd.randint(1, 30), "MID"[k % 2 and rnd.choice((1, 2))]) for k in range(rnd.choice((1, 3, 5, 7)))]
+            ql = sum(k for k, o in ops if o in "MI"); tl = sum(k for k, o in ops if o in "MD"); qs, ts = rnd.randint(0, 9), rnd.randint(0, 9); Q, T_ = qs + ql + 5, ts + tl + 5
+            a, u = rnd.randint(0, Q - 2), rnd.randint(0, T_ - 2); b, v = rnd.randint(a + 1, Q), rnd.randint(u + 1, T_); sd, o1, o2 = (rnd.choice("+-") for _ in range(3))
+            P = {"q": [("A", 100, a, b, o1)], "t": [("B", 200, u, v, o2)]}; f = ["q", Q, qs, qs + ql, sd, "t", T_, ts, ts + tl, 0, 0, 60, "cg:Z:" + "".join(f"{k}{o}" for k, o in ops)]
+            x, y = (qs if sd == "+" else qs + ql - 1), ts; hit = []
+            for k, o in ops:
+                for _ in range(k):
+                    if o == "M" and a <= x < b and u <= y < v: hit.append((x, y))
+                    if o in "MI": x += 1 if sd == "+" else -1
+                    if o in "MD": y += 1
+            got = chainlib.clip_blocks(P, [str(z) for z in f])
+            if a <= qs and qs + ql <= b and u <= ts and ts + tl <= v: hit = [(qs, ts), (qs + ql - 1, ts + tl - 1)]
+            if not hit: self.assertEqual(got, []); continue
+            n += 1; L = lambda z, s, g, h, o: (s + min(z) - g, s + max(z) + 1 - g) if o == "+" else (s + h - max(z) - 1, s + h - min(z))
+            self.assertEqual(got, [("A", *L([h[0] for h in hit], 100, a, b, o1), "B", *L([h[1] for h in hit], 200, u, v, o2), sd if o1 == o2 else "-+"[sd == "-"], 0, 0)])
+        self.assertGreater(n, 500)
+    def test_placed_copies(self):
+        # s1: u1 | u2 u3 | gap | u4. u2 and u3 are two chains that together copy u1 (a mosaic):
+        # 33x + 33x at --hap 66 is one copy. s2: u5 and u6 are alike at full depth: two copies. s3: u7's end and u8's start, across a gap: one
+        # overlap written twice. u9 copies u1 on another scaffold: not listed.
+        with tempfile.TemporaryDirectory() as d:
+            A = [("s1", "u1", 1, 60000), ("s1", "u2", 1, 30000), ("s1", "u3", 1, 30000), ("s1", None, 0, 100), ("s1", "u4", 1, 50000), ("s2", "u5", 1, 40000), ("s2", "u6", 1, 40000),
+                 ("s3", "u7", 1, 80000), ("s3", None, 0, 100), ("s3", "u8", 1, 80000), ("s4", "u9", 1, 60000)]; at = {}; L = []
+            for s, u, x, y in A:
+                n = y - x + 1 if u else y; p = at.get(s, 0); at[s] = p + n; L.append(f"{s}\t{p + 1}\t{p + n}\t1\t" + (f"W\t{u}\t{x}\t{y}\t+\n" if u else f"U\t{n}\tscaffold\tyes\tproximity_ligation\n"))
+            open(f"{d}/a.agp", "w").write("".join(L)); depth = dict(u1=33, u2=33, u3=33, u4=66, u5=66, u6=66, u7=33, u8=33, u9=66)
+            open(f"{d}/c.agp", "w").write("".join(f"c{u}\t1\t{y}\t1\tW\t{u}\t1\t{y}\t+\n" for _, u, x, y in A if u))
+            open(f"{d}/w.tsv", "w").write("#h\n" + "".join(f"c{u}\t{k}\t{k + 10000}\t{depth[u]}\t0\t0\n" for _, u, x, y in A if u for k in range(0, y, 10000)))
+            aln = lambda q, qs, qe, t, ts, te: f"{q}\t90000\t{qs}\t{qe}\t+\t{t}\t90000\t{ts}\t{te}\t{qe - qs}\t{qe - qs}\t60\tde:f:0.001\tcg:Z:{qe - qs}M\n"
+            with gzip.open(f"{d}/p.gz", "wt") as o: o.write(aln("u1", 0, 30000, "u2", 0, 30000) + aln("u1", 30000, 60000, "u3", 0, 30000) + aln("u5", 0, 40000, "u6", 0, 40000) + aln("u7", 50000, 80000, "u8", 0, 30000) + aln("u1", 0, 60000, "u9", 0, 60000))
+            r = run("review/placed_copies.py", f"{d}/a.agp", f"{d}/p.gz", f"{d}/c.agp", f"{d}/w.tsv", "--hap", "66"); self.assertEqual(r.returncode, 0, r.stderr)
+            got = sorted((s[0], int(s[6]), s[12], s[13], s[15]) for s in (l.split("\t") for l in r.stdout.splitlines()) if s[0][0] != "#")
+            self.assertEqual(got, [("s1", 60000, "0", "one_copy", "cu2,cu3"), ("s2", 40000, "0", "two_copies", "cu6"), ("s3", 30000, "gap", "one_copy", "cu8")])
+            sys.path.insert(0, R); from agentssembler.report import placed_copies_report as rep
+            os.makedirs(f"{d}/x"); open(f"{d}/x/t.tsv", "w").write(r.stdout)
+            out, al = rep(d, {"ploidy": 1}, "x/t.tsv"); self.assertIn(": 1, ", out[0]); self.assertIn("1 stretch is written twice", al[0]); self.assertNotIn("s3", al[0])
+            self.assertIn("2 stretches are", rep(d, {"ploidy": 1}, "x/t.tsv", final=True)[1][0]); self.assertEqual(rep(d, {"ploidy": 2}, "x/t.tsv"), ([], []))
     def test_inward_telomeres(self):
         sys.path.insert(0, R); from agentssembler.report import inward_telomeres
         with tempfile.TemporaryDirectory() as d:

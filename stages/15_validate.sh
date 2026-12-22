@@ -7,6 +7,10 @@ V=16_validate; F=15_final; [ -s 15_final_raw/$AS_SAMPLE.final.agp ] && F=15_fina
 AGP=$F/$AS_SAMPLE.final.agp; FA=$F/$AS_SAMPLE.final.fasta; UN=$F/$AS_SAMPLE.final.unplaced.fasta; D=12_shared
 mkdir -p $V/maps/specific $V/maps/scaffold $V/juicebox $V/sv/inv $V/reads $V/compleasm
 python3 "$S/agp_stats.py" $AGP | tee $V/stats.txt
+# Ploidy 1: stage 10's check for sequence written twice, on the final scaffolds: what the edits and read filling left (D09, D13)
+if [ "$AS_PLOIDY" -eq 1 ] && [ -n "${AS_HAP:-}" ]; then
+  python3 "$S/review/placed_copies.py" $AGP "$USELF" 12_broken/chains.agp 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > $V/placed_copies.tsv
+else rm -f $V/placed_copies.tsv; fi
 # The two tables the agent fills by hand (D12, D13, D17). Headers only; never replaced once present.
 [ -e $V/sv/sv_calls.tsv ] || cp "$AS_REPO/config/handover_templates/sv_calls.tsv" $V/sv/sv_calls.tsv
 [ -e $V/curation_targets.tsv ] || cp "$AS_REPO/config/handover_templates/curation_targets.tsv" $V/curation_targets.tsv

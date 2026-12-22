@@ -272,6 +272,17 @@ def copies_alarm(w, rel, when):
     return [f"{len(C)} chains are near-identical copies (interior blocks at de <= 0.002 over >= 80%) of another chain in the same group ({rel}): "
             + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}) in {r[3]}, {r[5]}" for r in C[:10]) + (" ..." if len(C) > 10 else "")
             + f". That is one haplotype's sequence twice. Unassign the shorter copy, or move it to the homolog where it is that haplotype's allele ({when})."]
+def placed_copies_report(w, c, rel, final=False, trim=50000):
+    """review/placed_copies.py (ploidy 1): sequence written twice in one scaffold with one copy's reads. An overlap of up to trim bp (readfill.py
+    --maxOverlap) across a gap is left to read filling, so it is an alarm only on the final scaffolds."""
+    if int(c.get("ploidy", 1)) != 1: return [], []
+    R = [r for r in rows(f"{w}/{rel}") if r[13] == "one_copy"]; bp = lambda X: Mb(sum(int(r[6]) for r in X))
+    gap = [] if final else [r for r in R if r[12] == "gap" and int(r[6]) <= trim]; R = [r for r in R if r not in gap]
+    out = [f"Overlaps of up to {trim // 1000} kb written on both sides of a gap ({rel}): {len(gap)}, {bp(gap)}. Read filling may trim them (stages 12-13); stage 15 lists any that stay."] if gap else []
+    if not R: return out, []
+    return out, [f"{len(R)} stretch{'es are' if len(R) != 1 else ' is'} written twice in one scaffold with the reads of one copy, {bp(R)} ({rel}, call one_copy): "
+                 + ", ".join(f"{r[0]}:{int(r[1]) / 1e6:.2f}-{int(r[2]) / 1e6:.2f} and {int(r[3]) / 1e6:.2f}-{int(r[4]) / 1e6:.2f} Mb ({int(r[6]) // 1000} kb, {r[8]}x + {r[9]}x)" for r in R[:8]) + (" ..." if len(R) > 8 else "")
+                 + ". At ploidy 1 these are usually the two arms of a bubble. Check the graph and the reads, then unplace one arm in edits/order_edits.tsv and `reset 09_order --keepDecision` (D09)" + (", or tell the user (D13)." if final else ".")]
 def grouping_log_alarms(w, want):
     """Alarms from the numbers hic_group.log prints with hap_first (D05): a merge-score cliff above the target, a pair with almost no
     allelic bp, a pair whose next best group holds a large share of its own allelic bp, and unpaired groups. HG002 (0.3.11) showed all four."""
@@ -913,6 +924,7 @@ def r_arms(w, c, s):
     A = list(rows(f"{w}/12_shared/arm_report.tsv"))
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
     al = direction_alarms(w, "12_shared/homolog_direction.tsv")
+    po, pa = placed_copies_report(w, c, "12_shared/placed_copies.tsv"); out += po; al += pa
     lo, la = left_out(w, f"12_shared/pre/{c['sample']}.placement.tsv"); out += lo; al += la
     al += swap_alarms(f"{w}/12_shared/rescue_swaps.tsv", pre=True)
     al += [f"{r[0]}:{r[1]}: arm phase conflict by raw reads, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (12_shared/phase_reads.pre.tsv). "
@@ -1129,6 +1141,7 @@ def r_validate(w, c, s):
     elif os.path.exists(m): out.append(f"Inverted homolog blocks to test: {sum(1 for _ in open(m))} (sv/inv/merged.tsv, sv/bp_reads.tsv, sv/inversion_test.txt).")
     o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected"); out += o_; al += a_
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    al += placed_copies_report(w, c, "16_validate/placed_copies.tsv", final=True)[1]
     F = "15_final_raw" if os.path.exists(f"{w}/15_final_raw/{c['sample']}.final.agp") else "15_final"
     al += homolog_lengths(f"{w}/{F}/{c['sample']}.final.fasta.fai", f"{w}/{F}/{c['sample']}.final.agp") + component_alarms(f"{V}/unplaced_components.txt")
     # Hand tables set aside by a reset. Coordinates and haplotype numbers can change in a re-run, so these are lists to re-check, never rows to copy back.
