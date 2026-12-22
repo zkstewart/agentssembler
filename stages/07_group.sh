@@ -20,18 +20,39 @@ if collapsed; then
   # settings.found_sets: a graph component with no seed and no Hi-C to any set becomes a chromosome set (D05)
   [ "${AS_FOUND_SETS:-true}" = "true" ] && ARGS+=(--foundSets)
 fi
-# settings.group_method: joint runs group_joint.py in its place (ploidy 1 and 2), with the same outputs; the settings above are hic_group.py's
+# settings.group_method: joint runs group_joint.py in its place, with the same outputs; the settings above are hic_group.py's. Above ploidy 2
+# it takes the depth too, for the dosage of shared chains, and has been run on made-up genomes and one real build only: its log says so
 IN=(12_broken/links.tsv 10_groups/alleles.pairs.tsv 12_broken/chains.fasta.fai 10_groups/groups)
 if [ ! -s 10_groups/groups.tsv ]; then
-  if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && [ "$AS_PLOIDY" -le 2 ]; then
+  if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ]; then
     JA=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.tsv); collapsed && JA+=(--shared 10_groups/shared.txt)
+    [ -s 12_broken/chains.agp ] && [ -s 12_broken/pairs.tsv.gz ] && JA+=(--phaseJoins 12_broken/chains.agp 12_broken/pairs.tsv.gz --phaseBreaks .)
+    [ -s 10_groups/alleles.blocks.tsv ] && JA+=(--alleleBlocks 10_groups/alleles.blocks.tsv)
     [ -s 10_groups/end_links.tsv ] && JA+=(--endLinks 10_groups/end_links.tsv)
     [ -s 12_broken/connector_chains.tsv ] && JA+=(--connectors 12_broken/connector_chains.tsv)
+    [ "$AS_PLOIDY" -gt 2 ] && [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ] && JA+=(--classDepth 11_ont_chains/chain_class.tsv --hap "$AS_HAP")
+    rm -f 10_groups/groups.dosage.tsv   # written only when a shared chain is in fewer haplotypes than its chromosome has
     python3 "$S/group_joint.py" "${IN[@]}" "${JA[@]}" | tee 10_groups/hic_group.log
   else
     python3 "$S/hic_group.py" "${IN[@]}" "${ARGS[@]}" | tee 10_groups/hic_group.log
-    if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ]; then echo "# WARNING (D05): group_method joint is for ploidy 1 and 2 only; these groups are from hic_group.py (cluster)" | tee -a 10_groups/hic_group.log; fi
   fi
+fi
+if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && { [ ! -s 10_groups/groups.decisions.tsv ] || [ ! -s 10_groups/groups.review.tsv ]; }; then
+  echo "Missing joint review tables. Reset 07_group before reusing this grouping." >&2
+  exit 1
+fi
+# Compare physical ends before rescue or manual edits. Rebuild the case
+# index even on a restart. Only the grouping-independent counts are cached.
+if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && [ -s 10_groups/end_links.tsv ] && [ -s 11_ont_chains/ont_vs_chains.paf.gz ] && [ -s 12_broken/pairs.tsv.gz ]; then
+  JE=10_groups/groups.end_evidence.tsv
+  JI=(12_broken/chains.fasta.fai 12_broken/pairs.tsv.gz 11_ont_chains/ont_vs_chains.paf.gz)
+  for input in "${JI[@]}"; do
+    if [ ! -s "$JE" ] || [ "$input" -nt "$JE" ]; then
+      python3 "$S/junction_evidence.py" "${JI[@]}" "$JE"
+      break
+    fi
+  done
+  python3 "$S/group_junctions.py" 10_groups/groups 10_groups/end_links.tsv 10_groups/alleles.pairs.tsv "$JE"
 fi
 # settings.hic_allele_rescue: chains left unassigned, placed by allele-ambiguous Hi-C; calls in 10_groups/groups.rescued.tsv (D04, D05).
 # When it is off, the same step runs on a copy (10_groups/rescue_preview/) so that D05 sees what turning it on would place:

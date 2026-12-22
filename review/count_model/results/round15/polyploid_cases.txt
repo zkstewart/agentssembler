@@ -1,0 +1,33 @@
+ok     plain, ploidy 3, seed 1: 55 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/55; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 1 s
+ok     plain, ploidy 3, seed 2: 56 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/56; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 1 s
+ok     plain, ploidy 3, seed 3: 57 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/57; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 1 s
+ok     plain, ploidy 4, seed 1: 74 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/74; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 2 s
+ok     plain, ploidy 4, seed 2: 76 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/76; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 2 s
+ok     plain, ploidy 4, seed 3: 74 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/74; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 2 s
+ok     plain, ploidy 6: 113 chains; groups 18/18; wrong haplotype 0.0 Mb; unassigned 0/113; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 4 s
+ok     short chains, ploidy 3, seed 4: 207 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/207; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 1 s
+ok     short chains, ploidy 3, seed 5: 223 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/223; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 1 s
+ok     short chains, ploidy 4, seed 6: 287 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/287; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 3 s
+ok     15% of ends on another haplotype, ploidy 3: 138 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/138; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 1 s
+ok     30% of ends on another haplotype, ploidy 3: 142 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/142; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 3; 1 s
+ok     20% of ends on another haplotype, ploidy 4: 182 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/182; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 2 s
+ok     sparse Hi-C, ploidy 3: 133 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/133; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 1 s
+ok     sparse Hi-C, ploidy 4: 184 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/184; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 3 s
+ok     2x and 3x stretches, ploidy 3, seed 20: 101 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 4/94; mixed sets 0; shared right 7/7 (2 arbitrary); warnings 3; 1 s
+ok     2x and 3x stretches, ploidy 3, seed 21: 98 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/91; mixed sets 0; shared right 7/7 (0 arbitrary); warnings 2; 1 s
+ok     2x and 3x stretches, ploidy 3, seed 22: 94 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/87; mixed sets 0; shared right 7/7 (0 arbitrary); warnings 2; 1 s
+ok     2x and 3x stretches, ploidy 3, seed 23: 95 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/88; mixed sets 0; shared right 7/7 (0 arbitrary); warnings 3; 1 s
+ok     2x and 3x stretches, ploidy 3, seed 24: 96 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/89; mixed sets 0; shared right 7/7 (0 arbitrary); warnings 3; 1 s
+ok     2x and 3x stretches, ploidy 3, seed 25: 101 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/94; mixed sets 0; shared right 7/7 (0 arbitrary); warnings 2; 1 s
+ok     2x, 3x and 4x stretches, ploidy 4, seed 30: 118 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 1/109; mixed sets 0; shared right 9/9 (5 arbitrary); warnings 4; 2 s
+ok     2x, 3x and 4x stretches, ploidy 4, seed 31: 126 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/117; mixed sets 0; shared right 9/9 (4 arbitrary); warnings 2; 3 s
+ok     2x, 3x and 4x stretches, ploidy 4, seed 32: 123 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 2/114; mixed sets 0; shared right 9/9 (5 arbitrary); warnings 4; 3 s
+ok     2x, 3x and 4x stretches, ploidy 4, seed 33: 127 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 2/118; mixed sets 0; shared right 9/9 (5 arbitrary); warnings 3; 3 s
+ok     ploidy 3, two collapsed on 80% of a chromosome: 57 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/53; mixed sets 0; shared right 4/4 (0 arbitrary); warnings 3; 1 s
+ok     ploidy 3, two collapsed all along one: 50 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/44; mixed sets 0; shared right 6/6 (0 arbitrary); warnings 0; 1 s
+ok     ploidy 4, two collapsed all along one: 66 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/59; mixed sets 0; shared right 7/7 (0 arbitrary); warnings 0; 2 s
+ok     ploidy 4, two pairs collapsed all along one: 63 chains; groups 12/12; wrong haplotype 0.0 Mb; unassigned 0/52; mixed sets 0; shared right 11/11 (11 arbitrary); warnings 1; 1 s
+ok     ploidy 3, one chain for two collapsed chromosomes: 46 chains; groups 9/9; wrong haplotype 0.0 Mb; unassigned 0/45; mixed sets 0; shared right 1/1 (0 arbitrary); warnings 0; 1 s
+ok     9 chromosomes, ploidy 3, short chains: 543 chains; groups 27/27; wrong haplotype 0.0 Mb; unassigned 0/543; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 2; 6 s
+ok     9 chromosomes, ploidy 4, short chains: 1152 chains; groups 36/36; wrong haplotype 0.0 Mb; unassigned 0/1152; mixed sets 0; shared right 0/0 (0 arbitrary); warnings 0; 24 s
+32 of 32 with every group one haplotype of one chromosome, every set one chromosome and every shared chain right or called arbitrary

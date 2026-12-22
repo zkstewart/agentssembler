@@ -4,6 +4,8 @@ Branch `count-model`, from 0.3.33 (38998e0). Written 2026-12-15, with second and
 
 **Nothing changes until you ask for it.** Both scripts sit beside the current ones and are off by default. `settings.order_method: count` turns on `order_count.py`, and `settings.group_method: joint` turns on `group_joint.py`. Output files keep their names and columns, so every later stage runs unchanged.
 
+**One part now runs for every build from ploidy 2.** Since [round 31](RESULTS31.md), stage 05 uses `group_joint.py` for a trial grouping that proposes breaks at D04 where a chain changes haplotype, and stage 04 breaks a join where reads show it. The groups themselves still come from the `group_method` you set. That page also answers the read-continuity handoff written after round 30.
+
 ## Second round (2026-12-16)
 
 Your results ([RESULTS.md](RESULTS.md)) showed five faults. Each is changed in the scripts, and each has a test in `CountModel` that fails on the first version. It had not been tried on real data then; the third round below has done that. The two HG002 failures were reproduced here from public human Hi-C (IMR90), with chains the size of whole chromosomes for v1 and with few pairs per chain for v2.

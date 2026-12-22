@@ -1,0 +1,99 @@
+# wrong_copy.py on the 14 adopted builds
+13Q010	pairs 9128235	within 50 kb: cis 2417453, across 28025, m 0.0058	50-500 kb: cis 651442, across 25439, m 0.0192
+#   305 allele pairs of chains with 200 cis pairs or more: m median 0.0077, 90th centile 0.0133, highest 0.0515
+#   chain0003 - chain0123: cis 258, across 28, m 0.0515
+#   chain0095 - chain0107: cis 525, across 31, m 0.0287
+#   chain0094 - chain0109: cis 1585, across 85, m 0.0261
+#   chain0008 - chain0030: cis 4518, across 204, m 0.0221
+#   chain0052 - chain0149: cis 1379, across 56, m 0.0199
+14Q044	pairs 7364483	within 50 kb: cis 1392517, across 5269, m 0.0019	50-500 kb: cis 289690, across 7531, m 0.0128
+#   105 allele pairs of chains with 200 cis pairs or more: m median 0.0033, 90th centile 0.0060, highest 0.0157
+#   chain0056 - chain0117: cis 251, across 8, m 0.0157
+#   chain0145 - chain0163: cis 341, across 7, m 0.0102
+#   chain0078 - chain0086: cis 435, across 8, m 0.0091
+#   chain0069 - chain0071: cis 6508, across 106, m 0.0081
+#   chain0078 - chain0082: cis 4050, across 60, m 0.0074
+17Q015	pairs 2315790	within 50 kb: cis 691399, across 2752, m 0.0020	50-500 kb: cis 113239, across 1544, m 0.0068
+#   39 allele pairs of chains with 200 cis pairs or more: m median 0.0026, 90th centile 0.0045, highest 0.0066
+#   chain0026 - chain0027: cis 7028, across 94, m 0.0066
+#   chain0001 - chain0047: cis 957, across 11, m 0.0057
+#   chain0038 - chain0039: cis 5426, across 61, m 0.0056
+#   chain0012 - chain0029: cis 5694, across 55, m 0.0048
+#   chain0018 - chain0020: cis 19493, across 175, m 0.0045
+292	pairs 6940927	within 50 kb: cis 2468353, across 7188, m 0.0015	50-500 kb: cis 81637, across 4696, m 0.0280
+#   103 allele pairs of chains with 200 cis pairs or more: m median 0.0013, 90th centile 0.0054, highest 0.0168
+#   chain0012 - chain0012b: cis 847, across 29, m 0.0168
+#   chain0076 - chain0087: cis 2938, across 60, m 0.0101
+#   chain0079 - chain0083: cis 4095, across 76, m 0.0092
+#   chain0094 - chain0097: cis 1457, across 23, m 0.0078
+#   chain0048 - chain0049: cis 19580, across 285, m 0.0072
+WatsonsChoice	pairs 7870108	within 50 kb: cis 930668, across 7199, m 0.0039	50-500 kb: cis 381936, across 9702, m 0.0125
+#   132 allele pairs of chains with 200 cis pairs or more: m median 0.0057, 90th centile 0.0213, highest 0.1642
+#   chain0035 - chain0089: cis 471, across 185, m 0.1642
+#   chain0125 - chain0183: cis 488, across 127, m 0.1151
+#   chain0184 - chain0192: cis 672, across 152, m 0.1016
+#   chain0036 - chain0039: cis 1658, across 303, m 0.0837
+#   chain0182 - chain0198: cis 810, across 131, m 0.0748
+irma	pairs 4917151	within 50 kb: cis 1931353, across 8746, m 0.0023	50-500 kb: cis 29938, across 1605, m 0.0261
+#   68 allele pairs of chains with 200 cis pairs or more: m median 0.0021, 90th centile 0.0060, highest 0.0085
+#   chain0011 - chain0032: cis 4011, across 69, m 0.0085
+#   chain0029 - chain0062: cis 3244, across 55, m 0.0084
+#   chain0029 - chain0039: cis 20077, across 284, m 0.0070
+#   chain0032 - chain0041: cis 23245, across 321, m 0.0069
+#   chain0009 - chain0037: cis 10752, across 140, m 0.0065
+IP21	pairs 9258929	within 50 kb: cis 3967217, across 15090, m 0.0019	50-500 kb: cis 29116, across 2068, m 0.0343
+#   99 allele pairs of chains with 200 cis pairs or more: m median 0.0009, 90th centile 0.0058, highest 0.0128
+#   chain0078 - chain0082: cis 3040, across 79, m 0.0128
+#   chain0005 - chain0080: cis 6030, across 109, m 0.0090
+#   chain0012 - chain0024: cis 1437, across 21, m 0.0073
+#   chain0049 - chain0070: cis 10998, across 158, m 0.0071
+#   chain0077 - chain0083: cis 4055, across 55, m 0.0067
+minneola	pairs 8193538	within 50 kb: cis 3677929, across 7638, m 0.0010	50-500 kb: cis 10313, across 970, m 0.0449
+#   119 allele pairs of chains with 200 cis pairs or more: m median 0.0000, 90th centile 0.0022, highest 0.0064
+#   chain0035b - chain0063: cis 1954, across 25, m 0.0064
+#   chain0043 - chain0069: cis 572, across 6, m 0.0052
+#   chain0066 - chain0067: cis 2986, across 25, m 0.0042
+#   chain0025 - chain0026: cis 19482, across 153, m 0.0039
+#   chain0034 - chain0039: cis 9992, across 73, m 0.0036
+IrPhSD_3252	pairs 7231801	within 50 kb: cis 994634, across 3858, m 0.0019	50-500 kb: cis 23638, across 1577, m 0.0323
+#   67 allele pairs of chains with 200 cis pairs or more: m median 0.0015, 90th centile 0.0054, highest 0.0101
+#   chain0009 - chain0030: cis 391, across 8, m 0.0101
+#   chain0034 - chain0143: cis 459, across 8, m 0.0086
+#   chain0020 - chain0067: cis 2152, across 28, m 0.0065
+#   chain0007 - chain0080: cis 2278, across 29, m 0.0063
+#   chain0113 - chain0126: cis 507, across 6, m 0.0059
+IrPhSD_3284	pairs 4702129	within 50 kb: cis 1647455, across 6609, m 0.0020	50-500 kb: cis 97908, across 1602, m 0.0081
+#   70 allele pairs of chains with 200 cis pairs or more: m median 0.0020, 90th centile 0.0058, highest 0.0096
+#   chain0094 - chain0109: cis 622, across 12, m 0.0096
+#   chain0050 - chain0141: cis 496, across 9, m 0.0090
+#   chain0005 - chain0037: cis 1530, across 26, m 0.0084
+#   chain0052 - chain0053: cis 1860, across 31, m 0.0083
+#   chain0047 - chain0068: cis 705, across 10, m 0.0070
+IrPhSD_4153	pairs 9173323	within 50 kb: cis 1424253, across 4670, m 0.0016	50-500 kb: cis 16079, across 1424, m 0.0424
+#   76 allele pairs of chains with 200 cis pairs or more: m median 0.0011, 90th centile 0.0045, highest 0.0149
+#   chain0036 - chain0046: cis 231, across 7, m 0.0149
+#   chain0093 - chain0095: cis 2310, across 42, m 0.0090
+#   chain0009 - chain0020: cis 6728, across 98, m 0.0072
+#   chain0081 - chain0082: cis 5479, across 78, m 0.0071
+#   chain0031 - chain0032: cis 26026, across 312, m 0.0060
+IrPhSD_4346	pairs 6048153	within 50 kb: cis 2276624, across 8736, m 0.0019	50-500 kb: cis 18505, across 2095, m 0.0536
+#   84 allele pairs of chains with 200 cis pairs or more: m median 0.0017, 90th centile 0.0050, highest 0.0088
+#   chain0031 - chain0056: cis 1462, across 26, m 0.0088
+#   chain0039 - chain0041: cis 25127, across 338, m 0.0067
+#   chain0031 - chain0033: cis 7083, across 95, m 0.0067
+#   chain0060 - chain0063: cis 3500, across 45, m 0.0064
+#   chain0077 - chain0080: cis 3282, across 40, m 0.0061
+human	pairs 11185021	within 50 kb: cis 1085407, across 6204, m 0.0028	50-500 kb: cis 281205, across 3840, m 0.0068
+#   135 allele pairs of chains with 200 cis pairs or more: m median 0.0008, 90th centile 0.0048, highest 0.0084
+#   chain0037 - chain0075: cis 3641, across 62, m 0.0084
+#   chain0065 - chain0066: cis 318, across 5, m 0.0078
+#   chain0032 - chain0056: cis 17583, across 241, m 0.0068
+#   chain0041 - chain0042: cis 20796, across 256, m 0.0061
+#   chain0032 - chain0055: cis 21541, across 251, m 0.0058
+human_v2	pairs 12449072	within 50 kb: cis 3478768, across 76582, m 0.0109	50-500 kb: cis 720142, across 39382, m 0.0266
+#   2644 allele pairs of chains with 200 cis pairs or more: m median 0.0112, 90th centile 0.0260, highest 0.0830
+#   chain004028 - chain004213: cis 221, across 40, m 0.0830
+#   chain004111 - chain004297: cis 203, across 31, m 0.0709
+#   chain002146 - chain002205: cis 395, across 59, m 0.0695
+#   chain003314 - chain003696: cis 483, across 69, m 0.0667
+#   chain004926 - chain004965: cis 298, across 41, m 0.0644

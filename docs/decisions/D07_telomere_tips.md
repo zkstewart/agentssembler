@@ -21,3 +21,14 @@
 2. `edits/order_links.tsv`: `chain0139+<TAB>chain0221-<TAB>telomere_tip<TAB>reason`
 
 Then `agentssembler reset WORK 08_bridges --keepDecision`, because group edits are applied in that stage.
+
+## Checking a bridge between two placed ends
+
+With joint grouping or count ordering, stage 08 also writes `13_scaffold/bridges/outer/anchors.tsv`. This check covers paths through unassigned chains between two ends in the same group. One-ended tips still need the checks above.
+
+1. Find the oriented ends and compare all paths. `ranked=1` identifies the winner in `bridges/choices.tsv` used as evidence by stage 10. `expanded_best=1` applies the same seam ranking to the wider targets. A different winner indicates sensitivity to the target panel or read recruitment. Verify the eventual arm choice in `12_shared/choices.tsv` when available.
+2. Check `graph` and `possible`. The remap includes up to 30 kb beyond each terminal overlap. `left_bp` and `right_bp` measure available sequence outside those overlaps. Unknown or overlong overlaps and flanks shorter than 5 kb prevent a test. Investigate inconsistent graph edges against the broken chains.
+3. `left_reads`, `right_reads` and `full_reads` count primary alignments across the splice points with at least 2 kb on either side. A splice can be inside repeated overlap sequence. `outer_reads` counts distinct primary reads with at least 5 kb aligned outside **each** overlap in one alignment, MAPQ 20–254 and no insertion, deletion or skipped interval of 5 kb or more. A read qualifying on competing paths at this junction counts for neither.
+4. Inspect alternatives with outer support even if the ranking holds. MAPQ measures competition within the mapped targets. Check other genomic placements independently. Zero outer reads can reflect read length, low coverage or missing flank sequence. Keep uncertain paths open for review.
+
+The second pass uses extra mapping time and temporary space. It leaves the original ranking and the stage 10 inputs intact. For an older build, use the standalone [remap procedure](../../review/count_model/RESULTS25.md) in a fresh directory to inspect saved choices without resetting the build.

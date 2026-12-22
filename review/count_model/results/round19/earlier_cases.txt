@@ -1,0 +1,13 @@
+group files identical to 8ff4bfc's, byte for byte, in 477 of 477 runs; a chain named displaced in 0 ; a candidate turned down (a '# not displaced' line, the only change to the log) in 5
+
+A  one or two chromosomes as one chain of both haplotypes, 6, seed 13: files same
+    # not displaced: c131, c138, c139 (17 chains, 30.00 Mb) lies beside c83, c28, c39 and has its alleles elsewhere than they do, but its score with the chains whose alleles are elsewhere is -663.1
+C  few long chains, no collapsed chain: ploidy 2, seed 16062: files same
+    # not displaced: c49 (1 chains, 14.29 Mb) lies beside c47, c48 and has its alleles elsewhere than they do, but the stretches of its alleles and of the rest's score 13.8 with each other, not clearly apart
+    # not displaced: c19 (1 chains, 12.33 Mb) lies beside c20, c21 and has its alleles elsewhere than they do, but it touches the chains whose alleles are elsewhere in 1 pair
+C  few long chains, no collapsed chain: ploidy 2, seed 16064: files same
+    # not displaced: c86 (1 chains, 14.70 Mb) lies beside c87, c88 and has its alleles elsewhere than they do, but it touches the chains whose alleles are elsewhere in 1 pair
+D  ordinary: chains of 0.5-7 Mb, with and without collapsed, seed 31: files same
+    # not displaced: c25, c28, c29 (6 chains, 30.00 Mb) lies beside c0, c12, c4 and has its alleles elsewhere than they do, but its score with the chains whose alleles are elsewhere is -116.9
+D  ordinary: chains of 0.5-7 Mb, with and without collapsed, seed 181: files same
+    # not displaced: c154, c153, c158 (15 chains, 30.00 Mb) lies beside c15, c11, c58 and has its alleles elsewhere than they do, but it touches the chains whose alleles are elsewhere in 1 pair

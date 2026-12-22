@@ -1,0 +1,44 @@
+build	code	call	grade	scaffold	start	end	chains inside	Mb	where the grouping has them	chains
+292	main	translocation	high	C.murc_hap1_05_h2	38700000	42790000	0	0.00		inside chain0004
+292	main	translocation	high	C.murc_hap1_08_h2	26960000	37130000	12	10.98	not grouped 0.34; other haplotype 0.21; right 10.44	chain0036, chain0046, chain0104c, chain0104, chain0275, chain0235
+292	main	translocation	high	C.murc_hap1_08_h1	5030000	8390000	1	5.06	rest not grouped 5.06	chain0034
+292	main	translocation	high	C.murc_hap1_04_h1	2570000	14620000	4	11.70	not grouped 0.08; right 11.62	chain0031, chain0327, chain0035, chain8004
+IP21	main	translocation_candidate	medium	C.murc_hap1_05_h1	53260000	53260000	0	0.00		no chain there
+IP21	main	translocation_candidate	medium	C.murc_hap1_03_h2	29060000	29060000	0	0.00		no chain there
+IP21	main	translocation_candidate	medium	C.murc_hap1_08_h2	8250000	8250000	0	0.00		no chain there
+IrPhSD_3284	main	translocation_candidate	high	C.murc_hap1_03_h2	29090000	32860000	0	0.00		inside chain0015
+IrPhSD_3284	main	translocation_candidate	high	C.murc_hap1_08_h2	20000	8020000	0	0.00		inside chain0003
+IrPhSD_3284	main	translocation_candidate	high	C.murc_hap1_05_h2	43650000	48160000	0	0.00		inside chain0002
+IrPhSD_3284	main	translocation_candidate	high	C.murc_hap1_09_h1	50000	5270000	5	2.28	not grouped 0.41; other set 1.87	chain0052, chain0122, chain0248, chain0185, chain0147
+IrPhSD_4153	main	reciprocal_translocation	high	C.murc_hap1_03_h2	30060000	33830000	0	0.00		inside chain0007
+IrPhSD_4153	main	reciprocal_translocation	high	C.murc_hap1_08_h2	20000	7910000	1	4.49	right 4.49	chain0037
+IrPhSD_4153	main	reciprocal_translocation	high	C.murc_hap1_05_h1	44720000	49270000	4	1.92	not grouped 1.92	chain0124, chain0205, chain0076, chain0179
+IrPhSD_4153	main	reciprocal_translocation	high	C.murc_hap1_09_h1	60000	4220000	2	1.27	not grouped 1.27	chain0134, chain0093
+IrPhSD_4346	main	translocation_candidate	high	C.murc_hap1_03_h2	29970000	33750000	0	0.00		inside chain0012
+IrPhSD_4346	main	translocation_candidate	high	C.murc_hap1_08_h2	20000	7840000	0	0.00		inside chain0003
+IrPhSD_4346	main	translocation_candidate	high	C.murc_hap1_09_h1	4520000	6840000	0	0.00		inside chain0016, chain0033
+13Q010	now	translocation	high	C.murc_hap1_05_h1	0	7810000	2	9.23	right 9.23	chain0061, chain0075
+13Q010	now	translocation	high	C.murc_hap1_04_h3	26860000	33500000	1	6.76	right 6.76	chain0050
+13Q010	now	translocation	high	C.murc_hap1_05_h3	170000	1940000	0	0.00		inside chain0041
+13Q010	now	translocation	high	C.murc_hap1_07_h1	0	2110000	0	0.00		inside chain0023
+13Q010	now	translocation	high	C.murc_hap1_05_h3	29230000	40470000	8	8.29	not grouped 0.16; right 8.14	chain0232, chain0153, chain0074, chain8067, chain8051, chain0165
+13Q010	now	translocation	medium	C.murc_hap1_02_h1	24860000	40690000	1	15.97	right 15.97	chain0014
+13Q010	now	translocation	medium	C.murc_hap1_03_h1	4660000	12700000	3	5.89	not grouped 0.07; right 5.82	chain0058, chain0201, chain8010
+292	now	translocation	high	C.murc_hap1_05_h2	38700000	42790000	0	0.00		inside chain0004
+292	now	translocation	high	C.murc_hap1_08_h2	26960000	37130000	12	10.98	not grouped 0.34; other set 10.65	chain0036, chain0046, chain0104c, chain0104, chain0275, chain0235
+292	now	translocation	high	C.murc_hap1_08_h1	5030000	8390000	1	5.06	right 5.06	chain0034
+292	now	translocation	high	C.murc_hap1_04_h1	2570000	14620000	4	11.70	not grouped 0.08; right 11.62	chain0031, chain0327, chain0035, chain8004
+IP21	now	translocation_candidate	medium	C.murc_hap1_05_h1	53260000	53260000	0	0.00		no chain there
+IP21	now	translocation_candidate	medium	C.murc_hap1_03_h2	29060000	29060000	0	0.00		no chain there
+IP21	now	translocation_candidate	medium	C.murc_hap1_08_h2	8250000	8250000	0	0.00		no chain there
+IrPhSD_3284	now	translocation_candidate	high	C.murc_hap1_03_h2	29090000	32860000	0	0.00		inside chain0015
+IrPhSD_3284	now	translocation_candidate	high	C.murc_hap1_08_h2	20000	8020000	0	0.00		inside chain0003
+IrPhSD_3284	now	translocation_candidate	high	C.murc_hap1_05_h2	43650000	48160000	0	0.00		inside chain0002
+IrPhSD_3284	now	translocation_candidate	high	C.murc_hap1_09_h1	50000	5270000	5	2.28	not grouped 0.41; other set 1.87	chain0052, chain0122, chain0248, chain0185, chain0147
+IrPhSD_4153	now	reciprocal_translocation	high	C.murc_hap1_03_h2	30060000	33830000	0	0.00		inside chain0007
+IrPhSD_4153	now	reciprocal_translocation	high	C.murc_hap1_08_h2	20000	7910000	1	4.49	right 4.49	chain0037
+IrPhSD_4153	now	reciprocal_translocation	high	C.murc_hap1_05_h1	44720000	49270000	4	1.92	not grouped 1.92	chain0124, chain0205, chain0076, chain0179
+IrPhSD_4153	now	reciprocal_translocation	high	C.murc_hap1_09_h1	60000	4220000	2	1.27	not grouped 1.27	chain0134, chain0093
+IrPhSD_4346	now	translocation_candidate	high	C.murc_hap1_03_h2	29970000	33750000	0	0.00		inside chain0012
+IrPhSD_4346	now	translocation_candidate	high	C.murc_hap1_08_h2	20000	7840000	0	0.00		inside chain0003
+IrPhSD_4346	now	translocation_candidate	high	C.murc_hap1_09_h1	4520000	6840000	0	0.00		inside chain0016, chain0033

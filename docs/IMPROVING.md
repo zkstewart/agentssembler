@@ -20,7 +20,14 @@ The user's decisions, so that nobody re-proposes them as next steps:
 | Homolog blocks from split alignments | Inversions inside one long homolog alignment found without a reference | Low |
 | Tails that leave a fork inside a chain, or pass through a unitig in no chain | Telomeric arms at bare scaffold ends | Medium |
 | A rescued chain placed by Hi-C alone holding a link end, checked by re-scoring without it | Runs locked backwards by a copy's graph link (14Q044 chr4) found before D13 | Low |
+| Weighing each graph link in joint grouping by whether its overlap tells the haplotypes apart | Chains pulled onto the wrong haplotype by a link that either haplotype fits | Low |
 | Two-colouring the allele-conflict graph of a set with four or more groups | `_h3`/`_h4` copies of a diploid set merged when the alleles decide | Low |
+
+### Weighing each link by its overlap
+
+`group_joint.py` gives every graph link the same weight, 3.5 (`--linkOdds`): 97 in 100 stay on one haplotype. On human_v2 that is right for links whose overlap differs from the other haplotype at 3 or more sites (none of 597 wrong), and far off for those with no site (109 of 184 wrong), whose weight should be near 0. The links between chain ends are of both kinds. `join_phase.py` reads any table of unitig joins, so it can grade them, and the grouping would take a weight per link in place of the constant ([round 31](../review/count_model/RESULTS31.md)).
+
+**Test:** regroup human_v2 and the citrus builds with graded links and count the Mb on the wrong haplotype by trio, and the chains that leave the adopted groups. The human score after the round 31 breaks (17.5 Mb wrong) is the figure to beat.
 
 ### Two-colouring a diploid set with four or more groups
 

@@ -21,8 +21,16 @@ step 07_chains2/chains.agp python3 "$S/build_chains.py" --keep 07_chains2/kept2.
 map_paf 07_chains2/ont_vs_chains.paf.gz -x "$AS_READ_PRESET" -c -t "$AS_THREADS" --secondary=no 07_chains2/chains.fasta "$R"
 step 07_chains2/joins.verify.tsv python3 "$S/verify_joins.py" 07_chains2/ont_vs_chains.paf.gz 07_chains2/chains.joins.tsv 07_chains2/joins.verify.tsv
 if collapsed; then step 07_chains2/restored_arms.tsv python3 "$S/restore_arms.py" 04_copynumber/copy_number.tsv 07_chains2/kept2.txt 07_chains2/repeat_chains.txt "$G" 07_chains2/restored_arms.tsv --lo "$AS_RESTORE_LO" --hi "$AS_RESTORE_HI"; fi
-# rule: under 3 spanning reads breaks the join. Further breaks go in edits/join_breaks.txt.
-[ -e 08_final_chains/breaks.txt ] || { awk -F'\t' '!/^#/ && $6<3 {print $3, ($4 ~ /\+$/ ? substr($4,1,length($4)-1)"-" : substr($4,1,length($4)-1)"+")}' 07_chains2/joins.verify.tsv > 08_final_chains/breaks.txt; has_rows edits/join_breaks.txt && grep -v '^#' edits/join_breaks.txt | cut -f1 >> 08_final_chains/breaks.txt || true; }
+# Does each join keep to one haplotype? Where the overlap is the same in both, reads that reach past it decide if there are any; the rest go to
+# stage 05's trial grouping and D04. The reads are read once: about 1 min for 54 GB of FASTA, 26 min for 114 GB of FASTQ.gz.
+PJ=""
+if [ "$AS_PLOIDY" -ge 2 ]; then
+  PJ=07_chains2/joins.phase.tsv
+  step $PJ python3 "$S/join_phase.py" 07_chains2/chains.joins.tsv "$U" 03_unitig_align/unitigs_self.paf.gz $PJ --keep 07_chains2/kept2.txt --ploidy "$AS_PLOIDY" \
+    --mapped 07_chains2/ont_vs_chains.paf.gz --agp 07_chains2/chains.agp --reads "$R" --seqkit "$AS_SEQKIT"
+fi
+# rule: under 3 spanning reads breaks the join, and so do reads that change haplotype there. Further breaks go in edits/join_breaks.txt.
+[ -e 08_final_chains/breaks.txt ] || { awk -F'\t' '!/^#/ && (FILENAME ~ /phase/ ? $6=="reads_switch" : $6<3) {print $3, ($4 ~ /\+$/ ? substr($4,1,length($4)-1)"-" : substr($4,1,length($4)-1)"+")}' 07_chains2/joins.verify.tsv $PJ > 08_final_chains/breaks.txt; has_rows edits/join_breaks.txt && grep -v '^#' edits/join_breaks.txt | cut -f1 >> 08_final_chains/breaks.txt || true; }
 step 08_final_chains/chains.agp python3 "$S/build_chains.py" --keep 07_chains2/kept2.txt --gfa 07_chains2/links.gfa --fai "$F" --out 08_final_chains/chains --breaks 08_final_chains/breaks.txt
 [ -s 08_final_chains/chains.fasta ] || agp2fa 08_final_chains/chains.agp "$U" 08_final_chains/chains.fasta
 [ -s 08_final_chains/chains.fasta.fai ] || "$AS_SAMTOOLS" faidx 08_final_chains/chains.fasta

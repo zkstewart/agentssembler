@@ -54,7 +54,7 @@ Primary depth per unitig, and sequence-class depth adding near-identical copies.
 1. **Copy number and kept set.** Longest first; a unitig is redundant when its windows already have enough copies among kept unitigs. Unique sequence is never dropped. 13Q010: 2,305 unitigs (1,101 Mb) to 1,507 (1,027 Mb).
 2. **First chains** along unambiguous graph links.
 3. **Round 2.** Drops contained and high-copy chains, and adds exact end-to-end overlaps as links. 13Q010: 568 chains to 274.
-4. **Join verification.** Reads across every join. Under 3 reads breaks it.
+4. **Join verification.** Reads across every join. Under 3 reads breaks it. From ploidy 2, `join_phase.py` also asks whether each join keeps to one haplotype: its overlap has to differ from the other haplotype, or single reads have to reach a differing site on both sides. Where 3 or more reads show a change of haplotype the join is broken by rule. The joins that stay open go to stage 05 ([D03](decisions/D03_weak_joins.md)).
 5. **Restored arms** if collapsed. Arms next to a collapsed node were dropped because reads land on the node, which loses an allele. They return in stage 06.
 6. **Length scale.** Mean chromosome length over 36 Mb, measured from the final chains and kept for the build. It multiplies the chromosome-scale windows of later stages ([SETTINGS](SETTINGS.md)). The report gives it, and an alarm when it is far from the citrus value of about 1.
 
@@ -73,6 +73,8 @@ Say in the work directory's `README.md` that stage 05 was mapped in chunks.
 
 **Hi-C allele rescue, decided at D04.** Whatever the setting, this stage also keeps pairs with an allele-ambiguous end, and lists the Hi-C-blind chains that grouping will leave unassigned (`09_hic_map/rescue_signal.txt`, with their gene copies). At ploidy 2 only, deciding `hic_allele_rescue` here costs nothing (above it the driver refuses the setting); later it costs `reset 07_group` or more ([D04](decisions/D04_chimeric_chains.md)). If collapsed, the stage also lists collapsed hubs on the chains D04 will break (`10_groups/hub_cores.d04.tsv`), so their breaks go in with the chimera breaks.
 
+**Joins that change haplotype, from ploidy 2.** Every join stage 04 left open is broken on a scratch layout, and the pieces are grouped with `group_joint.py`, whatever `group_method` is. A join whose two sides go to the two haplotypes of one chromosome, with clear Hi-C on both, is proposed as a break in `10_groups/phase_breaks.d04.txt` ([D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype)). The trial layout is thrown away and nothing is broken without D04.
+
 ## 06_evidence (about 40 min)
 
 Applies D04 breaks without remapping Hi-C. Restores **connectors**: dropped unitigs that are the graph path between two chain ends (`restore_connectors: true`). Unused ones are dropped again at `11_build`. Then gathers everything grouping needs: reads to the broken chains, allele table, Hi-C density, repeat fraction, telomeres, graph and read links at chain ends, and depth class. The driver then measures the library's Hi-C density H and sets `min_within` to 0.13 x H for the rest of the build ([SETTINGS](SETTINGS.md)).
@@ -87,7 +89,7 @@ Hi-C clustering under the allele-conflict constraint: two chains that are allele
 
 Applies group edits. If collapsed, writes one copy of each shared chain per haplotype and rewrites groups, AGP, pairs, links, stats and telomeres. Finds graph paths between group ends, up to `hops` steps (12 by default), and ranks them with read support.
 
-**`group_method: joint`** replaces this step's `hic_group.py` with `group_joint.py` ([SETTINGS](SETTINGS.md), [D05](decisions/D05_group_count.md)). It needs no seeds, thresholds on flatness, or repairs: sets and haplotypes are the grouping with the best total of pairwise log-odds, shared chains included from the start.
+**`group_method: joint`** replaces this step's `hic_group.py` with `group_joint.py` ([SETTINGS](SETTINGS.md), [D05](decisions/D05_group_count.md)). It needs no seeds, thresholds on flatness, or repairs: sets and haplotypes are the grouping with the best total of pairwise log-odds, shared chains included from the start. Above ploidy 2 the number of haplotypes in a set comes from its alleles, and a shared chain's haplotypes from its depth and the score (`groups.dosage.tsv`). The first has run on one real build, a triploid; the dosage on made-up genomes only. Build with `cluster` there ([D05](decisions/D05_group_count.md)).
 
 ## 09_order, then D09, D10 (minutes to 70 min)
 

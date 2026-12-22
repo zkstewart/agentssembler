@@ -8,6 +8,14 @@
 
 **Limit:** this rule missed the worst join on 13Q010, which had 8 reads, all at MAPQ 0 (see [D04](D04_chimeric_chains.md)). Read count alone is not enough. You are not expected to find every chimera here: D04 tests them another way.
 
+**Joins that change haplotype.** From ploidy 2, `07_chains2/joins.phase.tsv` says for every join whether it keeps to one haplotype. The question is separate from read support: a join from one haplotype to the other is made of real sequence, so reads span it well. `verdict`:
+
+- `phased`: the overlap differs from the other haplotype at 3 or more sites at least 1 kb apart, so the graph could only join the right two. None of the 597 such joins with trio truth on human_v2 was wrong, nor any of the 584 that Hi-C can judge on 11 citrus builds.
+- `reads_keep`, `reads_switch`: the overlap is the same in both haplotypes, and 3 or more single reads reach a differing site on both sides of it. They show whether the chain stays on its haplotype. **`reads_switch` breaks the join by rule**, listed in the stage report. On human_v2 all 31 with trio truth were real changes, and none of the 16 `reads_keep` was. Above ploidy 2 the rule has not met real reads yet: look at each one there.
+- `unphased`, `weak` (1 or 2 sites), `no_allele` (no other haplotype to compare): open. On human_v2, 109 of the 184 joins whose overlap has no site were wrong. Do nothing here: stage 05 tests them for [D04](D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype).
+
+A broken join is not lost: the graph link between the two ends stays, and the later stages can use it if grouping puts them together after all.
+
 **Long overlaps are barely tested by reads.** A read must cover the join to count, but where two chains overlap by more than read length (median 66 kb on Busk, 28 of 288 over 100 kb), reads confirm the sequence inside the overlap, not that the chains connect. Look at dovetail joins over about 30 kb: do any reads run from unique sequence on one side into unique sequence on the other, and do flanks have sensible depth? `07_chains2/chains.contained.tsv` lists unitigs wholly inside such an overlap.
 
 **Edit:** add lines to `edits/join_breaks.txt`, in the form `utg000364l+ utg001421l-<TAB>reason`, then `reset 04_chains`.
