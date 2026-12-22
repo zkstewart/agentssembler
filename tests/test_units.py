@@ -1520,6 +1520,17 @@ class T(unittest.TestCase):
             self.assertEqual(sorted((s[0], s[3], s[1]) for s in rows(f"{d}/al.blocks.tsv")), [("A", "B", "35000"), ("A", "C", "0"), ("C", "D", "5000")])
             P = {(s[0], s[1]): int(s[2]) for s in rows(f"{d}/al.pairs.tsv")}
             self.assertEqual(P[("A", "B")], 25000); self.assertNotIn(("A", "D"), P)
+    def test_allele_table_clip(self):
+        # a (one unitig) and e (its last 5 kb trimmed: the neighbour f writes them) are alleles over 60 kb, and the alignment runs to the end of
+        # e's unitig: dropped, or with --clip cut to 55 kb and kept. The part of an alignment left after the cut must still be --minLen.
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/c.agp", "w").write("A\t1\t100000\t1\tW\tua\t1\t100000\t+\nE\t1\t55000\t1\tW\tue\t1\t55000\t+\nE\t55001\t155000\t2\tW\tuf\t1\t100000\t+\nG\t1\t90000\t1\tW\tug\t10001\t100000\t+\n")
+            with gzip.open(f"{d}/s.paf.gz", "wt") as o:
+                o.write("ua\t100000\t20000\t80000\t+\tue\t60000\t0\t60000\t60000\t60000\t60\tde:f:0.001\tcg:Z:60000M\n")
+                o.write("ua\t100000\t0\t25000\t+\tug\t100000\t0\t25000\t25000\t25000\t60\tde:f:0.001\tcg:Z:25000M\n")
+            rows = lambda: [l.split("\t")[:6] for l in open(f"{d}/al.blocks.tsv") if l[0] != "#"]
+            r = run("allele_table.py", f"{d}/c.agp", f"{d}/s.paf.gz", f"{d}/al", "--clip"); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(rows(), [["A", "20000", "75000", "E", "0", "55000"]])
+            r = run("allele_table.py", f"{d}/c.agp", f"{d}/s.paf.gz", f"{d}/al"); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(rows(), [])
     def test_rescue_dovetail_link(self):
         # x's end overlaps a2's end identically (a dovetail, not an allele): it is a graph link to g2, so x goes with a2 (call graph)
         with tempfile.TemporaryDirectory() as d:
@@ -1945,6 +1956,14 @@ class T(unittest.TestCase):
             n += 1; L = lambda z, s, g, h, o: (s + min(z) - g, s + max(z) + 1 - g) if o == "+" else (s + h - max(z) - 1, s + h - min(z))
             self.assertEqual(got, [("A", *L([h[0] for h in hit], 100, a, b, o1), "B", *L([h[1] for h in hit], 200, u, v, o2), sd if o1 == o2 else "-+"[sd == "-"], 0, 0)])
         self.assertGreater(n, 500)
+    def test_groups_of_shared_copies(self):
+        # a chromosome whose haplotypes are both collapsed has two groups with no chain of their own: they count, and are named
+        sys.path.insert(0, R); from agentssembler import report as rp
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/10_groups"); w = lambda n, t: open(f"{d}/10_groups/{n}", "w").write(t)
+            w("groups.tsv", "#c\ta\tb\na\t9000000\tg01\nb\t8000000\tg02\ns\t9000000\tshared\nt\t9000000\tshared\n"); w("groups.chroms.tsv", "g01\tc0\ng02\tc0\ng03\tc1\ng04\tc1\n"); w("groups.shared.tsv", "#c\ns\t9000000\tc1\nt\t9000000\tunassigned\n")
+            c = dict(chromosomes=2, ploidy=2, sample="x"); out, al = rp.r_group(d, c, dict(group_method="cluster")); self.assertIn("Groups: 4 of 4 (g03, g04 hold copies", out[0]); self.assertFalse([x for x in al if "expected" in x], al)
+            w("groups.shared.tsv", "#c\ns\t9000000\tc0\n"); out, al = rp.r_group(d, c, dict(group_method="cluster")); self.assertTrue(al[0].startswith("2 groups, 4 expected"), al)
     def test_placed_copies(self):
         # s1: u1 | u2 u3 | gap | u4. u2 and u3 are two chains that together copy u1 (a mosaic):
         # 33x + 33x at --hap 66 is one copy. s2: u5 and u6 are alike at full depth: two copies. s3: u7's end and u8's start, across a gap: one

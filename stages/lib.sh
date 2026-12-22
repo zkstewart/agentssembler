@@ -50,6 +50,8 @@ has_rows() { [ -s "$1" ] && grep -qv '^#' "$1"; }
 collapsed() { [ "$AS_COLLAPSED" = "true" ]; }
 has_ref() { [ -n "${AS_REFERENCE:-}" ]; }
 hic_rescue() { [ "${AS_HIC_RESCUE:-false}" = "true" ]; }
+# settings.allele_clip: allele alignments that run into a trimmed overlap are cut to the kept sequence, not dropped (allele_table.py, stages 05 and 06)
+CLIP=(); [ "${AS_ALLELE_CLIP:-false}" = "true" ] && CLIP=(--clip)
 # compleasm gene copies on the unitigs (stage 01), when compleasm is set: evidence for how many genes a decision gains or loses
 GENES="01_genes/${AS_LINEAGE:-none}/full_table_busco_format.tsv"
 has_genes() { [ -s "$AS_WORK/$GENES" ]; }
