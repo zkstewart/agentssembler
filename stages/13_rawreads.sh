@@ -48,6 +48,8 @@ fi
 # re-fill the current final AGP from raw reads, then map to the candidate with CIGARs for the audit
 cat $F/$AS_SAMPLE.final.fasta $F/$AS_SAMPLE.final.unplaced.fasta > $A/fill/in.fasta; "$AS_SAMTOOLS" faidx $A/fill/in.fasta
 RF=(--seqkit "$AS_SEQKIT" --minimap2 "$MM" --preset "$AS_RAW_PRESET" --fillTag raw); AUD=(); REPORTS=()
+# depth of the reads on the chains, to tell one overlap written on both sides of a gap from two copies of a repeat (readfill.py --depth)
+[ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && RF+=(--depth 11_ont_chains/depth.windows.tsv --chains 12_broken/chains.agp --hap "$AS_HAP")
 if collapsed; then
   python3 "$S/mask_shared.py" $F/$AS_SAMPLE.final.agp $A/fill/in.fasta $A/fill/target
   HAPS=$(haps_of $AGP)

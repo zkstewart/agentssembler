@@ -17,17 +17,14 @@ Lists only. The fix is an unplace row at D09 (or a join, if it is one overlap on
 Usage: placed_copies.py scaffolds.agp unitigs_self.paf.gz chains.agp depth.windows.tsv --hap H > placed_copies.tsv'''
 import argparse, collections, gzip, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from chainlib import read_agp, clip_blocks
+from chainlib import read_agp, clip_blocks, ChainDepth
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "agp paf chains depth".split(): p.add_argument(x)
 p.add_argument("--hap", type=float, required=True, help="read depth of one copy"); p.add_argument("--maxDe", type=float, default=0.01)
 p.add_argument("--minPiece", type=int, default=5000); p.add_argument("--minCover", type=int, default=20000); p.add_argument("--maxGap", type=int, default=50000)
 p.add_argument("--maxSum", type=float, default=1.5); p.add_argument("--maxPartners", type=float, default=2.0)
 a = p.parse_args()
-P, L = read_agp(a.agp); C, _ = read_agp(a.chains)
-W = collections.defaultdict(list)                                       # chain -> [(start, end, depth)]
-for l in open(a.depth):
-    if l[0] != "#": s = l.split("\t"); W[s[0]].append((int(s[1]), int(s[2]), float(s[3])))
+P, L = read_agp(a.agp); DP = ChainDepth(a.chains, a.depth)
 N = collections.defaultdict(set)                                        # scaffold -> its gaps, (start, end)
 for l in open(a.agp):
     s = l.split("\t")
@@ -51,13 +48,7 @@ def reads(c, iv):
             i, j = max(x, s), min(y, e)
             if i >= j: continue
             p0, p1 = (f + i - s, f + j - s) if o == "+" else (t - (j - s), t - (i - s))
-            for k, cs, g, h, o2 in C.get(u, ()):
-                i, j = max(p0, g), min(p1, h)
-                if i >= j: continue
-                q0, q1 = (cs + i - g, cs + j - g) if o2 == "+" else (cs + h - j, cs + h - i); ch[k] += j - i
-                for ws, we, w in W.get(k, ()):
-                    m = min(q1, we) - max(q0, ws)
-                    if m > 0: n += m; d += m * w
+            m, t, k = DP.over(u, p0, p1); n += m; d += t; ch.update(k)
     return (d / n if n else float("nan")), ",".join(k for k, m in ch.most_common() if m >= 1000)
 def apart(c, x, y):
     n = sum(f - e for e, f in N[c] if x <= e and f <= y)

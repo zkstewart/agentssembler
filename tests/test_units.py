@@ -639,6 +639,43 @@ class T(unittest.TestCase):
             o = [l.split("\t") for l in open(f"{d}/o.agp").read().splitlines() if l[0] != "#"]
             self.assertEqual([x[5] for x in o], ["c", "b", "10", "a"])
             self.assertEqual(o[1][6:8], ["11", "100"]); self.assertEqual(o[3][6:8], ["1", "100"])
+    def test_join_reversal_whole_components(self):
+        # b and c went with the trim of a join (a and d now meet, with or without a fill between them), and an excision took b to c, gaps included:
+        # every row between comes back, and the ends of a and d that face it. e's trim at the other end of d stays. A second a elsewhere does not mislead.
+        w = lambda p, R: open(p, "w").write("".join("\t".join(map(str, r)) + "\n" for r in R)); W = lambda u, x, y, o="+": ("s", 0, 0, 0, "W", u, x, y, o); G = ("s", 0, 0, 0, "U", 10, "scaffold", "yes", "p")
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/dec.tsv", "w").write("s\ta\td\ta repeat, not one overlap\n")
+            def go(pre, cand):
+                w(f"{d}/pre.agp", pre); w(f"{d}/cand.agp", cand); r = run("apply_join_decisions.py", f"{d}/cand.agp", f"{d}/pre.agp", f"{d}/dec.tsv", f"{d}/o.agp")
+                return r, [tuple(l.split("\t")[5:8]) for l in open(f"{d}/o.agp").read().splitlines() if l[0] != "#"] if r.returncode == 0 else None
+            pre = [W("a", 1, 50), W("x", 1, 90), W("a", 1, 100), W("b", 1, 30), G, W("c", 1, 20, "-"), W("d", 1, 100, "-"), G, W("e", 1, 80)]
+            back = [("a", "1", "50"), ("x", "1", "90"), ("a", "1", "100"), ("b", "1", "30"), ("10", "scaffold", "yes"), ("c", "1", "20"), ("d", "11", "100"), ("e", "1", "80")]
+            for mid in ([], [W("rf_raw_s_1", 1, 7)]):
+                r, o = go(pre, [W("a", 1, 50), W("x", 1, 90), W("a", 1, 95)] + mid + [W("d", 11, 88, "-"), W("e", 1, 80)]); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(o, back)
+            pre = [W("a", 1, 100), G, W("b", 1, 30), W("c", 1, 20), G, W("d", 1, 100)]; r, o = go(pre, [W("a", 1, 100), G, W("d", 5, 100)]); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual([x[0] for x in o], ["a", "10", "b", "c", "10", "d"]); self.assertEqual(o[-1][1:], ("1", "100"))
+            r, _ = go(pre, pre); self.assertNotEqual(r.returncode, 0); self.assertIn("meet at 0 places", r.stderr)      # nothing was removed there
+            r, _ = go([W("a", 1, 100), W("d", 1, 100)], [W("a", 1, 100), W("d", 1, 100)]); self.assertIn("no gap between", r.stderr)
+    @unittest.skipUnless((os.environ.get("MINIMAP2") or shutil.which("minimap2")) and (os.environ.get("SEQKIT") or shutil.which("seqkit")), "needs minimap2 and seqkit")
+    def test_readfill_whole_components(self):
+        # one 15 kb overlap written on both sides of a gap, longer than the unitig at either edge (u2 10 kb, u3 8 kb). With one copy's reads on the
+        # two sides the overlap is taken out with the whole unitig; with two copies' reads, or no depth, the gap stays. The report names the unitigs now at the join.
+        mm, sk = os.environ.get("MINIMAP2") or shutil.which("minimap2"), os.environ.get("SEQKIT") or shutil.which("seqkit")
+        import random; rnd = random.Random(4); T = "".join(rnd.choice("ACGT") for _ in range(160000))   # the truth: left flank 0-80000, right flank 65000-160000
+        with tempfile.TemporaryDirectory() as d:
+            S = T[:80000] + "N" * 100 + T[65000:]; open(f"{d}/s.fa", "w").write(f">s\n{S}\n"); open(f"{d}/s.fa.fai", "w").write(f"s\t{len(S)}\t3\t{len(S)}\t{len(S) + 1}\n")
+            rows = [("u1", 70000), ("u2", 10000), (None, 100), ("u3", 8000), ("u4", 87000)]; p = 0; A = []; C = []
+            for i, (u, n) in enumerate(rows, 1): A.append(f"s\t{p + 1}\t{p + n}\t{i}\t" + (f"W\t{u}\t1\t{n}\t+" if u else "U\t100\tscaffold\tyes\tproximity_ligation")); p += n; C += [f"c{u}\t1\t{n}\t1\tW\t{u}\t1\t{n}\t+"] if u else []
+            open(f"{d}/s.agp", "w").write("\n".join(A) + "\n"); open(f"{d}/c.agp", "w").write("\n".join(C) + "\n")
+            open(f"{d}/r.fa", "w").write("".join(f">r{i}\n{T[x:x + 45000]}\n" for i, x in enumerate(range(42000, 62000, 2500))))
+            open(f"{d}/r.paf", "w").write(subprocess.run([mm, "-x", "lr:hq", "--secondary=no", f"{d}/s.fa", f"{d}/r.fa"], capture_output=True, text=True).stdout); subprocess.run(["gzip", "-f", f"{d}/r.paf"])
+            def go(dep):
+                x = ()
+                if dep: open(f"{d}/w.tsv", "w").write("".join(f"c{u}\t{k}\t{k + 1000}\t{dep}\t0\t0\n" for u, n in rows if u for k in range(0, n, 1000))); x = ("--depth", f"{d}/w.tsv", "--chains", f"{d}/c.agp", "--hap", "30")
+                r = run("readfill.py", "--agp", f"{d}/s.agp", "--fasta", f"{d}/s.fa", "--paf", f"{d}/r.paf.gz", "--reads", f"{d}/r.fa", "--out", f"{d}/o", "--seqkit", sk, "--minimap2", mm, "--threads", "2", *x); self.assertEqual(r.returncode, 0, r.stderr)
+                return [l.split("\t") for l in open(f"{d}/o.report.tsv") if l[0] != "#"][0], [l.rstrip("\n").split("\t") for l in open(f"{d}/o.agp") if l[0] != "#"]
+            r, o = go(15); self.assertEqual((r[4], r[5]), ("reads_overlap", "yes"), r); self.assertEqual(int(r[13]) + int(r[14]), 15000); self.assertIn("whole component", r[16]); self.assertIn("reads of 1.0 copies", r[16])
+            self.assertEqual(sum(int(x[7]) - int(x[6]) + 1 for x in o), 160000); self.assertNotIn("U", [x[4] for x in o]); self.assertEqual([r[1][:-1], r[2][:-1]] in [[a[5], b[5]] for a, b in zip(o, o[1:])], True)
+            for dep, why in ((30, "those of 2.0 copies"), (None, "trim would remove a whole component")): r, o = go(dep); self.assertEqual((r[4], r[5]), ("trim_too_long", "no")); self.assertIn(why, r[16]); self.assertEqual(len(o), 5)
     def test_homolog_and_tail_alarms(self):
         sys.path.insert(0, R)
         from agentssembler import report as r

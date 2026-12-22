@@ -26,9 +26,10 @@
 - A raw-read fill keeps about 1% error, with no polishing here. Say so for each.
 - Low-quality raw reads can look like disagreement: at chr7_h1:11467902 two reads at 80% identity looked like an 83% conflict, and the fill was correct.
 - Do not read pooled depth ratios: use medians per flank. Two arrays inflated the pooled figure from about 50% to 17-23% in my first report. Pooled spanner counts mislead too: on Busk, every q20 raw spanner at a gap (37) was at one array.
+- **A join whose note says `trim removed N whole component(s)`** took out an overlap longer than the unitig at the gap edge. Reads across it cannot tell one overlap written twice from two copies of a repeat, so the fill asks the read depth, and takes the unitigs out only where the two sides hold up to 1.5 copies' reads (the note gives the figure). On soy123 five such joins read 0.81 to 1.19 and hold up. A sixth, chr20 36.36 Mb, reads 1.98: a trial without the check closed it, and raw reads then lay over it at 220x against 94 to 120x at the other five. Between about 1.3 and 1.5, look at the depth over the join yourself.
 - Many spanners with disagreeing lengths mean an array, and they still confirm the adjacency. Say that, and leave the gap (Busk chr6_h2, 306 spanners, 8-14 kb of disagreement).
 - `15_validate` writes `join_reads.tsv` for merged joins, which this audit does not cover. `no_q20` with many reads at low MAPQ is usually near-identical alleles: the read shows the join is possible, not which haplotype it belongs to.
 
 **Correction behaviour to expect:** it loses and shortens reads near gaps, and it does not move reads between haplotypes. See "Read correction" in [RECORD](../RECORD.md).
 
-**Edit:** `edits/join_decisions.tsv`: `scaffold, left_unitig, right_unitig, reason`, with unitig names without orientation, for every join to reverse or reject. It works on corrected joins as well as raw ones. Then `run`.
+**Edit:** `edits/join_decisions.tsv`: `scaffold, left_unitig, right_unitig, reason`, with unitig names without orientation, for every join to reverse or reject. It works on corrected joins as well as raw ones, and brings back what the join took out: whole unitigs, or an excised run with its gaps. Give the two unitigs that meet in the candidate. Then `run`.

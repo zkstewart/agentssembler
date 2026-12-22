@@ -51,6 +51,23 @@ def clip_blocks(P, s):
             B = (ds + y0 - u, ds + y1 - u) if o2 == "+" else (ds + v - y1, ds + v - y0)
             out.append((c, *A, d, *B, sd if o1 == o2 else ("-" if sd == "+" else "+"), i, j))
     return out
+class ChainDepth:
+    '''Depth of the reads on the chains (stage 06, unitig_depth.py's windows), where each read lies once, asked for by unitig interval.'''
+    def __init__(self, agp, windows):
+        self.C, _ = read_agp(agp); self.W = collections.defaultdict(list)
+        for l in open(windows):
+            if l[0] != "#": s = l.split("\t"); self.W[s[0]].append((int(s[1]), int(s[2]), float(s[3])))
+    def over(self, u, p0, p1):
+        """(bp with a depth, their depths summed, {chain: bp}) over bases p0 to p1 of unitig u"""
+        n = d = 0; ch = collections.Counter()
+        for k, cs, g, h, o in self.C.get(u, ()):
+            i, j = max(p0, g), min(p1, h)
+            if i >= j: continue
+            q0, q1 = (cs + i - g, cs + j - g) if o == "+" else (cs + h - j, cs + h - i); ch[k] += j - i
+            for ws, we, w in self.W.get(k, ()):
+                m = min(q1, we) - max(q0, ws)
+                if m > 0: n += m; d += m * w
+        return n, d, ch
 def stable_key(parts, c):
     '''A sort key for chain c that renumbering chains does not change: its unitig names, sorted, then any copy suffix (.gNN).
     parts: base chain -> [(unitig, strand), ...] from the chain AGP. Ties broken by this key give the same choice when a re-run

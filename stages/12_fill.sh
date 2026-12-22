@@ -5,6 +5,8 @@
 source "$AS_REPO/stages/lib.sh"
 T=13_scaffold; R=14_readfill; F=15_final; mkdir -p $R $F; AGP=$T/$AS_SAMPLE.graph.agp; READS="$AS_READS_LINK"
 RF=(--seqkit "$AS_SEQKIT" --minimap2 "$AS_MINIMAP2" --preset "$AS_READ_PRESET")
+# depth of the reads on the chains, to tell one overlap written on both sides of a gap from two copies of a repeat (readfill.py --depth)
+[ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && RF+=(--depth 11_ont_chains/depth.windows.tsv --chains 12_broken/chains.agp --hap "$AS_HAP")
 if collapsed; then
   [ -s $R/target.masked.tsv ] || python3 "$S/mask_shared.py" $AGP $T/target.fasta $R/target
   HAPS=$(haps_of $AGP); agps=(); fills=()
