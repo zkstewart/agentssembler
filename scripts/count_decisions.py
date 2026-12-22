@@ -6,9 +6,19 @@ Overlapping concerns are grouped into review cases. Alternative chains are conte
 from collections import Counter, defaultdict
 
 
-def end_neighbors(path, minimum):
-    """Qualifying neighbors of each physical end, including connectors."""
+def end_neighbors(path, minimum, cuts=()):
+    """Qualifying neighbors of each physical end, including connectors.
+
+    cuts: pairs of ends that meet at a unitig cut (chainlib.read_cut_links).
+    They qualify whatever their overlap and reads.
+    """
     adj = defaultdict(dict)
+    for pair in cuts:
+        if len(pair) == 2:
+            a, b = pair
+            adj[a][b] = adj[b][a] = (0, 0)
+    if not path:
+        return adj
     with open(path) as f:
         for line in f:
             if line.startswith("#") or not line.strip():
@@ -22,14 +32,15 @@ def end_neighbors(path, minimum):
     return adj
 
 
-def phase_links(path, index, connectors, minimum):
+def phase_links(path, index, connectors, minimum, cuts=()):
     """Return scored pairs and a competing end for each ambiguous pair.
 
     A connector competes for an end even though it cannot be an anchor.
     Duplicate rows do not create a branch. One unbranched edge suffices to
-    retain a chain pair in the sensitivity test.
+    retain a chain pair in the sensitivity test. The two sides of a unitig
+    cut are never ambiguous, but do compete with other links to their ends.
     """
-    adj = end_neighbors(path, minimum)
+    adj = end_neighbors(path, minimum, cuts)
     pairs, unbranched, forks = set(), set(), {}
     for x, neighbors in adj.items():
         if x[:-1] not in index:
@@ -42,7 +53,7 @@ def phase_links(path, index, connectors, minimum):
                 continue
             pair = i, j
             pairs.add(pair)
-            if len(neighbors) == len(adj[y]) == 1:
+            if len(neighbors) == len(adj[y]) == 1 or frozenset((x, y)) in cuts:
                 unbranched.add(pair)
             else:
                 end, peer = (x, y) if len(neighbors) > 1 else (y, x)
@@ -52,21 +63,21 @@ def phase_links(path, index, connectors, minimum):
     return pairs, {pair: fork for pair, fork in forks.items() if pair not in unbranched}
 
 
-def independent_links(path, connectors, minimum, unplaced=()):
+def independent_links(path, connectors, minimum, unplaced=(), cuts=()):
     """Audit direct evidence and paths through up to three unplaced chains.
 
     As in chain_bridges, enter and exit opposite ends. Only follow unbranched
     interiors with a unique first step. A branch at the far end makes the path
     a competing possibility. Neither class of path forces a placement.
     """
-    adj = end_neighbors(path, minimum)
+    adj = end_neighbors(path, minimum, cuts)
     through = set(unplaced) | connectors
     for a in sorted(adj):
         if a[:-1] in through:
             continue
         for b, (bp, r) in sorted(adj[a].items()):
             if a < b and b[:-1] not in through:
-                yield a, b, "direct", f"overlap {bp} bp, reads {r}"
+                yield a, b, "direct", "the two sides of a unitig cut" if frozenset((a, b)) in cuts else f"overlap {bp} bp, reads {r}"
         if len(adj[a]) != 1:
             continue
         b, = adj[a]
@@ -180,8 +191,8 @@ class GroupReview:
         for c in affected:
             self.reasons[c].add(kind)
 
-    def links(self, path, connectors, minimum):
-        for a, b, kind, detail in independent_links(path, connectors, minimum, self.lengths.keys() - self.placements.keys()):
+    def links(self, path, connectors, minimum, cuts=()):
+        for a, b, kind, detail in independent_links(path, connectors, minimum, self.lengths.keys() - self.placements.keys(), cuts):
             x, y = a[:-1], b[:-1]
             if x not in self.placements or y not in self.placements:
                 continue

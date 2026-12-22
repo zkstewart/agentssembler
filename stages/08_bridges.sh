@@ -4,9 +4,9 @@
 # Apply group edits, write shared copies when collapsed, find graph bridges (up to `hops` steps) and rank them. Stops for D07.
 source "$AS_REPO/stages/lib.sh"
 D=12_shared; mkdir -p "$D" 13_scaffold/bridges
-if has_rows edits/group_edits.tsv; then python3 "$S/apply_group_edits.py" 10_groups/groups edits/group_edits.tsv 10_groups/final 12_broken/chains.agp --alleles 10_groups/alleles.pairs.tsv --repeat 10_groups/chain_repeat.tsv; else for x in tsv chroms.tsv; do cp 10_groups/groups.$x 10_groups/final.$x; done; for x in shared dosage; do [ -s 10_groups/groups.$x.tsv ] && cp 10_groups/groups.$x.tsv 10_groups/final.$x.tsv || true; done; rm -f 10_groups/final.edit_conflicts.tsv 10_groups/final.with_moved.tsv; fi
+if has_rows edits/group_edits.tsv; then python3 "$S/apply_group_edits.py" 10_groups/groups edits/group_edits.tsv 10_groups/final 12_broken/chains.agp --alleles 10_groups/alleles.pairs.tsv --repeat 10_groups/chain_repeat.tsv $CL; else for x in tsv chroms.tsv; do cp 10_groups/groups.$x 10_groups/final.$x; done; for x in shared dosage; do [ -s 10_groups/groups.$x.tsv ] && cp 10_groups/groups.$x.tsv 10_groups/final.$x.tsv || true; done; rm -f 10_groups/final.edit_conflicts.tsv 10_groups/final.with_moved.tsv 10_groups/final.edit_cores.tsv; fi
 if collapsed; then
-  [ -s $D/groups.tsv ] || python3 "$S/make_shared_copies.py" 10_groups/final 12_broken/chains.agp 12_broken/chains.fasta.fai 12_broken/pairs.tsv.gz 10_groups/end_links.tsv 10_groups/chain_stats.tsv 16_validate/telomeres.chains.tsv $D > $D/copies.log 2>&1
+  [ -s $D/groups.tsv ] || python3 "$S/make_shared_copies.py" 10_groups/final 12_broken/chains.agp 12_broken/chains.fasta.fai 12_broken/pairs.tsv.gz 10_groups/end_links.tsv 10_groups/chain_stats.tsv 16_validate/telomeres.chains.tsv $D $CL > $D/copies.log 2>&1
 else
   cp 10_groups/final.tsv $D/groups.tsv
   ln -sfn ../12_broken/chains.agp $D/chains.agp; ln -sfn ../12_broken/chains.fasta.fai $D/chains.fasta.fai; ln -sfn ../12_broken/pairs.tsv.gz $D/pairs.tsv.gz
@@ -22,7 +22,7 @@ if [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ]; then
   python3 "$S/review/group_copies.py" $D/groups.tsv 10_groups/alleles.blocks.tsv $([ -s 10_groups/groups.rescued.tsv ] && echo --rescued 10_groups/groups.rescued.tsv) > $D/group_copies.tsv
 else rm -f $D/group_copies.tsv
 fi
-step $D/graph.bridges.tsv python3 "$S/chain_bridges.py" $D/end_links.tsv $D/groups.tsv $D/graph --hops "$AS_HOPS"
+step $D/graph.bridges.tsv python3 "$S/chain_bridges.py" $D/end_links.tsv $D/groups.tsv $D/graph --hops "$AS_HOPS" $CL
 if collapsed; then step $D/base.bridges.tsv python3 "$S/assign_arms.py" prepare $D/graph.bridges.tsv $D/base.bridges.tsv; B=$D/base.bridges.tsv; else B=$D/graph.bridges.tsv; fi
 BR=13_scaffold/bridges
 BR_INPUTS=("$B" 10_groups/end_links.tsv 12_broken/chains.fasta 11_ont_chains/ont_vs_chains.paf.gz "$AS_READS_LINK")

@@ -3,15 +3,18 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """Compare oriented junction hypotheses for joint grouping before rescue and edits.
 
-Usage: group_junctions.py PREFIX END_LINKS ALLELES EVIDENCE
+Usage: group_junctions.py PREFIX END_LINKS ALLELES EVIDENCE [--cutLinks cut_links.tsv]
 EVIDENCE comes from junction_evidence.py on the same chains. Writes
 PREFIX.junctions.tsv. Compare competing destinations on each physical end.
 A local peak surviving the quarter deletion is a review cue only. Neither
 the strongest contact nor an overlap determines which chain should move.
+The two sides of a unitig cut (--cutLinks) are a graph link without overlap.
 """
 import argparse
 import os
 from collections import defaultdict, deque
+
+from chainlib import read_cut_links
 
 
 def rows(path):
@@ -25,7 +28,7 @@ def flip(end):
     return end[:-1] + ("+" if end[-1] == "-" else "-")
 
 
-def routes(edges, lengths, placed, hops=10):
+def routes(edges, lengths, placed, hops=10, cuts=()):
     """One shortest graph route per end pair. Flag branches even at the far end.
 
     Internal chains must be unplaced. Store path orientations in read order
@@ -35,6 +38,10 @@ def routes(edges, lengths, placed, hops=10):
     for a, b, _, _, overlap, *_ in edges:
         if int(overlap) >= 5000 and a[:-1] != b[:-1]:
             adj[a][b] = adj[b][a] = max(int(overlap), adj[a].get(b, 0))
+    for pair in cuts:
+        a, b = sorted(pair)
+        if a[:-1] in lengths and b[:-1] in lengths:
+            adj[a][b] = adj[b][a] = adj[a].get(b, 0)
     for start in sorted(adj):
         if start[:-1] not in placed:
             continue
@@ -72,11 +79,11 @@ def peak(counts, rival):
     return left, left > max(first, second, inner, rival)
 
 
-def examine(prefix, links, alleles, evidence):
+def examine(prefix, links, alleles, evidence, cutLinks=None):
     data = {r[0]: r for r in rows(prefix+".decisions.tsv")}
     lengths = {c: int(r[1]) for c, r in data.items()}
     placed = {c for c in data if data[c][4] != "unplaced"}
-    graph = dict(routes(rows(links), lengths, placed))
+    graph = dict(routes(rows(links), lengths, placed, cuts=read_cut_links(cutLinks)))
     aligned = {tuple(sorted((a, b))): min(int(u), int(v)) for a, b, u, v, *_ in rows(alleles)}
     # Compare to *all* other ends, including unplaced and shared ones.
     # Also keep the strongest placed peer in each class for inspection.
@@ -125,11 +132,11 @@ HEADER = ("#case_a case_b end_a end_b relation graph path gap_bp read_gaps termi
           "b_terminal inner retained rival peak allele_bp raw_reads").split()
 
 
-def write(prefix, links, alleles, evidence):
+def write(prefix, links, alleles, evidence, cutLinks=None):
     path = prefix+".junctions.tsv"
     with open(path+".part", "w") as out:
         print(*HEADER, sep="\t", file=out)
-        for row in examine(prefix, links, alleles, evidence):
+        for row in examine(prefix, links, alleles, evidence, cutLinks):
             print(*row, sep="\t", file=out)
     os.replace(path+".part", path)
 
@@ -138,4 +145,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("prefix", "links", "alleles", "evidence"):
         p.add_argument(arg)
+    p.add_argument("--cutLinks", help="cut_links.tsv (cut_links.py)")
     write(**vars(p.parse_args()))

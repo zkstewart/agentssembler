@@ -17,7 +17,7 @@ from statistics import median
 import sys
 
 from bridge_targets import OPS
-from phase_breaks import flip, graph, rows
+from phase_breaks import flip, graph, rows, unitig_cuts
 
 
 @dataclass(frozen=True)
@@ -170,7 +170,8 @@ def audit(work, prefix):
         cuts = {r["#chain"]: r for r in csv.DictReader(f, delimiter="\t") if r["review"] == "check_pair"}
     if not cuts:
         return
-    sizes = {u: int(n) for u, n, *_ in rows(work/"04_copynumber/copy_number.tsv")}
+    pieces = unitig_cuts(work)
+    sizes = {u: int(n) for u, n, *_ in rows(work/"04_copynumber/copy_number.tsv")} | pieces.size
     proposals = dict(routes(cuts, graph(work), sizes))
     stage = work/"07_chains2"
     joins, fai = stage/"chains.joins.tsv", stage/"chains.fasta.fai"
@@ -182,7 +183,7 @@ def audit(work, prefix):
         lengths = {c: int(n) for c, n, *_ in rows(fai)}
         index = original_joins(rows(joins), lengths)
         for c, r in cuts.items():
-            region = index.get((r["left_exit"], r["right_exit"]))
+            region = index.get((pieces.to_unitig(r["left_exit"]), pieces.to_unitig(r["right_exit"])))
             if region:
                 original[c, "left"] = region
                 original[c, "right"] = region.reverse()

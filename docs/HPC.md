@@ -29,7 +29,7 @@ The stage scripts read everything from `AS_*` variables, so a stage runs anywher
    WORK/00_inputs/reference.fasta        # only with a reference
    ```
 
-   For stage 05, copy `08_final_chains/`, `07_chains2/repeat_chains.txt` and `03_unitig_align/unitigs_self.paf.gz` there too (with `collapsed: true`, also `07_chains2/ont_vs_chains.paf.gz`, `07_chains2/chains.fasta.fai` and `07_chains2/chains.agp`, or the stage stops at the hub-core test), and add the Hi-C reads under the names in `AS_HIC_R1_LINK` and `AS_HIC_R2_LINK`. Bring back the whole of `09_hic_map/`: the rescued pairs and the allele table are made from `HiC.bam` in the same stage.
+   For stage 05, copy `08_final_chains/`, `07_chains2/repeat_chains.txt` and `03_unitig_align/unitigs_self.paf.gz` there too (with `collapsed: true` at ploidy 2, also `07_chains2/ont_vs_chains.paf.gz`, `07_chains2/chains.fasta.fai`, `07_chains2/chains.agp` and `00_inputs/unitigs.gfa`, which the hub-core test reads to keep overlap arms with their core, or the stage stops there), and add the Hi-C reads under the names in `AS_HIC_R1_LINK` and `AS_HIC_R2_LINK`. Bring back the whole of `09_hic_map/`: the rescued pairs and the allele table are made from `HiC.bam` in the same stage. With the hub-core test, bring back `10_groups/hub_cores.d04.tsv` and `07_chains2/depth.windows.tsv` too: D04's hub breaks, inside cuts included, are read from them.
 
 2. **Get the environment** from the real work directory:
 

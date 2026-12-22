@@ -12,7 +12,8 @@ there are few pairs, and a default position would be a false claim.
 what the order would lose if the whole linked run were elsewhere. So they take the place of --minLLR, and speak for a linked piece as for one chain.
 
 Junctions:
-  direct   graph link between facing chain ends: merged, overlap removed, no gap
+  direct   graph link between facing chain ends: merged, overlap removed, no gap; or ends that meet at a unitig cut
+           (--cutLinks, cut_links.py): merged with nothing removed
   bridge   path through short chains chosen by choose_bridges.py: merged, no gap
   read     reads join the ends but no graph overlap: gap, left to read filling
   hic      Hi-C order only: gap of --gap Ns, type U
@@ -26,7 +27,8 @@ end): they are left out, whichever way the scaffold runs. PREFIX.overlap_joins.t
 Names and direction are conventions only: names come from the table given with --names, and a pseudochromosome is
 written in the direction of its name's reference when --flip lists it.
 
---tails adds one-sided graph paths from make_tails.py beside the chain end they link to, at a Hi-C gap or a scaffold end.
+--tails adds one-sided graph paths from make_tails.py beside the chain end they link to, at a Hi-C gap or a scaffold end. A tail is cut
+before the first chain the order already places, so no chain is placed twice.
 
 Usage: build_scaffolds.py --order order.tsv --agp chains.agp --links end_links.tsv --choices choices.tsv
          --stats chain_stats.tsv --names names.tsv --unitigs unitigs.fasta --out prefix [--extraUnplaced fasta]
@@ -44,6 +46,7 @@ p.add_argument("--extraUnplaced", help="FASTA of further unplaced sequence, copi
 p.add_argument("--tails", help="make_tails.py output: end, group, path written outward from the end")
 p.add_argument("--curated", help="order_links.tsv: rows of type overlap:N join as direct after a sequence check")
 p.add_argument("--endFree", type=int, default=1000, help="bp at a chain end that may lie outside a curated overlap, at most a twentieth of it")
+p.add_argument("--cutLinks", help="cut_links.py output: chain ends that meet at a unitig cut join as direct with no overlap")
 p.add_argument("--homologJunctions", help="order_homolog_junctions.tsv (apply_order_edits.py): Hi-C gaps whose adjacency came from an accepted "
                "stage 3 proposal, so from the homologs' graph joins: a Hi-C gap at either end of one has AGP linkage evidence unspecified, "
                "not proximity_ligation")
@@ -67,6 +70,11 @@ ov = {}; rd = {}; curated = set()   # curated: curated overlap joins, checked ag
 for l in open(a.links):
     if l[0] == "#": continue
     x, y, r, q, o = l.rstrip().split("\t"); k = frozenset((x, y)); ov[k] = int(o); rd[k] = int(r)
+CUT = set()     # unitig cuts, by chain (a shared chain's copies chain.gNN match their chain)
+if a.cutLinks:
+    for l in open(a.cutLinks):
+        if l[0] != "#" and l.strip(): CUT.add(frozenset(l.split("\t")[:2]))
+base_end = lambda e: e[:-1].split(".g")[0] + e[-1]
 bridge = {}; alts = collections.Counter(); bridge_info = {}
 for l in open(a.choices):
     if l[0] == "#": continue
@@ -75,6 +83,7 @@ for l in open(a.choices):
 def junction(c1, o1, c2, o2):
     '''kind, and the path (oriented chains) between two chains in the scaffold'''
     e1 = c1 + o1; e2 = c2 + fl[o2]; k = frozenset((e1, e2))
+    if frozenset(map(base_end, k)) in CUT: ov[k] = 0; return "direct", []
     if ov.get(k, -1) >= a.minOverlap or k in curated: return "direct", []
     if k in bridge:
         x, y, pth = bridge[k]
@@ -208,6 +217,15 @@ if a.tails:
         if l[0] != "#":
             r = l.rstrip("\n").split("\t"); tails[r[0]] = r[2].split(",")
 tail_used = collections.Counter()
+inorder = {x["c"] for xs in plan.values() for x in xs}
+def tail_path(end):
+    '''the end's tail, cut before the first chain the order already places: a tail accepted before a later rescue or edit put that chain
+    in a group would otherwise place it twice (292 unit check: chain0096b in g17's order and on chain0096.g18's tail)'''
+    path = tails.get(end, [])
+    for i, z in enumerate(path):
+        if z[:-1] in inorder:
+            print(f"tail at {end}: {z[:-1]} is placed by the order, tail cut to {i} of {len(path)} chains"); return path[:i]
+    return path
 agp = open(a.out + ".agp", "w"); agp.write("##agp-version 2.1\n"); fa = open(a.out + ".fasta", "w")
 oj = open(a.out + ".overlap_joins.tsv", "w"); oj.write("#scaffold\tend_a\tend_b\toverlap\tfirst_unitig\tfirst_base\tlast_unitig\tlast_base\n")
 jt = open(a.out + ".junctions.tsv", "w"); jt.write("#scaffold\tpos\tleft\tright\tkind\toverlap\tspanning_reads\tpath\tleft_join_reads\tright_join_reads\talternatives\n")
@@ -227,12 +245,12 @@ for g in sorted(plan, key=lambda g: names[g]):
     def tail_out(end):
         '''scaffold runs out of this end: add its tail in the path's own direction'''
         prev = end
-        for z in tails.get(end, []):
+        for z in tail_path(end):
             c_, s_ = z[:-1], z[-1]; o_ = max(ov.get(frozenset((prev, c_ + fl[s_])), 0), 0)
             add(trim(oriented(c_, s_), o_, None)); prev = c_ + s_; used_in_bridge[c_] = name; tail_used[end] += 1
     def tail_in(end, c, o):
         '''scaffold runs into this end of (c, o): add its tail reversed, then the chain with the last overlap removed'''
-        path = tails.get(end, [])
+        path = tail_path(end)
         if not path: add(own(c, o)); return
         rp = [(z[:-1], fl[z[-1]]) for z in reversed(path)]
         add(oriented(*rp[0])); used_in_bridge[rp[0][0]] = name

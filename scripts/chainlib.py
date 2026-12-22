@@ -1,7 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''Shared helpers: lift unitig coordinates through a chain AGP; sort keys for chains that survive renumbering.'''
-import collections, gzip, re
+import collections, gzip, os, re
 def read_agp(path):
     '''unitig -> list of (chain, chain_start0, comp_start0, comp_end0_exclusive, strand)'''
     P = collections.defaultdict(list); L = {}
@@ -50,15 +50,80 @@ def read_windows(path):
         s = l.split("\t"); W[s[0]].append((int(s[1]), int(s[2]), float(s[3]), float(s[4])))
     for v in W.values(): v.sort()
     return W
-def core_runs(wins, lo, minRun):
+def read_cut_links(path):
+    '''cut_links.py output -> set of frozenset((end, end)) by chain name: chain ends that meet at a unitig cut (an inside break). They join
+    with nothing trimmed and carry no graph overlap, and reads across a flush cut are few, so a reader that wants graph links tests these too.'''
+    S = set()
+    if path:
+        for l in open(path):
+            if l[0] != "#" and l.strip(): S.add(frozenset(l.split("\t")[:2]))
+    return S
+def is_cut(x, y, cut):
+    '''ends x, y (chain or shared copy chain.gNN, with orientation) meet at a unitig cut'''
+    b = lambda e: e[:-1].split(".g")[0] + e[-1]
+    return bool(cut) and frozenset((b(x), b(y))) in cut
+class UnitigCuts:
+    '''12_broken/unitig_cuts.tsv (split_unitigs.py): from a unitig to the pieces D04 cut it into, and back. The files of stages 02-05 name the
+    unitig, those of stage 06 and later its pieces. Without the file nothing was cut, and every name stands for itself.
+    An end is a name and a strand, "u+" the 3' end and "u-" the 5' end.'''
+    def __init__(self, path):
+        self.size = {}; self.of = {}; self.outer = {}                # piece -> length; piece -> (unitig, start); unitig end -> piece end
+        rows = collections.defaultdict(list)
+        if os.path.exists(path):
+            for l in open(path):
+                if l[0] != "#" and l.strip(): u, piece, s, e = l.split("\t")[:4]; rows[u].append((int(s), int(e), piece))
+        for u, v in rows.items():
+            v.sort(); self.outer[u + "-"] = v[0][2] + "-"; self.outer[u + "+"] = v[-1][2] + "+"
+            for s, e, piece in v: self.size[piece] = e - s; self.of[piece] = (u, s)
+        self.whole = {p: u for u, p in self.outer.items()}           # an end at a cut is no unitig's end, so it stays the piece's
+    def to_piece(self, end): return self.outer.get(end, end)
+    def to_unitig(self, end): return self.whole.get(end, end)
+    def position(self, name, x):
+        '''base x of a piece, as a base of its unitig'''
+        return x + self.of[name][1] if name in self.of else x
+def core_units(names, broken, cores, cut=()):
+    '''Units of pieces of chains broken around collapsed cores: each core piece with the pieces next to it, by piece order (break_chain.py
+    names the pieces of chainNNNN chainNNNN, chainNNNNb, chainNNNNc, ... along the chain) or across a unitig cut (cut: read_cut_links).
+    A piece reaches a unit only through a core's edge: in x1 | x1b (core) | x1c | misjoin | x1d, x1d is in no unit, since the break
+    before it undid a misjoin and x1d may be another chromosome. Two cores share a unit when one piece lies between them. A core with
+    no piece next to it (a chain shared whole, never broken) is in no unit.
+    names: piece names (the chain lengths' keys); broken: chains named in breaks.txt; cores: the core pieces, as a set (a whole core:
+    either end) or a dict piece -> the ends, "L" and/or "R" in the piece's + direction, where its core reaches the piece's end (a core
+    still inside a piece with its arms joins a neighbour only on that side: in x1 (core at its left end) | misjoin | x1b, x1b is in no unit).
+    -> {piece: unit}, a unit named by one of its pieces; pieces in no unit are left out.'''
+    SUF = "bcdefghijklmnopqrstuvwxyz"
+    names = set(names); edges = []   # (piece, its end, piece, its end): the two ends that meet
+    side = cores if isinstance(cores, dict) else {x: {"L", "R"} for x in cores}
+    by = collections.defaultdict(list)
+    for x in names:
+        b = x.rstrip(SUF)
+        if b in broken and len(x) - len(b) <= 1: by[b].append((SUF.index(x[-1]) + 1 if x != b else 0, x))
+    for ps in by.values():
+        ps.sort(); edges += [(x, "R", y, "L") for (i, x), (j, y) in zip(ps, ps[1:]) if j == i + 1]
+    for e in cut:
+        (x, ex), (y, ey) = [(z[:-1], "R" if z[-1] == "+" else "L") for z in sorted(e)]
+        if x in names and y in names: edges.append((x, ex, y, ey))
+    par = {}
+    def root(x):
+        while par.get(x, x) != x: x = par[x]
+        return x
+    for x, ex, y, ey in edges:
+        if ex in side.get(x, ()) or ey in side.get(y, ()):
+            par.setdefault(x, x); par.setdefault(y, y); par[root(x)] = root(y)
+    return {x: root(x) for x in par}
+def core_runs(wins, lo, minRun, gap=2, dip=0.85):
     '''Runs of adjacent windows whose unique-read depth (MAPQ >= 20 reads) is >= lo, at least minRun bp long:
     the core of a collapsed hub, where both haplotypes' reads land and all of them are unique. -> [(start, end, median unique, median total)].
+    Up to gap windows in a row inside a run may dip to dip x lo (1.31 x haploid, still nearer 2x than 1x): one such window cut 292's chain0012 hub into
+    three cores with breaks between them. A dip never starts or ends a run.
     Total depth alone misses these: the hub's arms read 1x with reads that are MAPQ 0, which pulls the chain's median below the shared class.'''
-    runs, cur = [], None
+    runs, cur, low = [], None, []
     for a, b, t, u in wins:
-        if u >= lo and cur and a == cur[1]: cur[1] = b; cur[2].append(u); cur[3].append(t)
+        if cur and a != (low[-1][1] if low else cur[1]): cur, low = None, []
+        if u >= lo and cur: cur[1] = b; cur[2] += [w[2] for w in low] + [u]; cur[3] += [w[3] for w in low] + [t]; low = []
         elif u >= lo: cur = [a, b, [u], [t]]; runs.append(cur)
-        else: cur = None
+        elif cur and len(low) < gap and u >= dip * lo: low.append((a, b, u, t))
+        else: cur, low = None, []
     med = lambda v: sorted(v)[len(v) // 2]
     return [(a, b, med(us), med(ts)) for a, b, us, ts in runs if b - a >= minRun]
 def first_undecided(tops, decided):

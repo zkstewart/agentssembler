@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import gzip
 from pathlib import Path
 
-from chainlib import gfa_overlap
+from chainlib import UnitigCuts, gfa_overlap
 from phase_switch import Switch
 
 
@@ -45,13 +45,28 @@ class Site:
     original: tuple
 
 
+def unitig_cuts(work):
+    return UnitigCuts(work/"12_broken/unitig_cuts.tsv")
+
+
+def whole(pair, cuts):
+    """A join on whole unitigs: its two ends, and the last base before it and the first after it.
+
+    The far end of a component can move without changing the join, where D04 cut its unitig.
+    """
+    left, right, exit_pos, lo, hi = pair
+    return (cuts.to_unitig(left), cuts.to_unitig(right), cuts.position(left[:-1], exit_pos),
+            cuts.position(right[:-1], lo if right[-1] == "-" else hi))
+
+
 def sites(work, changes):
     original = defaultdict(list)
+    cuts = unitig_cuts(work)
     for key, pair in boundaries(work/"08_final_chains/chains.agp"):
-        original[pair].append(key)
+        original[whole(pair, cuts)].append(key)
     current = dict(boundaries(work/"12_broken/chains.agp"))
     lengths = {c: int(n) for c, n, *_ in rows(work/"12_broken/chains.fasta.fai")}
-    unitigs = {u: int(n) for u, n, *_ in rows(work/"04_copynumber/copy_number.tsv")}
+    unitigs = {u: int(n) for u, n, *_ in rows(work/"04_copynumber/copy_number.tsv")} | cuts.size
     result = {}
     for change in changes:
         c = change.chain
@@ -61,7 +76,7 @@ def sites(work, changes):
         overlap = lo-1 if right[-1] == "-" else unitigs[right[:-1]]-hi
         if overlap < 0:
             raise ValueError(f"negative restored overlap at {c}")
-        match = original[edge]
+        match = original[whole(edge, cuts)]
         result[c] = Site(change, (left, right), lengths[c], overlap,
                          match[0] if len(match) == 1 else (".", "."))
     return result
@@ -104,6 +119,8 @@ def spans(path, sites, anchor=2000):
 def graph(work):
     # Stage 04 concatenates raw graph links and inferred dovetails. Do not
     # promote an inferred overlap to an independent assembly graph route.
+    # Name the ends as 12_broken/chains.agp does, by the pieces of a cut unitig.
+    cuts = unitig_cuts(work)
     folder = work/"07_chains2"
     combined = (folder/"links.gfa").read_bytes()
     inferred = (folder/"dovetails.gfa").read_bytes()
@@ -114,7 +131,7 @@ def graph(work):
         if not line.startswith("L\t"):
             continue
         _, u, s, v, t, cigar, *_ = line.split()
-        a, b = u+s, flip(v+t)
+        a, b = cuts.to_piece(u+s), cuts.to_piece(flip(v+t))
         n = max(adj[a].get(b, 0), gfa_overlap(cigar))
         adj[a][b] = adj[b][a] = n
     return adj

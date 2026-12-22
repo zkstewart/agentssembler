@@ -163,6 +163,15 @@ def r_chains(w, c, s):
         if d["limited_by"] == "chain N50": al.append(f"The length scale is held down by a chain N50 of {Mb(d['chain_n50'])}: chains are short for chromosomes of {Mb(d['mean_chromosome'])}, so expect many chains per group and a slow ordering.")
         if k > 1.5 or k < 0.67: al.append(f"Length scale {k:g} is outside anything run so far (citrus, 0.97 to 1.03). The scaled windows are untested: read the chimera table and the seed count with that in mind.")
     return out, al
+def hub_share_check(share, chk, name, part=""):
+    """alarm lines for hub_cores rows that need no break (share) or whose arm is unclear (check)"""
+    f = f"10_groups/hub_cores{part}.tsv"; al = []
+    lst = lambda v: ", ".join(dict.fromkeys(map(name, v[:15]))) + (" ..." if len(v) > 15 else "")
+    if share: al.append(f"{len(share)} hubs need no break ({f}, breakable share): {lst(share)}. The 2x core's low-MAPQ arms are the ends that the neighbouring unitigs of both "
+                        "haplotypes overlap in the graph, so the whole chain is the hub: mark it shared at D14.")
+    if chk: al.append(f"{len(chk)} hubs have an unclear arm ({f}, breakable check): {lst(chk)}. Low-MAPQ reads, without two graph overlaps that reach the core: the arm is one haplotype's "
+                      "duplicate, or the hub's own end. Look at the graph links at that end before breaking or sharing.")
+    return al
 def r_hic(w, c, s):
     p = f"{w}/10_groups/chain_breaks.tsv"; V = list(rows(p)); inv = lambda x: x[:-1] + ("-" if x[-1] == "+" else "+")
     J = {}
@@ -178,11 +187,15 @@ def r_hic(w, c, s):
     out += [f"Different partners alone (partner_cos < 0.6, enough trans), usually overruled by reads: {len(hic)}."] + hic
     out.append("This table only lists. Weak reads with little Hi-C on one side are mostly near-identical sequence, not chimeras.")
     al = []; H = list(rows(f"{w}/10_groups/hub_cores.d04.tsv")); yes = [r for r in H if r[-1] == "yes"]
-    if yes: al.append(f"{len(yes)} breakable collapsed hubs (10_groups/hub_cores.d04.tsv): " + ", ".join(f"{r[0]} at {r[10]}/{r[11]}" for r in yes[:12]) + (" ..." if len(yes) > 12 else "")
+    if yes: al.append(f"{len(yes)} breakable collapsed hubs (10_groups/hub_cores.d04.tsv): " + ", ".join(f"{r[0]} at {r[10]}/{r[11]}" + (f" ({r[12]})" if "inside" in r[12] else "") for r in yes[:12]) + (" ..." if len(yes) > 12 else "")
                       + ". A 2x core of unique reads inside a chain whose arms read 1x. Breaking now, with the chimera breaks, saves a `reset 06_evidence --remap` at D06. "
                       "Positions are on 08_final_chains, the chains D04 breaks; 07_chains2/depth.windows.tsv holds the depth on stage 04's chains, before D03's breaks, so "
-                      "check each edge there by the unitig at the break (08_final_chains/chains.agp), then mark the core shared at D14.")
-    if len(H) > len(yes): out.append(f"Hub cores not breakable here: {len(H) - len(yes)} (inside one unitig, or the freed piece would carry 1x arms); stage 06 lists them again for D06 and D14.")
+                      "check each edge there by the unitig at the break (08_final_chains/chains.agp), then mark the core shared at D14. "
+                      "An edge of kind inside falls inside a unitig: write it with the word inside as the third field (`chain position inside`), "
+                      "and stage 06 cuts that unitig into pieces there (12_broken/unitig_cuts.tsv) and joins each arm back to its core across the cut.")
+    al += hub_share_check([r for r in H if r[-1] == "share"], [r for r in H if r[-1] == "check"], lambda r: r[0], ".d04")
+    no = sum(r[-1] == "no" for r in H)
+    if no: out.append(f"Hub cores not breakable here: {no} (the freed piece would read 2x in under 75% of its windows, even cut inside unitigs); stage 06 lists them again for D06 and D14.")
     rs = f"{w}/09_hic_map/rescue_signal.txt"
     if os.path.exists(rs):
         L_ = open(rs).read().splitlines(); out += ["Hi-C allele rescue signal (09_hic_map/rescue_signal.txt, D04):"] + [x for x in L_ if not x.startswith("ALARM")]
@@ -228,6 +241,29 @@ def r_evidence(w, c, s):
         out.append(f"Chains below min_within: {len(lo)}, {Mb(sum(n for n, _ in lo))}; of 1 Mb or more: {sum(n >= 1e6 for n, _ in lo)}. Mostly satellite arrays: they do not seed grouping, and are ordered after the rest.")
     if int(c.get("ploidy", 1)) >= 2:
         o2, a2 = shared_seed_alarms(w, c, mw); out += o2; al += a2
+    out += unitig_cut_lines(w)
+    return out, al
+def unitig_cut_lines(w):
+    """stage 06: the unitigs D04's inside breaks cut (split_unitigs.py), their pieces, and the arm-core links across the cuts"""
+    P = collections.defaultdict(list)
+    for r in rows(f"{w}/12_broken/unitig_cuts.tsv"): P[r[0]].append((r[1], int(r[3]) - int(r[2])))
+    if not P: return []
+    n = sum(1 for _ in rows(f"{w}/12_broken/cut_links.tsv"))
+    return [f"Unitig cuts (D04 inside breaks; 12_broken/unitig_cuts.tsv): {len(P)} unitigs cut into {sum(map(len, P.values()))} pieces: "
+            + "; ".join(f"{u} into " + ", ".join(f"{pn} {Mb(b)}" if b >= 1e6 else f"{pn} {b / 1e3:.0f} kb" for pn, b in ps) for u, ps in sorted(P.items()))
+            + f". From here on the stages read the pieces (12_broken/unitigs/). Arm-core links across the cuts: {n} (12_broken/cut_links.tsv); each should be a direct join in the build (stage 11 report)."]
+def cut_link_alarms(w, junctions):
+    """stage 11: arm-core links across unitig cuts that no scaffold joins directly (the arm is not next to its core)"""
+    C = [frozenset(r[:2]) for r in rows(f"{w}/12_broken/cut_links.tsv")]
+    if not C: return [], []
+    fl = {"+": "-", "-": "+"}; b = lambda e: e[:-1].split(".g")[0] + e[-1]; J = set()
+    for r in rows(junctions):
+        if len(r) > 4 and r[2] not in (".", "") and r[3] not in (".", ""):
+            J.add(frozenset((b(r[2]), b(r[3][:-1] + fl[r[3][-1]]))))
+    miss = [" ".join(sorted(k)) for k in C if k not in J]
+    out = [f"Arm-core links across unitig cuts joined in the scaffolds: {len(C) - len(miss)} of {len(C)} (12_broken/cut_links.tsv)."]
+    al = [f"{len(miss)} arm-core links across unitig cuts are not joined in any scaffold: {', '.join(miss)}. The arm is not next to its core: "
+          "check its group (D06) and the order (D09), or whether the cut was right (D04)."] if miss else []
     return out, al
 def copies_alarm(w, rel, when):
     """review/group_copies.py: a chain held twice in one group"""
@@ -512,13 +548,14 @@ def r_group(w, c, s):
     for r in rows(f"{w}/10_groups/hub_cores.tsv"): HC[r[0]].append(r)
     if HC:
         fmt = lambda kv: f"{kv[0]} ({sum(int(r[6]) for r in kv[1])} kb, {G.get(kv[0], '?')})"
-        hc = sorted(HC.items(), key=lambda kv: -sum(int(r[6]) for r in kv[1])); yes = [kv for kv in hc if any(r[-1] == "yes" for r in kv[1])]; no = [kv for kv in hc if kv not in yes]
+        hc = sorted(HC.items(), key=lambda kv: -sum(int(r[6]) for r in kv[1])); yes = [kv for kv in hc if any(r[-1] == "yes" for r in kv[1])]; rest = [kv for kv in hc if kv not in yes]
+        share = [kv for kv in rest if any(r[-1] == "share" for r in kv[1])]; chk = [kv for kv in rest if kv not in share and any(r[-1] == "check" for r in kv[1])]; no = [kv for kv in rest if kv not in share + chk]
         if yes: al.append(f"{len(yes)} chains classed single-copy hold a breakable core of 2x unique reads (10_groups/hub_cores.tsv): " + ", ".join(map(fmt, yes[:15])) + (" ..." if len(yes) > 15 else "")
                           + ". Each is a collapsed hub whose arms read 1x on MAPQ 0 reads. Unless a chain is already shared, break it at break_left/break_right, mark the core shared, and `reset 06_evidence --remap` in one round (D04, D06, D14).")
-        why = lambda kv: "inside one unitig" if any("inside" in r[12] for r in kv[1]) else "freed piece would carry 1x arms"
+        al += hub_share_check(share, chk, fmt)
         if no: al.append(f"{len(no)} chains classed single-copy hold a 2x unique-read core that no D04 break can separate cleanly (10_groups/hub_cores.tsv): "
-                         + ", ".join(f"{fmt(kv)[:-1]}, {why(kv)})" for kv in no[:15]) + (" ..." if len(no) > 15 else "")
-                         + ". Inside one unitig: break_chain splits only between unitigs. Freed piece with 1x arms: a break would put those arms on both haplotypes (core_2x_frac below 0.75). "
+                         + ", ".join(f"{fmt(kv)[:-1]}, core_2x_frac {max(float(r[13]) for r in kv[1]):.2f})" for kv in no[:15]) + (" ..." if len(no) > 15 else "")
+                         + ". Even cut at the run's edges (inside the unitigs where needed), the freed piece would read 2x in under 75% of its windows: the run is patchy or short. "
                          "Each chain's core is missing from one haplotype as placed. The choice is D14's: leave it on one haplotype, or mark the chain shared and duplicate its 1x arms; weigh the genes on each.")
     RS = [r for r in rows(f"{w}/10_groups/groups.rescued.tsv") if r[4] in ("collapsed", "redundant")]
     if RS:
@@ -546,6 +583,12 @@ def r_bridges(w, c, s):
     ec = list(rows(f"{w}/10_groups/final.edit_conflicts.tsv"))
     if ec: al.append(f"{len(ec)} group edits put a chain in a group with its own allele (10_groups/final.edit_conflicts.tsv): " + ", ".join(f"{r[0]} with {r[2]} in {r[1]} ({int(r[3])/1e6:.2f} Mb)" for r in ec[:6])
                      + ". Hi-C grouping never does this. Unless the allele call is wrong, the edit moved the wrong chain: tile the alleles and follow the graph paths before keeping it (D05, 'A chromosome in three clusters').")
+    co = list(rows(f"{w}/10_groups/final.edit_cores.tsv")); un = [r for r in co if r[0] == "unshared"]; ap = [r for r in co if r[0] == "cut_apart"]
+    if un: al.append(f"{len(un)} group edit{'s take a chain' if len(un) != 1 else ' takes a chain'} out of shared (10_groups/final.edit_cores.tsv): "
+                     + ", ".join(f"{r[1]} ({int(r[6])/1e6:.2f} Mb) to {r[4] if r[4] != '.' else 'no group'}" + (f", one of {r[7]} pieces of a broken chain" if int(r[7]) > 1 else "") for r in un[:6])
+                     + ". The other haplotype loses its copy. A row written before D04 broke the chain now names its first piece alone: check its depth (11_ont_chains/chain_class.tsv), and drop the row if it reads 2x (D14).")
+    if ap: al.append(f"Group edits part the two sides of {len(ap)} unitig cut{'s' if len(ap) != 1 else ''} (10_groups/final.edit_cores.tsv): " + ", ".join(f"{r[1]} in {r[4]} and {r[2]} in {r[5]}" for r in ap[:6])
+                     + ". They were one unitig: move both, or neither (D06).")
     wm = list(rows(f"{w}/10_groups/final.with_moved.tsv"))
     if wm: al.append(f"{len(wm)} group edit{'s' if len(wm) != 1 else ''} name a chain with `with:` that the edits then moved (10_groups/final.with_moved.tsv): "
                      + ", ".join(f"{r[0]} {r[1]} with:{r[2]} went to {r[3]}, but {r[2]} is now in {r[4]}" for r in wm[:6])
@@ -675,6 +718,14 @@ def r_order(w, c, s):
                           + ". A telomere ends an arm: the chains beyond it are misplaced, or the telomeric chain is. Check the graph links and the homolog's order there (D09).")
         gone = [x for x in raw if x[:2] not in {f[:2] for f in fin}]
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
+    HL = list(rows(f"{w}/12_shared/hand_links.tsv")); bad = [r for r in HL if r[0] != "old_name"]; old = [r for r in HL if r[0] == "old_name"]
+    if bad:
+        say = {"gone": lambda r: f"{r[1]} names no chain here" + (f" (now {r[4]})" if r[4] != "." else "") + f", so its link to {r[2]} does nothing",
+               "moved_end": lambda r: f"{r[1]} to {r[2]}: the graph has that link at {r[4]}, the old chain's right end",
+               "against_cut": lambda r: f"{r[1]} to {r[2]} outranks the unitig cut {r[1]}|{r[5]}"}
+        al.append(f"Hand-made links in edits/order_links.tsv name the wrong end, or none, at {len(bad)} place{'s' if len(bad) != 1 else ''} (12_shared/hand_links.tsv): " + "; ".join(say[r[0]](r) for r in bad[:6]) + ("; ..." if len(bad) > 6 else "")
+                  + ". After a D04 break the old name is the first piece alone. Correct or drop each row, then `reset 09_order --keepDecision` (D09).")
+    if old: out.append("Hand-made links at the right end of a broken chain's first piece, with no graph link to say which end was meant (12_shared/hand_links.tsv): " + ", ".join(f"{r[1]} to {r[2]} (or {r[4]})" for r in old[:6]) + ". Right if written since the break.")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
     WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3])); SQ = [r for r in WT if r[6:] == ["sequence"]]; WT = [r for r in WT if r not in SQ]
@@ -876,10 +927,27 @@ def r_arms(w, c, s):
     return out, al
 def r_build(w, c, s):
     p = f"{w}/13_scaffold/{c['sample']}.graph"; L = fai(p + ".fasta.fai"); J = collections.Counter(r[4] for r in rows(p + ".junctions.tsv") if len(r) > 4)
-    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
+    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); co, ca = cut_link_alarms(w, p + ".junctions.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
     cur = [l.strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("curated overlap")]; no = [l for l in cur if "not joined" in l]
     if no: al.append(f"{len(no)} overlap:N row{'s' if len(no) != 1 else ''} in edits/order_links.tsv did not pass the sequence check, and the junction is a gap with the overlap on both sides: " + "; ".join(" ".join(l.split()[2:6]) for l in no) + ". Measure N again or take the row out (D10).")
-    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}.", "Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo, al + la + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    tc, ta = tail_cut_alarms(w)
+    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}."] + co + ["Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo + tc, al + ca + la + ta + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+def tail_cut_alarms(w):
+    """stage 11: accepted tails (D16) cut short because the order already places one of their chains (build_scaffolds.py's 'tail at' lines).
+    The order's placement wins in the build, but it can rest on a coin flip (a rescue call such as cut_arm_arbitrary) while the tail is a
+    graph path a curator accepted: each cut is an alarm, with the chain's rescue call when it has one"""
+    p = f"{w}/13_scaffold/build.log"
+    cuts = list(dict.fromkeys(l.strip() for l in (open(p) if os.path.exists(p) else []) if l.startswith("tail at ")))
+    if not cuts: return [], []
+    rp = f"{w}/10_groups/groups.rescued.tsv"; call = {r[0]: r[4] for r in rows(rp) if len(r) > 4} if os.path.exists(rp) else {}
+    txt = []
+    for l in cuts:
+        end, z = l.split()[2].rstrip(":"), l.split()[3]
+        txt.append(f"{end} before {z}" + (f" (rescue call {call[z]})" if z in call else ""))
+    return ([f"Tails cut because the order places one of their chains: {len(cuts)} (13_scaffold/build.log)."],
+            [f"{len(cuts)} accepted tail{'s were' if len(cuts) != 1 else ' was'} cut short because the order already places a chain on {'them' if len(cuts) != 1 else 'it'}: "
+             + "; ".join(txt) + ". The build follows the order. Where the order's call is weak (arbitrary, cut_arm_arbitrary) and the tail is a graph "
+             "path, the tail may be right: move the chain to the tail's group (D06, D14) or take the tail out (D16)."])
 def direction_alarms(w, p):
     """Homologs written in opposite directions (review/homolog_direction.py), less those edits/flip.txt already lists."""
     fl = {r[0] for r in rows(f"{w}/edits/flip.txt")}

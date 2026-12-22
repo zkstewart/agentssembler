@@ -76,7 +76,7 @@ inter-chain marginals. Chain-graph components (--endLinks) with no haplotype-spe
 that attaches to none is reported, and with --foundSets becomes a set of its own on its largest allele pair. Shared chains still
 unassigned then take their component's chromosome (flat library or unseeded component only).
 '''
-import argparse, math, collections, io, contextlib
+import argparse, math, collections, io, contextlib, os
 p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument("links"); p.add_argument("alleles"); p.add_argument("fai"); p.add_argument("out")
 p.add_argument("--chroms",type=int,required=True); p.add_argument("--ploidy",type=int,required=True); p.add_argument("--shared"); p.add_argument("--hapFirst",action="store_true"); p.add_argument("--seedLen",type=int,default=1000000)
@@ -96,6 +96,9 @@ p.add_argument("--foundMin",type=float,default=0.25,help="unseeded component: at
 p.add_argument("--attachOE",type=float,default=1.15,help="a component attaches to a set when its balanced O/E lower bound is at least this ..."); p.add_argument("--attachRatio",type=float,default=1.1,help="... and this many times the next set's")
 p.add_argument("--noAlleleRepair",action="store_true",help="--hapFirst, ploidy 2: skip the allele repair after clustering (relocation of allele-discordant parts, attaching unpaired groups, splitting a set that holds two chromosomes) and its final warnings")
 p.add_argument("--refineChroms",action="store_true",help="--hapFirst: re-score the chains of suspect groups (oversized or unpaired) against each chromosome's other chains, shared ones included, by observed/expected Hi-C (see above)")
+p.add_argument("--breaks",help="breaks.txt (stage 06): a shared core broken out of a chain lends its Hi-C to the longest non-shared piece next to it for clustering (see below)")
+p.add_argument("--cutLinks",help="cut_links.tsv: pieces joined across a unitig cut are one chain for --breaks")
+p.add_argument("--coreFrac",type=float,default=0.25,help="--breaks: lend only when the unit's shared cores are at most this fraction of that piece's length")
 p.add_argument("--suspectSize",type=float,default=1.6,help="a group over this many times the median group bp is suspect"); p.add_argument("--refineRatio",type=float,default=1.3,help="--refineChroms: a chain moves when another chromosome scores this many times its own"); p.add_argument("--refineRounds",type=int,default=10)
 a=p.parse_args()
 VETOES={v.strip() for v in a.mergeVetoes.split(",") if v.strip()}
@@ -126,6 +129,34 @@ if a.stats:
         r=l.split("\t")
         if float(r[2])<a.minWithin: lowinfo.add(r[0])
 shared=set(l.split()[0] for l in open(a.shared) if l.strip() and l[0]!="#") if a.shared else set()
+# Cut cores (--breaks). A 2x core broken out of a chain is shared, and shared chains are left out of clustering; the core then no longer
+# carries the Hi-C that tied its chain to the chain's neighbours (IrPhSD_3252: chain0003's 1.1 Mb end core was the bridge to two chr06
+# chains, which went to another chromosome without it). For clustering only, each such core's rows count for the longest non-shared
+# piece next to it (its cut unit: chainlib.core_units), as before the cut. Its contacts come from both haplotypes, so it is lent only when small beside that piece
+# (--coreFrac): a 0.9 Mb core beside a 1.0 Mb arm moved the arm to the other haplotype. The shared assignment uses the core's own rows.
+lk_own=None
+if a.breaks and os.path.exists(a.breaks) and shared:
+    import sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from chainlib import core_units, read_cut_links
+    broken={l.split()[0] for l in open(a.breaks) if l.strip() and l[0]!="#"}
+    U=core_units(L,broken,shared,read_cut_links(a.cutLinks) if a.cutLinks and os.path.exists(a.cutLinks) else set())   # a core and the pieces next to it
+    units=collections.defaultdict(list)
+    for x,u in U.items(): units[u].append(x)
+    lend={}
+    for m in units.values():
+        cores=[x for x in m if x in shared]; rest=[x for x in m if x not in shared]
+        if not cores or not rest: continue
+        t=max(rest,key=lambda x:(L[x],x))
+        if sum(L[x] for x in cores)<=a.coreFrac*L[t]: lend.update((x,t) for x in cores)
+    if lend:
+        lk_own={x:dict(v) for x,v in lk.items()}; dep_own=dict(dep)
+        for c,t in lend.items():
+            dep[t]=dep.get(t,0)+dep.pop(c,0)
+            for y,n in list(lk[c].items()):
+                del lk[y][c]
+                y=lend.get(y,y)
+                if y!=t: lk[t][y]=lk[t].get(y,0)+n; lk[y][t]=lk[t][y]
+            lk[c]={}
+        print(f"# cut cores lent to their chain for clustering: "+", ".join(f"{c}>{t}" for c,t in sorted(lend.items())))
 seeds=[c for c in L if L[c]>=a.seedLen and dep.get(c,0)>0 and c not in lowinfo]
 print(f"# {len(seeds)} seeds; low-information chains >= seedLen held back: {sum(1 for c in lowinfo if L[c]>=a.seedLen)}, {sum(L[c] for c in lowinfo if L[c]>=a.seedLen)/1e6:.1f} Mb")
 # Hemizygous-like seeds get the geometric mean of their depth and the median depth for their length (see above).
@@ -736,6 +767,7 @@ with open(a.out+".tsv","w") as o:
 rank={g:f"g{i:02d}" for i,g in enumerate(order,1)}
 with open(a.out+".chroms.tsv","w") as o:
     for g in order: o.write(f"{rank[g]}\tc{g[0]}\n")
+if lk_own is not None: lk=collections.defaultdict(dict,lk_own); dep=dep_own   # the shared assignment reads each core's own rows
 if shared:
     # Links per unit of chromosome depth. Assigned shared chains join their chromosome for the next round, because a
     # mostly collapsed chromosome has little haplotype-specific sequence to link to.

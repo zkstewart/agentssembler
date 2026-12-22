@@ -4,9 +4,13 @@
 '''Order tests needing no reference. (1) Same-group graph links and bridges an order does not honour, filtered as make_order_links.py
 filters what hic_order.py rewards (>= 5 kb overlap or >= 3 reads; bridges marked same_group). (2) Shared-chain order and
 orientation compared between the two homologs of a chromosome. (3) Telomere ends facing inward, and telomere ends per group.
-Usage: unhonoured.py order.tsv end_links.tsv graph.bridges.tsv telomeres.tsv chroms.tsv'''
-import sys, collections
+Usage: unhonoured.py order.tsv end_links.tsv graph.bridges.tsv telomeres.tsv chroms.tsv [--cutLinks cut_links.tsv]
+The two sides of a unitig cut (--cutLinks) are a same-group link whatever their reads: an arm not next to its core is reported.'''
+import sys, collections, os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from chainlib import read_cut_links, is_cut
 od, el, br, te, ch = sys.argv[1:6]
+CUT = read_cut_links(sys.argv[sys.argv.index("--cutLinks") + 1] if "--cutLinks" in sys.argv else None)
 fl = {"+": "-", "-": "+"}
 O = collections.defaultdict(list)
 for l in open(od):
@@ -22,7 +26,7 @@ part = collections.defaultdict(dict)
 for l in open(el):
     if l[0] != "#":
         s = l.rstrip("\n").split("\t")
-        if int(s[4]) >= 5000 or int(s[2]) >= 3: part[s[0]][s[1]] = "direct"; part[s[1]][s[0]] = "direct"
+        if int(s[4]) >= 5000 or int(s[2]) >= 3 or is_cut(s[0], s[1], CUT): part[s[0]][s[1]] = "direct"; part[s[1]][s[0]] = "direct"
 for l in open(br):
     if l[0] != "#":
         s = l.rstrip("\n").split("\t")

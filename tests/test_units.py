@@ -1137,9 +1137,10 @@ class T(unittest.TestCase):
     def test_hub_cores(self):
         # Each chain: 300 kb, 1x arms (unique 20x) around a 2x core of unique reads at 100-200 kb, except C (an allele bubble: 1x, MAPQ 0)
         # and D (classed shared). The core's unitigs are those at least half inside the run; breaks go at their outer boundaries.
-        #   A: unitigs 0-150, 150-300 kb: neither is half inside the core, so it lies inside unitigs and is not breakable
+        #   A: unitigs 0-150, 150-300 kb: neither is half inside the core, so it lies inside unitigs: inside breaks at the run's edges
         #   E: unitigs 0-100, 100-200, 200-300 kb: the middle one is the core; breakable at 100000 and 200000
-        #   F: unitigs 0-60, 60-200, 200-300 kb: the core unitig carries 40 kb of 1x arm (core_2x_frac 0.71): not breakable
+        #   F: unitigs 0-60, 60-200, 200-300 kb: the core unitig carries 40 kb of 1x arm (core_2x_frac 0.71 at its boundary), so its
+        #      left edge is cut inside the unitig at the run's edge instead
         with tempfile.TemporaryDirectory() as d:
             U = {"A": [150, 300], "C": [300], "D": [300], "E": [100, 200, 300], "F": [60, 200, 300]}
             with open(f"{d}/w.tsv", "w") as o:
@@ -1147,7 +1148,7 @@ class T(unittest.TestCase):
                 for c in U:
                     for i in range(30):
                         core = c != "C" and 10 <= i < 20
-                        o.write(f"{c}\t{i * 10000}\t{(i + 1) * 10000}\t{160 if core or c == 'D' else 80}\t{160 if core else 40 if c == 'C' else 20}\t0\n")
+                        o.write(f"{c}\t{i * 10000}\t{(i + 1) * 10000}\t{160 if core or c == 'D' else 80}\t{160 if core else 40 if c == 'C' else 70 if c in 'AF' else 20}\t0\n")
             with open(f"{d}/c.agp", "w") as o:
                 for c, ends in U.items():
                     x = 0
@@ -1158,9 +1159,15 @@ class T(unittest.TestCase):
             self.assertEqual(o.returncode, 0, o.stderr)
             F = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(f"{d}/o.tsv") if l[0] != "#"}
             self.assertEqual(sorted(F), ["A", "E", "F"])
-            self.assertEqual(F["A"][4:7] + F["A"][10:], ["100000", "200000", "100", ".", ".", "inside/inside", "1.00", "no"])
+            self.assertEqual(F["A"][4:7] + F["A"][10:], ["100000", "200000", "100", "100000", "200000", "inside/inside", "1.00", "yes"])
             self.assertEqual(F["E"][10:], ["100000", "200000", "unitig/unitig", "1.00", "yes"])
-            self.assertEqual(F["F"][10:], ["60000", "200000", "unitig/unitig", "0.71", "no"])
+            self.assertEqual(F["F"][10:], ["100000", "200000", "inside/unitig", "1.00", "yes"])
+            # --sharedHi, the shared class's upper bound: at 2.68x of haploid 80 the 2x cores stand; a bound under their depth (a high-copy
+            # collapse, as WatsonsChoice's 10x runs) makes each run no hub
+            for hi, want in (("214", "yes"), ("150", "no")):
+                o = run("review/hub_cores.py", f"{d}/w.tsv", f"{d}/c.agp", f"{d}/k.tsv", f"{d}/o.tsv", "--sharedLo", "129", "--sharedHi", hi)
+                self.assertEqual(o.returncode, 0, o.stderr)
+                self.assertEqual({l.rstrip("\n").split("\t")[-1] for l in open(f"{d}/o.tsv") if l[0] != "#"}, {want})
             # before D04: class from the windows ("-"), positions lifted onto chains that D03 split (E broken at 50 kb into E and Eb)
             open(f"{d}/l.agp", "w").write("E\t1\t50000\t1\tW\tEu0\t1\t50000\t+\nEb\t1\t50000\t1\tW\tEu0\t50001\t100000\t+\n"
                                        "Eb\t50001\t150000\t2\tW\tEu1\t1\t100000\t+\nEb\t150001\t250000\t3\tW\tEu2\t1\t100000\t+\n")
@@ -1183,6 +1190,104 @@ class T(unittest.TestCase):
                 self.assertEqual(o.returncode, 0, o.stderr)
                 F = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(f"{d}/o.tsv") if l[0] != "#"}
                 self.assertEqual(F[want[0]][4:6] + F[want[0]][10:], want[1])
+    def test_core_runs_dips(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+        from chainlib import core_runs
+        W = lambda v: [(i * 10000, (i + 1) * 10000, x, x) for i, x in enumerate(v)]
+        go = lambda v: [r[:2] for r in core_runs(W(v), 129, 50000)]
+        self.assertEqual(go([80, 150, 150, 115, 120, 150, 150, 120, 80]), [(10000, 70000)])     # two dipped windows are bridged; a dip at the end is not part of the run
+        self.assertEqual(go([150, 150, 115, 115, 115, 150, 150]), [])                          # three are not
+        self.assertEqual(go([150] * 5 + [90] + [150] * 5), [(0, 50000), (60000, 110000)])      # 90x is 1x sequence, not a dip
+        self.assertEqual([r[:2] for r in core_runs(W([150, 150, 150])[:2] + [(40000, 70000, 150, 150)], 129, 50000)], [])  # windows not adjacent
+    def test_hub_cores_overlap_arms(self):
+        # One-unitig hubs, 300 kb, 2x unique core at 100-200 kb; the left arm reads 60x total, 5x unique, the right arm as given.
+        #   S: two unitigs overlap each end up to the core: the whole chain is the hub, nothing to cut; shared
+        #   H: left as S, right arm 75x unique: one cut, inside, at the core's right edge. Stored reversed on the lifted chains.
+        #   K: only one unitig overlaps the left end: unclear
+        #   M: two overlap the left end, but stop well short of the core: unclear
+        with tempfile.TemporaryDirectory() as d:
+            R = {"S": 5, "H": 75, "K": 75, "M": 75}
+            open(f"{d}/w.tsv", "w").write("#h\n" + "".join(f"{c}\t{i * 10000}\t{(i + 1) * 10000}\t{160 if 10 <= i < 20 else 60 if i < 10 else max(60, r)}\t{160 if 10 <= i < 20 else 5 if i < 10 else r}\t0\n"
+                                                 for c, r in R.items() for i in range(30)))
+            open(f"{d}/c.agp", "w").write("".join(f"{c}\t1\t300000\t1\tW\tu{c}\t1\t300000\t+\n" for c in R))
+            open(f"{d}/l.agp", "w").write("".join(f"{c}\t1\t300000\t1\tW\tu{c}\t1\t300000\t{'-' if c == 'H' else '+'}\n" for c in R))
+            G = [("a", "+", "uS", "+", 102000), ("uS", "-", "b", "-", 70000), ("uS", "+", "e", "+", 95000), ("f", "-", "uS", "-", 90000),
+                 ("a", "+", "uH", "+", 106000), ("b", "+", "uH", "+", 91000), ("a", "+", "uK", "+", 106000), ("a", "+", "uM", "+", 40000), ("b", "+", "uM", "+", 30000)]
+            open(f"{d}/u.gfa", "w").write("".join(f"L\t{u}\t{x}\t{v}\t{y}\t{m}M\n" for u, x, v, y, m in G))
+            def go(*x):
+                o = run("review/hub_cores.py", f"{d}/w.tsv", f"{d}/c.agp", "-", f"{d}/o.tsv", "--sharedLo", "129", *x); self.assertEqual(o.returncode, 0, o.stderr)
+                return {l.split("\t")[0]: l.rstrip("\n").split("\t")[10:] for l in open(f"{d}/o.tsv") if l[0] != "#"}
+            F = go("--gfa", f"{d}/u.gfa")
+            self.assertEqual(F["S"], [".", ".", "end/end", "1.00", "share"]); self.assertEqual(F["H"], [".", "200000", "end/inside", "1.00", "yes"])
+            self.assertEqual((F["K"][2], F["K"][4]), ("unclear/inside", "check")); self.assertEqual((F["M"][2], F["M"][4]), ("unclear/inside", "check"))
+            F = go("--gfa", f"{d}/u.gfa", "--liftAgp", f"{d}/l.agp")
+            self.assertEqual(F["S"][4], "share"); self.assertEqual(F["H"], ["100000", ".", "inside/end", "1.00", "yes"])
+    def test_hub_cores_graph_rules(self):
+        # Cases from 292 and 17Q015 (review of 2026-12-12). 2x unique core 160x; arms 80x total; sharedLo 129; 10 kb windows.
+        #   P1 (292 chain0115): the right arm, 30 kb, reads 0.79 unique, but two unitigs overlap that end by 40 and 46 kb: overlap, it stays
+        #       with the core; the break is the unitig boundary, not inside it (the 30 kb piece would have dropped both links)
+        #   P2 (292 chain0090): the run ends 20 kb into a 60 kb unitig that two others overlap by 57 and 48 kb: the whole unitig goes with the core
+        #   P3: a mid-chain left arm of 40 kb, trimmed 30 kb against its neighbour; the overlaps of 30 and 50 kb at that end reach only 20 kb
+        #       into the chain, so the arm (0.6 unique) is 1x: cut inside
+        #   P4 (292 chain0251): one droopy 11 kb window at the chain's end is no arm: the whole chain is the hub (share)
+        #   P5 (17Q015 chain0004): an inside cut at the left edge would leave a 40 kb core piece of unitig a inside the 100 kb overlap at
+        #       a's other end: refused, and a, mostly outside the run, is broken off whole; the right edge cuts inside b
+        with tempfile.TemporaryDirectory() as d:
+            C = {"P1": (400000, [(20000, 150000)], [(150000, 180000, 140, 110)]), "P2": (700000, [(80000, 420000)], []),
+                 "P3": (480000, [(240000, 470000)], [(200000, 240000, 80, 48)]), "P4": (131000, [(0, 120000)], [(120000, 131000, 103, 92)]),
+                 "P5": (800000, [(460000, 560000)], [])}
+            with open(f"{d}/w.tsv", "w") as o:
+                o.write("#h\n")
+                for c, (L, runs, spec) in C.items():
+                    for x in range(0, L, 10000):
+                        y = min(x + 10000, L); t, q = 80, 60
+                        if any(a <= x and y <= b for a, b in runs): t, q = 160, 160
+                        for a, b, tt, qq in spec:
+                            if a <= x and y <= b: t, q = tt, qq
+                        o.write(f"{c}\t{x}\t{y}\t{t}\t{q}\t0\n")
+            R = lambda c, x0, x1, u, u0, u1, st="+": f"{c}\t{x0 + 1}\t{x1}\t1\tW\t{u}\t{u0 + 1}\t{u1}\t{st}\n"
+            open(f"{d}/c.agp", "w").write(R("P1", 0, 180000, "p1a", 0, 180000) + R("P1", 180000, 400000, "p1b", 40000, 260000)
+                + R("P2", 0, 80000, "p2a", 0, 80000) + R("P2", 80000, 400000, "p2b", 0, 320000) + R("P2", 400000, 460000, "p2c", 0, 60000) + R("P2", 460000, 700000, "p2d", 57000, 297000)
+                + R("P3", 0, 200000, "p3a", 0, 200000) + R("P3", 200000, 480000, "p3b", 30000, 310000)
+                + R("P4", 0, 131000, "p4a", 0, 131000)
+                + R("P5", 0, 500000, "p5a", 0, 500000) + R("P5", 500000, 800000, "p5b", 100000, 400000))
+            S = {"p1a": 180000, "p1b": 260000, "p2a": 80000, "p2b": 320000, "p2c": 60000, "p2d": 297000, "p3a": 200000, "p3b": 310000, "p4a": 131000, "p5a": 500000, "p5b": 400000}
+            G = [("p1a", "+", "p1b", "+", 40000), ("p1a", "+", "x1", "+", 46000), ("p2c", "+", "p2d", "+", 57000), ("p2c", "+", "x2", "+", 48000),
+                 ("p3a", "+", "p3b", "+", 30000), ("y3", "+", "p3b", "+", 50000), ("p5a", "+", "p5b", "+", 100000), ("p5a", "+", "z5", "+", 60000)]
+            open(f"{d}/u.gfa", "w").write("".join(f"S\t{u}\t*\tLN:i:{n}\n" for u, n in S.items()) + "".join(f"L\t{u}\t{x}\t{v}\t{y}\t{m}M\n" for u, x, v, y, m in G))
+            open(f"{d}/k.tsv", "w").write("#h\n" + "".join(f"{c}\t{L}\t80\t0.3\t0.7\t0.00\tspecific\n" for c, (L, _, _) in C.items()))
+            o = run("review/hub_cores.py", f"{d}/w.tsv", f"{d}/c.agp", f"{d}/k.tsv", f"{d}/o.tsv", "--sharedLo", "129", "--gfa", f"{d}/u.gfa")
+            self.assertEqual(o.returncode, 0, o.stderr)
+            with open(f"{d}/o.tsv") as f: F = {l.split("\t")[0]: l.rstrip("\n").split("\t")[10:] for l in f if l[0] != "#"}
+            self.assertEqual(F["P1"], [".", "180000", "end/unitig", "0.87", "yes"])   # the 20 kb left arm, too short to cut, stays: 2 of 15 windows 1x
+            self.assertEqual(F["P2"], ["80000", "460000", "unitig/unitig", "1.00", "yes"])
+            self.assertEqual(F["P3"], ["240000", ".", "inside/end", "0.96", "yes"])   # its last 10 kb, too short to cut, stays with the core
+            self.assertEqual(F["P4"], [".", ".", "end/end", "0.86", "share"])   # as 292 chain0251
+            self.assertEqual(F["P5"], ["500000", "560000", "unitig/inside", "1.00", "yes"])
+            # above ploidy 2 (--noInside) no cut is proposed inside a unitig: those edges are unclear
+            o = run("review/hub_cores.py", f"{d}/w.tsv", f"{d}/c.agp", f"{d}/k.tsv", f"{d}/o.tsv", "--sharedLo", "129", "--gfa", f"{d}/u.gfa", "--noInside")
+            self.assertEqual(o.returncode, 0, o.stderr)
+            with open(f"{d}/o.tsv") as f: F = {l.split("\t")[0]: l.rstrip("\n").split("\t")[10:] for l in f if l[0] != "#"}
+            self.assertEqual((F["P3"][2], F["P3"][4]), ("unclear/end", "check")); self.assertEqual((F["P5"][2], F["P5"][4]), ("unitig/unclear", "check"))
+            self.assertEqual(F["P1"][4], "yes")
+    def test_cut_links_seen(self):
+        # a core (k, shared: copies k.g1, k.g2) and its arm (r) across a unitig cut: no graph overlap and one read, so only --cutLinks makes
+        # it a link. chain_bridges: the unassigned arm r joins k.g1 to the assigned chain z through it. unhonoured: r next to nothing is reported.
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/cl.tsv", "w").write("#end_a\tend_b\tpieces\nk+\tr-\tua|ub\n")
+            open(f"{d}/el.tsv", "w").write("#h\nk.g1+\tr-\t1\t20\t0\nr+\tz-\t0\tNA\t40000\n")
+            open(f"{d}/g.tsv", "w").write("#h\nk.g1\t100000\tg1\nk.g2\t100000\tg2\nr\t50000\tunassigned\nz\t900000\tg1\n")
+            for x in ((), ("--cutLinks", f"{d}/cl.tsv")):
+                o = run("chain_bridges.py", f"{d}/el.tsv", f"{d}/g.tsv", f"{d}/b", *x); self.assertEqual(o.returncode, 0, o.stderr)
+                with open(f"{d}/b.bridges.tsv") as f: rows = [l.split("\t")[:2] for l in f if l[0] != "#"]
+                self.assertEqual(sorted(map(sorted, rows)), [] if not x else [["k.g1+", "z-"]])
+            open(f"{d}/o.tsv", "w").write("#h\ng1\tx\tk.g1\t+\t0\ng1\tx\tz\t+\t1\ng1\tx\tr\t+\t2\ng2\tx\tk.g2\t+\t0\n")   # r placed, not next to its core
+            open(f"{d}/br.tsv", "w").write("#h\n"); open(f"{d}/t.tsv", "w").write("#h\n"); open(f"{d}/ch.tsv", "w").write("#h\ng1\tc1\ng2\tc1\n")
+            open(f"{d}/el2.tsv", "w").write("#h\nk.g1+\tr+\t1\t20\t0\n")
+            open(f"{d}/cl2.tsv", "w").write("#h\nk+\tr+\tua|ub\n")
+            for x, want in (((), False), (("--cutLinks", f"{d}/cl2.tsv"), True)):
+                o = run("review/unhonoured.py", f"{d}/o.tsv", f"{d}/el2.tsv", f"{d}/br.tsv", f"{d}/t.tsv", f"{d}/ch.tsv", *x); self.assertEqual(o.returncode, 0, o.stderr)
+                self.assertEqual("k.g1+" in o.stdout, want, o.stdout)
     def test_rescue_collapsed_redundant(self):
         # a1 (g1) and a2 (g2) anchor chromosome c1. x has a breakable 2x unique-read core: collapsed. y is covered in both groups by short
         # allele blocks (each under --minConflict): redundant. z is placed. w links only to x: it still finds c1 through x.
@@ -1224,6 +1329,143 @@ class T(unittest.TestCase):
             self.assertEqual(call("x+\ta2-\t0\tNA\t9000\n"), ("g2", "graph"))
             self.assertEqual(call("x+\ta2-\t0\tNA\t9000\nx-\ta1+\t0\tNA\t9000\n")[1], "arbitrary")
             self.assertEqual(call("x+\ta2-\t1\tNA\t900\n")[1], "arbitrary")                     # too weak a link
+    def test_rescue_cut_units(self):
+        # x1 | x1b (shared core, no chromosome) | x1c (satellite arm, no Hi-C): the core takes x1's chromosome and x1c follows x1 into g2
+        # (cut_arm_arbitrary); x1d, past a misjoin break after x1c, is no part of the unit and stays out. y1 | y1b was broken with no core (a misjoin): y1b stays out. z1 (satellite) | z1b (shared core) touch no
+        # placed chain, but z1's unplaced neighbour w links to a2: the unit takes c1 through its graph component
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n"); open(f"{d}/al.tsv", "w").write("#h\n")
+            L = dict(a1=3000000, a2=2000000, x1=1000000, x1b=200000, x1c=900000, x1d=500000, y1=800000, y1b=700000, z1=600000, z1b=100000, w=150000)
+            G = dict(a1="g1", a2="g2", x1="g2", x1b="shared", z1b="shared")
+            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t{0.9 if c in ('x1c', 'x1d', 'y1b', 'z1') else 0.0}\n" for c, n in L.items()))
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("")
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            open(f"{d}/el.tsv", "w").write("#end_a\tend_b\treads\tq_gap_median\tgraph_overlap\nz1+\tw-\t0\tNA\t20000\nw+\ta2-\t0\tNA\t20000\n")
+            open(f"{d}/brk", "w").write("# D04\nx1\t1\th\nx1\t2\th\nx1\t3\tmisjoin\ny1\t1\tmisjoin\nz1\t1\th\n")
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{n}\t{G.get(c, 'unassigned')}\n" for c, n in L.items()))
+            open(f"{d}/g.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\nx1b\t200000\tunassigned\t5\t.\t1.1\nz1b\t100000\tunassigned\t3\t.\t1.0\n")
+            r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--endLinks", f"{d}/el.tsv", "--breaks", f"{d}/brk")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            C = {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            self.assertEqual(C["x1c"], ("g2", "cut_arm_arbitrary")); self.assertNotIn("y1b", C); self.assertNotIn("x1d", C); self.assertEqual(C["z1"][1], "cut_arm_arbitrary")
+            S = {l.split("\t")[0]: l.split("\t")[2:5] for l in open(f"{d}/g.shared.tsv") if l[0] != "#"}
+            self.assertEqual(S["x1b"], ["c1", "5", "g1,g2"]); self.assertEqual(S["z1b"][0], "c1")
+            self.assertTrue(os.path.exists(f"{d}/g.shared.hic.tsv"))
+    def test_core_units(self):
+        # a core with the pieces next to it, in piece order or across a unitig cut; a piece past a misjoin break is in no unit; two cores
+        # with one piece between share a unit; a chain broken with no core has none
+        sys.path.insert(0, f"{R}/scripts"); from chainlib import core_units
+        N = ["x1", "x1b", "x1c", "x1d", "y1", "y1b", "q2", "q2b", "q2c", "q2d", "p3", "u4", "u4b"]
+        U = core_units(N, {"x1", "y1", "q2", "u4"}, {"x1b", "q2b", "q2d", "p3"}, {frozenset(("u4b+", "p3-"))})
+        self.assertEqual({x for x in U if U[x] == U["x1b"]}, {"x1", "x1b", "x1c"})
+        self.assertEqual({x for x in U if U[x] == U["q2b"]}, {"q2", "q2b", "q2c", "q2d"})
+        self.assertEqual({x for x in U if U[x] == U["p3"]}, {"p3", "u4b"})
+        self.assertNotIn("x1d", U); self.assertNotIn("y1b", U); self.assertNotIn("u4", U)
+        # a chain shared whole (never broken) is in no unit; a core still inside its piece (a hub_cores yes row) joins only the side it reaches
+        self.assertEqual(core_units(["s9"], set(), {"s9"}), {})
+        U = core_units(["v5", "v5b", "v5c"], {"v5"}, {"v5b": {"R"}}); self.assertEqual(set(U), {"v5b", "v5c"})
+        self.assertEqual(core_units(["v5", "v5b"], {"v5"}, {"v5": set()}), {})
+    def test_rescue_yes_core_side(self):
+        # x1 | misjoin | x1b, with a hub_cores yes row on x1 whose run sits at x1's left end, away from the break: x1b, with no Hi-C, takes no
+        # chromosome from x1. With the run at x1's right end, next to the break, x1b is x1's arm and follows it (cut_arm_arbitrary)
+        for span, placed in (((0, 300000), False), ((700000, 1000000), True)):
+            with tempfile.TemporaryDirectory() as d:
+                open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n"); open(f"{d}/al.tsv", "w").write("#h\n")
+                L = dict(a1=3000000, a2=2000000, x1=1000000, x1b=600000)
+                G = dict(a1="g1", a2="g2", x1="g2")
+                open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t{0.9 if c == 'x1b' else 0.0}\n" for c, n in L.items()))
+                with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("")
+                with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+                open(f"{d}/brk", "w").write("# D04\nx1\t1000000\tmisjoin\n")
+                open(f"{d}/hub.tsv", "w").write("#chain\tlength\tclass\tmedian_depth\trun_start\trun_end\trun_kb\trun_unique\trun_total\tarms_unique_frac\tbreak_left\tbreak_right\tbreak_kind\tcore_2x_frac\tbreakable\n"
+                                                f"x1\t1000000\tspecific\t60\t{span[0]}\t{span[1]}\t300\t120\t120\t0.2\t.\t.\tend/end\t1.00\tyes\n")
+                open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{n}\t{G.get(c, 'unassigned')}\n" for c, n in L.items()))
+                open(f"{d}/g.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\n")
+                r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--breaks", f"{d}/brk", "--hubCores", f"{d}/hub.tsv")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                C = {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+                if placed: self.assertEqual(C.get("x1b"), ("g2", "cut_arm_arbitrary"))
+                else: self.assertNotIn("x1b", C)
+    def test_rescue_rounds_after_unit_pass(self):
+        # v's rescued Hi-C goes only to x1c, an arm of a chain broken around a shared core: no round can place v until the unit pass has
+        # placed x1c, so the rounds run again after it and v takes x1c's chromosome
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n"); open(f"{d}/al.tsv", "w").write("#h\n")
+            L = dict(a1=3000000, a2=2000000, x1=1000000, x1b=200000, x1c=900000, v=200000)
+            G = dict(a1="g1", a2="g2", x1="g2", x1b="shared")
+            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t{0.9 if c == 'x1c' else 0.0}\n" for c, n in L.items()))
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("v\t1\tx1c\t1\n" * 40)
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            open(f"{d}/brk", "w").write("# D04\nx1\t1\th\nx1\t2\th\n")
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\n" + "".join(f"{c}\t{n}\t{G.get(c, 'unassigned')}\n" for c, n in L.items()))
+            open(f"{d}/g.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\nx1b\t200000\tunassigned\t5\t.\t1.1\n")
+            r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--breaks", f"{d}/brk")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            C = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            self.assertEqual(C["x1c"][3:5], ["g2", "cut_arm_arbitrary"]); self.assertEqual(C["v"][2], "c1")
+            self.assertGreater(int(C["v"][7]), int(C["x1c"][7]))
+    def test_rescue_copy_rechecked(self):
+        # p (131 kb) is placed in round 1; q (206 kb) passes a round later through s, and holds p at de 0 over 90% at one haplotype's depth
+        # together: p is a copy, found only once q is placed
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n"); open(f"{d}/al.tsv", "w").write("#h\n")
+            L = dict(a1=3000000, a2=3000000, p=131000, q=206000, s=300000)
+            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t{n}\t0.0\n" for c, n in L.items()))
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o:
+                o.write("".join(f"{c}\t1\t{'a1' if i % 2 else 'a2'}\t1\n" for c in "ps" for i in range(40)) + "".join("q\t1\ts\t1\n" for i in range(20)))
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            open(f"{d}/bl.tsv", "w").write("#h\nq\t0\t118000\tp\t3000\t121000\t0.0\t-\n")
+            open(f"{d}/dw.tsv", "w").write("".join(f"{c}\t{i}\t{i + 10000}\t30\n" for c in "pq" for i in range(0, 200000, 10000)))
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t3000000\tg1\na2\t3000000\tg2\np\t131000\tunassigned\nq\t206000\tunassigned\ns\t300000\tunassigned\n")
+            r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--blocks", f"{d}/bl.tsv",
+                    "--depthWindows", f"{d}/dw.tsv", "--hap", "60")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            C = {l.split("\t")[0]: tuple(l.split("\t")[3:5] + [l.split("\t")[7].strip()]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            self.assertEqual(C["q"][2], "2"); self.assertEqual(C["p"][:2], ("unassigned", "copy"))
+    def test_rescue_graph_of_arbitrary(self):
+        # core k has no phase evidence (arbitrary); arm m links only to k, so its graph call rests on a coin flip (graph_of_arbitrary),
+        # and n, m's allele, is excluded by it (allele_of_arbitrary). With k marked shared in the D14 edits, k is left to them, and m has
+        # no grouped link at all (arbitrary)
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.chroms.tsv", "w").write("#group\tchrom\ng1\tc1\ng2\tc1\n")
+            open(f"{d}/al.tsv", "w").write("#h\nm\tn\t150000\t150000\t0.0\t1\n")
+            open(f"{d}/rep.tsv", "w").write("#h\n" + "".join(f"{c}\t1\t0.0\n" for c in ("a1", "a2", "k", "m", "n")))
+            with gzip.open(f"{d}/r.tsv.gz", "wt") as o: o.write("".join(f"{c}\t1\t{'a1' if i % 2 else 'a2'}\t1\n" for c in "kmn" for i in range(40)))
+            with gzip.open(f"{d}/u.tsv.gz", "wt") as o: o.write("")
+            open(f"{d}/el.tsv", "w").write("#end_a\tend_b\treads\tq_gap_median\tgraph_overlap\nk+\tm-\t0\tNA\t40000\n")
+            def calls(*extra):
+                open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t2000000\tg1\na2\t2000000\tg2\nk\t400000\tunassigned\nm\t200000\tunassigned\nn\t150000\tunassigned\n")
+                r = run("rescue/rescue_groups.py", f"{d}/g", f"{d}/r.tsv.gz", f"{d}/u.tsv.gz", f"{d}/al.tsv", f"{d}/rep.tsv", "--endLinks", f"{d}/el.tsv", *extra)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                return {l.split("\t")[0]: tuple(l.split("\t")[3:5]) for l in open(f"{d}/g.rescued.tsv") if l[0] != "#"}
+            C = calls()
+            self.assertEqual(C["k"][1], "arbitrary"); self.assertEqual(C["m"], (C["k"][0], "graph_of_arbitrary"))
+            self.assertEqual(C["n"][1], "allele_of_arbitrary"); self.assertNotEqual(C["n"][0], C["m"][0])
+            open(f"{d}/ge.tsv", "w").write("# D14\nk\tshared\twith:a1\tD14: hub core\n")
+            C = calls("--groupEdits", f"{d}/ge.tsv")
+            self.assertNotIn("k", C); self.assertEqual(C["m"][1], "arbitrary")
+    def test_hic_group_lends_cut_core(self):
+        # chain x1 was broken into x1 and its shared 2x core x1b; x2's Hi-C goes to the core, with a weaker pull to b1. Without --breaks
+        # x2 joins b1 (the core is left out of clustering); with it the core's rows count for x1, so x2 joins x1's group. A core over
+        # --coreFrac of x1 is not lent. The shared call still reads the core's own rows
+        with tempfile.TemporaryDirectory() as d:
+            L = dict(a1=4000000, a2=4000000, b1=4000000, b2=4000000, x1=3000000, x1b=500000, x2=2000000)
+            open(f"{d}/fai", "w").write("".join(f"{c}\t{n}\n" for c, n in L.items()))
+            dep = dict(a1=40000, a2=40000, b1=40000, b2=40000, x1=30000, x1b=5000, x2=20000)
+            lk = [("a1", "x1", 3000), ("a2", "b2", 100), ("a1", "b1", 100), ("b1", "b2", 50), ("a2", "b1", 50), ("a1", "b2", 50),
+                  ("x2", "x1b", 2000), ("x2", "b1", 300), ("x2", "a1", 100), ("x2", "b2", 50), ("x2", "a2", 50)]
+            open(f"{d}/links", "w").write("".join(f"{c}\t.\t{n}\n" for c, n in dep.items()) + "".join(f"{x}\t{y}\t{n}\n" for x, y, n in lk))
+            open(f"{d}/al", "w").write("#a\tb\tbp_a\tbp_b\n" + "".join(f"{x}\t{y}\t{n}\t{n}\t0.0\t1\n" for x, y, n in
+                                       (("a1", "a2", 3000000), ("b1", "b2", 3000000), ("x1", "a2", 1000000), ("x2", "a2", 1000000))))
+            open(f"{d}/sh", "w").write("x1b\n"); open(f"{d}/brk", "w").write("# D04\nx1\t3000000\tD04 hub\n")
+            def groups(o, *extra):
+                r = run("hic_group.py", f"{d}/links", f"{d}/al", f"{d}/fai", f"{d}/{o}", "--chroms", "2", "--ploidy", "2", "--hapFirst", "--shared", f"{d}/sh", *extra)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                return {l.split("\t")[0]: l.split("\t")[2].strip() for l in open(f"{d}/{o}.tsv") if l[0] != "#"}
+            G = groups("o0"); self.assertEqual(G["x2"], G["b1"])
+            G = groups("o1", "--breaks", f"{d}/brk"); self.assertEqual(G["x2"], G["x1"]); self.assertEqual(G["x1"], G["a1"])
+            self.assertEqual([l.split("\t")[3] for l in open(f"{d}/o1.shared.tsv") if l[0] != "#"], ["2000"])
+            G = groups("o2", "--breaks", f"{d}/brk", "--coreFrac", "0.1"); self.assertEqual(G["x2"], G["b1"])
     def test_allele_table_dovetails(self):
         # chains A, B, C, D of one unitig each (100 kb). A's end = B's start, identical: a dovetail, set aside. A and C share an identical
         # start on the same strand: parallel alleles (a homozygous start), kept. A's start = D's start on opposite strands: a dovetail.
@@ -1546,6 +1788,22 @@ class T(unittest.TestCase):
                 o = run("build_scaffolds.py", *args)
                 self.assertEqual(o.returncode, 0, o.stderr)
                 self.assertEqual(open(f"{d}/b.fasta").read().split("\n")[1], want)
+    def test_build_tail_chain_placed_once(self):
+        # A's accepted tail runs to S then T; T is also in g2's order (a later rescue placed it): the tail is cut before T, so T is placed once
+        import random; random.seed(3); q = lambda n: "".join(random.choice("ACGT") for _ in range(n))
+        with tempfile.TemporaryDirectory() as d:
+            U = {c: q(100) for c in "AST"}
+            open(f"{d}/u.fa", "w").write("".join(f">u{c}\n{x}\n" for c, x in U.items()))
+            open(f"{d}/c.agp", "w").write("".join(f"{c}\t1\t100\t1\tW\tu{c}\t1\t100\t+\n" for c in "AST"))
+            open(f"{d}/o.tsv", "w").write("#h\ng1\t1\tA\t+\t.\t.\t.\t0\ng2\t1\tT\t+\t.\t.\t.\t0\n")
+            open(f"{d}/l.tsv", "w").write("#h\n"); open(f"{d}/ch.tsv", "w").write("#h\n")
+            open(f"{d}/s.tsv", "w").write("A\t100\t1000\nS\t100\t1000\nT\t100\t1000\n"); open(f"{d}/n.tsv", "w").write("g1\tchr1_h1\tkeep\ng2\tchr1_h2\tkeep\n")
+            open(f"{d}/t.tsv", "w").write("#end\tgroup\tpath\tlabel\tpairs\tbp\nA+\tg1\tS+,T+\tarbitrary\t0\t200\n")
+            o = run("build_scaffolds.py", "--order", f"{d}/o.tsv", "--agp", f"{d}/c.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv",
+                    "--stats", f"{d}/s.tsv", "--names", f"{d}/n.tsv", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", "--tails", f"{d}/t.tsv")
+            self.assertEqual(o.returncode, 0, o.stderr); self.assertIn("tail at A+: T is placed by the order, tail cut to 1 of 2 chains", o.stdout)
+            F = dict(zip(*[iter(x.lstrip(">") for x in open(f"{d}/b.fasta").read().split("\n") if x)] * 2))
+            self.assertEqual((F["chr1_h1"], F["chr1_h2"]), (U["A"] + U["S"], U["T"]))
     def test_build_homolog_gap_evidence(self):
         # two Hi-C gaps; the one an accepted stage 3 proposal created (order_homolog_junctions.tsv) is written with linkage evidence
         # unspecified, the other stays proximity_ligation
@@ -2129,6 +2387,82 @@ class T(unittest.TestCase):
             r = run("apply_group_edits.py", f"{d}/in", f"{d}/e.tsv", f"{d}/out"); self.assertEqual(r.returncode, 0, r.stderr)
             W = [l.rstrip("\n").split("\t") for l in open(f"{d}/out.with_moved.tsv") if l[0] != "#"]
             self.assertEqual(W, [["s", "shared", "x", "c0", "c1"]]); self.assertIn("WARNING: s shared with:x", r.stderr)
+    def test_group_edits_at_cores(self):
+        # x1 was cut into x1 (core, shared) | x1b (arm, g02) | x1c (core) at D04. An old row written for the whole x takes its core out of shared: into the
+        # arm's group the cut holds (unshared only), into the other group it is parted as well (cut_apart). A shared row on a chain no edit moves is quiet
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/g.tsv", "w").write("#chain\tlength\tgroup\na1\t900\tg01\na2\t900\tg02\nx1\t80\tshared\nx1b\t80\tg02\nx1c\t7\tshared\ny1\t9\tshared\nz1\t9\tunassigned\n")
+            open(f"{d}/g.shared.tsv", "w").write("#chain\tlength\tchrom\tlinks\tgroups\tscore_ratio\n" + "".join(f"{c}\t{n}\tc0\t5\tg01,g02\t3\n" for c, n in (("x1", 80), ("x1c", 7), ("y1", 9))))
+            open(f"{d}/g.chroms.tsv", "w").write("g01\tc0\ng02\tc0\n"); open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nx1+\tx1b-\tua|ub\nx1b+\tx1c-\tub|uc\n")
+            def go(edits, *extra):
+                open(f"{d}/e", "w").write(edits); r = run("apply_group_edits.py", f"{d}/g", f"{d}/e", f"{d}/o", *extra); self.assertEqual(r.returncode, 0, r.stderr)
+                with open(f"{d}/o.edit_cores.tsv") as f: return [l.rstrip("\n").split("\t") for l in f if l[0] != "#"], r.stderr
+            cl = ("--cutLinks", f"{d}/cl"); un = lambda g: ["unshared", "x1", ".", "g01,g02", g, ".", "80", "3"]
+            Q, err = go("x1\tgroup\twith:a2\told arm\n", *cl); self.assertEqual(Q, [un("g02")]); self.assertIn("one of 3 pieces", err)
+            Q, err = go("x1\tgroup\twith:a1\told arm\n", *cl); self.assertEqual(Q, [un("g01"), ["cut_apart", "x1+", "x1b-", "g02", "g01", "g02", "80", "3"]]); self.assertIn("edits part x1+ and x1b-", err)
+            self.assertEqual(go("x1\tgroup\twith:a1\told arm\n")[0], [un("g01")])                       # no --cutLinks, no cut test
+            self.assertEqual(go("x1b\tgroup\twith:a1\tthe arm moves; its cores are in both\nz1\tshared\twith:a1\tr\n", *cl), ([], ""))
+            self.assertEqual([r[:2] for r in go("y1\tunassigned\t.\tr\n", *cl)[0]], [["unshared", "y1"]])
+            sys.path.insert(0, R); from agentssembler import report
+            os.makedirs(f"{d}/w/10_groups"); os.makedirs(f"{d}/w/12_shared"); go("x1\tgroup\twith:a1\told arm\n", *cl); shutil.copy(f"{d}/o.edit_cores.tsv", f"{d}/w/10_groups/final.edit_cores.tsv")
+            al = " ".join(report.r_bridges(f"{d}/w", {"ploidy": 1}, {})[1]); self.assertIn("1 group edit takes a chain out of shared", al); self.assertIn("x1+ in g01 and x1b- in g02", al)
+    def test_cut_skip_links(self):
+        # one unitig cut into k (core) | m (arm, g1 only) | n (core) | p (core): in g2, k is linked to n across m; n to p by their own cut
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nk+\tm-\tua|ub\nm+\tn+\tub|uc\nn-\tp-\tuc|ud\n")
+            base = "".join(f"{c}.{g}\t60000\t{g}\n" for c in "knp" for g in ("g1", "g2")) + "m\t280000\tg1\nX\t250000\tg2\n"
+            def go(groups=base, ends="", br="", al=None):
+                open(f"{d}/g", "w").write("#chain\tlength\tgroup\n" + groups); open(f"{d}/e", "w").write("#h\n" + ends); open(f"{d}/b", "w").write("#h\n" + br); x = []
+                if al is not None: open(f"{d}/al", "w").write("#h\n" + al); x = ["--alleles", f"{d}/al"]
+                r = run("make_order_links.py", f"{d}/g", f"{d}/e", f"{d}/b", f"{d}/o", "--cutLinks", f"{d}/cl", *x); self.assertEqual(r.returncode, 0, r.stderr)
+                with open(f"{d}/o") as f: return [tuple(l.split()) for l in f]
+            skip = lambda rows: [r[:2] for r in rows if r[2] == "cut_skip"]
+            self.assertEqual(sorted(go()), sorted([("k.g1+", "m-", "direct"), ("m+", "n.g1+", "direct"), ("n.g1-", "p.g1-", "direct"), ("n.g2-", "p.g2-", "direct"), ("k.g2+", "n.g2+", "cut_skip")]))
+            self.assertEqual(skip(go(ends="k.g2+\tX-\t9\t20\t9000\n")), [])                            # the end has a link of its own
+            self.assertEqual(skip(go(br="n.g2+\tX-\tyes\tq+\t10\t9000\n")), [])                       # or a bridge
+            self.assertEqual(skip(go(al="X\tm\t200000\t210000\t0.01\t3\n")), [])                      # m's allele is in g2: it goes between
+            self.assertEqual(skip(go(al="X\tm\t20000\t21000\t0.01\t1\n")), [("k.g2+", "n.g2+")])       # too little of it to say so
+            self.assertEqual(skip(go(base.replace("n.g2\t60000\tg2\n", ""))), [("k.g2+", "p.g2-")])      # across two pieces
+            self.assertEqual(skip(go(base.replace("m\t280000\tg1", "m\t280000\tunassigned"))), [("k.g1+", "n.g1+"), ("k.g2+", "n.g2+")])
+            # x1 (core) | x1b (arm, g1), cut; x1b | x1c (core), a break between unitigs with a graph link: x1 to x1c in g2. Not without a cut on the way,
+            # nor to a piece that is not the next one, nor where neither side of the break is shared
+            open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nx1+\tx1b-\tua|ub\n")
+            sb = "".join(f"{c}.{g}\t60000\t{g}\n" for c in ("x1", "x1c") for g in ("g1", "g2")) + "x1b\t280000\tg1\n"; ln = "x1b+\tx1c.g1-\t0\tNA\t88000\n"
+            self.assertEqual(skip(go(sb, ln)), [("x1.g2+", "x1c.g2-")])
+            self.assertEqual(skip(go(sb, ln.replace("88000", "800"))), [])
+            self.assertEqual(skip(go(sb.replace("x1c", "x1d"), ln.replace("x1c", "x1d"))), [])
+            self.assertEqual(skip(go(sb.replace("x1c.g1\t60000\tg1\n", "").replace("x1c.g2", "x1c"), ln.replace(".g1", ""))), [])
+            open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nq1+\tq1b-\tua|ub\n"); self.assertEqual(skip(go(sb, ln + "x1.g1+\tx1b-\t0\tNA\t9000\n")), [])
+            # hic_calibrate.py learns from adjacent sequence: a cut_skip junction is not one
+            with gzip.open(f"{d}/p.gz", "wt") as o:
+                for i in range(300): o.write(f"k\t{i * 100}\tk\t{i * 100 + 5000}\nn\t{i * 100}\tn\t{i * 100 + 5000}\nk\t{59000 - i * 10}\tn\t{i * 10}\n")
+            open(f"{d}/fai", "w").write("k\t60000\nn\t60000\n"); open(f"{d}/or", "w").write("#h\ng\t1\tk\t+\ng\t2\tn\t+\n")
+            for kind, want in (("direct", "1"), ("cut_skip", "0")):
+                open(f"{d}/ol", "w").write(f"k+\tn-\t{kind}\n"); r = run("hic_calibrate.py", f"{d}/or", f"{d}/p.gz", f"{d}/fai", f"{d}/ol", f"{d}/hc"); self.assertEqual(r.returncode, 0, r.stderr)
+                with open(f"{d}/hc") as f: self.assertRegex(f.read(), rf"linked_junctions\t{want}\b")
+    def test_hand_links_after_a_break(self):
+        # chain0001 was broken into chain0001 | b | c, the first edge a unitig cut; b is a shared core. chain0004 is shared and has copies only
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/agp", "w").write("".join(f"{c}\t1\t9\t1\tW\tutg{i}l\t1\t9\t+\n" for i, c in enumerate(("chain0001", "chain0001b", "chain0001c", "chain0002", "chain0003"))))
+            open(f"{d}/br", "w").write("# D04\nchain0001 60000 inside core\nchain0001 110000 hub\n"); open(f"{d}/cl", "w").write("#end_a\tend_b\tpieces\nchain0001+\tchain0001b-\ta|b\n")
+            G = "#chain\tlength\tgroup\nchain0001\t60000\tg1\nchain0001b.g1\t50000\tg1\nchain0001b.g2\t50000\tg2\nchain0001c\t800000\tg1\nchain0002\t90000\tg1\nchain0003\t90000\tg2\nchain0004.g1\t9\tg1\nchain0004.g2\t9\tg2\n"
+            def go(hand, ends="", groups=G, cut=True):
+                for n, t in (("h", "# D09\n" + hand), ("e", "#h\n" + ends), ("g", groups)): open(f"{d}/{n}", "w").write(t)
+                r = run("review/hand_links.py", f"{d}/h", f"{d}/agp", f"{d}/g", f"{d}/e", f"{d}/br", *(["--cutLinks", f"{d}/cl"] if cut else [])); self.assertEqual(r.returncode, 0, r.stderr)
+                return [tuple(l.split("\t")) for l in r.stdout.splitlines()[1:]]
+            row = "chain0002-\tchain0001+\tttt\twhy\n"; old = "chain0001c+\tchain0002-\t0\tNA\t85448\n"
+            self.assertEqual(go(row, old), [("moved_end", "chain0001+", "chain0002-", "ttt", "chain0001c+", "chain0001b-")])
+            self.assertEqual(go(row.replace("chain0002", "utg:utg3l"), old)[0][:3], ("moved_end", "chain0001+", "chain0002-"))
+            self.assertEqual(go(row), [("against_cut", "chain0001+", "chain0002-", "ttt", ".", "chain0001b-")])                 # no graph link, but it outranks the cut link
+            self.assertEqual(go(row, cut=False), [("old_name", "chain0001+", "chain0002-", "ttt", "chain0001c+", ".")])
+            self.assertEqual(go(row, "chain0001+\tchain0002-\t9\t20\t9000\n", cut=False), [])                                # the graph has it where the row says
+            self.assertEqual(go("chain0001+\tchain0001b.g1-\tcurated\n"), [])                                                # the cut link itself
+            self.assertEqual(go("chain0001+\tchain0001c-\tcurated\n", cut=False), [])                                        # names a later piece: written since
+            self.assertEqual(go("chain0001-\tchain0002+\tttt\nchain0002+\tchain0003-\tttt\n"), [])                          # the left end did not move
+            self.assertEqual(go("chain0002+\tchain0004-\tttt\nchain0002-\tchain0009+\tttt\n"),
+                             [("gone", "chain0004-", "chain0002+", "ttt", "chain0004.g1-,chain0004.g2-", "."), ("gone", "chain0009+", "chain0002-", "ttt", ".", ".")])
+            # the core in g2, whose arm is not there: its hand link there has nothing to outrank
+            self.assertEqual(go("chain0001b.g2-\tchain0003+\tttt\n"), [])
 class CountModel(unittest.TestCase):
     """group_joint.py, order_count.py and compare_models.py (settings group_method: joint, order_method: count)"""
     def genome(self, d, seed=1, chroms=3):
@@ -2602,6 +2936,23 @@ class CountModel(unittest.TestCase):
             log = go("--connectors", f"{d}/conn"); G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual((G["chain8001"], G["x1"]), ("unassigned", "unassigned")); self.assertIn("1 connectors left for the bridges", log); self.assertIn("1 chains have graph links but no Hi-C", log)
             self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}["chain8001"], "connector"); part = lambda G: {frozenset(c for c in C if G[c] == g) for g in set(G.values())} - {frozenset()}; self.assertEqual(part(G), part(G0))
 
+    def test_joint_cut_links(self):
+        """the two sides of a unitig cut are a link for group_joint.py: an arm with no Hi-C follows the chain it was cut from, and an arm cut
+        from a shared core takes the core's set against a weak Hi-C lean, with no haplotype; no other chain moves"""
+        with tempfile.TemporaryDirectory() as d:
+            C = self.genome(d); spec = sorted(c for c, v in C.items() if v[:2] == (1, 0))[0]
+            with open(f"{d}/fai", "a") as o: o.write("arm1\t80000\narm2\t80000\n")
+            with open(f"{d}/links.tsv", "a") as o: o.write("".join(f"arm1\t{c}\t3\n" for c in C))
+            self.write(f"{d}/cut", f"#end_a\tend_b\tpieces\narm1-\ts0+\tu1a|u1b\narm2+\t{spec}-\tu2a|u2b\n")
+            def go(*a):
+                log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 3, "--ploidy", 2, "--shared", f"{d}/shared", *a)
+                return {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}, {r[0]: r for r in self.rows(f"{d}/g.margins.tsv")}, self.rows(f"{d}/g.shared.tsv")[0][2], log
+            G0, M0, s0, _ = go(); self.assertEqual((G0["arm1"], G0["arm2"]), ("unassigned", "unassigned")); self.assertNotEqual(M0["arm1"][3].split(":")[0], s0)   # its few pairs lean elsewhere
+            G, M, s0, log = go("--cutLinks", f"{d}/cut"); self.assertIn("2 links (2 across unitig cuts)", log)
+            self.assertEqual(G["arm2"], G[spec]); self.assertEqual(G["arm1"], "unassigned"); self.assertEqual(M["arm1"][3].split(":")[0], s0)
+            self.assertGreaterEqual(float(M["arm1"][4]), 3.0); self.assertLess(float(M["arm1"][5]), 3.0); self.assertEqual({c: G[c] for c in C}, {c: G0[c] for c in C})
+        with open(f"{R}/stages/07_group.sh") as f: self.assertIn("JA+=($CL)", f.read())
+
     def polygenome(self, d, ploidy, chroms=3, seed=1, collapsed=(), mismap=0.0, cmin=3e6, cmax=7e6, cis=25000, size=30_000_000, hap=20.0):
         """a made-up genome of any ploidy: chains cut from each haplotype of each chromosome; stretches where some haplotypes are collapsed
         into one shared chain (collapsed: [(chromosome, start, end, (haplotypes))]); Hi-C pairs falling as 1/distance, a share of their ends
@@ -2707,6 +3058,22 @@ class CountModel(unittest.TestCase):
                 if r[6] == "by_shared":
                     self.assertNotEqual(calls[c][4], "accepted")
             for c, r in D.items(): self.assertEqual(int(r[4]), len(C[c][1]))
+    def test_joint_cut_core_dosage(self):
+        """above ploidy 2 a 100 kb core cut out of a unitig, two haplotypes' of three, goes to the haplotypes of the arms on its two sides: its own Hi-C is
+        too little to say, and the cut links are. The other cores and the chains of single haplotypes stay where they were"""
+        with tempfile.TemporaryDirectory() as d:
+            cores = [(k, s, s + 100_000, h) for k in range(3) for s, h in ((6_000_000, (0, 1)), (14_000_000, (1, 2)), (22_000_000, (0, 2)))]
+            C = self.polygenome(d, 3, seed=6, mismap=0.15, collapsed=cores, cmin=1e6, cmax=5e6); left = {(v[0], v[1][0], v[3]): c for c, v in C.items() if len(v[1]) == 1}; right = {(v[0], v[1][0], v[2]): c for c, v in C.items() if len(v[1]) == 1}
+            self.write(f"{d}/cut", "#\n" + "".join(f"{left[k, h[0], s]}+\ts{i}-\tx|y\ns{i}+\t{right[k, h[1], e]}-\ty|z\n" for i, (k, s, e, h) in enumerate(cores)))
+            def go(*a):
+                self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 3, "--ploidy", 3, "--shared", f"{d}/shared", "--classDepth", f"{d}/class", "--hap", 20, *a)
+                G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; name = {}
+                for c, v in C.items():
+                    if len(v[1]) == 1 and G[c] != "unassigned": name.setdefault(G[c], set()).add((v[0], v[1][0]))
+                self.assertTrue(all(len(v) == 1 for v in name.values()))
+                return {c: g for c, g in G.items() if c[0] == "c"}, sum({x for g in r[4].split(",") for x in name[g]} == {(C[r[0]][0], h) for h in C[r[0]][1]} for r in self.rows(f"{d}/g.shared.tsv"))
+            (G0, n0), (G1, n1) = go(), go("--cutLinks", f"{d}/cut"); self.assertEqual(n1, 9); self.assertLess(n0, 9); self.assertEqual(G0, G1)
+
     def test_joint_translocation(self):
         """A block that lies on one chromosome and has its alleles on another is grouped by its Hi-C, and named. The alleles are worth
         several times what the few pairs of long chains are, and used to take it back to the chromosome it came from. In a diploid all
@@ -2811,6 +3178,11 @@ class CountModel(unittest.TestCase):
             sys.path.insert(0, R); from agentssembler import report; os.makedirs(f"{d}/17_raw_reads"); os.makedirs(f"{d}/13_scaffold"); shutil.copy(f"{d}/ojr", f"{d}/17_raw_reads/overlap_join_reads.tsv")
             out, al = report.r_raw(d, {"sample": "s"}, {}); self.assertTrue(any("A+|B+ 20 kb: 2 through, 2 and 2 pass its edges, 1 and 3 turn away" in z for z in out), out); self.assertTrue(any("turn away at an edge" in z and "3 at" in z for z in al), al)
             self.write(f"{d}/13_scaffold/build.log", "curated overlap A+ B+ 20207 bp: identity under 0.998, not joined, left as a gap\n"); self.assertTrue(any("did not pass the sequence check" in z for z in report.r_build(d, {"sample": "s"}, {})[1]))
+            self.write(f"{d}/13_scaffold/build.log", "tail at chain0096.g18+: chain0096b is placed by the order, tail cut to 0 of 1 chains\n")
+            os.makedirs(f"{d}/10_groups", exist_ok=True); self.write(f"{d}/10_groups/groups.rescued.tsv", "#chain\tlength\tchrom\tgroup\tcall\nchain0096b\t1\tc1\tg17\tcut_arm_arbitrary\n")
+            o, a_ = report.r_build(d, {"sample": "s"}, {})
+            self.assertIn("Tails cut because the order places one of their chains: 1 (13_scaffold/build.log).", o)
+            self.assertTrue(any("chain0096.g18+ before chain0096b (rescue call cut_arm_arbitrary)" in z for z in a_))
 
     def test_stub_links(self):
         """a chain Hi-C does not see, linked at one end only, does not compete with a link between two others; one that leads on, is seen, or is joined by hand does"""
@@ -2904,6 +3276,88 @@ class CountModel(unittest.TestCase):
             o = subprocess.run([sys.executable, f"{R}/scripts/review/compare_models.py", d, f"{d}/out"], capture_output=True, text=True); self.assertNotEqual(o.returncode, 0); self.assertIn("outside WORK", o.stderr)
 
 
+    def test_split_unitigs_inside_breaks(self):
+        # u1 (40 bp) holds a 2x core at 15-30 in chain c (forward) and chain d (reversed); u2 follows u1 in c with a 5 bp overlap.
+        # Inside breaks c 15 and d 10 cut u1 into u1a 0-15, u1b 15-30, u1c 30-40; c 40 is a junction already.
+        import random; random.seed(3); G = {u: "".join(random.choice("ACGT") for _ in range(n)) for u, n in (("u1", 40), ("u2", 30))}
+        rc = lambda x: x[::-1].translate(str.maketrans("ACGT", "TGCA"))
+        def seqs(agp, U):
+            S = {}
+            for l in open(agp):
+                if l[0] == "#": continue
+                t = l.rstrip("\n").split("\t"); x = U[t[5]][int(t[6]) - 1:int(t[7])]; S[t[0]] = S.get(t[0], "") + (x if t[8] == "+" else rc(x))
+            return S
+        def fasta(f):
+            X = {}; n = None
+            for l in open(f):
+                if l[0] == ">": n = l[1:].strip(); X[n] = ""
+                else: X[n] += l.strip()
+            return X
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/u.fa", "w").write("".join(f">{u}\n{x}\n" for u, x in G.items()))
+            open(f"{d}/u.fa.fai", "w").write("".join(f"{u}\t{len(x)}\n" for u, x in G.items()))
+            open(f"{d}/u.gfa", "w").write("S\tu1\t*\tLN:i:40\nS\tu2\t*\tLN:i:30\nL\tu1\t+\tu2\t+\t5M\nL\tu2\t-\tu1\t-\t5M\nL\tu9\t+\tu1\t+\t17M\n")
+            open(f"{d}/c.agp", "w").write("c\t1\t40\t1\tW\tu1\t1\t40\t+\nc\t41\t65\t2\tW\tu2\t6\t30\t+\nd\t1\t40\t1\tW\tu1\t1\t40\t-\n")
+            open(f"{d}/b", "w").write("c 15 inside D04 hub\nc 40 D04 junction\nd\t10\tinside\n")
+            with gzip.open(f"{d}/s.paf.gz", "wt") as o:   # u2 forward on u1 10-40; u2 reversed on u1 0-30 with an insertion and a deletion
+                o.write("u2\t30\t0\t30\t+\tu1\t40\t10\t40\t30\t30\t60\ttp:A:P\tde:f:0.0\tNM:i:0\tcg:Z:30M\n")
+                o.write("u2\t30\t0\t30\t-\tu1\t40\t0\t30\t28\t32\t60\ttp:A:P\tde:f:0.0\tcg:Z:10M2I8M2D10M\n")
+            open(f"{d}/cn.tsv", "w").write("#h\nu1\t40\t50\t40\t5\t50\t1\t0\tnormal\tkeep\nu2\t30\t25\t25\t0\t25\t1\t0\tnormal\tkeep\n")
+            open(f"{d}/du.tsv", "w").write("#h\nu1\t40\t50\t40\t5\t1\t2\nu2\t30\t25\t25\t0\t1\t2\n")
+            open(f"{d}/w.tsv", "w").write("#h\n" + "".join(f"u1\t{x}\t{x + 10}\t{50 if x in (10, 20) else 25}\t20\t1\n" for x in (0, 10, 20, 30)))
+            split = lambda *x: run("split_unitigs.py", f"{d}/b", f"{d}/c.agp", f"{d}/u.fa", f"{d}/u.gfa", f"{d}/s.paf.gz", f"{d}/cn.tsv", f"{d}/du.tsv", f"{d}/w.tsv",
+                                   f"{d}/out", f"{d}/cuts.tsv", f"{d}/s.agp", f"{d}/sb.txt", "--hap", "25", *x)
+            # refused before anything is written: u9's 17 bp overlap covers u1a (15 bp), so the cut at 15 lies inside a graph overlap; and
+            # the pieces are under the default --minPiece
+            for x, msg in (((), "under --minPiece"), (("--minPiece", "1"), "u9+ u1+ 17M")):
+                r = split(*x); self.assertNotEqual(r.returncode, 0); self.assertIn(msg, r.stderr)
+                self.assertFalse(any(os.path.exists(f"{d}/{f}") for f in ("out", "out.partial", "cuts.tsv", "s.agp", "sb.txt")))
+            open(f"{d}/u.gfa", "w").write("S\tu1\t*\tLN:i:40\nS\tu2\t*\tLN:i:30\nL\tu1\t+\tu2\t+\t5M\nL\tu2\t-\tu1\t-\t5M\nL\tu9\t+\tu1\t+\t12M\n")
+            r = split("--minPiece", "1"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse(any(f.endswith(".partial") for f in os.listdir(d)))          # written under .partial names, renamed at the end
+            self.assertEqual([l.split("\t")[:4] for l in open(f"{d}/cuts.tsv") if l[0] != "#"],
+                             [["u1", "u1a", "0", "15"], ["u1", "u1b", "15", "30"], ["u1", "u1c", "30", "40"]])
+            P = fasta(f"{d}/out/unitigs.fasta")
+            self.assertEqual(seqs(f"{d}/c.agp", G), seqs(f"{d}/s.agp", P))                 # the same chains, from the pieces
+            self.assertEqual(open(f"{d}/sb.txt").read(), "c\t15\nc 40 D04 junction\nd\t10\n")
+            gfa = open(f"{d}/out/unitigs.gfa").read()
+            for x in ("L\tu1a\t+\tu1b\t+\t0M", "L\tu1c\t-\tu1b\t-\t0M", "L\tu1c\t+\tu2\t+\t5M", "L\tu2\t-\tu1c\t-\t5M"): self.assertIn(x, gfa)
+            self.assertIn("L\tu9\t+\tu1a\t+\t12M", gfa)                                  # a 12 bp overlap fits in u1a (15 bp)
+            paf = [l.rstrip("\n").split("\t") for l in gzip.open(f"{d}/out/unitigs_self.paf.gz", "rt")]
+            self.assertEqual([x[:11] for x in paf], [
+                ["u2", "30", "0", "5", "+", "u1a", "15", "10", "15", "5", "5"], ["u2", "30", "5", "20", "+", "u1b", "15", "0", "15", "15", "15"],
+                ["u2", "30", "20", "30", "+", "u1c", "10", "0", "10", "10", "10"],
+                ["u2", "30", "13", "30", "-", "u1a", "15", "0", "15", "15", "17"], ["u2", "30", "0", "13", "-", "u1b", "15", "0", "15", "13", "15"]])
+            self.assertEqual([x[-1] for x in paf[3:]], ["cg:Z:10M2I5M", "cg:Z:3M2D10M"])
+            cn = {l.split("\t")[0]: l.split("\t") for l in open(f"{d}/out/copy_number.tsv") if l[0] != "#"}
+            self.assertEqual([cn[u][6] for u in ("u1a", "u1b", "u1c", "u2")], ["1", "2", "1", "1"])   # the core piece reads 2x
+            # break_chain.py runs unchanged on the pieces; the core's arms join it across the cuts with no overlap
+            with gzip.open(f"{d}/p.gz", "wt") as o: o.write("c\t5\tc\t20\n")
+            r = run("break_chain.py", f"{d}/sb.txt", f"{d}/s.agp", f"{d}/p.gz", f"{d}/bo", f"{d}/out/unitigs.fasta"); self.assertEqual(r.returncode, 0, r.stderr)
+            B = seqs(f"{d}/bo/chains.agp", P)
+            self.assertEqual((B["c"], B["cb"]), (G["u1"][:15], G["u1"][15:30] + G["u1"][30:40]))
+            self.assertEqual((B["d"], B["db"]), (rc(G["u1"][30:40]), rc(G["u1"][:30])))
+            r = run("cut_links.py", f"{d}/bo/chains.agp", f"{d}/cuts.tsv", f"{d}/cl.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(sorted(tuple(l.split("\t")[:2]) for l in open(f"{d}/cl.tsv") if l[0] != "#"), [("c+", "cb-"), ("db-", "d+")])
+            # order links: cb is shared, with a copy in each group; the cut links c to its copy in c's group only
+            open(f"{d}/g.tsv", "w").write("c\t15\tg1\ncb.g1\t25\tg1\ncb.g2\t25\tg2\ncc\t30\tg1\n"); open(f"{d}/e.tsv", "w").write("#h\n"); open(f"{d}/br.tsv", "w").write("#h\n")
+            r = run("make_order_links.py", f"{d}/g.tsv", f"{d}/e.tsv", f"{d}/br.tsv", f"{d}/ol.tsv", "--cutLinks", f"{d}/cl.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(f"{d}/ol.tsv").read(), "c+\tcb.g1-\tdirect\n")
+            # the build joins c and cb.g1 across the cut with nothing trimmed and no gap, though no read or graph overlap links them
+            open(f"{d}/o.tsv", "w").write("#h\ng1\t1\tc\t+\t.\t.\t.\t0\ng1\t2\tcb.g1\t+\t.\t.\t.\t0\n")
+            open(f"{d}/l.tsv", "w").write("#h\nc+\tcb.g1-\t0\tNA\t0\n"); open(f"{d}/ch.tsv", "w").write("#h\n")
+            open(f"{d}/st.tsv", "w").write("c\t15\t1000\ncb.g1\t25\t1000\n"); open(f"{d}/n.tsv", "w").write("g1\tchr1\tkeep\n")
+            agp = f"{d}/bo/chains.agp"; open(f"{d}/cp.agp", "w").write(open(agp).read().replace("cb\t", "cb.g1\t"))
+            args = ["--order", f"{d}/o.tsv", "--agp", f"{d}/cp.agp", "--links", f"{d}/l.tsv", "--choices", f"{d}/ch.tsv", "--stats", f"{d}/st.tsv",
+                    "--names", f"{d}/n.tsv", "--unitigs", f"{d}/out/unitigs.fasta", "--out", f"{d}/sc"]
+            for extra, want in (([], G["u1"][:15] + "N" * 100 + G["u1"][15:40]), (["--cutLinks", f"{d}/cl.tsv"], G["u1"][:40])):
+                o = run("build_scaffolds.py", *args, *extra); self.assertEqual(o.returncode, 0, o.stderr)
+                self.assertEqual(open(f"{d}/sc.fasta").read().split("\n")[1], want)
+            # masking for read mapping: the core on both haplotypes, an arm on one: only the core is masked, not the whole unitig
+            open(f"{d}/m.agp", "w").write("s_h1\t1\t15\t1\tW\tu1a\t1\t15\t+\ns_h1\t16\t30\t2\tW\tu1b\t1\t15\t+\ns_h2\t1\t15\t1\tW\tu1b\t1\t15\t+\n")
+            open(f"{d}/m.fa", "w").write(f">s_h1\n{G['u1'][:30]}\n>s_h2\n{G['u1'][15:30]}\n")
+            r = run("mask_shared.py", f"{d}/m.agp", f"{d}/m.fa", f"{d}/mk"); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(f"{d}/mk.h2.fasta").read().split("\n")[1], G["u1"][:15] + "N" * 15)
 
 
 class PhaseBreaks(unittest.TestCase):
@@ -3103,6 +3557,54 @@ class PhaseBreaks(unittest.TestCase):
         self.assertIn("groups.phase_breaks.tsv", " ".join(notes))
         self.out.write_text(self.out.read_text().replace("xb\t12000", "z\t12000"))
         self.assertIn("Inconsistent phase break table", " ".join(group_cases(str(self.w))[1]))
+
+    def test_inside_cut_on_the_same_chain(self):
+        """A phase break and a unitig cut inside on one chain. Chain x is a+ b- c+; b holds a 2x core at its far end, cut out by an inside break, and the
+        join a|b is broken for phase. Stage 06's own steps give x (a), xb (b's arm), xc (b's core), xd (c). A later warning at the join of a
+        piece is taken back to its D04 position, its overlap is measured on the piece, its graph link is found, and the cut unitig is no free detour"""
+        from phase_switch import joins
+        run = lambda script, *a: subprocess.run([sys.executable, f"{R}/scripts/{script}", *map(str, a)], capture_output=True, text=True)
+        w = self.w; import random; random.seed(5); U = {u: "".join(random.choice("ACGT") for _ in range(n)) for u, n in (("a", 30000), ("b", 40000), ("c", 30000), ("e", 20000))}
+        for x in ("00_inputs", "03_unitig_align"): (w/x).mkdir()
+        fa = w/"00_inputs/unitigs.fasta"; fa.write_text("".join(f">{u}\n{q}\n" for u, q in U.items())); (w/"00_inputs/unitigs.fasta.fai").write_text("".join(f"{u}\t{len(q)}\t0\t1\t2\n" for u, q in U.items()))
+        L = "L\ta\t+\tb\t-\t4000M\nL\tb\t+\ta\t-\t4000M\nL\tb\t-\tc\t+\t3000M\nL\tc\t-\tb\t+\t3000M\nL\tb\t-\te\t+\t2000M\n"
+        (w/"00_inputs/unitigs.gfa").write_text("".join(f"S\t{u}\t*\tLN:i:{len(q)}\n" for u, q in U.items()) + L)
+        (w/"07_chains2/dovetails.gfa").write_text(""); (w/"07_chains2/links.gfa").write_text(L)
+        old = w/"08_final_chains/chains.agp"; old.write_text("##agp-version 2.1\n" + "\n".join("\t".join(x.split()) for x in (
+            "x 1 30000 1 W a 1 30000 +", "x 30001 66000 2 W b 1 36000 -", "x 66001 93000 3 W c 3001 30000 +", "y 1 20000 1 W e 1 20000 +")) + "\n")
+        cn = "".join(f"{u}\t{len(q)}\t30\t30\t0\t30\t1\t1\t.\tkeep\n" for u, q in U.items()); (w/"04_copynumber/copy_number.tsv").write_text(cn); (w/"04_copynumber/depth.unitigs.tsv").write_text(cn)
+        (w/"04_copynumber/depth.windows.tsv").write_text("".join(f"{u}\t{i}\t{i+10000}\t30\t30\t0\n" for u, q in U.items() for i in range(0, len(q), 10000)))
+        with gzip.open(w/"03_unitig_align/unitigs_self.paf.gz", "wt") as f: f.write("")
+        with gzip.open(w/"pairs.gz", "wt") as f: f.write("x\t29000\tx\t31000\nx\t50000\tx\t60000\nx\t70000\ty\t10\n")
+        def stage06(breaks):
+            """stage 06 from D04's breaks to the cut links. -> {chain: [unitig + strand]}"""
+            import shutil
+            shutil.rmtree(w/"12_broken"); (w/"12_broken").mkdir(); b = w/"12_broken/breaks.txt"; b.write_text(breaks)
+            r = run("split_unitigs.py", b, old, fa, w/"00_inputs/unitigs.gfa", w/"03_unitig_align/unitigs_self.paf.gz", w/"04_copynumber/copy_number.tsv", w/"04_copynumber/depth.unitigs.tsv",
+                    w/"04_copynumber/depth.windows.tsv", w/"12_broken/unitigs", w/"12_broken/unitig_cuts.tsv", w/"12_broken/chains.split.agp", w/"12_broken/breaks.split.txt", "--hap", 30); self.assertEqual(r.returncode, 0, r.stderr)
+            r = run("break_chain.py", w/"12_broken/breaks.split.txt", w/"12_broken/chains.split.agp", w/"pairs.gz", w/"12_broken", w/"12_broken/unitigs/unitigs.fasta"); self.assertEqual(r.returncode, 0, r.stderr)
+            r = run("cut_links.py", self.agp, w/"12_broken/unitig_cuts.tsv", w/"12_broken/cut_links.tsv"); self.assertEqual(r.returncode, 0, r.stderr)
+            P = {}; size = {}
+            for c, _, e, _, _, u, _, _, s in self.b.rows(self.agp): P.setdefault(c, []).append(u + s); size[c] = int(e)
+            (w/"12_broken/chains.fasta.fai").write_text("".join(f"{c}\t{n}\n" for c, n in size.items())); self.size = size; return P
+        inside = "x 56000 inside D04 hub: right edge of the arm\n"; phase = "x 30000 D04 phase: a+ to b+ is unphased\n"; edge = "x 66000 D04 hub: the core's other end\n"      # b's 1..10000 is the core
+        P = stage06(inside + phase + edge)
+        self.assertEqual(P, {"x": ["a+"], "xb": ["bb-"], "xc": ["ba-"], "xd": ["c+"], "y": ["e+"]})
+        self.assertEqual((w/"12_broken/cut_links.tsv").read_text().splitlines()[1:], ["xc-\txb+\tba|bb"])
+        self.assertEqual(self.size, {"x": 30000, "xb": 30000, "xc": 10000, "xd": 30000, "y": 20000})              # b regains the 4 kb it shares with a, and c its 3 kb
+        with gzip.open(w/"12_broken/pairs.tsv.gz", "rt") as f: self.assertEqual([l.split() for l in f], [["x", "29000", "xb", "5000"], ["xb", "24000", "xc", "4000"], ["xd", "7000", "y", "10"]])
+        # the same cut without the phase break: a and b's arm are still one chain, and grouping warns of the join between them
+        self.assertEqual(stage06(inside + edge), {"x": ["a+", "bb-"], "xb": ["ba-"], "xc": ["c+"], "y": ["e+"]})
+        self.assertEqual({c: v for c, v in joins(self.agp, self.size).items()}, {"x": [30000]})                   # the cut itself is no join of any chain, so it cannot be called a switch
+        with gzip.open(self.paf, "wt") as f: f.write("")
+        self.changes = [self.b.Switch("x", 30000, "A", "B", (), "", (7., 4.), True)]; r, = self.audit()
+        self.assertEqual([r[k] for k in ("d04_chain", "d04_bp", "left_exit", "right_exit", "restore_bp", "graph_edge", "review")], ["x", "30000", "a+", "bb+", "4000", "1", "check_join"])
+        # with the core kept beside c, a warning there: the join is the end of b's first piece
+        self.assertEqual(stage06(inside), {"x": ["a+", "bb-"], "xb": ["ba-", "c+"], "y": ["e+"]})
+        self.changes = [self.b.Switch("xb", 10000, "A", "B", (), "", (7., 4.), True)]; r, = self.audit()
+        self.assertEqual([r[k] for k in ("d04_chain", "d04_bp", "left_exit", "right_exit", "restore_bp", "graph_edge")], ["x", "66000", "ba-", "c-", "3000", "1"])
+        adj = self.b.graph(w); self.assertEqual((adj["a+"], adj["bb+"], adj["ba-"], adj["e-"]), ({"bb+": 4000}, {"a+": 4000}, {"c-": 3000, "e-": 2000}, {"ba-": 2000}))
+        self.assertFalse([k for k in adj if k[:-1] == "b"])                                                       # b is used, as its pieces
 
     def test_component_vs_chain_preference(self):
         from phase_switch import switches
@@ -3443,6 +3945,29 @@ class CountDecisions(unittest.TestCase):
             self.assertEqual(check(reverse, fork), (pairs, forks))
             self.assertEqual(check(direct, fork, ("b+", "a-", 0, 7000)), (pairs, {}))
 
+    def test_cut_links_in_review(self):
+        """the two sides of a unitig cut are a link whatever end_links.tsv says of them, never a branched one, but they take their ends: another link there
+        is one of two. Two sides placed apart are a review case that names the cut; an arm beside its shared core is not"""
+        from pathlib import Path
+        from group_junctions import routes
+        cut = {frozenset(("a+", "b-"))}; ix = {"a": 0, "b": 1, "t": 2}; no = [False] * 3
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)/"links"; path.write_text("a+\tb-\t0\tNA\t0\nb-\tt+\t3\t10\t-1\n")
+            self.assertEqual(self.audit.phase_links(path, ix, no, 5000), ({(1, 2)}, {}))
+            self.assertEqual(self.audit.phase_links(path, ix, no, 5000, cut), ({(0, 1), (1, 2)}, {(1, 2): ("b-", "t+", "a+")}))
+            self.assertEqual(self.audit.phase_links(None, ix, no, 5000, cut), ({(0, 1)}, {}))
+            self.assertEqual(self.audit.phase_links(path, ix, [True, False, False], 5000, cut)[0], {(1, 2)})      # a connector is no anchor, cut or not
+            for place, want in ((("1", "A"), []), (("1", "B"), ["direct_phase"]), (("2", "C"), ["direct_set"])):
+                review = self.audit.GroupReview("abt", [10000] * 3, {"a": ("1", "A"), "b": place}); review.links(path, set(), 5000, cut)
+                self.assertEqual([(k, c, "unitig cut" in e) for k, c, e, _ in review.issues], [(k, ("a", "b"), True) for k in want])
+            review = self.audit.GroupReview("abt", [10000] * 3, {"a": ("1", "A"), "b": ("1", "A,B")}); review.links(path, set(), 5000, cut); self.assertFalse(review.issues)
+        # the junction table: a direct path of no overlap, and a way through an unplaced piece
+        edges = [("a+", "b-", "0", "NA", "0"), ("b+", "t-", "0", "NA", "6000")]; size = dict.fromkeys("abt", 10000)
+        self.assertEqual(dict(routes(edges, size, set("abt"))), {("b+", "t-"): ("linear", ".", -6000)})
+        self.assertEqual(dict(routes(edges, size, set("abt"), cuts=cut)), {("a+", "b-"): ("linear", ".", 0), ("b+", "t-"): ("linear", ".", -6000)})
+        self.assertEqual(dict(routes(edges, size, set("at"), cuts=cut)), {("a+", "t-"): ("linear", "b+", 4000)})
+        with open(f"{R}/stages/07_group.sh") as f: self.assertIn('10_groups/alleles.pairs.tsv "$JE" $CL', f.read())
+
     def test_reciprocal_phase_exchange(self):
         # The two chains reinforce one another by 12. The phase of the
         # pair as a whole depends on a disputed anchor worth another 7.
@@ -3534,6 +4059,16 @@ class CountDecisions(unittest.TestCase):
         ov.clear()
         self.assertEqual(build().graph, "unknown")
         self.assertFalse(build().possible(1))
+
+    def test_bridge_across_a_unitig_cut(self):
+        """a link of overlap 0, as end_links.tsv has the two sides of a cut, is a known join with nothing trimmed: the path spells the sequence as it was"""
+        from bridge_targets import layout, sequence, anchored
+        import random; random.seed(2); q = "".join(random.choice("ACGT") for _ in range(400)); seqs = {"a": q[:120], "k": q[120:200], "b": q[180:]}
+        t = layout({c: len(x) for c, x in seqs.items()}, {frozenset(("a+", "k-")): 0, frozenset(("k+", "b-")): 20}, "a+", "b-", ["k+"], 100)
+        self.assertEqual((t.graph, t.trims, t.left_start, t.left_stop, t.right_start, t.right_stop, t.size), ("known", (0, 20), 100, 100, 160, 180, 280))
+        self.assertEqual(sequence(seqs, "a+", "b-", ["k+"], t), q[20:300]); self.assertTrue(t.possible(50))
+        row = lambda s, e: ["r", "300", "0", str(e - s), "+", "x", str(t.size), str(s), str(e), "1", "1", "60", f"tp:A:P\tcg:Z:{e - s}M"]
+        self.assertEqual([anchored(t, row(*x), 50) for x in ((50, 230), (51, 230), (50, 229))], [True, False, False])
 
     def test_outer_reads_and_ambiguous_paths(self):
         from bridge_targets import Target

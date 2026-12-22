@@ -53,6 +53,27 @@ hic_rescue() { [ "${AS_HIC_RESCUE:-false}" = "true" ]; }
 # compleasm gene copies on the unitigs (stage 01), when compleasm is set: evidence for how many genes a decision gains or loses
 GENES="01_genes/${AS_LINEAGE:-none}/full_table_busco_format.tsv"
 has_genes() { [ -s "$AS_WORK/$GENES" ]; }
+# Unitig-level files as the stages from 06 on read them. When D04 cut unitigs (inside breaks, split_unitigs.py), stage 06 writes
+# copies with the pieces in place of each cut unitig to 12_broken/unitigs/, and every later reader takes those; otherwise the originals.
+# Stage 06 calls this again after cutting: the originals hold no unitig of the pieces' names.
+unitig_files() {
+  local d=12_broken/unitigs
+  if [ -s 12_broken/unitig_cuts.tsv ]; then
+    UFA=$d/unitigs.fasta; UGFA=$d/unitigs.gfa; USELF=$d/unitigs_self.paf.gz; UREF=$d/unitigs_vs_ref.paf.gz
+    UCN=$d/copy_number.tsv; UDEPTH=$d/depth.unitigs.tsv; if [ -s "$d/genes.tsv" ]; then GENES=$d/genes.tsv; fi
+  else
+    UFA=00_inputs/unitigs.fasta; UGFA=00_inputs/unitigs.gfa; USELF=03_unitig_align/unitigs_self.paf.gz; UREF=03_unitig_align/unitigs_vs_ref.paf.gz
+    UCN=04_copynumber/copy_number.tsv; UDEPTH=04_copynumber/depth.unitigs.tsv
+  fi
+  # chain ends that meet at a unitig cut (cut_links.py): one unitig in the graph, joined with no overlap
+  CL=""; if [ -s 12_broken/cut_links.tsv ]; then CL="--cutLinks 12_broken/cut_links.tsv"; fi
+}
+unitig_files
+# Hub cores (hub_cores.py) are for ploidy 2 and up; cuts inside a unitig only at ploidy 2 (a shared core is copied to both haplotypes, and
+# above 2 hic_group.py's dosage call cannot see the arm-core links; group_joint.py's does, on made-up genomes only). Stage 06 refuses D04
+# inside breaks at any other ploidy.
+hubs_on() { collapsed && [ "${AS_PLOIDY:-2}" -ge 2 ]; }
+NOINSIDE=""; if [ "${AS_PLOIDY:-2}" != 2 ]; then NOINSIDE="--noInside"; fi
 has_raw() { [ -n "${AS_RAW_READS:-}" ]; }
 # raw_kind FILE: sam for BAM, CRAM or SAM (by extension); otherwise fastq or fasta, from the first character, gzipped or not
 raw_kind() {

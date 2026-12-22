@@ -10,6 +10,6 @@ if has_rows edits/join_decisions.tsv; then
   { grep -v '^#' 13_scaffold/$AS_SAMPLE.graph.agp; } > $O/pre.agp
   python3 "$S/apply_join_decisions.py" $A/fill/candidate.agp $O/pre.agp edits/join_decisions.tsv $O/$AS_SAMPLE.final.agp; rm -f $O/pre.agp
 else cp $A/fill/candidate.agp $O/$AS_SAMPLE.final.agp; fi
-agp2fa $O/$AS_SAMPLE.final.agp 00_inputs/unitigs.fasta,14_readfill/fills.fasta,$A/fill/fills.fasta $O/$AS_SAMPLE.final.fasta
+agp2fa $O/$AS_SAMPLE.final.agp "$UFA",14_readfill/fills.fasta,$A/fill/fills.fasta $O/$AS_SAMPLE.final.fasta
 cp $F/$AS_SAMPLE.final.unplaced.fasta $F/$AS_SAMPLE.final.unplaced.fasta.fai $O/
 python3 "$S/agp_stats.py" $O/$AS_SAMPLE.final.agp | tee $O/stats.txt

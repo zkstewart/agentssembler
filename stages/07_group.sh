@@ -5,6 +5,8 @@
 source "$AS_REPO/stages/lib.sh"
 ARGS=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --seedLen "$AS_SEED_LEN" --minWithin "$AS_MIN_WITHIN" --stats 10_groups/chain_stats.tsv --repeat 10_groups/chain_repeat.tsv --hemiDensity "${AS_HEMI_DENSITY:-5}" --flatGate "${AS_FLAT_GATE:-1.7}")
 [ "$AS_HAP_FIRST" = "true" ] && ARGS+=(--hapFirst)
+# a shared core broken out of a chain lends its Hi-C to the rest of that chain for clustering (hic_group.py --breaks)
+[ -s 12_broken/breaks.txt ] && ARGS+=(--breaks 12_broken/breaks.txt $CL)
 # settings.refine_chroms (D05): re-score the chains of oversized or unpaired groups by observed/expected Hi-C against each chromosome
 if [ "${AS_REFINE_CHROMS:-false}" = "true" ]; then
   if [ "$AS_HAP_FIRST" = "true" ]; then ARGS+=(--refineChroms); else echo "refine_chroms is set but hap_first is not: it applies to haplotype-first grouping only, so it is ignored" >&2; fi
@@ -30,6 +32,7 @@ if [ ! -s 10_groups/groups.tsv ]; then
     [ -s 10_groups/alleles.blocks.tsv ] && JA+=(--alleleBlocks 10_groups/alleles.blocks.tsv)
     [ -s 10_groups/end_links.tsv ] && JA+=(--endLinks 10_groups/end_links.tsv)
     [ -s 12_broken/connector_chains.tsv ] && JA+=(--connectors 12_broken/connector_chains.tsv)
+    [ -n "$CL" ] && JA+=($CL)   # the two sides of a unitig cut are a graph link (cut_links.py). No --breaks: shared cores take part in this grouping
     [ "$AS_PLOIDY" -gt 2 ] && [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ] && JA+=(--classDepth 11_ont_chains/chain_class.tsv --hap "$AS_HAP")
     rm -f 10_groups/groups.dosage.tsv   # written only when a shared chain is in fewer haplotypes than its chromosome has
     python3 "$S/group_joint.py" "${IN[@]}" "${JA[@]}" | tee 10_groups/hic_group.log
@@ -52,7 +55,7 @@ if [ "${AS_GROUP_METHOD:-cluster}" = "joint" ] && [ -s 10_groups/end_links.tsv ]
       break
     fi
   done
-  python3 "$S/group_junctions.py" 10_groups/groups 10_groups/end_links.tsv 10_groups/alleles.pairs.tsv "$JE"
+  python3 "$S/group_junctions.py" 10_groups/groups 10_groups/end_links.tsv 10_groups/alleles.pairs.tsv "$JE" $CL
 fi
 # settings.hic_allele_rescue: chains left unassigned, placed by allele-ambiguous Hi-C; calls in 10_groups/groups.rescued.tsv (D04, D05).
 # When it is off, the same step runs on a copy (10_groups/rescue_preview/) so that D05 sees what turning it on would place:
@@ -62,6 +65,11 @@ RP=(12_broken/pairs.rescued.tsv.gz 12_broken/pairs.tsv.gz 10_groups/alleles.pair
 [ -s 11_ont_chains/depth.windows.tsv ] && [ -n "$AS_HAP" ] && RP+=(--depthWindows 11_ont_chains/depth.windows.tsv --hap "$AS_HAP")   # copy call
 # chains with a breakable 2x unique-read core get no haplotype; with collapsed sharing off there is no shared class to send them to
 collapsed && [ -s 10_groups/hub_cores.tsv ] && RP+=(--hubCores 10_groups/hub_cores.tsv)
+[ -n "$CL" ] && RP+=($CL)   # the two sides of a unitig cut count as a graph link (cut_links.py)
+# pieces of a chain broken around a collapsed core: one chromosome for the unit, the core shared in it (rescue_groups.py --breaks)
+[ -s 12_broken/breaks.txt ] && RP+=(--breaks 12_broken/breaks.txt)
+# chains the D14 edits make shared are left to those edits (applied at stage 08); a shared row added later needs `reset 07_group` to reach the rescue
+has_rows edits/group_edits.tsv && RP+=(--groupEdits edits/group_edits.tsv)
 if hic_rescue; then
   [ -s 10_groups/groups.rescued.tsv ] || python3 "$S/rescue/rescue_groups.py" 10_groups/groups "${RP[@]}" | tee -a 10_groups/hic_group.log
   RT=10_groups/groups.rescued.tsv; GB=10_groups/groups.hic.tsv
@@ -83,7 +91,7 @@ if has_genes && [ ! -s 10_groups/genes_placed.txt ]; then
 fi
 if has_ref; then
   B="${AS_BASELINE_AGP:-/dev/null}"
-  python3 "$S/eval_groups.py" 10_groups/groups.tsv 12_broken/chains.agp 03_unitig_align/unitigs_vs_ref.paf.gz "$B" > 10_groups/eval_groups.txt || true
+  python3 "$S/eval_groups.py" 10_groups/groups.tsv 12_broken/chains.agp "$UREF" "$B" > 10_groups/eval_groups.txt || true
 fi
 # Chains running through a collapsed fork cannot be seen until groups exist. A break costs a read mapping, so read this before spending time on order (D06).
-if collapsed && [ -s 10_groups/groups.chroms.tsv ]; then python3 "$S/review/chain_forks.py" 12_broken/chains.agp 00_inputs/unitigs.gfa 04_copynumber/copy_number.tsv 10_groups/groups.tsv 10_groups/groups.chroms.tsv --hap "$AS_HAP" --windows 11_ont_chains/depth.windows.tsv > 10_groups/chain_forks.txt; fi
+if collapsed && [ -s 10_groups/groups.chroms.tsv ]; then python3 "$S/review/chain_forks.py" 12_broken/chains.agp "$UGFA" "$UCN" 10_groups/groups.tsv 10_groups/groups.chroms.tsv --hap "$AS_HAP" --windows 11_ont_chains/depth.windows.tsv > 10_groups/chain_forks.txt; fi
