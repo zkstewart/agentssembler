@@ -709,7 +709,7 @@ def order_bonus_line(w, s):
             + "). They must outweigh the Hi-C differences between orders, which grow with library depth (SETTINGS, `link_bonus`).")
 def r_order(w, c, s):
     out = []; al = []
-    b = order_bonus_line(w, s)
+    b = None if os.path.exists(f"{w}/12_shared/order_flags.tsv") else order_bonus_line(w, s)   # count has no bonuses: links hold
     if b: out.append(b)
     tel = f"{w}/12_shared/telomeres.tsv"
     if os.path.exists(tel):

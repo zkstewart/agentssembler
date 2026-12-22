@@ -14,4 +14,9 @@ if [ -n "${AS_COMPLEASM:-}" ]; then
   for t in miniprot hmmsearch; do if PATH="$PATH:$d" command -v "$t" >/dev/null 2>&1; then echo "ok       $t"; else echo "MISSING  $t, needed by compleasm"; fail=1; fi; done
 fi
 python3 -c "import numpy" || fail=1
+# order_count.py (stage 09) compiles its search, so its absence is said now and not hours into the run
+if [ "${AS_ORDER_METHOD:-count}" = count ]; then
+  t=""; for x in "${CC:-}" gcc cc; do if [ -n "$x" ] && command -v "$x" >/dev/null 2>&1; then t=$x; break; fi; done
+  if [ -n "$t" ]; then echo "ok       C compiler $t"; else echo "MISSING  a C compiler (gcc, cc or \$CC), needed by stage 09: environment.yml installs one, or set order_method: search"; fail=1; fi
+fi
 exit $fail

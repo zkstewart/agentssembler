@@ -7,7 +7,7 @@ from .stages import STAGES, BY_ID, GUIDES
 from . import report, compare, __version__
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, found_sets=True, flat_gate=1.7, group_method="cluster", order_method="search")
+DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, found_sets=True, flat_gate=1.7, group_method="cluster", order_method="count")
 METHODS = dict(group_method=("cluster", "joint"), order_method=("search", "count"))   # stages 07 and 09: the first script and its replacement
 TOOLS = dict(minimap2="minimap2", samtools="samtools", seqkit="seqkit", bwa="bwa", samblaster="samblaster", juicer_tools="", compleasm="", plot_python="")
 
@@ -63,7 +63,13 @@ def settings(w):
     """Config settings, then decision values on top: a decision file records why a setting has its value."""
     s = dict(DEFAULTS); c = cfg(w); s.update(c.get("settings") or {})
     for d in decisions(w).values(): s.update(d.get("set") or {})
+    if "order_method" not in (c.get("settings") or {}) and not any("order_method" in (d.get("set") or {}) for d in decisions(w).values()) and ordered_by_search(w): s["order_method"] = "search"
     return s
+def ordered_by_search(w):
+    """An order made by hic_order.py stands here: before 0.3.40 that was the default, and its confidences are on a scale of their own, which stage 10
+    reads by the method. So the build keeps its method until `reset` to stage 09 or earlier takes the order away."""
+    D = f"{w}/12_shared"
+    return any(os.path.exists(f"{D}/{f}") for f in ("order.raw.tsv", "order.tsv")) and not any(os.path.exists(f"{D}/{f}") for f in ("order_count.log", "order_decisions.tsv", "order_flags.tsv"))
 SCALE_AT = 36e6      # mean chromosome length of the citrus genomes the fixed windows were chosen on: four builds measured 35.0 to 37.1 Mb
 RESCUE_MAX_PLOIDY = 2   # the Hi-C allele rescue's haplotype calls failed above this: 13Q010 (ploidy 3), 10 of 19 placements wrong, no gene gained (D04)
 def rescue_refused(ploidy, value):

@@ -71,6 +71,13 @@ Three changes followed the citrus builds: `hap_first` at any ploidy, a dosage fo
 - **The length scale** ([SETTINGS](SETTINGS.md)) is pinned to 1 in both specs, so they replay with the fixed windows their builds used. A new citrus build measures 0.97 to 1.03: on the four builds measured, that moved at most one chain of about 1 Mb across the seed length, so expect a near match with an old build, not an exact one. A work directory already past stage 05 keeps scale 1. `test_length_scale` covers the arithmetic only.
 - **Ploidy 4 and 6** grouped, gathered and chose dosage haplotypes correctly on simulated data with clean Hi-C. That shows the code does what it says, and nothing about a real autopolyploid.
 
+## `count` as the default order method (0.3.40)
+
+- **Old builds keep their method.** A work directory with an order made by `search`, and no `order_method` in its config or decisions, stays on `search` until stage 09 or an earlier one is reset (`cli.ordered_by_search`, `test_order_method_of_a_standing_order`). Without this, stage 10 would hold `search`'s confidences to `count`'s threshold.
+- **The two regression specs** pin `order_method: search`, since the saved builds they replay were made with it.
+- **Stage 01 stops** when `count` is to run and there is no C compiler.
+- **Not run yet:** a build from stage 01 to D13 with 0.3.40.
+
 ## Spike-in test of `hic_crosstalk.py`
 
 `tests/crosstalk_spikein.py` asks whether the Hi-C score in `utilities/` finds errors known to be there. It writes four spiked copies of an assembly (nothing wrong; phase switches; misjoins and one inversion; duplication, fragmentation and removal), scores each, and checks every category against the truth. `demo` does this on a simulated genome in about 20 minutes on 16 threads. `mutate` and `evaluate` do it on a real assembly, which is the stronger test: the script's help gives the commands.

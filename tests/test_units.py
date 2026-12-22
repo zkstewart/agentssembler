@@ -608,6 +608,9 @@ class T(unittest.TestCase):
         self.assertEqual(b(cli.stage_env(env(5000, done=("04_chains", "06_evidence", "07_group", "08_bridges", "09_order")))), ("20000", "20000"))  # ordered before this
         d = env(5000, "settings: {link_bonus: 480000}\n"); self.assertEqual(b(cli.stage_env(d)), ("480000", "480000"))
         self.assertIn("link_bonus set in config.yaml", report.order_bonus_line(d, cli.settings(d)))
+        os.makedirs(f"{d}/12_shared", exist_ok=True); said = lambda: any("Order bonuses" in x for x in report.r_order(d, {}, cli.settings(d))[0]); self.assertTrue(said())
+        with open(f"{d}/12_shared/order_flags.tsv", "w") as o: o.write("#group\tflag\twhat\n")
+        self.assertFalse(said())    # an order made by order_count.py has no bonuses to report
         self.assertEqual(b(cli.stage_env(env(5000, "settings: {tel_bonus: 20000}\n"))), ("60000", "20000"))
         self.assertEqual(b(cli.stage_env(env(5000, "settings: {min_within: 700}\n"))), ("60000", "60000"))   # H measured even with min_within pinned
     def test_validate_one_haplotype(self):
@@ -3312,13 +3315,28 @@ class CountModel(unittest.TestCase):
     def test_method_settings(self):
         """a method that does not exist stops the run; the stages name both scripts; compare_models.py will not write inside WORK"""
         sys.path.insert(0, R); from agentssembler import cli
-        self.assertEqual((cli.DEFAULTS["group_method"], cli.DEFAULTS["order_method"]), ("cluster", "search"))
+        self.assertEqual((cli.DEFAULTS["group_method"], cli.DEFAULTS["order_method"]), ("cluster", "count"))
         for k, v in cli.METHODS.items(): self.assertIn(cli.DEFAULTS[k], v)
         with open(f"{R}/stages/07_group.sh") as f: self.assertIn("group_joint.py", f.read())
         with open(f"{R}/stages/09_order.sh") as f: self.assertIn("order_count.py", f.read())
         with tempfile.TemporaryDirectory() as d:
             o = subprocess.run([sys.executable, f"{R}/scripts/review/compare_models.py", d, f"{d}/out"], capture_output=True, text=True); self.assertNotEqual(o.returncode, 0); self.assertIn("outside WORK", o.stderr)
 
+
+    def test_order_method_of_a_standing_order(self):
+        """a build ordered by the search before count was the default keeps the search, so that stage 10 reads its confidences on their scale, until stage 09 is reset"""
+        sys.path.insert(0, R); from agentssembler import cli
+        with tempfile.TemporaryDirectory() as d:
+            for x in ("12_shared", "decisions", "state"): os.makedirs(f"{d}/{x}")
+            conf = lambda t: self.write(f"{d}/config.yaml", "sample: x\nchromosomes: 2\nploidy: 2\ninputs: {}\n" + t); m = lambda: cli.settings(d)["order_method"]; conf("")
+            self.assertEqual(m(), "count"); self.write(f"{d}/12_shared/order_links.tsv", ""); self.assertEqual(m(), "count")   # stage 09 stopped before an order
+            self.write(f"{d}/12_shared/order.raw.tsv", ""); self.assertEqual(m(), "search")
+            conf("settings: {order_method: count}\n"); self.assertEqual(m(), "count"); conf("settings: {hops: 8}\n"); self.assertEqual(m(), "search")
+            self.write(f"{d}/decisions/D09.yaml", "decision: D09\nset: {order_method: count}\n"); self.assertEqual(m(), "count"); os.remove(f"{d}/decisions/D09.yaml")
+            self.write(f"{d}/12_shared/order_count.log", ""); self.assertEqual(m(), "count"); os.remove(f"{d}/12_shared/order_count.log"); self.assertEqual(m(), "search")
+            o = subprocess.run([sys.executable, f"{R}/bin/agentssembler", "reset", d, "09_order"], capture_output=True, text=True); self.assertEqual(o.returncode, 0, o.stderr); self.assertEqual(m(), "count")
+        for f in ("08_bridges", "09_order", "10_arms_tails"):
+            with open(f"{R}/stages/{f}.sh") as fh: self.assertNotIn("AS_ORDER_METHOD:-search", fh.read())    # one default, the driver's
 
     def test_split_unitigs_inside_breaks(self):
         # u1 (40 bp) holds a 2x core at 15-30 in chain c (forward) and chain d (reversed); u2 follows u1 in c with a 5 bp overlap.

@@ -609,7 +609,7 @@ The first trial lost chr06 sequence: a 1.1 Mb end core cut out of chain0003 had 
 
 ## Count-based ordering and joint grouping
 
-`order_count.py` (`order_method: count`) and `group_joint.py` (`group_method: joint`) were written to replace `hic_order.py` and `hic_group.py`. Both are off by default ([SETTINGS](SETTINGS.md)). They came out of 31 rounds of work between agents on two machines (0.3.34 to 0.3.39, 2026-12), and this section condenses the reports. The full pages, tables and scripts are in the history at 9ec3b4c, the last commit that has them:
+`order_count.py` (`order_method: count`) and `group_joint.py` (`group_method: joint`) were written to replace `hic_order.py` and `hic_group.py`. `count` is the default since 0.3.40, `joint` is off by default ([SETTINGS](SETTINGS.md)). They came out of 31 rounds of work between agents on two machines (0.3.34 to 0.3.39, 2026-12), and this section condenses the reports. The full pages, tables and scripts are in the history at 9ec3b4c, the last commit that has them:
 
 ```bash
 git show 9ec3b4c:review/count_model/RESULTS20.md     # round 20; HANDOVER.md there has the design
@@ -734,6 +734,7 @@ Same day, after the test above. **One cause of `count`'s confident errors,** 4 o
 - **Those three errors are of another kind:** two pieces at a scaffold's end with one true neighbour and the other elsewhere, and one with a short unsure piece beside it, a junction `count` flags.
 - **Real orders hardly change:** neighbours that agree with the reference on the 12 citrus builds, one more on two, one fewer on one, the same on nine.
 - **It does nothing for sparse Hi-C:** minneola lost two pieces and gained none.
+- **Made the default all the same** (0.3.40, 2026-12-22): the user's decision, knowing the condition was missed. Several full builds are to follow, and what they show belongs here.
 - **All eight builds have now been used,** three to write the change and five to test it. A further change needs new cuts at least, and better a new genotype.
 
 ### What went wrong, and what it taught
