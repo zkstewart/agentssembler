@@ -1,8 +1,0 @@
-#end_a	end_b	type	reason
-chain0028b-	chain0021b-	overlap:49558	D10: neighbours in g01 whose facing ends are the same 50 kb (de 0.0), with no graph link between them
-chain0077+	chain0044+	overlap:97859	D10: neighbours in g03 whose facing ends are the same 98 kb (de 0.0), with no graph link between them
-chain0001+	chain0035-	overlap:41062	D10: neighbours in g04 whose facing ends are the same 41 kb (de 0.0), with no graph link between them
-chain0080-	chain0136+	overlap:28149	D10: neighbours in g05 whose facing ends are the same 28 kb (de 0.0), with no graph link between them
-chain0055-	chain0099+	overlap:111462	D10: neighbours in g14 whose facing ends are the same 111 kb (de 0.0), with no graph link between them
-chain0111+	chain0063-	overlap:36303	D10: neighbours in g16 whose facing ends are the same 36 kb (de 0.0), with no graph link between them
-chain0085+	chain0043+	overlap:53446	D10: neighbours in g17 whose facing ends are the same 53 kb (de 0.0001), with no graph link between them

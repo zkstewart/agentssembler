@@ -363,7 +363,7 @@ else:
         for j,H in enumerate(agglomerate(hs,a.ploidy,True).values()): G[(cid,j)]=set(H)
     z=sum(1 for S in chroms.values() if not any(c not in shared for c in S))
     if a.ploidy>1 and z and 4*z>=len(chroms): print(f"# WARNING (seeds): {z} of {len(chroms)} chromosomes have no haplotype-specific seed")
-# ---- Allele repair (0.3.31; review/flat_grouping/FINAL_REVIEW.md). On a library with little cis/trans contrast, Hi-C between allele
+# ---- Allele repair (0.3.31; RECORD, "Allele repair on flat libraries"). On a library with little cis/trans contrast, Hi-C between allele
 # partners (mostly short cis pairs with one end mis-mapped to the other haplotype, MAPQ 1-9) can be as strong as Hi-C within a
 # haplotype, and clustering joins two chromosomes' haplotypes in one group, or a chain sits in the set of its allele partners. The
 # alleles then disagree with the grouping. Each repair is checked by a Hi-C statistic that needs no background:
@@ -569,7 +569,7 @@ def merge_extra(G,stage):
     exactly one pair of its groups has no allele conflict: the alleles then choose the merge. On a flat library Hi-C cannot phase across a
     collapsed stretch, so a haplotype's phase block that the alleles place in the right set stays a group of its own (IrPhSD_3252 chr03,
     merged by hand in the curated build). With no conflict-free pair, or two or more, nothing changes and the set is a D05 warning.
-    --mergeVetoes (0.3.33 review, review/flat_grouping/CARBON_REVIEW_0333.md) sets the tests a merge must also pass: foreign (the default),
+    --mergeVetoes (TESTING, 0.3.33) sets the tests a merge must also pass: foreign (the default),
     no seed of the smaller group (foreignall: of either group) mostly allelic to another set; bridge, a chain of the third group allelic to
     both groups merged (one haplotype either side of the collapsed stretch, not a phase switch in the third group). Over 135 citrus and 8
     HG002 shadow runs, foreign kept every right merge at full depth and blocked 3 of 4 wrong thinned ones; bridge also blocked IrPhSD_3252

@@ -1,5 +1,0 @@
-#region	scaffold	start	end	anchors	anchors_on_this_scaffold
-chr2_h1_g03	C.murc_hap1_02_h1	1	13074562	chain0100,chain0067,chain0077,chain0075,chain0135	chain0100,chain0067,chain0077,chain0075,chain0135
-chr9_h1_chain0060	C.murc_hap1_09_h1	25490853	33591432	chain0060	chain0060
-chr6_end_both_haps	C.murc_hap1_06_h2	18743873	23796047	chain0152,chain0157	chain0152,chain0157
-chr6_end_both_haps	C.murc_hap1_06_h1	18625692	24389328	chain0156,chain0190	chain0156,chain0190

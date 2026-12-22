@@ -1,5 +1,0 @@
-ordinary, 6 chromosomes: runs 20; right before 20; right after 20; chromosomes in two sets, before 0; chromosomes in two sets, after 0; own-level fit tried 0; used 0
-few long chains, 6 and 9 chromosomes: runs 32; right before 32; right after 32; chromosomes in two sets, before 0; chromosomes in two sets, after 0; own-level fit tried 0; used 0
-1 of 6 chromosomes as one chain of both haplotypes: runs 4; right before 0; right after 4; chromosomes in two sets, before 0; chromosomes in two sets, after 0; own-level fit tried 0; used 0
-3 of 6 chromosomes as one chain of both haplotypes: runs 4; right before 0; right after 4; chromosomes in two sets, before 0; chromosomes in two sets, after 0; own-level fit tried 4; used 0
-5 of 6 chromosomes as one chain of both haplotypes: runs 4; right before 0; right after 4; chromosomes in two sets, before 0; chromosomes in two sets, after 0; own-level fit tried 4; used 4
