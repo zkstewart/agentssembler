@@ -60,8 +60,8 @@ Differences understood:
 Three changes followed the citrus builds: `hap_first` at any ploidy, a dosage for shared chains, and depth bounds that rise with ploidy ([SETTINGS](SETTINGS.md)). **No regression has been run since.**
 
 - **Unit tests** cover them on made-up data: `test_hap_first_any_ploidy` and `test_shared_dosage`.
-- **`group_method: joint` and `order_method: count`.** What they were run on, what went wrong and what still does is in [RECORD](RECORD.md#count-based-ordering-and-joint-grouping). To test a change to either, start from [`tests/grouping/`](../tests/grouping/README.md): the saved builds first, then the made-up genomes.
-  - **Unit tests:** `CountModel`, `CountDecisions`, `PhaseBreaks`, `PhaseMarkers` and `JoinPhase`.
+- **`group_method: joint` and `order_method: count`.** What they were run on, what went wrong and what still does is in [RECORD](RECORD.md#count-based-ordering-and-joint-grouping). To test a change to either, start from [`tests/grouping/`](../tests/grouping/README.md): the saved builds first, then the answers from outside (`clone_key.py`, the trio), then the made-up genomes.
+  - **Unit tests:** `CountModel`, `CountDecisions`, `PhaseBreaks`, `PhaseMarkers`, `CloneKey` and `JoinPhase`.
   - **Joint grouping above ploidy 2:** right on 32 made-up genomes of ploidy 3, 4 and 6, and on one real build. 13Q010 recovers its 9 adopted sets, as with `hic_group.py`, and leaves out 6.6 Mb where that leaves 1.3. One triploid shows no more than that. The dosage calls have never run on real data.
   - **The checks for joins that change haplotype** (stages 04 and 05, from ploidy 2 with either method) ran through the driver on 292 with its real reads, from saved mappings.
   - **Not run:** a build made from joint groups above ploidy 2, any second genome there, a whole build with the haplotype breaks, and the read rule on real reads above ploidy 2.

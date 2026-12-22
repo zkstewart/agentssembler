@@ -2,13 +2,13 @@
 
 Not needed to run an assembly. Scripts to try before and after a change to `group_joint.py`, `phase_switch.py` or `join_phase.py`. What they showed so far is in [RECORD](../../docs/RECORD.md#count-based-ordering-and-joint-grouping). Those the unit tests import are marked **T**.
 
-**Order of work:** the unit suite, then `real_builds.py`, then the made-up sets that touch what you changed. `group_joint.py` uses several threads by itself: set `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1`, and run the sets one after another. Borderline made-up genomes come out differently on different machines, so compare two versions on one machine, never with a number from another.
+**Order of work:** the unit suite, then `real_builds.py` (did anything change?), then `clone_key.py` and the trio scripts (is it right?), then the made-up sets that touch what you changed. `group_joint.py` uses several threads by itself: set `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1`, and run the sets one after another. Borderline made-up genomes come out differently on different machines, so compare two versions on one machine, never with a number from another.
 
 ## Saved builds
 
 | Script | What it answers |
 |---|---|
-| `real_builds.py` **T** | Does every saved build keep its groups? Scores each against its adopted groups and its graded translocation calls. 14 builds in about 5 minutes. **Start here** |
+| `real_builds.py` **T** | Does every saved build keep its groups? Scores each against its adopted groups and its graded translocation calls. 14 builds in about 5 minutes. **Start here,** to see what changed. It cannot say which grouping is right: the adopted groups were made with `hic_group.py` and hand edits |
 | `adjudicate.py` **T** | On its output: do the review tables catch the placements that later edits changed? |
 | `phase_contacts.py` **T** | Which Hi-C contacts support a disputed phase of a late placement? |
 
@@ -30,9 +30,25 @@ Most take the script to compare with: `git show COMMIT:scripts/group_joint.py > 
 | `phase_switch_cases.py` | One join with known contacts: when does `phase_switch` warn? |
 | `stage08_smoke.sh` | Stage 08 on two reads over long overlaps. Needs minimap2 and seqkit on PATH |
 
+## Builds against a published assembly of the same clone
+
+`clone_key.py` **T** scores `hic_group.py`, `group_joint.py` and the adopted groups against a phased diploid assembly somebody else made of the plant the builds were propagated from. It needs `c++`, and takes about half a minute for six citrus builds.
+
+```bash
+python3 tests/grouping/clone_key.py builds.tsv HAP1.fa.gz HAP2.fa.gz OUT --only NAME,NAME --chromosome 'hap\d_(\d+)$'
+```
+
+- **`--chromosome`** finds the chromosome in the key's sequence names. Name the chromosomes only: unplaced scaffolds often end in a number too.
+- **`summary.tsv`:** read `wrong_*`, `sv_wrong` and `left_out` together, since a method that places less is wrong less. `in_chain` is the same for every method.
+- **`chains.tsv`:** every chain with each method's verdict. Start where the methods differ. Where all agree against the key, the adopted build may hold a phase switch: a lead to test (D17), not a finding.
+- **`segments.tsv`:** the translocations taken out of the score, with their support, and the stretches left in for want of it.
+- **`key_check.tsv`:** places judged wrong in most builds would be the key's own fault.
+- **`--groups TAG=PREFIX`** scores saved groupings beside them.
+- **Several builds of one clone are one genotype,** so one vote. A relative that is not a clone is refused.
+
 ## human_v2 against the trio
 
-The only truth here that does not come from Hi-C. HG002 is built twice, and the Verkko build's unitigs carry trio labels. These need both builds in one folder (`GENOMES/human`, `GENOMES/human_v2`), and the marker hits:
+Like the clone key, a truth that does not come from the build's own Hi-C. HG002 is built twice, and the Verkko build's unitigs carry trio labels. These need both builds in one folder (`GENOMES/human`, `GENOMES/human_v2`), and the marker hits:
 
 ```bash
 c++ -O3 -pthread -std=c++17 tests/grouping/unique_markers.cpp -o markers

@@ -650,6 +650,22 @@ It takes 10 to 65 s on most builds and 4 min on soy123. On minneola nearly every
 
 The adopted groups were made with `hic_group.py` and hand edits, so they are not an independent truth. Neither method wins everywhere: `joint` is better on the flat libraries and worse where a segment is translocated.
 
+**The irma row depends on which adopted build it is held to.** One and the same `hic_group.py` output scores 9/9 and 1.6 Mb against the older adopted groups used here, and 7/9 and 13.2 Mb against the present ones. The older groups left out `chain0029` and `chain0039`, and a chain with no adopted place is not scored. The clone key below puts both, and `chain0062`, on another chromosome than `cluster` does.
+
+**Against a published assembly of the same clone** (`tests/grouping/clone_key.py`, 2026-12-22, 0.3.39). Six builds are irradiated Murcott: each holds 91 to 99% of the published Murcott's sampled words. That assembly (University of Queensland, both haplotypes) therefore gives each chain a chromosome and haplotype that no build had a part in. Mb over the six, before edits for the two methods, translocations with their own read or unitig support scored apart:
+
+| | Wrong chromosome | Wrong haplotype | Translocated piece in the wrong set | Left out | Right |
+|---|---:|---:|---:|---:|---:|
+| `cluster` | 28.5 | 59.4 | 2.0 | 41.0 | 2,873 |
+| `joint` | 6.0 | 59.5 | 10.3 | 48.6 | 2,889 |
+| Adopted, after edits | 3.6 | 50.8 | 0.0 | 23.3 | 2,923 |
+
+- **`joint` puts less on a wrong chromosome,** most of the difference on irma (12.4 to 0) and IrPhSD_4346 (7.5 to 0). It is worse at translocations, as the adopted groups had said: 8.9 of its 10.3 Mb are 292's t(5;8).
+- **On haplotypes they are even in total and not by build:** `joint` is worse on IP21 (22.7 to 8.4, one chain, `chain0009`) and better on IrPhSD_3284 (1.6 to 10.9) and IrPhSD_4346 (6.5 to 12.3).
+- **The adopted groups share most of the haplotype errors,** which is why `evaladopt.py` cannot see them. On IrPhSD_4153 it gives both methods 0.0 Mb on the other haplotype, and the key 22 to 23. Eight chains of 1 Mb or more are against the key in all three: irma `chain0035`, `chain0040`; IP21 `chain0022`; IrPhSD_3284 `chain0051`; IrPhSD_4153 `chain0011`, `chain0020`, `chain0026`; IrPhSD_4346 `chain0038`. No place is wrong in more than two of the six builds, so the key is not the likely cause. None has been tested against reads.
+- **The key can be trusted this far:** all 18 stretches it wanted elsewhere and that were masked have both a graded call and a unitig across the junction. Two on IrPhSD_4346 have neither and stay in the score (chr02 at 20 Mb on both haplotypes, chr05 by the key). A third of the words gives the same picture on three builds. Clones had 0.1% of bins or less with words of both haplotypes, five relatives 6 to 96%.
+- **One clone is one genotype.** Six builds here are not six votes, and ordering is not scored.
+
 **One full build, a trial of 14Q044 with both.** It stands beside the adopted build, which stayed the current one:
 
 | | Trial | Adopted |

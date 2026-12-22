@@ -3643,6 +3643,96 @@ class PhaseBreaks(unittest.TestCase):
             self.audit()
 
 
+class CloneKey(unittest.TestCase):
+    """tests/grouping/clone_key.py: groupings against somebody else's phased assembly of the same clone"""
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, f"{R}/tests/grouping")
+        import clone_key
+        cls.ck = clone_key
+
+    def test_key_names(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); a, b = d/"a.fa.gz", d/"b.fa"
+            with gzip.open(a, "wb") as f: f.write(b">k_hap1_01 x\r\nACGTACGTAC\r\nACGT\r\n>scaffold_12\r\nACGTACGTACGT\r\n>k_hap1_02\r\nACG\r\n")
+            b.write_text(">k_hap2_01\nACGTACGTACGT\n")
+            # Windows line ends, unplaced sequence and short sequences: only chr01 is long enough and named
+            self.assertEqual(self.ck.write_key((a, b), d/"k", r"hap\d_(\d+)$", 10), {"1|k_hap1_01": ("01", 1), "2|k_hap2_01": ("01", 2)})
+            self.assertEqual((d/"k").read_text().count(">"), 4); self.assertNotIn("\r", (d/"k").read_text())
+            with self.assertRaisesRegex(ValueError, "same chromosomes"): self.ck.write_key((a, b), d/"k", r"(\d+)$", 10)
+
+    def test_labels(self):
+        L = {"1|a": ("1", 1), "2|a": ("1", 2)}
+        hits = [f"c {i} 1|a {5000+i} 31" for i in range(8)] + [f"c {100000+i} {k}|a 7 31" for i in range(10) for k in (1, 2)] + [f"c {200000+i} 2|a 9 31" for i in range(7)]
+        hits += [f"c {300000+i} 2|a 9 31" for i in range(8)] + [f"c {300100+i} 1|a 9 31" for i in range(2)] + ["c 1 1|scrap 5 31"]*50
+        bins, mixed = self.ck.label_bins(["#query"]+hits, L, 8, .8)
+        self.assertEqual({b: x[:2] for b, x in bins["c"].items()}, {0: ("1", 1), 3: ("1", 2)})   # bin 1 holds both, bin 2 too few words
+        self.assertAlmostEqual(mixed, 1/3); self.assertEqual(self.ck.label_bins([], L, 8, .8), ({}, 1.0))
+
+    def bins(self, **chains):
+        """name="1a*5 2b*1": five bins on chromosome 1 haplotype 1, then one on chromosome 2 haplotype 2"""
+        out = {}
+        for c, t in chains.items():
+            v = [(x[0], "ab".index(x[1])+1, 0) for x, n in (y.split("*") for y in t.split()) for _ in range(int(n))]; out[c] = dict(enumerate(v))
+        return out
+
+    def test_score(self):
+        B = self.bins(a="1a*50", b="1b*40 1a*2", c="2a*60", d="2b*50", e="1a*10", f="1b*5", g="2a*7", h="2b*3", i="1a*4")
+        good = dict(a=("s", "x"), b=("s", "y"), c=("t", "p"), d=("t", "q"), e=("s", "x"), f=("s", "y"), g=("t", "p"), h=("t", "q"), i=("s", "x"))
+        T, V, _ = self.ck.score(B, {}, good)
+        self.assertEqual((round(T["right"], 1), round(T["in_chain"], 1), set(V.values())), (22.9, .2, {"right"}))   # b's two odd bins are not grouping's
+        # group names carry no meaning, in either haplotype or set
+        self.assertEqual(self.ck.score(B, {}, {c: ("ts"[s == "t"], {"x": "q", "y": "p", "p": "y", "q": "x"}[g]) for c, (s, g) in good.items()})[0], T)
+        bad = dict(good, e=("s", "y"), g=("s", "x")); del bad["f"], bad["h"]
+        T, V, _ = self.ck.score(B, {}, bad, {"h"})
+        self.assertEqual({k: round(T[k], 1) for k in ("wrong_hap", "wrong_set", "left_out", "shared")}, dict(wrong_hap=1.0, wrong_set=.7, left_out=.5, shared=.3))
+        self.assertEqual((V["e"], V["g"], V["f"], V["h"], V["a"]), ("wrong_hap", "wrong_set", "left_out", "shared", "right"))
+        # a chromosome in two sets: the smaller is wrong. A third group in a set is no haplotype of it
+        V = self.ck.score(B, {}, dict(good, e=("u", "z"), f=("s", "z")))[1]; self.assertEqual((V["e"], V["f"], V["a"]), ("wrong_set", "wrong_hap", "right"))
+        # a set with one group
+        self.assertEqual(self.ck.score(B, {}, dict(a=("s", "x"), i=("s", "x")))[1]["i"], "right")
+
+    def test_score_translocation(self):
+        """a runs over the junction and w lies wholly on the moved piece: both belong with chromosome 1"""
+        B = self.bins(a="1a*50 2a*6", b="1b*50", w="2a*10", c="2a*40", d="2b*50"); M = {("a", i): "1" for i in range(50, 56)} | {("w", i): "1" for i in range(10)}
+        g = dict(a=("s", "x"), b=("s", "y"), c=("t", "p"), d=("t", "q"), w=("s", "x"))
+        T, V, lab = self.ck.score(B, M, g); self.assertEqual((round(T["sv_ok"], 1), T["sv_wrong"], T["wrong_set"], T["in_chain"], V["w"], lab["w"]), (1.6, 0, 0, 0, "sv_ok", ("2", 1, 10)))
+        T, V, _ = self.ck.score(B, M, dict(g, w=("t", "p"))); self.assertEqual((round(T["sv_ok"], 1), T["sv_wrong"], V["w"], V["a"]), (.6, 1.0, "sv_wrong", "right"))
+        self.assertEqual(self.ck.score(B, {}, dict(g, w=("t", "p")))[1]["w"], "right")          # without the mask the key's own answer counts
+
+    def test_translocated(self):
+        n = self.ck.BIN
+        def agp(*r): return [[o, str(s+1), str(e), "1", "W", c, str(a+1), str(b), sg] for o, s, e, c, a, b, sg in r]
+        # chain c: unitig u over the junction, then v. The scaffold holds it reversed after chain k's unitig
+        chains = agp(("c", 0, 10*n, "u", 0, 10*n, "+"), ("c", 10*n, 14*n, "v", 0, 4*n, "-"), ("k", 0, 20*n, "w", 0, 20*n, "+"))
+        final = agp(("S", 0, 20*n, "w", 0, 20*n, "+"), ("S", 20*n, 24*n, "v", 0, 4*n, "+"), ("S", 24*n, 34*n, "u", 0, 10*n, "-"))
+        B = self.bins(k="1a*20", c="2a*5 1a*9"); at = self.ck.on_scaffolds(B, chains, final); pos = {(c, b): p for _, p, _, c, b in at}
+        self.assertEqual(len(at), 34); self.assertEqual((pos["k", 0]//n, pos["c", 13]//n, pos["c", 0]//n), (0, 20, 33))
+        M, seg = self.ck.translocated(B, at, [], n); self.assertEqual((set(M), set(M.values())), ({("c", i) for i in range(5)}, {"1"})); self.assertEqual(seg[0][3:], ("1", "2", .5, "unitig:u"))
+        # a whole chain from elsewhere, with nothing across the junction, is an error until a graded call lies on it
+        B = self.bins(k="1a*20", c="2a*14"); at = self.ck.on_scaffolds(B, chains, final); M, seg = self.ck.translocated(B, at, [], n); self.assertEqual((M, seg[0][-1]), ({}, "none"))
+        call = lambda sc, x: [("translocation", "high", sc, x, x)]
+        self.assertEqual(len(self.ck.translocated(B, at, call("S", 20*n), n)[0]), 14)
+        for e in (call("S", 5*n), call("other", 20*n)): self.assertEqual(self.ck.translocated(B, at, e, n)[0], {})
+
+    def test_cluster_flags(self):
+        """every option stage 07 can give hic_group.py is given here, and no other"""
+        from pathlib import Path
+        lines = [l for l in Path(R, "stages/07_group.sh").read_text().splitlines() if re.search(r"(^|[^J])ARGS\+?=\(", l)]
+        want = set(re.findall(r"--\w+", " ".join(l.split("#")[0] for l in lines))) | {"--cutLinks"}
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("12_broken/breaks.txt", "12_broken/cut_links.tsv", "11_ont_chains/chain_class.tsv"): (Path(d)/f).parent.mkdir(exist_ok=True); (Path(d)/f).write_text("x\n")
+            env = dict(AS_CHROMS="9", AS_PLOIDY="2", AS_SEED_LEN="1", AS_MIN_WITHIN="1", AS_HAP="30", AS_HAP_FIRST="true", AS_REFINE_CHROMS="true", AS_ALLELE_REPAIR="false", AS_COLLAPSED="true", AS_FOUND_SETS="true")
+            self.assertEqual({x for x in map(str, self.ck.cluster_flags(Path(d), env)) if x.startswith("--")}, want)
+            self.assertNotIn("--noAlleleRepair", self.ck.cluster_flags(Path(d), dict(env, AS_ALLELE_REPAIR="true")))
+
+    def test_key_check(self):
+        B = {"c": {0: ("1", 1, 2_500_000)}}
+        def res(name, *v): return name, 0, [1], dict(zip(("cluster", "joint"), ({"c": x} for x in v))), {"c": ("1", 1, 1)}, [], B
+        self.assertEqual(self.ck.key_check([res("p", "wrong_hap", "wrong_hap"), res("q", "wrong_hap", "right"), res("r", "wrong_hap", "wrong_hap")]), [("1", 1, 2, 2, 3, "p,r")])
+
+
 class PhaseMarkers(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
