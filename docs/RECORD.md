@@ -568,6 +568,16 @@ Grouping of soy123's stage 06 files at ploidy 1:
 | `joint` | 1,021 Mb | 31, 2.7 Mb | 3, 0.5 Mb |
 | `joint`, `allele_clip: true` | 1,015 Mb | 0 | 4, 0.6 Mb |
 
+**Scaffolds from it, without a hand edit.** `joint`, `allele_clip: true` and `order_method: count` on the finished build's stage 06 files, to stage 11 (before read filling):
+
+| | Placed | Gaps | Written twice with one copy's reads | Telomeric ends |
+|---|---|---|---|---|
+| Finished build | 1,012 Mb | 110 | 57, 9.1 Mb | 40 of 40 |
+| Its trial with hand edits at the known loci (B1b, at stage 10) | – | – | 51, 3.3 Mb | – |
+| The new settings | 1,006 Mb | 96 | 37, 2.6 Mb; 20 of them overlaps across a gap (0.8 Mb), which read filling may trim | 39 of 40 |
+
+Every scaffold is one chromosome of the finished build, and no gene it holds is lost. The missing telomeric end has one chain beyond it, which the 09 report names. 11.3 Mb faces the other way than in the finished build, 7.8 of it one block in chr1's centromeric region, where the user had chosen a layout from reads: not settled which is right. Ranks of 1,170 of the 1,349 bridges were taken from the finished build, which had the same candidates. Stages 12 to 15 have not been run.
+
 **As a diploid.** Entered at ploidy 2, 909 of 1,254 Mb of chains are shared. `cluster` seeds on haplotype-specific chains, and 15 of 20 chromosomes have none: it makes 5 sets of 20, or 9 with `hap_first`, with 330 to 569 Mb in the wrong one. `joint` lets shared chains take part from the start: 20 sets, one for each chromosome of the finished build, with 974 Mb of the chains that build placed in the right set, none in another, and 109 Mb left out, mostly small arms the rescue then places.
 
 With `count` ordering and no hand edits the archived ploidy 2 files run to scaffolds in minutes. Against the finished ploidy 1 build, both at stage 11, before read filling:
