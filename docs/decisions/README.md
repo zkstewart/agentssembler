@@ -11,8 +11,8 @@ Decisions are recorded in `WORK/decisions/`, with a checksum of every edit file 
 | Decision | Question | Stops after | Judgement needed |
 |---|---|---|---|
 | [D01](D01_haplotype_depth.md) | What is the haplotype depth? Is there collapsed sequence? | `03_depth` | Reading a histogram |
-| [D03](D03_weak_joins.md) | Which weak joins are real? | `04_chains` | Usually none beyond the rule |
-| [D04](D04_chimeric_chains.md) | Is a chain chimeric? | `05_hic_chains` | High |
+| [D03](D03_weak_joins.md) | Which weak joins are real? | `04_chains` | Usually none beyond the two rules |
+| [D04](D04_chimeric_chains.md) | Is a chain chimeric, or does it change haplotype? | `05_hic_chains` | High |
 | [D05](D05_group_count.md) | Why not the expected number of groups? | `07_group` | Medium |
 | [D06](D06_wrong_group.md) | Is a chain in the wrong group? | `07_group` | Medium |
 | [D14](D14_shared_chains.md) | Is a chain shared between haplotypes? | `07_group` | High, collapsed samples only |

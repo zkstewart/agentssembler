@@ -12,7 +12,7 @@ Stages are numbered 01 to 15. Directories are numbered 00 to 17. **The two sets 
 | `02_map_unitigs` | `02_ont_map/`, `03_unitig_align/` | |
 | `03_depth` | `04_copynumber/` | D01 |
 | `04_chains` | `04_copynumber/copy_number.tsv`, `05_nonredundant/`, `06_chains/`, `07_chains2/`, `08_final_chains/` | D03 |
-| `05_hic_chains` | `09_hic_map/`, `10_groups/chain_breaks.tsv`; collapsed only: `07_chains2/depth*`, `10_groups/hub_cores.d04.tsv` | D04 |
+| `05_hic_chains` | `09_hic_map/`, `10_groups/chain_breaks.tsv`; from ploidy 2: `10_groups/phase_breaks.d04*`, `10_groups/chain_repeat.d04.tsv`; collapsed only: `07_chains2/depth*`, `10_groups/hub_cores.d04.tsv` | D04 |
 | `06_evidence` | `12_broken/`, `11_ont_chains/`, `10_groups/` (alleles, chain statistics, end links, shared candidates), `16_validate/telomeres.chains.tsv` | |
 | `07_group` | `10_groups/` (`groups*`, `shared.txt`, `eval_groups.txt`, `chain_forks.txt`, `group_copies.tsv`) | D05, D06, D14 |
 | `08_bridges` | `10_groups/final*`, `12_shared/`, `13_scaffold/bridges/` | D07 |
@@ -110,7 +110,7 @@ Three rounds of chains. Each round has `chains.agp`, `chains.fasta`, `chains.fas
 
 - `05_nonredundant/kept.txt`: unitigs kept.
 - `06_chains/`: first chains, plus `chains_self.paf.gz`, `ont_vs_chains.paf.gz`, `depth.windows.tsv`, `depth.unitigs.tsv`.
-- `07_chains2/`: round 2, plus `kept2.txt`, `dovetails.gfa`, `links.gfa`, `redundant_chains.txt`, `repeat_chains.txt`, `ont_vs_chains.paf.gz`, `joins.verify.tsv` (read at D03), `restored_arms.tsv` **[C]**.
+- `07_chains2/`: round 2, plus `kept2.txt`, `dovetails.gfa`, `links.gfa`, `redundant_chains.txt`, `repeat_chains.txt`, `ont_vs_chains.paf.gz`, `joins.verify.tsv` (read at D03), `joins.phase.tsv` (from ploidy 2: does each join keep to one haplotype, by its overlap and by single reads; read at D03, used by stage 05), `restored_arms.tsv` **[C]**.
 - `08_final_chains/`: chains after join breaks, plus `breaks.txt`. **These are the chains Hi-C maps to.**
 
 ## `09_hic_map/` (stage 05)
@@ -124,6 +124,7 @@ Only `pairs.tsv.gz` and `pairs.rescued.tsv.gz` are read later, by any stage or r
 | File | Stage |
 |---|---|
 | `chain_breaks.tsv`; `hub_cores.d04.tsv` **[C]** (collapsed hubs on the chains D04 breaks, from stage 04's mapping, which also gets `07_chains2/depth.*`) | 05, read at D04 |
+| `phase_breaks.d04.tsv` (from ploidy 2: every join stage 04 left open, broken and grouped on a scratch layout, with a call), `phase_breaks.d04.txt` (its `break` rows, ready for `edits/chain_breaks.txt`), `phase_breaks.d04.log` (the trial grouping's log), `chain_repeat.d04.tsv` (repeat fraction of `08_final_chains`) | 05, read at [D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype) |
 | `alleles.pairs.tsv`, `alleles.blocks.tsv`, `alleles.dovetails.tsv` (identical end overlaps: graph links, not alleles), `chain_stats.tsv`, `chain_repeat.tsv`, `end_links.tsv`, `shared.candidates.txt` | 06 |
 | `hub_cores.tsv` **[C]**: chains classed single-copy with a 2x core of unique reads, the unitig-boundary breaks that free it, and whether it is breakable | 06, read at D06 |
 | `groups.tsv`, `groups.chroms.tsv`, `groups.shared.tsv` **[C]**, `groups.dosage.tsv` **[C]** (above ploidy 2, and only if a shared chain is in fewer haplotypes than its chromosome has; with `group_method: joint` its `hic_ratio` column is a score), `groups.hemizygous.tsv` (every seed's Hi-C depth per Mb against the median, allelic share and read depth, and whether it was scored as hemizygous-like), `groups.margins.tsv` **[set: group_method joint]** (what each chain would lose in its next best set and on the other haplotype), `hic_group.log`, `shared.txt` **[C]**, `eval_groups.txt` **[ref]**, `chain_forks.txt` **[C]**; `groups.rescued.tsv` and `groups.hic.tsv` (grouping before the rescue) **[set: hic_allele_rescue]**, or `rescue_preview/` and `rescue_preview.txt` (what it would place) when off; `genes_placed.txt`, `genes_placed.tsv` **[opt: compleasm]** | 07, read at D05 |

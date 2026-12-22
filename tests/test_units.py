@@ -3237,6 +3237,168 @@ class PhaseMarkers(unittest.TestCase):
             self.assertEqual(calls()["late"], "unoriented")
 
 
+class JoinPhase(unittest.TestCase):
+    """join_phase.py and phase_trial.py: does a chain join keep to one haplotype?"""
+    FL = {"+": "-", "-": "+"}
+    def rc(self, x): return x[::-1].translate(str.maketrans("ACGT", "TGCA"))
+    def lines(self, f):
+        with open(f) as h: return [l.rstrip("\n").split("\t") for l in h if l[0] != "#"]
+    def script(self, name, *a):
+        r = run(name, *map(str, a)); self.assertEqual(r.returncode, 0, r.stderr); return r.stdout + r.stderr
+    def make(self, d, turned=()):
+        """Two haplotypes of 200 kb with a SNV every 500 bp, but none in 85-125 kb, and a patch of 202 differences at 60.0-60.8 kb where they are otherwise
+        alike from 52 kb to 68 kb. Unitigs a1 a2 a3 of one, b1 b2 b3 of the other, meeting at 55-65 kb (the patch) and at 100-110 kb (alike). On another
+        chromosome p1 and p2 meet where they differ from q1.
+        turned: unitigs written on the other strand. -> (sequence of each unitig, its haplotype and start)"""
+        import random; random.seed(3); A = [random.choice("ACGT") for _ in range(200000)]; B = A[:]; other = dict(zip("ACGT", "CATG"))
+        for i in list(range(250, 200000, 500)) + list(range(60000, 60800, 4)):
+            if not (85000 <= i < 125000 or 52000 <= i < 68000 and not 60000 <= i < 60800): B[i] = other[A[i]]
+        P = [random.choice("ACGT") for _ in range(50000)]; Q = [other[x] if i % 500 == 250 else x for i, x in enumerate(P)]
+        H = {"a": "".join(A), "b": "".join(B), "p": "".join(P), "q": "".join(Q)}
+        at = {"1": (0, 65000), "2": (55000, 110000), "3": (100000, 200000)}
+        U = {h + n: (h, x, y) for h in "ab" for n, (x, y) in at.items()}; U.update(p1=("p", 0, 30000), p2=("p", 20000, 50000), q1=("q", 0, 50000))
+        S = {u: H[h][x:y] for u, (h, x, y) in U.items()}
+        with open(f"{d}/u.fa", "w") as o, open(f"{d}/u.fa.fai", "w") as f:
+            at_ = 0
+            for u, q in S.items():
+                q = self.rc(q) if u in turned else q; o.write(f">{u}\n{q}\n"); f.write(f"{u}\t{len(q)}\t{at_ + len(u) + 2}\t{len(q)}\t{len(q) + 1}\n"); at_ += len(u) + len(q) + 3
+        with gzip.open(f"{d}/self.paf.gz", "wt") as o:
+            for u, (h, x, y) in U.items():
+                for v, (g, z, w) in U.items():
+                    lo, hi = max(x, z), min(y, w)
+                    if u >= v or hi - lo < 1000 or (h in "ab") != (g in "ab"): continue
+                    m, n = y - x, w - z; q = (lo - x, hi - x) if u not in turned else (y - hi, y - lo); t = (lo - z, hi - z) if v not in turned else (w - hi, w - lo)
+                    o.write("\t".join(map(str, (u, m, *q, "+" if (u in turned) == (v in turned) else "-", v, n, *t, hi - lo, hi - lo, 60, "NM:i:0", "tp:A:P", f"cg:Z:{hi - lo}M"))) + "\n")
+        return H, U
+    def end(self, u, turned): return u + ("-" if u in turned else "+")
+    def test_overlap_verdicts(self):
+        for turned in ((), ("a1", "b2"), ("a1", "a2", "a3", "p2", "q1"), ("b1", "b2", "b3", "p1")):
+            with tempfile.TemporaryDirectory() as d:
+                self.make(d, turned); e = lambda u: self.end(u, turned)
+                with open(f"{d}/j", "w") as o:
+                    o.write("#chain\tpos\tleft\tright\toverlap\n")
+                    for i, (l, r, n) in enumerate([("a2", "a3", 10000), ("a1", "a2", 10000), ("p1", "p2", 10000), ("a2", "b3", 10000)]): o.write(f"c{i}\t1\t{e(l)}\t{e(r)}\t{n}\n")
+                    f = lambda u: u + self.FL[e(u)[-1]]; o.write(f"c4\t1\t{f('p2')}\t{f('p1')}\t10000\n")      # c2 read from the other end
+                self.script("join_phase.py", f"{d}/j", f"{d}/u.fa", f"{d}/self.paf.gz", f"{d}/o"); R = self.lines(f"{d}/o")
+                self.assertEqual([r[5] for r in R], ["unphased", "weak", "phased", "unphased", "phased"], turned)
+                self.assertEqual((R[1][6], R[1][7]), ("1", "202"))        # 202 differences in one patch are one observation
+                self.assertEqual(R[2][6:10], R[4][6:10]); self.assertEqual((R[2][6], R[2][7], R[2][9]), ("10", "20", "q1"))   # a site every 500 bp, counted 1 kb apart
+                # only the unitigs of --keep are alleles: without the other haplotype nothing is left to compare, except for a2-b3, where a3 lies over the join
+                with open(f"{d}/k", "w") as o: o.write("a1\na2\na3\np1\np2\n")
+                self.script("join_phase.py", f"{d}/j", f"{d}/u.fa", f"{d}/self.paf.gz", f"{d}/o", "--keep", f"{d}/k"); self.assertEqual([(r[5], r[9]) for r in self.lines(f"{d}/o")], [("no_allele", ".")] * 3 + [("unphased", "a3"), ("no_allele", ".")])
+    def test_reads(self):
+        """reads over the alike stretch: they keep a2-a3, and show that a2-b3 changes haplotype, whichever chain they were mapped to; a short read or an unmapped one says nothing"""
+        sk = os.environ.get("SEQKIT") or shutil.which("seqkit")
+        if not sk: self.skipTest("needs seqkit: on PATH, or SEQKIT=")
+        for turned in ((), ("a2", "b3"), ("a3", "b2", "b3")):
+            with tempfile.TemporaryDirectory() as d:
+                H, U = self.make(d, turned); e = lambda u: self.end(u, turned); reads = {}; paf = []
+                for name, l, r in (("good", "a2", "a3"), ("bad", "a2", "b3"), ("bad2", "b2", "a3")):
+                    for h in "ab":
+                        for i in range(3): reads[f"{name}.{h}{i}"] = (name, h, 80000 + 300 * i, 130000 + 300 * i, i % 2)
+                    reads[f"{name}.short"] = (name, "a", 90000, 120000, 0)
+                with open(f"{d}/r.fa", "w") as o:
+                    for n, (_, h, x, y, back) in reads.items(): q = H[h][x:y]; o.write(f">{n}\n{self.rc(q) if back else q}\n")
+                    o.write(f">stray\n{H['a'][80000:130000]}\n")
+                with open(f"{d}/agp", "w") as a, open(f"{d}/j", "w") as j:
+                    for name, l, r in (("good", "a2", "a3"), ("bad", "a2", "b3"), ("bad2", "b2", "a3")):
+                        p = 55000; j.write(f"{name}\t{p}\t{e(l)}\t{e(r)}\t10000\n")
+                        a.write(f"{name}\t1\t{p}\t1\tW\t{l}\t1\t{p}\t{e(l)[-1]}\n{name}\t{p + 1}\t{p + 90000}\t2\tW\t{r}\t" + ("10001\t100000\t+" if e(r)[-1] == "+" else "1\t90000\t-") + "\n")
+                with gzip.open(f"{d}/m.gz", "wt") as o:
+                    for n, (c, h, x, y, back) in reads.items(): o.write(f"{n}\t{y - x}\t0\t{y - x}\t{'-' if back else '+'}\t{c}\t145000\t{x - 55000}\t{y - 55000}\t1\t1\t60\ttp:A:P\n")
+                args = ["join_phase.py", f"{d}/j", f"{d}/u.fa", f"{d}/self.paf.gz", f"{d}/o", "--mapped", f"{d}/m.gz", "--agp", f"{d}/agp", "--reads", f"{d}/r.fa", "--seqkit", sk]
+                self.script(*args); R = {r[0]: r for r in self.lines(f"{d}/o")}
+                self.assertEqual({k: (r[5], *r[12:15]) for k, r in R.items()}, {"good": ("reads_keep", "6", "6", "0"), "bad": ("reads_switch", "6", "0", "6"), "bad2": ("reads_switch", "6", "0", "6")}, turned)
+                self.assertEqual({r[11] for r in R.values()}, {"40501"})           # the last site before the stretch to the first after it, both counted
+                # above ploidy 2 a read with another allele on both sides may be of a third haplotype, and says nothing about this chain
+                self.script(*args, "--ploidy", 3); self.assertEqual(self.lines(f"{d}/o")[0][12:15], ["3", "3", "0"])
+                self.script(*args, "--minReads", 7); self.assertEqual({r[5] for r in self.lines(f"{d}/o")}, {"unphased"})
+    def test_trial(self):
+        """a chain made of one haplotype and then the other is proposed for a break at that join only; one that keeps to its haplotype is not, and the chains are left as they were"""
+        with tempfile.TemporaryDirectory() as d:
+            C = CountModel.genome(CountModel(), d); of = {}
+            for c, v in C.items(): of.setdefault(v[:2], []).append((v[2], c))
+            for v in of.values(): v.sort()
+            (_, a1), (_, a2), (_, a3) = of[1, 0][:3]; b3 = next(c for s, c in of[1, 1] if s > C[a2][2]); (_, g1), (_, g2) = of[1, 1][:2] if b3 not in [c for _, c in of[1, 1][:2]] else of[0, 0][:2]
+            joined = {"bad": [a1, b3], "good": [g1, g2]}; into = {c: (n, k) for n, v in joined.items() for k, c in enumerate(v)}
+            size = {c: v[3] - v[2] for c, v in C.items()}; n = {k: size[v[0]] for k, v in joined.items()}
+            with open(f"{d}/agp", "w") as o, open(f"{d}/u.fa.fai", "w") as f, open(f"{d}/tab", "w") as t:
+                for c, x in size.items():
+                    f.write(f"{c}\t{x}\t0\t60\t61\n")
+                    if c not in into: o.write(f"{c}\t1\t{x}\t1\tW\t{c}\t1\t{x}\t+\n")
+                for k, (x, y) in joined.items():
+                    o.write(f"{k}\t1\t{size[x]}\t1\tW\t{x}\t1\t{size[x]}\t+\n{k}\t{size[x] + 1}\t{size[x] + size[y]}\t2\tW\t{y}\t1\t{size[y]}\t+\n"); t.write(f"old\t5\t{y}-\t{x}-\t9\tunphased\t0\t0\t1.00\tz\t1\t.\t.\t.\t.\n")
+            with gzip.open(f"{d}/pairs.tsv.gz", "rt") as f, gzip.open(f"{d}/p.gz", "wt") as o:
+                for l in f:
+                    x, i, y, j = l.split(); i, j = int(i), int(j)
+                    (x, i), (y, j) = ((into[c][0], p + n[into[c][0]] * into[c][1]) if c in into else (c, p) for c, p in ((x, i), (y, j))); o.write(f"{x}\t{i}\t{y}\t{j}\n")
+            with gzip.open(f"{d}/self.gz", "wt") as o:
+                for x, v in C.items():
+                    for y, u in C.items():
+                        lo, hi = max(v[2], u[2]), min(v[3], u[3])
+                        if v[0] != u[0] or (v[1], u[1]) != (0, 1) or hi - lo < 2e5: continue
+                        side = lambda w: (lo - w[2], hi - w[2]) if w[4] == "+" else (w[3] - hi, w[3] - lo)
+                        o.write("\t".join(str(int(z)) if not isinstance(z, str) else z for z in (x, size[x], *side(v), "+" if v[4] == u[4] else "-", y, size[y], *side(u), hi - lo, hi - lo, 60, "de:f:0.01")) + "\n")
+            open(f"{d}/gfa", "w").write(f"L\t{a1}\t+\t{b3}\t+\t9M\nL\t{g1}\t+\t{g2}\t+\t9M\n"); before = open(f"{d}/agp").read()
+            self.script("phase_trial.py", f"{d}/tab", f"{d}/agp", f"{d}/p.gz", f"{d}/self.gz", f"{d}/u.fa", f"{d}/gfa", f"{d}/out", "--chroms", 3, "--ploidy", 2)
+            R = {r[0]: r for r in self.lines(f"{d}/out.tsv")}; self.assertEqual({k: r[-1] for k, r in R.items()}, {"bad": "break", "good": "same"}, R)
+            self.assertEqual(R["bad"][1:4], [str(size[a1]), a1 + "+", b3 + "+"]); L = open(f"{d}/out.txt").read().splitlines(); self.assertEqual(len(L), 1); self.assertTrue(L[0].startswith(f"bad {size[a1]} D04 phase"), L)
+            self.assertEqual(open(f"{d}/agp").read(), before); self.assertEqual([x for x in os.listdir(d) if x.startswith("tmp")], [])
+            # nothing open: tables with no rows, and no grouping
+            open(f"{d}/tab", "w").write("#\n"); self.assertIn("nothing to test", self.script("phase_trial.py", f"{d}/tab", f"{d}/agp", f"{d}/p.gz", f"{d}/self.gz", f"{d}/u.fa", f"{d}/gfa", f"{d}/out", "--chroms", 3, "--ploidy", 2)); self.assertEqual(open(f"{d}/out.txt").read(), "")
+    def test_trial_calls(self):
+        sys.path.insert(0, f"{R}/scripts"); import phase_trial as t
+        from collections import Counter, defaultdict
+        J = lambda p, v="unphased", k=0, s=0: t.Join("c", p, "x+", "y+", 5, v, k, s)
+        group = {"c": "g1", "cb": "g2", "cc": "g2"}; chrom = {"g1": "k", "g2": "k", "g3": "m"}; size = dict.fromkeys(("c", "cb", "cc"), 500000); margin = defaultdict(lambda: 9.)
+        hic = lambda **k: defaultdict(lambda: defaultdict(Counter), {q: defaultdict(Counter, {g: Counter({f"{g}{i}": m for i in range(3)}) for g, m in v.items()}) for q, v in k.items()})
+        firm = hic(c=dict(g1=20, g2=1), cb=dict(g1=1, g2=20), cc=dict(g1=1, g2=20))
+        def calls(joins, group=group, size=size, margin=margin, hic=firm): return [r[-1] for r in t.call(joins, ["c", "cb", "cc"][:len(joins) + 1], size, group, chrom, margin, hic, 3., 100000)]
+        two = [J(5), J(9)]; self.assertEqual(calls(two), ["break", "same"])
+        self.assertEqual(calls(two, size=dict(size, c=99999)), ["thin", "same"]); self.assertEqual(calls(two, margin=defaultdict(lambda: 2.)), ["thin", "same"])
+        self.assertEqual(calls(two, hic=hic(c=dict(g1=20, g2=1), cb=dict(g1=20, g2=19))), ["thin", "same"])       # grouped apart, but its Hi-C does not say so
+        self.assertEqual(calls(two, hic=hic(c=dict(g1=20, g2=1), cb=dict(g1=1, g2=2))), ["lean", "same"])
+        self.assertEqual(calls(two, group=dict(group, cb="g3")), ["other_set", "other_set"]); self.assertEqual(calls(two, group={"c": "g1"}), ["no_call", "no_call"])
+        # the middle piece is unplaced: one of the two joins is the change, the worse verdict or the more reads against it
+        gone = {"c": "g1", "cc": "g2"}; self.assertEqual(calls([J(5, "weak"), J(9)], group=gone), ["between", "break"]); self.assertEqual(calls([J(5, s=2), J(9)], group=gone), ["break", "between"])
+        self.assertEqual(calls([J(5, "reads_switch", 0, 4)], group={}), ["break"])                                # the reads need no grouping
+        many = [J(p) for p in (10, 20, 400, 900)]; self.assertEqual([j.pos for j in t.thin_out(many, 1000, 2)], [400, 900]); self.assertEqual(t.thin_out(many, 1000), many)
+    def test_repeat_table(self):
+        """chain_repeat.py by sorting gives the table of the base-at-a-time loop, ties and other letters included"""
+        import random; random.seed(5); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); x = q(700); y = q(90)
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/f", "w").write("".join(f">s{i}\n{z}\n" for i, z in enumerate((x, y * 9 + x, x + y + x + y[:60] + y, x + "N" + x, "ACGT" * 40, x[:31], "A" * 32, y + x[:200] + y + x[200:233] + y))))
+            sys.path.insert(0, f"{R}/scripts"); self.script("chain_repeat.py", f"{d}/f", f"{d}/o", 1); src = open(f"{R}/scripts/chain_repeat.py").read(); self.assertIn("rep, tot, top, share = arrays(s)", src)
+            open(f"{d}/slow.py", "w").write(src.replace("rep, tot, top, share = arrays(s)", "rep, tot, top, share = loop(s)")); r = subprocess.run([sys.executable, f"{d}/slow.py", f"{d}/f", f"{d}/p", "1"], capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(f"{d}/o").read(), open(f"{d}/p").read()); self.assertEqual(len(self.lines(f"{d}/o")), 8)
+
+
+    def test_break_rule(self):
+        """stage 04's own line: a join under 3 spanning reads is broken, and so is one where reads change haplotype; at ploidy 1 there is no second table"""
+        with open(os.path.join(R, "stages", "04_chains.sh")) as f: line = next(l for l in f if l.startswith("[ -e 08_final_chains/breaks.txt ]"))
+        for pj, want in (("07_chains2/joins.phase.tsv", ["u3+ u4-", "u5+ u6+"]), ("", ["u3+ u4-"])):
+            with tempfile.TemporaryDirectory() as d:
+                for x in ("07_chains2", "08_final_chains", "edits"): os.makedirs(f"{d}/{x}")
+                with open(f"{d}/07_chains2/joins.verify.tsv", "w") as o: o.write("#h\nc1\t10\tu1+\tu2+\t9000\t30\nc1\t20\tu3+\tu4+\t9000\t2\nc2\t10\tu5+\tu6-\t9000\t50\n")
+                with open(f"{d}/07_chains2/joins.phase.tsv", "w") as o:
+                    o.write("#h\n" + "".join("\t".join(("c", "1", l, r, "2", v, *"." * 9)) + "\n" for l, r, v in (("u1+", "u2+", "phased"), ("u3+", "u4+", "unphased"), ("u5+", "u6-", "reads_switch"))))
+                r = subprocess.run(["bash", "-c", 'set -euo pipefail; has_rows() { [ -s "$1" ] && grep -qv "^#" "$1"; }; PJ=' + pj + "\n" + line], cwd=d, capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr)
+                with open(f"{d}/08_final_chains/breaks.txt") as f: self.assertEqual(f.read().splitlines(), want)
+    def test_report(self):
+        """the stage reports: joins broken by rule are listed, only `break` raises the alarm, and a build made before these tables, or at ploidy 1, gets no line"""
+        sys.path.insert(0, R); from agentssembler import report
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual((report.join_phase_lines(d), report.phase_trial_lines(d)), ([], ([], [])))
+            for x in ("07_chains2", "10_groups"): os.makedirs(f"{d}/{x}")
+            with open(f"{d}/07_chains2/joins.phase.tsv", "w") as o:
+                o.write("#h\nc1\t100\tu1+\tu2+\t9000\tphased\t5\t9\t1.00\tu9\t1\t.\t.\t.\t.\nc2\t200\tu3+\tu4-\t9000\treads_switch\t0\t0\t1.00\tu8\t2\t30000\t5\t1\t4\nc3\t1\tu5+\tu6-\t9\tno_allele\t.\t.\t0.00\t.\t0\t.\t.\t.\t.\n")
+            L = report.join_phase_lines(d); self.assertIn("1 phased by their overlap, 0 by reads; 1 open", L[0]); self.assertEqual(L[2], "- c2 at 200: u3+ to u4-, reads keep 1, switch 4, overlap 9,000")
+            row = lambda c, call, right=200000: "\t".join(map(str, (c, 500000, "u1+", "u2+", 9000, "unphased", 0, 0, 500000, right, "g01", "g02", 50, 20, "90/10", "5/40", call))) + "\n"
+            with open(f"{d}/10_groups/phase_breaks.d04.tsv", "w") as o: o.write("#h\n" + row("c1", "lean") + row("c2", "same"))
+            L, al = report.phase_trial_lines(d); self.assertEqual((len(L), al), (2, [])); self.assertIn("lean: c1 at 500,000", L[1])
+            with open(f"{d}/10_groups/phase_breaks.d04.tsv", "a") as o: o.write(row("c3", "break") + row("c4", "break", 400000))
+            L, al = report.phase_trial_lines(d); self.assertEqual([l.split()[2] for l in L[1:]], ["c4", "c3", "c1"]); self.assertEqual(len(al), 1); self.assertTrue(al[0].startswith("2 joins look like"))
+
 class CountDecisions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -42,4 +42,13 @@ if collapsed; then
   step 07_chains2/depth.windows.tsv python3 "$S/unitig_depth.py" 07_chains2/ont_vs_chains.paf.gz 07_chains2/chains.fasta.fai 07_chains2/depth
   step 10_groups/hub_cores.d04.tsv python3 "$S/review/hub_cores.py" 07_chains2/depth.windows.tsv 07_chains2/chains.agp - 10_groups/hub_cores.d04.tsv --sharedLo "$AS_SHARED_LO" --liftAgp 08_final_chains/chains.agp
 fi
+# Joins that change haplotype, for D04: every join the overlap and the reads left open is broken on a scratch layout and the pieces are
+# grouped. Breaks taken from here go in with the chimera breaks and cost no remap; found at D06 they cost one.
+if [ -s 07_chains2/joins.phase.tsv ]; then
+  step 10_groups/chain_repeat.d04.tsv python3 "$S/chain_repeat.py" 08_final_chains/chains.fasta 10_groups/chain_repeat.d04.tsv 20000
+  PT=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.d04.tsv)
+  collapsed && PT+=(--depth 04_copynumber/depth.unitigs.tsv --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI")
+  step 10_groups/phase_breaks.d04.tsv python3 "$S/phase_trial.py" 07_chains2/joins.phase.tsv 08_final_chains/chains.agp 09_hic_map/pairs.tsv.gz \
+    03_unitig_align/unitigs_self.paf.gz 00_inputs/unitigs.fasta 00_inputs/unitigs.gfa 10_groups/phase_breaks.d04 "${PT[@]}"
+fi
 step 10_groups/chain_breaks.tsv python3 "$S/chain_breaks.py" 09_hic_map/pairs.tsv.gz 08_final_chains/chains.agp 10_groups/chain_breaks.tsv --dist "$AS_BREAK_DIST" --flank "$AS_BREAK_FLANK" --minSide "$AS_BREAK_MIN_SIDE"

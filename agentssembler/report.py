@@ -117,6 +117,31 @@ def r_depth(w, c, s):
     o2, a2 = homozygosity_alarms(w, c, s); out += o2
     out.append(f"Set hap_depth, repeat_depth (about {max(4.4, max(int(c['ploidy']), 2) + 1.4):.1f} x hap_depth: above anything {c['ploidy']} haplotypes can share) and collapsed. See D01.")
     return out, a2
+def join_phase_lines(w):
+    """Stage 04: does each join keep to one haplotype (07_chains2/joins.phase.tsv, from ploidy 2)?"""
+    R = list(rows(f"{w}/07_chains2/joins.phase.tsv"))
+    if not R: return []
+    K = collections.Counter(r[5] for r in R); op = K["unphased"] + K["weak"] + K["no_allele"]
+    out = [f"Haplotype across joins (07_chains2/joins.phase.tsv): {K['phased']} phased by their overlap, {K['reads_keep']} by reads; {op} open "
+           f"({K['unphased']} unphased, {K['weak']} weak, {K['no_allele']} with no allele to compare), which stage 05 tests by a trial grouping for D04."]
+    if K["reads_switch"]:
+        out.append(f"Joins where reads change haplotype, broken by rule (D03): {K['reads_switch']}.")
+        out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" for r in R if r[5] == "reads_switch"]
+    return out
+
+def phase_trial_lines(w):
+    """Stage 05: joins that change haplotype by the trial grouping (10_groups/phase_breaks.d04.tsv). Returns lines and alarms."""
+    f = "10_groups/phase_breaks.d04"; P = list(rows(f"{w}/{f}.tsv"))
+    if not P: return [], []
+    K = collections.Counter(r[-1] for r in P)
+    out = [f"Joins tested for a change of haplotype by a trial grouping ({f}.tsv): {len(P)}. " + ", ".join(f"{n} {k}" for k, n in K.most_common()) + ". Only `break` is a proposal; `lean` is worth a look."]
+    for r in sorted((r for r in P if r[-1] in ("break", "lean")), key=lambda r: (r[-1], -min(int(r[8]), int(r[9])))):
+        out.append(f"- {r[-1]}: {r[0]} at {int(r[1]):,}: overlap {r[5]}, reads keep/switch {r[6]}/{r[7]}; sides {int(r[8]):,} and {int(r[9]):,} bp in trial groups {r[10]} and {r[11]}, Hi-C to them {r[14]} and {r[15]}")
+    n = K["break"]
+    if not n: return out, []
+    return out, [f"{n} join{'s look' if n > 1 else ' looks'} like a change of haplotype inside a chain ({f}.txt, listed above). Grouping puts a whole chain on one haplotype, so one side of each would be on the wrong one. "
+                 "Check them (D04, \"joins that change haplotype\"), then add the lines you accept to edits/chain_breaks.txt. Now they cost nothing; at D06 they cost a `reset 06_evidence --remap`."]
+
 def r_chains(w, c, s):
     out = []; al = []
     o2, a2 = homozygosity_alarms(w, c, s); out += o2; al += a2
@@ -127,6 +152,7 @@ def r_chains(w, c, s):
     if a and b and abs(a - b) > 0.05 * max(a, b): al.append(f"07_chains2 ({Mb(a)}) and 08_final_chains ({Mb(b)}) should hold nearly the same sequence: join verification may have run on incomplete chains.")
     V = list(rows(f"{w}/07_chains2/joins.verify.tsv")); low = [r for r in V if int(r[5]) < 10]; br = [r for r in V if int(r[5]) < 3]
     out.append(f"Joins {len(V)}; under 3 reads {len(br)} (broken by rule); under 10 reads {len(low)} (review in joins.verify.tsv).")
+    out += join_phase_lines(w)
     if os.path.exists(f"{w}/07_chains2/restored_arms.tsv"): out.append(f"Restored arms: {sum(1 for _ in rows(f'{w}/07_chains2/restored_arms.tsv'))}.")
     pin = s.get("length_scale") if isinstance(s, dict) else None; f = f"{w}/state/length_scale.json"
     if pin not in (None, "auto"): out.append(f"Length scale {float(pin):g}, set in config.yaml. Seeds for grouping are chains of {Mb(1e6 * float(pin))} or more.")
@@ -164,6 +190,7 @@ def r_hic(w, c, s):
         if c and int(c["ploidy"]) > 2:
             out.append(f"The rescue is for diploids only, so it stays off at ploidy {c['ploidy']} (D04); these chains are for D16 and D13.")
         else: al += [x[len("ALARM: "):] + f" The setting is now {'on' if on else 'off'}." for x in L_ if x.startswith("ALARM")]
+    o, l = phase_trial_lines(w); out += o; al += l
     return out, al
 def shared_seed_alarms(w, c, mw):
     """(lines, alarms) on grouping's seeds before stage 07: chains of at least the seed length above min_within, and how many are shared

@@ -37,6 +37,32 @@ Neither table writes edits. Preserve all existing D04 breaks when adding a suppo
 
 **After:** `run` applies the breaks without remapping Hi-C.
 
+## Also at D04: joins that change haplotype
+
+**From ploidy 2.** Where two unitigs overlap in sequence that both haplotypes share, the graph cannot tell which haplotype continues, and a chain can start on one and end on the other. Grouping puts a whole chain on one haplotype, so one side is then wrong whatever the grouping does. Neither signal of the chimera test sees it: the reads span well, and both sides contact the same chromosome. Stage 04 finds the joins its overlap and the reads leave open ([D03](D03_weak_joins.md)). Stage 05 breaks all of them on a scratch layout, groups the pieces, and keeps nothing but the comparison.
+
+**Read** the stage report, then `10_groups/phase_breaks.d04.tsv`. The last column is the call:
+
+- `break`: the two sides went to the two haplotypes of one chromosome, each side is 100 kb or more, and the Hi-C of each side prefers its own haplotype clearly, with its busiest partner left out. **This is the only proposal.** On human_v2, all 97 with trio truth were real changes, those broken by the read rule included. On 11 citrus builds there were 6: 4 had been broken by hand at the same positions after grouping, joint grouping's own warning had named the fifth, and the last (14Q044 `chain0056`) is new and unchecked.
+- `lean`: the same, but the Hi-C of a side prefers its own haplotype less clearly. Not proposed, but worth a look: all 14 with truth on human_v2 were real. Up to 6 on a citrus build. Start with those whose shorter side is long: on 14Q044, `chain0028` at 5.56 Mb, with 2.4 Mb beyond it, is next to a join that was broken by hand.
+- `thin`, `between`, `no_call`: not enough to say. `same`: the sides went together. `other_set`: two chromosomes, so read the chimera table first.
+
+**Check each `break`:**
+
+1. `left_hic` and `right_hic` give the pairs to the left side's group and to the right side's. Each side should prefer its own, as in `8077/2213` and `765/6336`. If both prefer the same group, or the counts are in the tens, leave it.
+2. Is one side mostly satellite (`10_groups/chain_repeat.d04.tsv`) or a collapsed 2x core (the hubs below)? Its Hi-C is then not its own. Break the hub first.
+3. Look for its other half. Changes often come in pairs, where two chains have swapped ends. The same two groups in the opposite order on another chain support both.
+
+**Accept** by adding the lines to the edit file. `10_groups/phase_breaks.d04.txt` holds the `break` rows ready to use, each with its evidence as the reason. To take all of them:
+
+```bash
+grep -v '^#' 10_groups/phase_breaks.d04.txt >> edits/chain_breaks.txt
+```
+
+Now they cost nothing. At D06 the same breaks cost a `reset 06_evidence --remap`. A wrong break costs little: the graph link between the two pieces stays, and grouping and ordering can put them back.
+
+**It does not find every change.** On human_v2 it and the read rule found 97 of the 126 known; pieces under 100 kb and pieces Hi-C hardly sees are missed. With `group_method: joint`, `10_groups/groups.phase_breaks.tsv` still looks for the rest after grouping (above).
+
 ## Also at D04: collapsed hubs
 
 `10_groups/hub_cores.d04.tsv` (collapsed samples) lists chains with a run of 2x unique-read depth inside 1x arms: hifiasm collapsed both haplotypes there. Break the `breakable` ones now, at `break_left` and `break_right`, together with any chimera breaks, after checking each edge against `07_chains2/depth.windows.tsv`. Give "D04 hub" as the reason. At D06 the same breaks cost a `reset 06_evidence --remap`. On the 292 rebuild, the hubs surfaced over two such rounds, while this table found them all before D04. Mark each freed core shared at D14. A core is not breakable when it lies inside one unitig, or when the piece the breaks would free carries long 1x arms (`core_2x_frac` under 0.75); stage 06 lists those again for D06 and D14.

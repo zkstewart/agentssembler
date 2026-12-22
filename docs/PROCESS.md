@@ -54,7 +54,7 @@ Primary depth per unitig, and sequence-class depth adding near-identical copies.
 1. **Copy number and kept set.** Longest first; a unitig is redundant when its windows already have enough copies among kept unitigs. Unique sequence is never dropped. 13Q010: 2,305 unitigs (1,101 Mb) to 1,507 (1,027 Mb).
 2. **First chains** along unambiguous graph links.
 3. **Round 2.** Drops contained and high-copy chains, and adds exact end-to-end overlaps as links. 13Q010: 568 chains to 274.
-4. **Join verification.** Reads across every join. Under 3 reads breaks it.
+4. **Join verification.** Reads across every join. Under 3 reads breaks it. From ploidy 2, `join_phase.py` also asks whether each join keeps to one haplotype: its overlap has to differ from the other haplotype, or single reads have to reach a differing site on both sides. Where 3 or more reads show a change of haplotype the join is broken by rule. The joins that stay open go to stage 05 ([D03](decisions/D03_weak_joins.md)).
 5. **Restored arms** if collapsed. Arms next to a collapsed node were dropped because reads land on the node, which loses an allele. They return in stage 06.
 6. **Length scale.** Mean chromosome length over 36 Mb, measured from the final chains and kept for the build. It multiplies the chromosome-scale windows of later stages ([SETTINGS](SETTINGS.md)). The report gives it, and an alarm when it is far from the citrus value of about 1.
 
@@ -72,6 +72,8 @@ Hi-C to the final chains, keeping pairs at MAPQ >= 1 and NM < 3. **This is the o
 Say in the work directory's `README.md` that stage 05 was mapped in chunks.
 
 **Hi-C allele rescue, decided at D04.** Whatever the setting, this stage also keeps pairs with an allele-ambiguous end, and lists the Hi-C-blind chains that grouping will leave unassigned (`09_hic_map/rescue_signal.txt`, with their gene copies). At ploidy 2 only, deciding `hic_allele_rescue` here costs nothing (above it the driver refuses the setting); later it costs `reset 07_group` or more ([D04](decisions/D04_chimeric_chains.md)). If collapsed, the stage also lists collapsed hubs on the chains D04 will break (`10_groups/hub_cores.d04.tsv`), so their breaks go in with the chimera breaks.
+
+**Joins that change haplotype, from ploidy 2.** Every join stage 04 left open is broken on a scratch layout, and the pieces are grouped with `group_joint.py`, whatever `group_method` is. A join whose two sides go to the two haplotypes of one chromosome, with clear Hi-C on both, is proposed as a break in `10_groups/phase_breaks.d04.txt` ([D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype)). The trial layout is thrown away and nothing is broken without D04.
 
 ## 06_evidence (about 40 min)
 
