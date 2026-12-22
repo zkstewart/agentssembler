@@ -123,10 +123,15 @@ def empty_level(e, empty, far):
     return math.sqrt(lo * hi)
 
 
-def robust(hc, hh, hs, stray=1e-3, missed=0.03):
+def robust(hc, hh, hs, one, stray=1e-3, missed=0.03, far=0.1):
     """No pair of chains may decide alone. Any pair on different chromosomes may show strong contact with probability `stray` (a misjoined chain, a
     repeat), and any two homologous chains with probability `missed` (mis-mapped reads between alleles the alignment did not find). So one
-    pair is worth at most -log(stray) = 6.9 for a set, and -log(missed) = 3.5 for a haplotype."""
+    pair is worth at most -log(stray) = 6.9 for a set, and -log(missed) = 3.5 for a haplotype. Two chains of one chromosome may also touch no
+    more than strangers do, with probability `far`: they lie at its two ends. So a pair is worth at least log(far) = -2.3 against a set, where it says
+    nothing of haplotypes: a pair with a shared chain, and any pair at ploidy 1 (one). On soy123, 25 times as deep as the citrus libraries, such
+    pairs counted up to -36 each and 12 Mb at one end of a chromosome was left out. Between two chains of a haplotype there is no such limit: that they
+    should touch is what tells the haplotypes apart, and with one 136 Mb of a citrus build went to the other haplotype (2 without)."""
+    near = lambda v: np.logaddexp(math.log(1 - far) + v, math.log(far)); hs = near(hs); hc = near(hc) if one else hc
     hh = np.logaddexp(math.log(1 - missed) + hh, math.log(missed) + np.maximum(hc, hh)); cap = lambda v: v - np.logaddexp(math.log(1 - stray), math.log(stray) + v)
     return cap(hc), cap(hh), cap(hs)
 
@@ -885,7 +890,7 @@ def main():
         settled = False
         recent = collections.deque(maxlen=STABILITY_ROUNDS)
         for rnd in range(8):
-            x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates)))
+            x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates), a.ploidy == 1))
             if low: hh = np.logaddexp(hh, 0) - math.log(2)                                     # homologs may touch, but well phased ones hardly do: its absence counts for nothing
             # a chain that lies on one chromosome and has its alleles on another (displaced, found in the grouping before this one) is not
             # drawn to them: its alleles still keep it off their own haplotype, but being in their set counts for nothing, and neither
@@ -1087,7 +1092,7 @@ def main():
             for w, t in gx[u].items():
                 if w not in omit:
                     GG[w] = t
-            hc, hh, hs = (np.where(AA > 0, 0, t) for t in robust(*(nb.logodds(v, m, q) for q in rates))); mx = sh | shared[u]; ok = mx & (dosN[core] + dosN[u] <= P)
+            hc, hh, hs = (np.where(AA > 0, 0, t) for t in robust(*(nb.logodds(v, m, q) for q in rates), a.ploidy == 1)); mx = sh | shared[u]; ok = mx & (dosN[core] + dosN[u] <= P)
             s = np.where(ok, hs + GG + AA, np.where(mx, hs + GG - AA, hc - AA + GG)) @ anchors; d = np.where(ok, hs + GG + AA, np.where(mx, hs + GG - AA, hh + AA - GG)) @ anchors
             z = np.stack([s[y::PP] + sum(d[t::PP] for t in range(PP) if t != y) for y in range(PP)], 1)
             if a.ploidy < 2: z[:, 1] = -np.inf
@@ -1147,7 +1152,7 @@ def main():
             """shared chain u in set k -> [haplotype, (Hi-C, graph, alleles)] from the chains of lab (chain -> haplotype)"""
             if (u, k) not in ev:
                 ws = np.array(inset[k], int); v = np.array([cn[u].get(w, 0.0) for w in ws.tolist()]); m = np.maximum(b[u] * fcN[u] * b[ws] * fcN[ws], 1e-9); A_ = np.array([aw[u].get(w, 0.0) for w in ws.tolist()])
-                hc, hh, _ = robust(nb.logodds(v, m, rates[0]), nb.logodds(v, m, rates[1]), np.zeros(len(ws))) if len(ws) else (np.zeros(0),) * 3
+                hc, hh, _ = robust(nb.logodds(v, m, rates[0]), nb.logodds(v, m, rates[1]), np.zeros(len(ws)), False) if len(ws) else (np.zeros(0),) * 3
                 ev[(u, k)] = (ws, np.stack([np.where(A_ > 0, 0, hc - hh), np.array([gw[u].get(w, 0.0) for w in ws.tolist()]), -A_], 1) if len(ws) else np.zeros((0, 3)))
             ws, e = ev[(u, k)]; sc = np.zeros((P, 3))
             for w, r in zip(ws.tolist(), e):
@@ -1177,7 +1182,8 @@ def main():
     assigned = {u: s for u, s in setof.items() if s is not None and (row[u][2] >= a.minMargin or u in alone) and row[u][3] >= a.minMargin}
     # a chain that aligns as an allele to longer chains of its own haplotype would put the same sequence there twice: it is left out, and named
     # (or, where the copies are identical and the other haplotype lacks the sequence, put there: reads of identical copies fall on either, so Hi-C
-    # cannot tell them apart, and one copy for each haplotype is what a homozygous stretch looks like)
+    # cannot tell them apart, and one copy for each haplotype is what a homozygous stretch looks like. At ploidy 1
+    # there is no other haplotype, so the copy is left out like any other allele)
     own = collections.Counter(); twice = {}; diff = collections.Counter(); near = collections.defaultdict(list); swapped = {}
     for i, j, bp, f, de in al:
         if i in assigned and j in assigned and assigned[i] == assigned[j] and not shared[i] and not shared[j] and assigned[i][0] not in hemi and de <= lo: own[max(i, j)] += bp; diff[max(i, j)] += bp * de   # chains are numbered by length
@@ -1185,7 +1191,7 @@ def main():
     for u, bp in sorted(own.items()):
         if bp < a.ownAllele * ln[u]: continue
         k, y = assigned[u]; there, y2 = min((sum(b for x, b in near[u] if x in assigned and assigned[x][0] == k and (shared[x] or assigned[x][1] == t)), t) for t in range(max(P, 2)) if t != y)   # the haplotype with least of it
-        if diff[u] < 0.001 * bp and there < a.ownAllele * ln[u]: assigned[u] = (k, y2); row[u] = (k, y2, row[u][2], -row[u][3]); swapped[u] = bp
+        if a.ploidy > 1 and diff[u] < 0.001 * bp and there < a.ownAllele * ln[u]: assigned[u] = (k, y2); row[u] = (k, y2, row[u][2], -row[u][3]); swapped[u] = bp
         else: twice[u] = bp; del assigned[u]
     gb = collections.Counter(); has = collections.defaultdict(set)
     for u, (k, y) in assigned.items():

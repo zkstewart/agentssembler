@@ -2804,6 +2804,22 @@ class CountModel(unittest.TestCase):
                 G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; M = {r[0]: r for r in self.rows(f"{d}/g.margins.tsv")}; other = C[spans.index((0, 1, 10.0, 20.0))]
                 self.assertEqual((G[last], M[last][6]), (G[other], "identical") if gap else ("unassigned", "own_allele"), log)
 
+    def test_group_joint_ploidy_one(self):
+        """at ploidy 1 a chain identical to a longer one of its chromosome is left out: there is no other haplotype to put it on (once each made a group of its own)"""
+        spans = [(k, 0, 10.0 * x, 10.0 * x + 10) for k in range(4) for x in range(5)] + [(0, 0, 20.0, 23.0)]; last = f"c{len(spans) - 1:03d}"
+        with tempfile.TemporaryDirectory() as d:
+            C = self.model(d, spans, 100, extra=f"c002\t{last}\t2700000\t2700000\t0.00001\n"); log = self.py(f"{R}/scripts/group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 1)
+            G = {r[0]: r[2] for r in self.rows(f"{d}/g.tsv")}; self.assertEqual(G.pop(last), "unassigned", log); self.assertEqual(len(set(G.values())), 4, log); self.assertNotIn("unassigned", G.values())
+            self.assertEqual({r[0]: r[6] for r in self.rows(f"{d}/g.margins.tsv")}[last], "own_allele"); self.assertEqual(len(self.rows(f"{d}/g.chroms.tsv")), 4)
+
+    def test_group_joint_far_pairs(self):
+        """two chains of one chromosome that touch no more than strangers count little against a set where the pair says nothing of haplotypes (a shared
+        chain, or ploidy 1), and in full between chains of a haplotype, whose missing contact is what tells the haplotypes apart"""
+        sys.path.insert(0, f"{R}/scripts"); import group_joint as gj, numpy as np
+        v = np.array([-36.0, -5.0, 0.0, 5.0, 40.0]); z = np.zeros(5); hc, _, hs = gj.robust(v, z, v, False); h1, _, s1 = gj.robust(v, z, v, True); f = np.log(0.1)
+        self.assertLess(hc[0], -35); self.assertTrue(np.allclose(hs, s1) and np.allclose(h1, hs)); self.assertTrue(f - 0.01 < hs[0] < f + 0.01 and hs[0] < hs[1] < hs[2] < hs[3] < hs[4] < 7, hs)
+        self.assertTrue(np.allclose(hs[3:], hc[3:], atol=0.11))   # what speaks for a set is as it was
+
     def test_group_joint_whole_chromosomes(self):
         """chains that are whole chromosomes or arms; X keeps its one haplotype though a small chain is its allele"""
         import numpy as np
