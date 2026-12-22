@@ -592,18 +592,18 @@ The first trial lost chr06 sequence: a 1.1 Mb end core cut out of chain0003 had 
 
 **IrPhSD_3252 on 0.3.38** (the cut-unit run's stages 05-06, reset to 07 and run to D13 with the rebased branch; decisions recorded unchanged except D10, which had no rows; the cut-unit run's 14 hand D05/D06 rows, stale under 0.3.38's groups, commented out, and for cluster two new D06 rows for chr02 chains clustered with chr05):
 
-| | With cut units | 0.3.38 cluster / search | 0.3.38 joint / search | 0.3.38 cluster / count |
-|---|---|---|---|---|
-| Size, gaps, contigs | 634.1 Mb, 14, 32 | 635.0, 14, 32 | 639.7, 24, 42 | 635.0, 14, 32 |
-| Contig N50, T2T | 29.38 Mb, 6 | 29.38, 6 | 29.15, 6 | 29.38, 6 |
-| compleasm S h1 / h2 | 97.65 / 97.36 | 97.47 / 97.65 | 97.22 / 97.68 | 97.47 / 97.65 |
-| Gene copies short of 2 | 103 (65 genes) | 99 (59) | 106 (72) | 99 (59) |
-| 2x chains placed as specific, 100 kb or more | 23 | 22 | 42 | 22 |
-| Unlocalized | 39 chains, 6.34 Mb | 39, 6.37 | 28, 4.92 | 39, 6.37 |
-| Cut links joined | | 13 of 13 | 12 of 13 | 13 of 13 |
+| | With cut units | 0.3.38 cluster / search | 0.3.38 joint / search | 0.3.38 cluster / count | cluster / search, both faults below fixed |
+|---|---|---|---|---|---|
+| Size, gaps, contigs | 634.1 Mb, 14, 32 | 635.0, 14, 32 | 639.7, 24, 42 | 635.0, 14, 32 | 635.9, 14, 32 |
+| Contig N50, T2T | 29.38 Mb, 6 | 29.38, 6 | 29.15, 6 | 29.38, 6 | 29.38, 6 |
+| compleasm S h1 / h2 | 97.65 / 97.36 | 97.47 / 97.65 | 97.22 / 97.68 | 97.47 / 97.65 | 97.86 / 97.65 |
+| Gene copies short of 2 | 103 (65 genes) | 99 (59) | 106 (72) | 99 (59) | 88 (48) |
+| 2x chains placed as specific, 100 kb or more | 23 | 22 | 42 | 22 | 21 |
+| Unlocalized | 39 chains, 6.34 Mb | 39, 6.37 | 28, 4.92 | 39, 6.37 | 39, 6.37 |
+| Cut links joined | | 13 of 13 | 12 of 13 | 13 of 13 | 13 of 13 |
 
 - With the stale rows kept, the first 0.3.38 runs put chr09 chains in a chr03 group filed under chr09 (compleasm h2 S 84.8%, 248 gene copies short): see TESTING, Unitig cuts.
-- All four columns hold a fault found afterwards: a hand row older than the cuts kept `chain0047`, by then an 840 kb core at 2x, on one haplotype of chr08. It is also joint's missing link, `chain0047+|chain0047b-`. And a piece one haplotype lacks left its neighbours unlinked there (`chain0046d` written backwards in the three 0.3.38 runs). Both are fixed in the code and replayed at stage 09, not yet built: see TESTING, Unitig cuts. No tail alarm in any run.
+- The first four columns hold a fault found afterwards: a hand row older than the cuts kept `chain0047`, by then an 840 kb core at 2x, on one haplotype of chr08. It is also joint's missing link, `chain0047+|chain0047b-`. And a piece one haplotype lacks left its neighbours unlinked there (`chain0046d` written backwards in the three 0.3.38 runs). The last column is the build with both fixed and that row dropped. Only chr08_h1 changes in size or gaps: `chain0047` is now on both haplotypes (0.9 Mb and 11 gene copies more), and `chain0012` (11.1 Mb) turns round, which its contacts support: see TESTING, Unitig cuts. No tail alarm in any run.
 
 **A rescue that carried accepted tails** (tail chains placed in their tail's group) was tried on 292 and dropped: against the reference, 8 new calls right and 9 wrong plus 2 chromosome changes wrong, from group numbers in the tails that regrouping had made stale ([TRAPS](TRAPS.md) T24). The build cuts such a tail instead, with an alarm.
 
