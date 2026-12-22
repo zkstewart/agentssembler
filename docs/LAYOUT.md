@@ -17,7 +17,7 @@ Stages are numbered 01 to 15. Directories are numbered 00 to 17. **The two sets 
 | `07_group` | `10_groups/` (`groups*`, `shared.txt`, `eval_groups.txt`, `chain_forks.txt`, `group_copies.tsv`) | D05, D06, D14 |
 | `08_bridges` | `10_groups/final*`, `12_shared/`, `13_scaffold/bridges/` | D07 |
 | `09_order` | `12_shared/` (`order*`, `by_chrom/`) | D09, D10 |
-| `10_arms_tails` | `12_shared/` (`choices.tsv`, `arm_*`, `tails*`, `chain_forks.tsv`, `rescue_swaps.tsv`, `homolog_direction.tsv`, `pre/`), `13_scaffold/names.tsv`, `13_scaffold/repeat_chains.fasta` | D17, D15, D16 |
+| `10_arms_tails` | `12_shared/` (`choices.tsv`, `arm_*`, `tails*`, `chain_forks.tsv`, `rescue_swaps.tsv`, `homolog_direction.tsv`, `placed_copies.tsv` at ploidy 1, `pre/`), `13_scaffold/names.tsv`, `13_scaffold/repeat_chains.fasta` | D17, D15, D16 |
 | `11_build` | `13_scaffold/` | |
 | `12_fill` | `14_readfill/`, `15_final/` | D11 |
 | `13_rawreads` | `17_raw_reads/` | D18 |
@@ -164,6 +164,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 | `tails.tsv`, `tail_report.tsv`, `tail_checks.tsv` (when there are candidates), `phase_reads.pre.tsv` **[C, setting raw_phase_early]**, `tail_genes.tsv` and `tail_genes.txt`, `unplaced_genes.tsv` and `unplaced_genes.txt` (genes on chains left unplaced) **[opt: compleasm]** | 10, read at D16 |
 | `chain_forks.tsv` **[C]**: forks with `LOST` rows first, for D16's tangle check | 10 |
 | `rescue_swaps.tsv`: Hi-C gaps of the pre-build that swapping two chains between homologs would close; a swap is a group edit and `reset 08_bridges` | 10, read at D16 |
+| `placed_copies.tsv` (ploidy 1): sequence written twice in one scaffold, with the reads on each side; `one_copy` is one copy's reads (D09). Stage 15 repeats it as `16_validate/placed_copies.tsv` | 10, read at D16 |
 | `homolog_direction.tsv`: the pre-build's scaffolds against their first homolog, bp forward and reversed; an `inverted` one goes in `edits/flip.txt`, which stage 12 applies | 10, read at D16 |
 
 ## `13_scaffold/` (stages 08, 10, 11)

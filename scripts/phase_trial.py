@@ -124,7 +124,8 @@ def main():
     [p.add_argument(x) for x in "table agp pairs paf unitigs gfa out".split()]
     p.add_argument("--chroms", type=int, required=True); p.add_argument("--ploidy", type=int, required=True)
     p.add_argument("--repeat"); p.add_argument("--depth"); p.add_argument("--sharedLo", type=float); p.add_argument("--sharedHi", type=float)
-    p.add_argument("--minMargin", type=float, default=3.); p.add_argument("--minSide", type=int, default=100000); a = p.parse_args()
+    p.add_argument("--minMargin", type=float, default=3.); p.add_argument("--minSide", type=int, default=100000)
+    p.add_argument("--clip", action="store_true", help="as allele_table.py --clip"); a = p.parse_args()
     if a.ploidy < 2: p.error("there is one haplotype at ploidy 1: nothing to test")
     if a.depth and (a.sharedLo is None or a.sharedHi is None): p.error("--depth needs --sharedLo and --sharedHi")
     length = {}; by = collections.defaultdict(list); table = []
@@ -138,7 +139,7 @@ def main():
             with open(f"{d}/cuts", "w") as f: f.writelines(f"{j.chain}\t{j.pos}\n" for v in by.values() for j in v)
             L = f"{d}/layout"
             run("break_chain.py", f"{d}/cuts", a.agp, a.pairs, L, a.unitigs, "--layoutOnly")
-            run("allele_table.py", f"{L}/chains.agp", a.paf, f"{L}/alleles")
+            run("allele_table.py", f"{L}/chains.agp", a.paf, f"{L}/alleles", *(["--clip"] if a.clip else []))
             size = {r[0]: int(r[1]) for r in rows(f"{L}/chains.lengths.tsv")}
             pieces = {c: [c] + [c + x for x in SUFFIX[:len(v)]] for c, v in by.items()}
             tested = {e for v in by.values() for j in v for e in ((j.left, j.right), (flip(j.right), flip(j.left)))}

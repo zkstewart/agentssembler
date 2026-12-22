@@ -64,6 +64,8 @@ set or haplotype it leans to in OUT.margins.tsv. A chain alone in a set of a chr
 chromosome in one chain and joins nothing, so there is nothing to refuse. A small margin there is a D05 warning. So is a chain that is an allele of a longer
 chain on its own haplotype (--ownAllele). turn_margin there is what a chain loses by changing haplotype together with a block of others: two arms
 can each be phased well and not to each other, and no chain's own margin shows it. Those rows, and the warnings, are what the agent has to decide.
+At ploidy 1 that is all that keeps a heterozygous stretch from being written twice, so there it holds for satellite chains (--repeat) too, whose
+alleles count for nothing elsewhere, where the two chains' depths add up to one copy (--classDepth, --hap): two arrays that merely look alike have two.
 
 More than two haplotypes (--ploidy 3 and up). The score is the same; three things differ.
   how many haplotypes a set has is decided by its alleles, never by Hi-C: chains far apart on one haplotype touch about as much as homologs
@@ -123,10 +125,15 @@ def empty_level(e, empty, far):
     return math.sqrt(lo * hi)
 
 
-def robust(hc, hh, hs, stray=1e-3, missed=0.03):
+def robust(hc, hh, hs, one, stray=1e-3, missed=0.03, far=0.1):
     """No pair of chains may decide alone. Any pair on different chromosomes may show strong contact with probability `stray` (a misjoined chain, a
     repeat), and any two homologous chains with probability `missed` (mis-mapped reads between alleles the alignment did not find). So one
-    pair is worth at most -log(stray) = 6.9 for a set, and -log(missed) = 3.5 for a haplotype."""
+    pair is worth at most -log(stray) = 6.9 for a set, and -log(missed) = 3.5 for a haplotype. Two chains of one chromosome may also touch no
+    more than strangers do, with probability `far`: they lie at its two ends. So a pair is worth at least log(far) = -2.3 against a set, where it says
+    nothing of haplotypes: a pair with a shared chain, and any pair at ploidy 1 (one). On soy123, 25 times as deep as the citrus libraries, such
+    pairs counted up to -36 each and 12 Mb at one end of a chromosome was left out. Between two chains of a haplotype there is no such limit: that they
+    should touch is what tells the haplotypes apart, and with one 136 Mb of a citrus build went to the other haplotype (2 without)."""
+    near = lambda v: np.logaddexp(math.log(1 - far) + v, math.log(far)); hs = near(hs); hc = near(hc) if one else hc
     hh = np.logaddexp(math.log(1 - missed) + hh, math.log(missed) + np.maximum(hc, hh)); cap = lambda v: v - np.logaddexp(math.log(1 - stray), math.log(stray) + v)
     return cap(hc), cap(hh), cap(hs)
 
@@ -791,7 +798,7 @@ def main():
     p.add_argument("--phaseJoins", nargs=2, metavar=("CHAIN_AGP", "PAIRS_GZ"),
                    help="check for opposing haplotype contacts across graph joins")
     p.add_argument("--alleleBlocks", help="aligned intervals for a physical crossing check")
-    p.add_argument("--classDepth", help="chain_class.tsv: median depth per chain, for the dosage of shared chains above ploidy 2"); p.add_argument("--hap", type=float, help="haplotype depth, with --classDepth")
+    p.add_argument("--classDepth", help="chain_class.tsv: median depth per chain, for the dosage of shared chains above ploidy 2, and at ploidy 1 to know a satellite chain's allele"); p.add_argument("--hap", type=float, help="haplotype depth, with --classDepth")
     a = p.parse_args(); t0 = time.time(); P = a.ploidy
     if a.phaseBreaks and not a.phaseJoins: p.error("--phaseBreaks needs --phaseJoins")
     if P < 1: p.error("--ploidy must be 1 or more")
@@ -814,10 +821,10 @@ def main():
     if a.ploidy == 1: shared[:] = False
     # dosage: how many haplotypes a chain stands for. A shared chain stands for all of them unless its depth says fewer (above ploidy 2)
     dosN = np.where(shared, float(P), 1.0); med = {}
-    if P > 2 and a.classDepth and a.hap:
+    if P != 2 and a.classDepth and a.hap:
         med = {l.split("\t")[0]: float(l.split("\t")[2]) for l in open(a.classDepth) if l[0] != "#" and l.strip()}
         for c, v in med.items():
-            if c in ix and shared[ix[c]]: dosN[ix[c]] = min(max(int(round(v / a.hap)), 2), P)
+            if P > 2 and c in ix and shared[ix[c]]: dosN[ix[c]] = min(max(int(round(v / a.hap)), 2), P)
     conn = np.zeros(N, bool)
     if a.connectors:
         for l in open(a.connectors):
@@ -829,10 +836,13 @@ def main():
     cut_ends = read_cut_links(a.cutLinks); links, branched = phase_links(a.endLinks, ix, conn, a.minOverlap, cut_ends)
     cuts = {tuple(sorted(ix[e[:-1]] for e in p)) for p in cut_ends if len({e[:-1] for e in p}) == 2 and all(e[:-1] in ix and not conn[ix[e[:-1]]] for e in p)}
     odds = lambda e: a.cutOdds if e in cuts else a.linkOdds; iscut = {i for e in cuts for i in e}
-    al = []
+    al = []; onecopy = []
     for l in open(a.alleles):
         if l[0] == "#" or not l.strip(): continue
         s = l.rstrip("\n").split("\t")
+        if P == 1 and s[0] in ix and s[1] in ix and sat[[ix[s[0]], ix[s[1]]]].any() and s[0] in med and s[1] in med and med[s[0]] + med[s[1]] <= 1.5 * a.hap and float(s[4]) <= 0.01:
+            # a satellite chain's alignments are no evidence for grouping, but two of them with one copy's reads between them are one locus (below)
+            i, j = sorted((ix[s[0]], ix[s[1]])); onecopy.append((i, j, int(s[3] if ix[s[1]] == j else s[2])))
         if s[0] in ix and s[1] in ix and not (sat | conn)[[ix[s[0]], ix[s[1]]]].any():
             i, j = ix[s[0]], ix[s[1]]; bp = min(int(s[2]), int(s[3])); de = float(s[4]) if len(s) > 4 and s[4] != "nan" else 0.0
             if bp >= a.minAllele: al.append((i, j, bp, bp / min(ln[i], ln[j]), de))
@@ -885,7 +895,7 @@ def main():
         settled = False
         recent = collections.deque(maxlen=STABILITY_ROUNDS)
         for rnd in range(8):
-            x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates)))
+            x, y = n[up], np.maximum(E[up], 1e-9); hc, hh, hs = (full(v) for v in robust(*(nb.logodds(x, y, q) for q in rates), a.ploidy == 1))
             if low: hh = np.logaddexp(hh, 0) - math.log(2)                                     # homologs may touch, but well phased ones hardly do: its absence counts for nothing
             # a chain that lies on one chromosome and has its alleles on another (displaced, found in the grouping before this one) is not
             # drawn to them: its alleles still keep it off their own haplotype, but being in their set counts for nothing, and neither
@@ -1087,7 +1097,7 @@ def main():
             for w, t in gx[u].items():
                 if w not in omit:
                     GG[w] = t
-            hc, hh, hs = (np.where(AA > 0, 0, t) for t in robust(*(nb.logodds(v, m, q) for q in rates))); mx = sh | shared[u]; ok = mx & (dosN[core] + dosN[u] <= P)
+            hc, hh, hs = (np.where(AA > 0, 0, t) for t in robust(*(nb.logodds(v, m, q) for q in rates), a.ploidy == 1)); mx = sh | shared[u]; ok = mx & (dosN[core] + dosN[u] <= P)
             s = np.where(ok, hs + GG + AA, np.where(mx, hs + GG - AA, hc - AA + GG)) @ anchors; d = np.where(ok, hs + GG + AA, np.where(mx, hs + GG - AA, hh + AA - GG)) @ anchors
             z = np.stack([s[y::PP] + sum(d[t::PP] for t in range(PP) if t != y) for y in range(PP)], 1)
             if a.ploidy < 2: z[:, 1] = -np.inf
@@ -1147,7 +1157,7 @@ def main():
             """shared chain u in set k -> [haplotype, (Hi-C, graph, alleles)] from the chains of lab (chain -> haplotype)"""
             if (u, k) not in ev:
                 ws = np.array(inset[k], int); v = np.array([cn[u].get(w, 0.0) for w in ws.tolist()]); m = np.maximum(b[u] * fcN[u] * b[ws] * fcN[ws], 1e-9); A_ = np.array([aw[u].get(w, 0.0) for w in ws.tolist()])
-                hc, hh, _ = robust(nb.logodds(v, m, rates[0]), nb.logodds(v, m, rates[1]), np.zeros(len(ws))) if len(ws) else (np.zeros(0),) * 3
+                hc, hh, _ = robust(nb.logodds(v, m, rates[0]), nb.logodds(v, m, rates[1]), np.zeros(len(ws)), False) if len(ws) else (np.zeros(0),) * 3
                 ev[(u, k)] = (ws, np.stack([np.where(A_ > 0, 0, hc - hh), np.array([gw[u].get(w, 0.0) for w in ws.tolist()]), -A_], 1) if len(ws) else np.zeros((0, 3)))
             ws, e = ev[(u, k)]; sc = np.zeros((P, 3))
             for w, r in zip(ws.tolist(), e):
@@ -1177,7 +1187,8 @@ def main():
     assigned = {u: s for u, s in setof.items() if s is not None and (row[u][2] >= a.minMargin or u in alone) and row[u][3] >= a.minMargin}
     # a chain that aligns as an allele to longer chains of its own haplotype would put the same sequence there twice: it is left out, and named
     # (or, where the copies are identical and the other haplotype lacks the sequence, put there: reads of identical copies fall on either, so Hi-C
-    # cannot tell them apart, and one copy for each haplotype is what a homozygous stretch looks like)
+    # cannot tell them apart, and one copy for each haplotype is what a homozygous stretch looks like. At ploidy 1
+    # there is no other haplotype, so the copy is left out like any other allele)
     own = collections.Counter(); twice = {}; diff = collections.Counter(); near = collections.defaultdict(list); swapped = {}
     for i, j, bp, f, de in al:
         if i in assigned and j in assigned and assigned[i] == assigned[j] and not shared[i] and not shared[j] and assigned[i][0] not in hemi and de <= lo: own[max(i, j)] += bp; diff[max(i, j)] += bp * de   # chains are numbered by length
@@ -1185,8 +1196,15 @@ def main():
     for u, bp in sorted(own.items()):
         if bp < a.ownAllele * ln[u]: continue
         k, y = assigned[u]; there, y2 = min((sum(b for x, b in near[u] if x in assigned and assigned[x][0] == k and (shared[x] or assigned[x][1] == t)), t) for t in range(max(P, 2)) if t != y)   # the haplotype with least of it
-        if diff[u] < 0.001 * bp and there < a.ownAllele * ln[u]: assigned[u] = (k, y2); row[u] = (k, y2, row[u][2], -row[u][3]); swapped[u] = bp
+        if a.ploidy > 1 and diff[u] < 0.001 * bp and there < a.ownAllele * ln[u]: assigned[u] = (k, y2); row[u] = (k, y2, row[u][2], -row[u][3]); swapped[u] = bp
         else: twice[u] = bp; del assigned[u]
+    # At ploidy 1 the same for satellite chains, whose alleles count for nothing above: two arrays that merely look alike have their own reads each,
+    # so where the two chains' depths add up to one copy (--classDepth, --hap) the shorter is the other haplotype's
+    own = collections.Counter()
+    for i, j, bp in onecopy:                                                                       # j is the shorter
+        if i in assigned and j in assigned and assigned[i] == assigned[j]: own[j] += bp
+    for u, bp in sorted(own.items()):
+        if bp >= a.ownAllele * ln[u]: twice[u] = bp; del assigned[u]
     gb = collections.Counter(); has = collections.defaultdict(set)
     for u, (k, y) in assigned.items():
         if not shared[u]: gb[(k, y)] += ln[u]; has[k].add(y)
@@ -1371,7 +1389,7 @@ def main():
         audit.add("allele_conflict", [names[u]], f"{int(bp)} allele bp in {cid[k]}")
     for (u, k), bp in sorted(hit.items(), key=lambda t: -t[1])[:12]: warn("D06", f"{names[u]} ({ln[u] / 1e6:.1f} Mb) is in {cid[assigned[u][0]]} but aligns as an allele to {cid[k]} over {bp / 1e6:.2f} Mb: a translocated or duplicated segment, or it is in the wrong set (margin {row[u][2]:.0f})")
     un = [u for u in range(N) if u not in assigned and not sat[u]]; big_un = [u for u in un if ln[u] >= 500000]; leans = [u for u in big_un if u in row and row[u][2] >= a.minMargin > row[u][3]]
-    sa = [u for u in range(N) if u not in assigned and sat[u] and ln[u] >= 500000]
+    sa = [u for u in range(N) if u not in assigned and sat[u] and u not in twice and ln[u] >= 500000]   # an allele left out (ploidy 1) is named above
     if sa: warn("D05", f"{len(sa)} satellite chains of 500 kb or more unassigned, {sum(ln[u] for u in sa) / 1e6:.1f} Mb (over --maxRepeat): place them by graph links or alleles: " + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in sa[:8]))
     if big_un: warn("D05", f"{len(big_un)} chains of 500 kb or more unassigned, {sum(ln[u] for u in big_un) / 1e6:.1f} Mb; {len(leans)} of them have a set but no clear haplotype (OUT.margins.tsv, leans_to): ".replace("OUT", a.out) + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in big_un[:8]))
     def audit_late(excluded):

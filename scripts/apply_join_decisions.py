@@ -3,7 +3,7 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''
 Reverse read-derived joins that failed review, as in decision D11. For each row of decisions.tsv (scaffold, left unitig, right unitig, reason), the flanks are restored from
-pre.agp and the gap comes back. Other joins in cand.agp stay. Every row needs a reason. Coordinates are renumbered.
+pre.agp and the gap comes back, with any whole components the join or an excision removed. Other joins in cand.agp stay. Every row needs a reason. Coordinates are renumbered.
 Usage: apply_join_decisions.py cand.agp pre.agp decisions.tsv out.agp
 '''
 import sys, collections
@@ -20,7 +20,19 @@ for l in open(dec):
     sc, lc, rc, *why = l.rstrip("\n").split("\t")
     if not why or not why[0].strip(): sys.exit(f"{sc} {lc} {rc}: no reason given")
     p = P[sc]; gi = next((i for i in range(1, len(p) - 1) if p[i][4] in "NU" and {p[i - 1][5], p[i + 1][5]} == {lc, rc}), None)
-    if gi is None: sys.exit(f"{sc}: no gap between {lc} and {rc} in {pre}")
+    if gi is None:
+        # The join or gap took whole components with it (readfill.py: an excised run, or an overlap longer than the unitig at the gap edge), so in
+        # pre.agp they and at least one gap lie between lc and rc, which in cand.agp are neighbours, or have one gap or one fill between them.
+        # The whole run comes back, its gaps too, and so do the ends of lc and rc that face it. A unitig may be there twice: the shortest run counts.
+        v = C[sc]; comp = lambda r: r[4] not in "NU"
+        runs = sorted((j - i, i, j) for i, x in enumerate(p) for j, y in enumerate(p) if i < j and comp(x) and comp(y) and x[5] == lc and y[5] == rc and any(not comp(r) for r in p[i + 1:j]))
+        at = [(i, j) for i, x in enumerate(v) for j in (i + 1, i + 2) if j < len(v) and comp(x) and comp(v[j]) and x[5] == lc and v[j][5] == rc and all(not comp(r) or r[5].startswith("rf_") for r in v[i + 1:j])]
+        if not runs: sys.exit(f"{sc}: no gap between {lc} and {rc} in {pre}")
+        if len(at) != 1: sys.exit(f"{sc}: {lc} and {rc} meet at {len(at)} places in {cand}, not one")
+        (i, j), (_, ia, ib) = at[0], runs[0]; L, Rr = v[i][:], v[j][:]
+        for row, was, left_of_gap in ((L, p[ia], True), (Rr, p[ib], False)): col = 7 if (was[8] == "+") == left_of_gap else 6; row[col] = was[col]
+        v[i:j + 1] = [L] + [[sc] + r[1:] for r in p[ia + 1:ib]] + [Rr]
+        print(f"{sc}: {ib - ia - 1} rows between {lc} and {rc} restored", file=sys.stderr); continue
     pl, pg, pr = p[gi - 1], p[gi], p[gi + 1]; v = C[sc]
     def find(a, b):
         return next((i for i in range(len(v) - 1) if v[i][5] == a[5] and (v[i + 1][5] == b[5] or (v[i + 1][5].startswith("rf_") and i + 2 < len(v) and v[i + 2][5] == b[5]))), None)

@@ -27,8 +27,9 @@ Other documents name these genomes rather than count them.
 | 17Q015 | 2, 9 | 70x | true | A chromosome Hi-C phased wrongly (three clusters for one chromosome); group edits checked against alleles. Then homolog-guided ordering where Hi-C is blind (0.3.10): the adopted build | [`examples/17Q015`](../examples/README.md) |
 | 17Q020 | 2, 9 | 55x | false | The first build run entirely on an HPC through hportalc (sandboxed PBS jobs); stages 01-02 in parallel; D13 trials of an orientation flip and of satellite placement in gaps | Adopted; decisions in its work directory on the HPC |
 | HG002 | 2, 23 | 22x | true | The first genome that is not citrus: human, 6 Gb, XY. Verkko contigs as the unitigs; duplex nanopore as corrected reads, with no raw reads; Hi-C with 2.7% of pairs unique; stage 05 mapped in chunks | [`examples/HG002`](../examples/README.md) |
+| soy123 (soybean) | 1, 20 | 66x (both copies) | false | The first inbred sample, and the first run at ploidy 1; no reference; HiFi in place of corrected nanopore; Hi-C 25 times as deep as the citrus libraries. First built at ploidy 2, where grouping failed. Both alleles of heterozygous stretches written one after the other ([below](#an-inbred-soybean-both-alleles-in-one-scaffold-soy123-2026-12)) | Kept with the build; D13 is open |
 
-All but HG002 are citrus, so the findings are evidence, not laws.
+All but HG002 and soy123 are citrus, so the findings are evidence, not laws.
 
 ## Busk: where following the guides disagreed with the process
 
@@ -541,6 +542,64 @@ A second HG002 build (hifiasm ONT unitigs, so far more chains than the Verkko bu
 - **The bounded memo was the bottleneck once the cap was lifted.** A 0.3.20 run of HG002 (2026-12, per group) took 5-12 h on groups of 198-216 chains and 26.3 h on one of 227. Its times fit 28 ns per memo lookup plus 7.7 us per miss: misses were about 74% of the time over the 26 groups above 100 s, 91% on the largest. 0.3.21 replaces the memo with one table per chain pair and orientation, interpolated between log-spaced separations, an idea from another agent's soybean build. On the six groups timed with it, that was 3-16 x faster than 0.3.20.
 - **Scoring moves by the pairs they change (0.3.22) ended the problem.** All 46 groups finished in 15 min 40 s of wall time on at most 16 processes (1.6 h of process time, at most 0.8 GB each). The largest, 402 chains, took 15 min. The 227-chain group went from 26.3 h to 86 s, and the 33 groups 0.3.20 had finished went from 89.5 h to 19 min in total, with the same orders. 0.3.21 gave identical orders and logs on six groups. Times are from job 30224094 on one node, with up to 16 processes sharing it.
 - **What this does not change: the 200-round cap.** On HG002, 15 of 46 groups stopped at 200 accepted moves with improving moves left. Every restart is capped the same way, so the restarts end far below the greedy start ("improved 0" in every group's log). Lifting the cap changes orders, so it waits for a rework of the search ([IMPROVING](IMPROVING.md)).
+
+### An inbred soybean: both alleles in one scaffold (soy123, 2026-12)
+
+soy123 is a mostly inbred diploid, 20 chromosomes. Its one depth peak (66x) is both copies together. About 99 of 1,012 Mb (10%) reads at one haplotype's depth, in 288 islands of 100 kb or more; a third of it is on two chromosomes. Neighbouring islands lie a median 0.84 Mb apart, each pair with 200 kb or more between them (median 440) where no 20 kb window reads at one haplotype's depth.
+
+**The fault.** At ploidy 1 only grouping keeps the two haplotypes apart: allele pairs may not share a group. Pairs it did not know of were ordered one after the other. The finished build (0.3.16, `cluster`) holds 44 stretches written twice with one copy's reads, 8.7 Mb. Hand edits took out about half. `review/placed_copies.py` now lists them at stages 10 and 15 (D09). Of its 44 calls, 39 agree with the read depth of 21-mers.
+
+**Why grouping missed them,** in order of size:
+
+| Cause | Change |
+|---|---|
+| Alignments of satellite chains count for nothing, since arrays look alike without being alleles. chr1's centromere holds real allele pairs of up to 2.3 Mb | `group_joint.py` at ploidy 1: where the two chains' depths add up to one copy, the shorter is left out |
+| `allele_table.py` drops an alignment that runs into a trimmed overlap, and bubble arms end in such overlaps | `allele_clip: true` cuts it instead. Off by default ([IMPROVING](IMPROVING.md)) |
+| Hand edits at D05 put 56 chains into one group, some beside their own alleles | Not needed with `joint` |
+
+**`joint` at ploidy 1 had two faults of its own.** A chain identical to a longer one was moved to a second haplotype, which made 12 groups that cannot exist. And 12 Mb of chr14 was left out: a chain at one end of a chromosome touches those at the other end no more than strangers do, and on a library this deep each such pair counted up to -36 against its set, while no pair counts over 6.9 for one. Such a pair now counts at most -2.3, where it says nothing of haplotypes (a shared chain, or any pair at ploidy 1). Between chains of a haplotype the limit does harm: missing contact is what separates haplotypes, and with it 136 Mb of WatsonsChoice went to the other one (2 without). On 14 saved builds the change as made leaves the adopted sets recovered as they were, and Mb in a wrong set or on the other haplotype the same or lower.
+
+Grouping of soy123's stage 06 files at ploidy 1:
+
+| | Placed | Allele pairs in one group | Full-depth chains of 100 kb or more left out, with no placed allele |
+|---|---|---|---|
+| `cluster` | 1,000 Mb | 85, 4.4 Mb | 38, 12.2 Mb |
+| `cluster` with the D05 edits | 1,022 Mb | 92, 8.5 Mb | 6, 2.6 Mb |
+| `joint` | 1,021 Mb | 31, 2.7 Mb | 3, 0.5 Mb |
+| `joint`, `allele_clip: true` | 1,015 Mb | 0 | 4, 0.6 Mb |
+
+**Scaffolds from it, without a hand edit.** `joint`, `allele_clip: true` and `order_method: count` on the finished build's stage 06 files, to stage 11 (before read filling):
+
+| | Placed | Gaps | Written twice with one copy's reads | Telomeric ends |
+|---|---|---|---|---|
+| Finished build | 1,012 Mb | 110 | 57, 9.1 Mb | 40 of 40 |
+| Its trial with hand edits at the known loci (B1b, at stage 10) | – | – | 51, 3.3 Mb | – |
+| The new settings | 1,006 Mb | 96 | 37, 2.6 Mb; 20 of them overlaps across a gap (0.8 Mb), which read filling may trim | 39 of 40 |
+
+Every scaffold is one chromosome of the finished build, and no gene it holds is lost. The missing telomeric end has one chain beyond it, which the 09 report names. 11.3 Mb faces the other way than in the finished build, 7.8 of it one block in chr1's centromeric region, where the user had chosen a layout from reads: not settled which is right. Ranks of 1,170 of the 1,349 bridges were taken from the finished build, which had the same candidates. Stages 12 to 15 have not been run.
+
+**As a diploid.** Entered at ploidy 2, 909 of 1,254 Mb of chains are shared. `cluster` seeds on haplotype-specific chains, and 15 of 20 chromosomes have none: it makes 5 sets of 20, or 9 with `hap_first`, with 330 to 569 Mb in the wrong one. `joint` lets shared chains take part from the start: 20 sets, one for each chromosome of the finished build, with 974 Mb of the chains that build placed in the right set, none in another, and 109 Mb left out, mostly small arms the rescue then places.
+
+With `count` ordering and no hand edits the archived ploidy 2 files run to scaffolds in minutes. Against the finished ploidy 1 build, both at stage 11, before read filling:
+
+| | Scaffolds | Placed | Gaps | Written twice with one copy's reads | Genes with no copy, of 2,789 | On another chromosome than in the finished build | In its order |
+|---|---|---|---|---|---|---|---|
+| Finished build | 20 | 1,012 Mb | 110 | 57, 9.1 Mb | 16 | – | – |
+| Diploid h1 | 20 | 997 Mb | 172 | 49, 4.8 Mb | 17 | 0 | 940 Mb |
+| Diploid h2 | 20 | 956 Mb | 211 | 16, 0.9 Mb | 25 | 0.1 Mb | 904 Mb |
+
+The second haplotype is short exactly where the genome is heterozygous: the chromosome with most of it (chr1 in the finished build, 59.4 Mb) is 51.6 and 32.1 Mb. Of 2,561 bridge arms, 854 are `arbitrary`. `search` had not finished the two largest chromosomes (629 and 689 chains) after half an hour, and was stopped.
+
+**Its phase cannot be trusted.** The HiFi reads (median 15 kb, longest 43) do not reach from one island to the next, so Hi-C alone says which arms go together. Two random halves of the pairs were grouped apart:
+
+| | Mb on different phases in the two halves | By chance |
+|---|---|---|
+| soy123 at ploidy 2 | 20.4% of 98.7 | 40% |
+| 17Q015, 14Q044, WatsonsChoice, IrPhSD_3252 | 0.3 to 0.8% of 350 to 609 | 29 to 37% |
+
+The status column knows: 8% of the sequence marked `accepted` is disputed, 28% of `review`. Each half of soy123 is still 12 times as deep as a citrus library, so depth is not what is missing. Reads across the shared stretches would settle it. About 1 in 1,000 raw nanopore reads here is over 200 kb (longest 579); grouping does not use them, and how many stretches they cross was not counted.
+
+**So:** ploidy 1 with `joint` and `allele_clip: true` for an inbred sample. Ploidy 2 now gives the right chromosomes and shows both alleles, but not haplotypes.
 
 ### Unitig cuts at collapsed hubs (minneola, 292, IrPhSD_3252; 0.3.38, 2026-12)
 

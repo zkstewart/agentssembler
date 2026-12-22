@@ -30,7 +30,7 @@ fi
 # setting, at about 10 min for 50 M pairs, so that D04 can see whether grouping will need them (rescue_signal.txt) and turning the
 # rescue on later costs no Hi-C pass. Alleles of these chains first.
 if [ ! -s pairs.rescued.tsv.gz ]; then
-  [ -s alleles08.pairs.tsv ] || python3 "$S/allele_table.py" ../08_final_chains/chains.agp ../03_unitig_align/unitigs_self.paf.gz alleles08
+  [ -s alleles08.pairs.tsv ] || python3 "$S/allele_table.py" ../08_final_chains/chains.agp ../03_unitig_align/unitigs_self.paf.gz alleles08 "${CLIP[@]}"
   "$AS_SAMTOOLS" view -@ 2 HiC.bam | python3 "$S/rescue/hic_rescue_pairs.py" alleles08.pairs.tsv pairs.rescued.tsv.gz.part 2> rescue.log
   mv pairs.rescued.tsv.gz.part pairs.rescued.tsv.gz
 fi
@@ -46,7 +46,7 @@ fi
 # grouped. Breaks taken from here go in with the chimera breaks and cost no remap; found at D06 they cost one.
 if [ -s 07_chains2/joins.phase.tsv ]; then
   step 10_groups/chain_repeat.d04.tsv python3 "$S/chain_repeat.py" 08_final_chains/chains.fasta 10_groups/chain_repeat.d04.tsv 20000
-  PT=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.d04.tsv)
+  PT=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.d04.tsv "${CLIP[@]}")
   collapsed && PT+=(--depth 04_copynumber/depth.unitigs.tsv --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI")
   step 10_groups/phase_breaks.d04.tsv python3 "$S/phase_trial.py" 07_chains2/joins.phase.tsv 08_final_chains/chains.agp 09_hic_map/pairs.tsv.gz \
     03_unitig_align/unitigs_self.paf.gz 00_inputs/unitigs.fasta 00_inputs/unitigs.gfa 10_groups/phase_breaks.d04 "${PT[@]}"

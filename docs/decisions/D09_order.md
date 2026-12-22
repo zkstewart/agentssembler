@@ -35,6 +35,12 @@ There is no cross-check, calibration or stage 3 run, and no run-flip alarm, sinc
 
 **Duplicates in a group.** `12_shared/group_copies.tsv` (stage 08, `review/group_copies.py`) lists a chain held near-identically (interior blocks at de <= 0.002 over >= 80%) by another chain of its group, shared copies included. Its graph link can compete with the true neighbour's and hold the search in a wrong order: on WatsonsChoice, chain0507 (a third copy of chain0103's end) held g16 so, and with it unplaced the unchanged search found the right order. Unplace the copy (or move it at D06/D14) before overriding the order by hand.
 
+**Written twice at ploidy 1.** `12_shared/placed_copies.tsv` (stage 10, `review/placed_copies.py`; stage 15 repeats it on the final scaffolds as `16_validate/placed_copies.tsv`) lists sequence one scaffold holds twice. `one_copy` means the two sides share one copy's reads: usually both arms of a bubble, since at ploidy 1 a group holds both haplotypes. It is raised as an alarm, and nothing is changed.
+- *Which arm to unplace:* the one whose neighbours reach each other without it, by a graph overlap, a bridge or reads. Depth does not decide it, and neither does which arm the order placed first. Then unplace it in `edits/order_edits.tsv`.
+- *`between` is `gap`:* one overlap on both sides of a gap. Read filling trims it up to 50 kb; a longer one needs an edit.
+- *`two_copies` and `repeat`* are left alone. A sum near 1.5 copies is unclear: read it with the graph.
+- On soy123 (2026-12) it called `one_copy` at all 12 co-placed loci found by hand, and `two_copies` at a 40 kb repeat whose copy a stage 13 trim had wrongly removed in a trial. Against 21-mer read depth on the final build, 39 of 44 `one_copy` calls and 31 of 32 `two_copies` calls agreed; the five that did not were 20-60 kb, four of them in repeat-rich sequence on chr18 and chr20. One genome only.
+
 **Edit:**
 
 - `edits/order_edits.tsv` to unplace or add a chain at a group's end, or (`order`) to set a group's whole order from a stage 3 proposal, with a reason. Then `reset 09_order --keepDecision`.

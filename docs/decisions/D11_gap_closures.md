@@ -11,7 +11,7 @@
 | `inconsistent` | Reads disagree | Leave |
 | `local_realign_failed` | Reads leave a flank more than `--maxTrim` from its end | Leave |
 | `read_conflict` | Reads continue elsewhere | Report as a misjoin candidate. On the first 13Q010 builds, at chr3_h2, they fit repeat anchoring |
-| `trim_too_long` | A trim would remove a whole component | Examine by hand |
+| `trim_too_long` | The overlap is longer than the unitig at the gap edge, and taking whole unitigs out is not safe: the note says how many copies' reads lie on the two sides (over 1.5: a repeat), or the trim would reach another gap or join | Leave. One copy's reads (up to 1.5) close by themselves as `reads_overlap`, and the note names the unitigs removed |
 
 **Action available:** with a shared flank on a collapsed sample, a read can get MAPQ 0 in spite of masking. If a gap reports many low-MAPQ spanning reads, list its scaffold in `edits/fill_retry.tsv` (`chr6_h2<TAB>1<TAB>reason`; the second column is the MAPQ, optionally followed by `maxTrim=N`, below) and `reset 12_fill --keepDecision`. It closed one gap on WatsonsChoice with 28 of 28 reads.
 

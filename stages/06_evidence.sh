@@ -41,7 +41,7 @@ fi
 [ -s 12_broken/chains.fasta.fai ] || "$AS_SAMTOOLS" faidx 12_broken/chains.fasta
 map_paf 11_ont_chains/ont_vs_chains.paf.gz -x "$AS_READ_PRESET" -t "$AS_THREADS" --secondary=no 12_broken/chains.fasta "$AS_READS_LINK"
 step 11_ont_chains/depth.windows.tsv python3 "$S/unitig_depth.py" 11_ont_chains/ont_vs_chains.paf.gz 12_broken/chains.fasta.fai 11_ont_chains/depth
-step 10_groups/alleles.pairs.tsv python3 "$S/allele_table.py" 12_broken/chains.agp "$USELF" 10_groups/alleles
+step 10_groups/alleles.pairs.tsv python3 "$S/allele_table.py" 12_broken/chains.agp "$USELF" 10_groups/alleles "${CLIP[@]}"
 step 10_groups/chain_stats.tsv python3 "$S/chain_stats.py" 12_broken/pairs.tsv.gz 12_broken/chains.fasta.fai 10_groups/alleles.pairs.tsv - 10_groups/chain_stats.tsv
 step 10_groups/chain_repeat.tsv python3 "$S/chain_repeat.py" 12_broken/chains.fasta 10_groups/chain_repeat.tsv 20000
 [ -s 16_validate/telomeres.chains.tsv ] || python3 "$S/telomeres.py" 12_broken/chains.fasta --motif "$AS_MOTIF" --window "${AS_TEL_WINDOW:-20000}" --minCopies "${AS_TEL_MIN:-50}" > 16_validate/telomeres.chains.tsv
