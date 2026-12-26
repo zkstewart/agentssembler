@@ -1,0 +1,24 @@
+stop	decision	raised	looked_at	edits_made	left_as_is
+07_group	D05	5 alarms, 5 queue cases	all 10	5 rows: chain0120 to g14; chain0202, 0205, 0208, 0209 unassigned	4 alarms (c5 seam, satellites 0101/0102/0116, general review line, R2 preview); case R2
+07_group	D06	8 alarms, 24 queue cases	all 32	3 rows: chain0121, 0167, 0199 unassigned	7 alarms (c4 and c6 phase, R1 preview, four phase-link lines); 23 cases (all but R11)
+07_group	D14	3 alarms (3 share hubs, 4 check hubs, 2 patchy chains)	all 3, 9 chains	5 rows: chain0148, 0166, 0088c, 0157, 0165 shared	1 alarm (chain0015, 0064); chain0111 and chain0001 of the check alarm
+08_bridges	D07	2 alarms, 25 tip rows	all 27	none	2 alarms (chain0120 with chain0088; ranking at 10 junctions); 25 tip rows
+08_bridges (after reset)	D07	2 alarms, 21 tip rows	all 23	none	2 alarms (chain0120 unchanged; ranking at 9 junctions, 8 unchanged); 21 tip rows
+09_order (pass 1)	D09	10 alarms, 18 flags, 0 homolog proposals	all 28	2 group rows: chain0114 to g02; chain0135 unassigned. 4 link rows, counted at D10	3 alarms (few_pairs, link_against_hic, link_left_out); 10 flags
+09_order (pass 2)	D09	8 alarms, 12 flags (9 unchanged, 3 new), 0 homolog proposals	all 20; the 9 unchanged not tested again	none	8 alarms; 12 flags
+09_order (pass 1)	D10	1 alarm (same sequence at 6 facing ends), 6 overlap_joins rows	all 7	10 link rows: the 6 proposals, and chain0120+/0088+, chain0115-/0098-, chain0099+/0055-, chain0171+/0144+ from D09 flags	none
+09_order (pass 2)	D10	0 overlap_joins rows	.	none	none
+10_arms_tails	D17	0 alarms; the guide check lists 7 ALT ends of 65 links	all 7	none	7 ALT ends
+10_arms_tails	D15	0 alarms; 9 arbitrary arms of 70	all 9, and the junctions left open at D07	none	9 arbitrary arms
+10_arms_tails	D16	1 alarm (rescue swaps, 2 rows), 1 tail, 0 LOST rows	all	1 row: tail chain0170 at chain0154.g17+	1 alarm (2 swap rows, to D13)
+11_build, 12_fill	D11	3 alarms (swap, unchanged; 2 shorter homologs), 21 gap outcomes	all 24	none	3 alarms; 21 gaps (1 closed by the stage, 20 open)
+13_rawreads (pass 1)	D18	2 alarms, 1 audited join, 8 gaps with a raw q20 read, 4 overlap joins unspanned, 9 arbitrary arms	all 24	4 link rows (reset 09_order): chain0021+/0028+, chain0024+/0160+, chain0150+/0037-, chain0013-/0155+; join_decisions.tsv: none	all 24; D18 not recorded, the reset sets it aside
+09_order (pass 3, after reset 09_order)	D09	8 alarms, 12 flags (all as in pass 2), 3 hand-link ends	all 23, read again	none	8 alarms; 12 flags; 3 hand-link ends (right as written)
+09_order (pass 3, after reset 09_order)	D10	0 overlap_joins rows	the 14 joins checked in the order and the pre-build	none new (the 4 rows are counted at D18, pass 1)	.
+10_arms_tails (pass 2)	D17	0 alarms; 7 ALT ends of 65 links, unchanged	all 7	none	7 ALT ends
+10_arms_tails (pass 2)	D15	0 alarms; 9 arbitrary arms, unchanged	all 9	none	9 arbitrary arms (6 confirmed by raw reads)
+10_arms_tails (pass 2)	D16	0 alarms, 1 tail, 0 LOST rows	all	none new; tail row for chain0170 kept	none
+11_build, 12_fill (pass 2, after reset 09_order)	D11	2 alarms (shorter homologs, as in pass 1), 17 gap outcomes	all 19	none	2 alarms; 17 gaps (1 closed by the stage, 16 open)
+13_rawreads (pass 2, after reset 09_order)	D18	2 alarms, 1 audited join, 8 gaps with a raw q20 read, 14 overlap joins (5 unspanned), 9 arbitrary arms	all 34; the 8 gaps, the audited join, 10 joins and the arms are as in pass 1 and were not tested again	none; join_decisions.tsv has no row	2 alarms; 7 open gaps; 3 arms without reads. Joins kept: 1 audited, 14 overlap
+15_validate	D12	4 alarms; 3 inverted homolog blocks, 9 reference rows, 2 junctions set aside	all 18 (6 reference rows by depth and place only)	none	4 alarms; 13 rows in sv_calls.tsv (block and reference row at 05_h2 are one): 2 high, 2 medium, 9 not supported
+15_validate	D13	not recorded: the user decides	.	.	.

@@ -1,0 +1,14 @@
+stop	decision	raised	looked at	edits made	left as is
+07_group	D05	0	0	0	0
+07_group	D06	6 chains (alarms 1, 5)	6	6	0
+07_group	D14	9 chains (alarms 2, 3, 4)	9	5	4 (chain0111, chain0001, chain0015, chain0064)
+08_bridges	D07	pass 1: 0 alarms; pass 2: 1 alarm (chain0120 with chain0088). 33 tips listed, the same in both	1 alarm, 33 tips	0	1 alarm (end overlap of neighbours), 33 tips (none telomeric)
+09_order	D09	pass 1: 6 (alarms 2-5: 3 junctions, 3 runs); pass 2: 0	6	4 group rows, 6 link rows (one of the group pairs, chain0088b/chain0120, also answers D10)	0
+09_order	D10	pass 1: 6 ready-made rows (alarm 1); pass 2: 0	6	6 link rows (5 as given, 1 other join)	0 (1 row refused, replaced)
+10_arms_tails	D17	0 alarms; 7 ALT ends the guide says to read	7	0	7 (4 of them, two pairs, open for curation)
+10_arms_tails	D15	0 alarms; 70 arm junctions labelled, 1 reused arm over its depth	70 labels, 1 reused arm	0	12 arbitrary, 1 reused arm
+10_arms_tails	D16	1 alarm (2 rescue swaps), 4 tails; tangle check 0 LOST	2 swaps, 4 tails	2 tails accepted	2 swaps (for D13), 2 tails (chain0095, chain0147)
+12_fill	D11	3 alarms (2 short scaffolds, 1 swap repeated from D16); 23 open gaps	3 alarms, 23 gaps	0	3 alarms (the swap for D13), 23 gaps
+13_rawreads	D18	4 alarms; 0 audited joins; 7 spanned gaps; 8 overlap joins; 12 arbitrary arms	4 alarms, 7 gaps, 8 joins, 12 arms	0	4 alarms, 7 gaps (open), 8 joins (kept), 5 arms not confirmed (3 no reads, 2 false conflicts)
+15_validate	D12	2 inverted homolog blocks, 9 reference rows (1 the same as a homolog block), 1 junction set aside	11 rows tested	0	2 inversions high, 2 rows (1 event) medium, 7 not supported
+15_validate	D13	6 alarms (validation report)	6	0	6 (not recorded: the user decides)

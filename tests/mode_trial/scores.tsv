@@ -1,1 +1,183 @@
 #genome	level	arm	agent	measure	value	source
+14Q044	raw	A	.	placed_Mb	613.13	13_scaffold/14Q044.graph.agp
+14Q044	raw	A	.	scaffolds	18	13_scaffold/14Q044.graph.agp
+14Q044	raw	A	.	gaps	32	13_scaffold/14Q044.graph.agp
+14Q044	raw	A	.	contig_N50_Mb	18.32	13_scaffold/14Q044.graph.agp
+14Q044	raw	A	.	unplaced_Mb	16.97	13_scaffold/14Q044.graph.unplaced.fasta
+14Q044	raw	A	.	written_twice_kb	557	12_shared/written_twice.tsv
+14Q044	raw	A	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+14Q044	raw	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+14Q044	raw	A	.	edits:order_links.tsv	0	edits/order_links.tsv
+14Q044	raw	A	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+14Q044	raw	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+14Q044	raw	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+14Q044	raw	A	.	edits:flip.txt	0	edits/flip.txt
+14Q044	raw	A	.	alarms_from_stage_07	14	reports
+14Q044	raw	A	.	resets	0	archive
+14Q044	raw	B	.	placed_Mb	613.17	13_scaffold/14Q044.graph.agp
+14Q044	raw	B	.	scaffolds	18	13_scaffold/14Q044.graph.agp
+14Q044	raw	B	.	gaps	32	13_scaffold/14Q044.graph.agp
+14Q044	raw	B	.	contig_N50_Mb	18.32	13_scaffold/14Q044.graph.agp
+14Q044	raw	B	.	unplaced_Mb	16.97	13_scaffold/14Q044.graph.unplaced.fasta
+14Q044	raw	B	.	written_twice_kb	538	12_shared/written_twice.tsv
+14Q044	raw	B	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+14Q044	raw	B	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+14Q044	raw	B	.	edits:order_links.tsv	0	edits/order_links.tsv
+14Q044	raw	B	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+14Q044	raw	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+14Q044	raw	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+14Q044	raw	B	.	edits:flip.txt	0	edits/flip.txt
+14Q044	raw	B	.	alarms_from_stage_07	18	reports
+14Q044	raw	B	.	resets	0	archive
+14Q044	raw	C	.	placed_Mb	616.21	13_scaffold/14Q044.graph.agp
+14Q044	raw	C	.	scaffolds	18	13_scaffold/14Q044.graph.agp
+14Q044	raw	C	.	gaps	35	13_scaffold/14Q044.graph.agp
+14Q044	raw	C	.	contig_N50_Mb	17.5	13_scaffold/14Q044.graph.agp
+14Q044	raw	C	.	unplaced_Mb	13.25	13_scaffold/14Q044.graph.unplaced.fasta
+14Q044	raw	C	.	written_twice_kb	610	12_shared/written_twice.tsv
+14Q044	raw	C	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+14Q044	raw	C	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+14Q044	raw	C	.	edits:order_links.tsv	0	edits/order_links.tsv
+14Q044	raw	C	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+14Q044	raw	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+14Q044	raw	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+14Q044	raw	C	.	edits:flip.txt	0	edits/flip.txt
+14Q044	raw	C	.	alarms_from_stage_07	29	reports
+14Q044	raw	C	.	resets	0	archive
+14Q044	guided	A	.	placed_Mb	617.31	15_final_raw/14Q044.final.agp
+14Q044	guided	A	.	scaffolds	18	15_final_raw/14Q044.final.agp
+14Q044	guided	A	.	gaps	23	15_final_raw/14Q044.final.agp
+14Q044	guided	A	.	contig_N50_Mb	26.54	15_final_raw/14Q044.final.agp
+14Q044	guided	A	.	unplaced_Mb	12.46	15_final_raw/14Q044.final.unplaced.fasta
+14Q044	guided	A	.	written_twice_kb	161	12_shared/written_twice.tsv
+14Q044	guided	A	.	telomere_to_telomere	17	reports/15_validate.md
+14Q044	guided	A	.	gene_copies_short	24	reports/15_validate.md
+14Q044	guided	A	.	genes_over_ploidy	25	16_validate/compleasm
+14Q044	guided	A	.	edits:group_edits.tsv	15	edits/group_edits.tsv
+14Q044	guided	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+14Q044	guided	A	.	edits:order_links.tsv	12	edits/order_links.tsv
+14Q044	guided	A	.	edits:accepted_tails.tsv	2	edits/accepted_tails.tsv
+14Q044	guided	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+14Q044	guided	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+14Q044	guided	A	.	edits:flip.txt	0	edits/flip.txt
+14Q044	guided	A	.	alarms_from_stage_07	20	reports
+14Q044	guided	A	.	resets	1	archive
+14Q044	guided	B	B1	placed_Mb	616.95	15_final_raw/14Q044.final.agp
+14Q044	guided	B	B1	scaffolds	18	15_final_raw/14Q044.final.agp
+14Q044	guided	B	B1	gaps	21	15_final_raw/14Q044.final.agp
+14Q044	guided	B	B1	contig_N50_Mb	26.54	15_final_raw/14Q044.final.agp
+14Q044	guided	B	B1	unplaced_Mb	12.57	15_final_raw/14Q044.final.unplaced.fasta
+14Q044	guided	B	B1	written_twice_kb	161	12_shared/written_twice.tsv
+14Q044	guided	B	B1	telomere_to_telomere	17	reports/15_validate.md
+14Q044	guided	B	B1	gene_copies_short	22	reports/15_validate.md
+14Q044	guided	B	B1	genes_over_ploidy	26	16_validate/compleasm
+14Q044	guided	B	B1	edits:group_edits.tsv	14	edits/group_edits.tsv
+14Q044	guided	B	B1	edits:order_edits.tsv	0	edits/order_edits.tsv
+14Q044	guided	B	B1	edits:order_links.tsv	7	edits/order_links.tsv
+14Q044	guided	B	B1	edits:accepted_tails.tsv	3	edits/accepted_tails.tsv
+14Q044	guided	B	B1	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+14Q044	guided	B	B1	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+14Q044	guided	B	B1	edits:flip.txt	0	edits/flip.txt
+14Q044	guided	B	B1	alarms_from_stage_07	28	reports
+14Q044	guided	B	B1	resets	1	archive
+14Q044	guided	B	B2	placed_Mb	616.55	15_final_raw/14Q044.final.agp
+14Q044	guided	B	B2	scaffolds	18	15_final_raw/14Q044.final.agp
+14Q044	guided	B	B2	gaps	22	15_final_raw/14Q044.final.agp
+14Q044	guided	B	B2	contig_N50_Mb	24.88	15_final_raw/14Q044.final.agp
+14Q044	guided	B	B2	unplaced_Mb	13.47	15_final_raw/14Q044.final.unplaced.fasta
+14Q044	guided	B	B2	written_twice_kb	161	12_shared/written_twice.tsv
+14Q044	guided	B	B2	telomere_to_telomere	17	reports/15_validate.md
+14Q044	guided	B	B2	gene_copies_short	24	reports/15_validate.md
+14Q044	guided	B	B2	genes_over_ploidy	26	16_validate/compleasm
+14Q044	guided	B	B2	edits:group_edits.tsv	14	edits/group_edits.tsv
+14Q044	guided	B	B2	edits:order_edits.tsv	0	edits/order_edits.tsv
+14Q044	guided	B	B2	edits:order_links.tsv	6	edits/order_links.tsv
+14Q044	guided	B	B2	edits:accepted_tails.tsv	2	edits/accepted_tails.tsv
+14Q044	guided	B	B2	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+14Q044	guided	B	B2	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+14Q044	guided	B	B2	edits:flip.txt	0	edits/flip.txt
+14Q044	guided	B	B2	alarms_from_stage_07	29	reports
+14Q044	guided	B	B2	resets	1	archive
+14Q044	guided	C	.	placed_Mb	616.91	15_final_raw/14Q044.final.agp
+14Q044	guided	C	.	scaffolds	18	15_final_raw/14Q044.final.agp
+14Q044	guided	C	.	gaps	16	15_final_raw/14Q044.final.agp
+14Q044	guided	C	.	contig_N50_Mb	29.07	15_final_raw/14Q044.final.agp
+14Q044	guided	C	.	unplaced_Mb	12.24	15_final_raw/14Q044.final.unplaced.fasta
+14Q044	guided	C	.	written_twice_kb	161	12_shared/written_twice.tsv
+14Q044	guided	C	.	telomere_to_telomere	17	reports/15_validate.md
+14Q044	guided	C	.	gene_copies_short	22	reports/15_validate.md
+14Q044	guided	C	.	genes_over_ploidy	23	16_validate/compleasm
+14Q044	guided	C	.	edits:group_edits.tsv	15	edits/group_edits.tsv
+14Q044	guided	C	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+14Q044	guided	C	.	edits:order_links.tsv	14	edits/order_links.tsv
+14Q044	guided	C	.	edits:accepted_tails.tsv	1	edits/accepted_tails.tsv
+14Q044	guided	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+14Q044	guided	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+14Q044	guided	C	.	edits:flip.txt	0	edits/flip.txt
+14Q044	guided	C	.	alarms_from_stage_07	34	reports
+14Q044	guided	C	.	resets	2	archive
+14Q044	raw	A	.	gaps_same_sequence_both_sides	10	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	raw	A	.	gaps_same_sequence_kb	598	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	raw	B	.	gaps_same_sequence_both_sides	10	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	raw	B	.	gaps_same_sequence_kb	598	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	raw	C	.	gaps_same_sequence_both_sides	10	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	raw	C	.	gaps_same_sequence_kb	581	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	A	.	gaps_same_sequence_both_sides	6	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	A	.	gaps_same_sequence_kb	281	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	B	B1	gaps_same_sequence_both_sides	7	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	B	B1	gaps_same_sequence_kb	336	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	B	B2	gaps_same_sequence_both_sides	7	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	B	B2	gaps_same_sequence_kb	344	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	C	.	gaps_same_sequence_both_sides	3	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	C	.	gaps_same_sequence_kb	130	modes_trial/gap_ends/built_2026-12-26.txt (final_gap_ends.py; line added after the trial began)
+14Q044	guided	A	.	agent_tokens	601310	harness, at the agent's last turn
+14Q044	guided	A	.	core_hours_reserved	186	PBS, wall x cpus of its jobs
+14Q044	guided	A	.	core_hours_used	116	PBS, cput of its jobs
+14Q044	guided	B	B1	agent_tokens	612227	harness, at the agent's last turn
+14Q044	guided	B	B1	core_hours_reserved	193	PBS, wall x cpus of its jobs
+14Q044	guided	B	B1	core_hours_used	119	PBS, cput of its jobs
+14Q044	guided	B	B2	agent_tokens	629277	harness, at the agent's last turn
+14Q044	guided	B	B2	core_hours_reserved	190	PBS, wall x cpus of its jobs
+14Q044	guided	B	B2	core_hours_used	121	PBS, cput of its jobs
+14Q044	guided	C	.	agent_tokens	648681	harness, at the agent's last turn
+14Q044	guided	C	.	core_hours_reserved	308	PBS, wall x cpus of its jobs
+14Q044	guided	C	.	core_hours_used	196	PBS, cput of its jobs
+14Q044	raw	A	.	pieces_put_back	156 of 180	cut_recover.py, 3 sets, cluster groups; modes_trial/orch/cut/summary.tsv
+14Q044	raw	B	.	pieces_put_back	161 of 180	cut_recover.py, 3 sets, cluster groups; modes_trial/orch/cut/summary.tsv
+14Q044	raw	C	.	pieces_put_back	163 of 180	cut_recover.py, 3 sets, joint groups; modes_trial/orch/cut/summary.tsv
+14Q044	raw	C	.	pieces_put_back_by_search	145 of 180	cut_recover.py, 3 sets, joint groups, search for comparison; modes_trial/orch/cut/summary.tsv
+14Q044	raw	B vs A	.	disputes	6	blind judge; tests/mode_trial/disputes/14Q044/
+14Q044	raw	B vs A	.	disputes_won	6	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	raw	B vs A	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	raw	B vs A	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	raw	B vs A	.	disputes_cannot	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	raw	B vs A	.	disputes_won_near_exact	6	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	raw	B vs A	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	raw	C vs B	.	disputes	12	blind judge; tests/mode_trial/disputes/14Q044/
+14Q044	raw	C vs B	.	disputes_won	4	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	raw	C vs B	.	disputes_lost	4	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	raw	C vs B	.	disputes_neither	1	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	raw	C vs B	.	disputes_cannot	3	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	raw	C vs B	.	disputes_won_near_exact	3	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	raw	C vs B	.	disputes_lost_near_exact	4	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	guided	B vs A	.	disputes	4	blind judge; tests/mode_trial/disputes/14Q044/
+14Q044	guided	B vs A	.	disputes_won	2	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	B vs A	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	B vs A	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	B vs A	.	disputes_cannot	2	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	B vs A	.	disputes_won_near_exact	2	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	guided	B vs A	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	guided	C vs B	.	disputes	10	blind judge; tests/mode_trial/disputes/14Q044/
+14Q044	guided	C vs B	.	disputes_won	5	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	C vs B	.	disputes_lost	3	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	C vs B	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	C vs B	.	disputes_cannot	2	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	C vs B	.	disputes_won_near_exact	1	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	guided	C vs B	.	disputes_lost_near_exact	1	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	guided	B2 vs B1	.	disputes	3	blind judge; tests/mode_trial/disputes/14Q044/
+14Q044	guided	B2 vs B1	.	disputes_won	1	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	B2 vs B1	.	disputes_lost	2	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	B2 vs B1	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	B2 vs B1	.	disputes_cannot	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
+14Q044	guided	B2 vs B1	.	disputes_won_near_exact	0	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+14Q044	guided	B2 vs B1	.	disputes_lost_near_exact	2	blind judge; tests/mode_trial/disputes/14Q044/near_exact

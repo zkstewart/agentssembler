@@ -1,0 +1,18 @@
+stop	decision	raised	looked_at	edits_made	left_as_is
+07_group	D05	0	0	0	0
+07_group	D06	2 alarms (6 chains)	2 alarms (6 chains)	6	0
+07_group	D14	3 alarms (9 chains)	3 alarms (9 chains)	4	5 chains
+08_bridges	D07	1 alarm (15 junctions)	1 alarm (15 junctions)	0	15 junctions
+08_bridges (2nd pass)	D07	2 alarms (1 conflict, 12 junctions)	2 alarms (1 conflict, 12 junctions)	0	1 conflict, 12 junctions
+09_order (1st pass)	D09	8 alarms (11 flags, 49 joins)	8 alarms (11 flags, 49 joins)	4 group rows	9 flags
+09_order (2nd pass)	D09	7 alarms (11 flags, 50 joins)	7 alarms (2 flags new, 9 as before)	0	11 flags
+09_order (1st pass)	D10	6 ready-made rows	6 ready-made rows	6 link rows (5 ready-made, 1 from alarm 8)	1 ready-made row
+09_order (2nd pass)	D10	0	0	0	0
+10_arms_tails	D17	0 alarms (6 ALT ends in cross_links)	6 ALT ends	0	6 ALT ends
+10_arms_tails	D15	0 alarms (12 arbitrary arms, 1 reused arm; 12 junctions open from D07)	12 arms, 1 reused arm, 12 junctions	0	12 arms, 1 reused arm
+10_arms_tails	D16	1 alarm (2 swap rows, 1 gap), 5 tails	1 alarm (2 swap rows), 5 tails	2 tails accepted	1 alarm (for D13), 3 tails
+11_build	D11	1 alarm (rescue swap, as at D16)	1 alarm (unchanged)	0	1 alarm (for D13)
+12_fill	D11	2 alarms (short homologs), 23 gaps	2 alarms, 23 gaps	0 (1 gap closed by the stage itself)	2 alarms, 22 gaps
+13_rawreads	D18	5 alarms, 1 audited join, 8 gaps with a raw q20 read, 6 overlap joins, 12 arbitrary arms	all	0 (1 join kept, 0 refused)	5 alarms, 7 gaps
+15_validate	D12	6 alarms, 3 inverted blocks, 3 junctions set aside at D09, 2 length differences, 9 reference rows, 1 block found in the alignment	all (6 reference rows without read or Hi-C tests)	0	6 alarms; calls: 3 high, 3 medium, 9 not supported, 2 undetermined
+15_validate	D13	for the user	not recorded	0	-
