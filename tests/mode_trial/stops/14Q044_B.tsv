@@ -1,0 +1,17 @@
+stop	decision	raised	looked_at	edits_made	left_as_is
+07	D05	0	0	0	0
+07	D06	2 alarms (6 chains)	6 chains	6	0
+07	D14	3 alarms (9 chains)	9 chains	5	4 chains
+08	D07	1 alarm (15 junctions)	15 junctions	0	15 junctions
+08 (after reset)	D07	1 alarm (11 junctions, all raised before)	11 junctions	0	11 junctions
+09	D09	9 alarms, 12 flags, 51 joins	all	3 (group_edits)	10 flags kept as they are; 1 answered by a group edit, 1 by a D10 link
+09	D10	6 ready-made joins	6	7 (order_links: the 6, and 1 from flag g14 uncertain_turn)	0
+09 (after reset)	D09	7 alarms, 11 flags (1 new), 49 joins (7 new)	1 flag, 7 joins; the rest unchanged	0	11 flags
+09 (after reset)	D10	0	0	0	0
+10	D17	0	0 (6 ALT links read as the guide asks)	0	0
+10	D15	0	11 (junctions open since D07)	0	11
+10	D16	1 alarm (2 swap rows), 4 tails	2 swap rows, 4 tails	3 (accepted_tails)	2 swap rows (for D13), 1 tail
+12	D11	3 alarms, 22 gap outcomes	3 alarms, 22 gaps	0	3 alarms (1 for D13), 21 open gaps
+13	D18	5 alarms, 1 audited join, 8 gaps with a raw q20 read (1 is that join), 7 overlap joins, 12 arbitrary arms	all	0	7 gaps open, 5 arms not judged by reads (3 no reads, 2 conflict), 1 alarm for D13; 1 join and 7 overlap joins accepted
+15	D12	3 inverted blocks, 9 reference rows; 3 junctions set aside earlier, 1 block found by the agent	all (6 reference rows in the table only)	0	3 inversions reported, 2 rows undetermined
+15	D13	6 alarms	6	0	not recorded: the user's

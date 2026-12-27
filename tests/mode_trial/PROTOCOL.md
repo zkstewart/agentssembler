@@ -89,7 +89,7 @@ The next genome starts when the last one's level 3 build has reached D13; the us
 | Artichoke | Code of 0.3.41 or later: before it, minimap2 split a target over 8 Gb and gave each read a primary alignment in every part ([TRAPS](../../docs/TRAPS.md) T25). Then the test below, before anything else |
 | Artichoke | Its six haplotypes come from a tetraploid and a diploid parent ([the genome paper](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10943552/)), so they may not be alike. `ploidy: 6` is entered as D05's allele count then shows; if sets come out as four and two, that is a finding, not an error to force |
 | HiFi genomes | No raw reads: stage 13 is skipped. `read_preset: lr:hq` |
-| HiFi genomes | Their Hi-C is in two or three runs, and the config takes one pair of files. `hic_r1` and `hic_r2` point at empty stand-ins until the runs are joined, or mapped in chunks ([PROCESS](../../docs/PROCESS.md), stage 05). Do that before stage 05 |
+| HiFi genomes | Their Hi-C runs are joined into one pair of files each (`data/hic/<p>_hic_1.fq.gz`, `_2`; the user, 2026-12-22): about 1,500 M pairs of 2 x 150 bp for potato and 2,100 M for artichoke, estimated from a sample. At HG002's rate ([RESOURCES](../../docs/RESOURCES.md)) that is about 27 and 38 h of `bwa mem` at 24 cpus as one job, so map them in chunks ([PROCESS](../../docs/PROCESS.md), stage 05) |
 | HiFi genomes | Started without a reference. One can be added before stage 04 if the user names one; never the published assembly the genome is scored by |
 
 ## Artichoke: what the jobs need
