@@ -1,0 +1,23 @@
+stop	decision	raised	looked_at	edits	left_as_is	round
+07	D05	5	5	0	5	1
+07	D06	2	2	1	1 alarm; 7 of the 9 chains in the other	1
+07	D14	3	3	5	2	1
+08	D07	1	1	0	1	1
+09	D09	5 alarms; 5 flags; 25 review rows	all	0	all	1
+09	D10	1 alarm; 1 ready-made row	all	1	0	1
+10	D17	0	9 cross-links	0	0	1
+10	D15	0	2 chains with odd use	0	0	1
+10	D16	3 alarms; 9 tails	all	8 (6 tails, 2 flips)	1 alarm; 3 tails	1
+12	D11	5 alarms (7 items); 3 closures; 8 gaps	all	not recorded: reset 08_bridges	-	1
+07	D14 (second record)	12 alarms 3, 5	4 chains	2	2	2
+08	D07	1 (unchanged)	1	0	1	2
+09	D09	5 alarms; 5 flags (4 unchanged); 27 review rows	g01, g12	0	all	2
+09	D10	0	round 1 row	0 (1 kept)	0	2
+10	D17	0	9 cross-links (unchanged)	0	0	2
+10	D15	0	unchanged	0	0	2
+10	D16	1 alarm (unchanged); 9 tails (unchanged)	6 tail rows, 2 flip rows	1 (flip removed)	1 alarm; 3 tails	2
+11	none (no stop)	0	build, directions, weak placements	0	0	2
+12	D11	6 alarms (2 new or changed on length, 1 of 4 tail edges new); 3 closures; 9 gaps	new and changed ones	0	all	2
+13	D18	7 alarms (1 closure, 1 for 2 tail edges, 5 arm conflicts); 3 closures; overlap join; 9 gaps; 2 own places	all	0	all	2
+15	D12	7 alarms; 6 blocks; 11 reference rows; 24 chains at 2x (90 windows)	all	0	all	2
+15	D13	the user decides	-	not recorded	-	2

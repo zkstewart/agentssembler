@@ -181,3 +181,175 @@
 14Q044	guided	B2 vs B1	.	disputes_cannot	0	blind judge; tests/mode_trial/disputes/14Q044/verdict
 14Q044	guided	B2 vs B1	.	disputes_won_near_exact	0	blind judge; tests/mode_trial/disputes/14Q044/near_exact
 14Q044	guided	B2 vs B1	.	disputes_lost_near_exact	2	blind judge; tests/mode_trial/disputes/14Q044/near_exact
+IrPhSD_3252	raw	A	.	placed_Mb	633.34	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	A	.	scaffolds	18	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	A	.	gaps	11	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	A	.	contig_N50_Mb	29.82	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	A	.	unplaced_Mb	50.62	13_scaffold/IrPhSD_3252.graph.unplaced.fasta
+IrPhSD_3252	raw	A	.	written_twice_kb	0	12_shared/written_twice.tsv
+IrPhSD_3252	raw	A	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+IrPhSD_3252	raw	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IrPhSD_3252	raw	A	.	edits:order_links.tsv	0	edits/order_links.tsv
+IrPhSD_3252	raw	A	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IrPhSD_3252	raw	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IrPhSD_3252	raw	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IrPhSD_3252	raw	A	.	edits:flip.txt	0	edits/flip.txt
+IrPhSD_3252	raw	A	.	alarms_from_stage_07	17	reports
+IrPhSD_3252	raw	A	.	resets	0	archive
+IrPhSD_3252	raw	B	.	placed_Mb	633.34	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	B	.	scaffolds	18	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	B	.	gaps	11	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	B	.	contig_N50_Mb	29.82	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	B	.	unplaced_Mb	50.62	13_scaffold/IrPhSD_3252.graph.unplaced.fasta
+IrPhSD_3252	raw	B	.	written_twice_kb	105	12_shared/written_twice.tsv
+IrPhSD_3252	raw	B	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+IrPhSD_3252	raw	B	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IrPhSD_3252	raw	B	.	edits:order_links.tsv	0	edits/order_links.tsv
+IrPhSD_3252	raw	B	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IrPhSD_3252	raw	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IrPhSD_3252	raw	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IrPhSD_3252	raw	B	.	edits:flip.txt	0	edits/flip.txt
+IrPhSD_3252	raw	B	.	alarms_from_stage_07	22	reports
+IrPhSD_3252	raw	B	.	resets	0	archive
+IrPhSD_3252	raw	C	.	placed_Mb	632.75	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	C	.	scaffolds	18	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	C	.	gaps	15	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	C	.	contig_N50_Mb	29.82	13_scaffold/IrPhSD_3252.graph.agp
+IrPhSD_3252	raw	C	.	unplaced_Mb	49.84	13_scaffold/IrPhSD_3252.graph.unplaced.fasta
+IrPhSD_3252	raw	C	.	written_twice_kb	105	12_shared/written_twice.tsv
+IrPhSD_3252	raw	C	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+IrPhSD_3252	raw	C	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IrPhSD_3252	raw	C	.	edits:order_links.tsv	0	edits/order_links.tsv
+IrPhSD_3252	raw	C	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IrPhSD_3252	raw	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IrPhSD_3252	raw	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IrPhSD_3252	raw	C	.	edits:flip.txt	0	edits/flip.txt
+IrPhSD_3252	raw	C	.	alarms_from_stage_07	30	reports
+IrPhSD_3252	raw	C	.	resets	0	archive
+14Q044	best	C	best	placed_Mb	617.15	15_final_raw/14Q044.final.agp
+14Q044	best	C	best	scaffolds	18	15_final_raw/14Q044.final.agp
+14Q044	best	C	best	gaps	13	15_final_raw/14Q044.final.agp
+14Q044	best	C	best	contig_N50_Mb	31.0	15_final_raw/14Q044.final.agp
+14Q044	best	C	best	unplaced_Mb	12.18	15_final_raw/14Q044.final.unplaced.fasta
+14Q044	best	C	best	written_twice_kb	161	12_shared/written_twice.tsv
+14Q044	best	C	best	telomere_to_telomere	17	reports/15_validate.md
+14Q044	best	C	best	gene_copies_short	21	reports/15_validate.md
+14Q044	best	C	best	genes_over_ploidy	23	16_validate/compleasm
+14Q044	best	C	best	edits:group_edits.tsv	25	edits/group_edits.tsv
+14Q044	best	C	best	edits:order_edits.tsv	0	edits/order_edits.tsv
+14Q044	best	C	best	edits:order_links.tsv	18	edits/order_links.tsv
+14Q044	best	C	best	edits:accepted_tails.tsv	1	edits/accepted_tails.tsv
+14Q044	best	C	best	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+14Q044	best	C	best	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+14Q044	best	C	best	edits:flip.txt	0	edits/flip.txt
+14Q044	best	C	best	alarms_from_stage_07	32	reports
+14Q044	best	C	best	resets	3	archive
+14Q044	best	C	best	gaps_same_sequence_both_sides	3	final_gap_ends.py; arms/best/COMPARE_with_C.md (line added after the trial began)
+14Q044	best	C	best	gaps_same_sequence_kb	130	final_gap_ends.py; arms/best/COMPARE_with_C.md (line added after the trial began)
+IrPhSD_3252	raw	A	.	gaps_same_sequence_both_sides	0	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.raw_A.txt (line added after the trial began)
+IrPhSD_3252	raw	A	.	gaps_same_sequence_kb	0	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.raw_A.txt (line added after the trial began)
+IrPhSD_3252	raw	B	.	gaps_same_sequence_both_sides	1	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.raw_B.txt (line added after the trial began)
+IrPhSD_3252	raw	B	.	gaps_same_sequence_kb	105	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.raw_B.txt (line added after the trial began)
+IrPhSD_3252	raw	C	.	gaps_same_sequence_both_sides	1	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.raw_C.txt (line added after the trial began)
+IrPhSD_3252	raw	C	.	gaps_same_sequence_kb	105	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.raw_C.txt (line added after the trial began)
+IrPhSD_3252	raw	A	.	pieces_put_back	52 of 108	cut_recover.py, 3 sets, cluster groups; IrPhSD_3252/modes_trial/orch/cut_cluster.summary.tsv
+IrPhSD_3252	raw	B	.	pieces_put_back	72 of 108	cut_recover.py, 3 sets, cluster groups; IrPhSD_3252/modes_trial/orch/cut_cluster.summary.tsv
+IrPhSD_3252	raw	C	.	pieces_put_back	65 of 108	cut_recover.py, 3 sets, joint groups; IrPhSD_3252/modes_trial/orch/cut_joint.summary.tsv
+IrPhSD_3252	raw	C	.	pieces_put_back_by_search	62 of 108	cut_recover.py, 3 sets, joint groups; IrPhSD_3252/modes_trial/orch/cut_joint.summary.tsv
+IrPhSD_3252	guided	A	.	placed_Mb	636.5	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	A	.	scaffolds	18	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	A	.	gaps	7	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	A	.	contig_N50_Mb	29.83	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	A	.	unplaced_Mb	46.48	15_final_raw/IrPhSD_3252.final.unplaced.fasta
+IrPhSD_3252	guided	A	.	written_twice_kb	0	12_shared/written_twice.tsv
+IrPhSD_3252	guided	A	.	telomere_to_telomere	6	reports/15_validate.md
+IrPhSD_3252	guided	A	.	gene_copies_short	50	reports/15_validate.md
+IrPhSD_3252	guided	A	.	genes_over_ploidy	28	16_validate/compleasm
+IrPhSD_3252	guided	A	.	edits:group_edits.tsv	5	edits/group_edits.tsv
+IrPhSD_3252	guided	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IrPhSD_3252	guided	A	.	edits:order_links.tsv	2	edits/order_links.tsv
+IrPhSD_3252	guided	A	.	edits:accepted_tails.tsv	4	edits/accepted_tails.tsv
+IrPhSD_3252	guided	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IrPhSD_3252	guided	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IrPhSD_3252	guided	A	.	edits:flip.txt	1	edits/flip.txt
+IrPhSD_3252	guided	A	.	alarms_from_stage_07	30	reports
+IrPhSD_3252	guided	A	.	resets	2	archive
+IrPhSD_3252	guided	B	.	placed_Mb	641.96	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	B	.	scaffolds	18	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	B	.	gaps	9	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	B	.	contig_N50_Mb	29.83	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	B	.	unplaced_Mb	44.82	15_final_raw/IrPhSD_3252.final.unplaced.fasta
+IrPhSD_3252	guided	B	.	written_twice_kb	0	12_shared/written_twice.tsv
+IrPhSD_3252	guided	B	.	telomere_to_telomere	8	reports/15_validate.md
+IrPhSD_3252	guided	B	.	gene_copies_short	45	reports/15_validate.md
+IrPhSD_3252	guided	B	.	genes_over_ploidy	28	16_validate/compleasm
+IrPhSD_3252	guided	B	.	edits:group_edits.tsv	8	edits/group_edits.tsv
+IrPhSD_3252	guided	B	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IrPhSD_3252	guided	B	.	edits:order_links.tsv	1	edits/order_links.tsv
+IrPhSD_3252	guided	B	.	edits:accepted_tails.tsv	6	edits/accepted_tails.tsv
+IrPhSD_3252	guided	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IrPhSD_3252	guided	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IrPhSD_3252	guided	B	.	edits:flip.txt	1	edits/flip.txt
+IrPhSD_3252	guided	B	.	alarms_from_stage_07	37	reports
+IrPhSD_3252	guided	B	.	resets	2	archive
+IrPhSD_3252	guided	C	.	placed_Mb	638.29	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	C	.	scaffolds	18	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	C	.	gaps	7	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	C	.	contig_N50_Mb	32.85	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	guided	C	.	unplaced_Mb	43.95	15_final_raw/IrPhSD_3252.final.unplaced.fasta
+IrPhSD_3252	guided	C	.	written_twice_kb	0	12_shared/written_twice.tsv
+IrPhSD_3252	guided	C	.	telomere_to_telomere	8	reports/15_validate.md
+IrPhSD_3252	guided	C	.	gene_copies_short	27	reports/15_validate.md
+IrPhSD_3252	guided	C	.	genes_over_ploidy	27	16_validate/compleasm
+IrPhSD_3252	guided	C	.	edits:group_edits.tsv	14	edits/group_edits.tsv
+IrPhSD_3252	guided	C	.	edits:order_edits.tsv	2	edits/order_edits.tsv
+IrPhSD_3252	guided	C	.	edits:order_links.tsv	3	edits/order_links.tsv
+IrPhSD_3252	guided	C	.	edits:accepted_tails.tsv	1	edits/accepted_tails.tsv
+IrPhSD_3252	guided	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IrPhSD_3252	guided	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IrPhSD_3252	guided	C	.	edits:flip.txt	1	edits/flip.txt
+IrPhSD_3252	guided	C	.	alarms_from_stage_07	44	reports
+IrPhSD_3252	guided	C	.	resets	1	archive
+IrPhSD_3252	guided	A	.	gaps_same_sequence_both_sides	1	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.guided_A.txt (line added after the trial began)
+IrPhSD_3252	guided	A	.	gaps_same_sequence_kb	14	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.guided_A.txt (line added after the trial began)
+IrPhSD_3252	guided	A	.	agent_tokens	547703	harness, at the agent's last turn
+IrPhSD_3252	guided	A	.	core_hours_reserved	86	PBS, wall x cpus of its jobs
+IrPhSD_3252	guided	A	.	core_hours_used	66	PBS, cput of its jobs
+IrPhSD_3252	guided	B	.	gaps_same_sequence_both_sides	1	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.guided_B.txt (line added after the trial began)
+IrPhSD_3252	guided	B	.	gaps_same_sequence_kb	14	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.guided_B.txt (line added after the trial began)
+IrPhSD_3252	guided	B	.	agent_tokens	656194	harness, at the agent's last turn
+IrPhSD_3252	guided	B	.	core_hours_reserved	107	PBS, wall x cpus of its jobs
+IrPhSD_3252	guided	B	.	core_hours_used	88	PBS, cput of its jobs
+IrPhSD_3252	guided	C	.	gaps_same_sequence_both_sides	1	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.guided_C.txt (line added after the trial began)
+IrPhSD_3252	guided	C	.	gaps_same_sequence_kb	14	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.guided_C.txt (line added after the trial began)
+IrPhSD_3252	guided	C	.	agent_tokens	594395	harness, at the agent's last turn
+IrPhSD_3252	guided	C	.	core_hours_reserved	84	PBS, wall x cpus of its jobs
+IrPhSD_3252	guided	C	.	core_hours_used	69	PBS, cput of its jobs
+IrPhSD_3252	raw	B vs A	.	disputes	1	blind judge; tests/mode_trial/disputes/IrPhSD_3252/
+IrPhSD_3252	raw	B vs A	.	disputes_won	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	raw	B vs A	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	raw	B vs A	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	raw	B vs A	.	disputes_cannot	1	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	raw	B vs A	.	disputes_won_near_exact	1	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
+IrPhSD_3252	raw	B vs A	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
+IrPhSD_3252	raw	C vs B	.	disputes	28	blind judge; tests/mode_trial/disputes/IrPhSD_3252/
+IrPhSD_3252	raw	C vs B	.	disputes_won	2	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	raw	C vs B	.	disputes_lost	2	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	raw	C vs B	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	raw	C vs B	.	disputes_cannot	24	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	raw	C vs B	.	disputes_won_near_exact	2	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
+IrPhSD_3252	raw	C vs B	.	disputes_lost_near_exact	2	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
+IrPhSD_3252	guided	B vs A	.	disputes	4	blind judge; tests/mode_trial/disputes/IrPhSD_3252/
+IrPhSD_3252	guided	B vs A	.	disputes_won	2	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	guided	B vs A	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	guided	B vs A	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	guided	B vs A	.	disputes_cannot	2	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	guided	B vs A	.	disputes_won_near_exact	2	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
+IrPhSD_3252	guided	B vs A	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
+IrPhSD_3252	guided	C vs B	.	disputes	30	blind judge; tests/mode_trial/disputes/IrPhSD_3252/
+IrPhSD_3252	guided	C vs B	.	disputes_won	3	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	guided	C vs B	.	disputes_lost	1	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	guided	C vs B	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	guided	C vs B	.	disputes_cannot	26	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
+IrPhSD_3252	guided	C vs B	.	disputes_won_near_exact	3	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
+IrPhSD_3252	guided	C vs B	.	disputes_lost_near_exact	1	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
