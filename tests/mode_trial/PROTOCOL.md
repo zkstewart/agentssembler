@@ -76,7 +76,7 @@ The next genome starts when the last one's level 3 build has reached D13; the us
 ## The orchestrator
 
 - **Agents:** Opus 5.6 at medium effort, a new one for each run. An arm's agent is told its folder and this file, not what is expected of its arm. The method names cannot be hidden: the logs give them.
-- **HPC:** everything of the trial lies in `projects/<p>/workdir/modes_trial/`. Older work directories there are not touched. At most 5 jobs of a project at once, so at most two arms of a genome in a mapping stage together.
+- **HPC:** everything of the trial lies in `projects/<p>/workdir/modes_trial/`. Older work directories there are not touched. At most 5 jobs of a project at once (the gate's limit). From minneola on, three arms of a genome may be in a mapping stage together, which leaves two jobs for reviews, and driver jobs run at 24 cpus with `compute.threads: 24` (the user, 2026-12-28; two arms and 12 cpus before).
 - **Waiting for jobs** is the orchestrator's: an agent hands over the job IDs and is called again.
 - **Check an agent's report** against its files before relying on it.
 - **`issues.tsv`:** every failure, wrong message or gap in a guide, whatever the ploidy: genome, arm, stage, what happened, what fixed it.
@@ -111,4 +111,4 @@ Inputs: 210,771 unitigs, 23.8 Gb; 240 GB of HiFi and 289 GB of Hi-C, gzipped. Es
 
 ## Changes after the pilot
 
-None yet.
+- **2026-12-28, the user, from minneola on:** three arms in a mapping stage together and 24 cpus for each driver job, the same for every arm. This changes how long a build waits and runs, not what it does, so the scores of 14Q044 and IrPhSD_3252 are pooled with the rest. Core-hours are not compared across the change.
