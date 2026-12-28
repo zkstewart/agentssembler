@@ -353,3 +353,186 @@ IrPhSD_3252	guided	C vs B	.	disputes_neither	0	blind judge; tests/mode_trial/dis
 IrPhSD_3252	guided	C vs B	.	disputes_cannot	26	blind judge; tests/mode_trial/disputes/IrPhSD_3252/verdict
 IrPhSD_3252	guided	C vs B	.	disputes_won_near_exact	3	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
 IrPhSD_3252	guided	C vs B	.	disputes_lost_near_exact	1	blind judge; tests/mode_trial/disputes/IrPhSD_3252/near_exact
+IrPhSD_3252	best	C	best	placed_Mb	676.65	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	best	C	best	scaffolds	18	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	best	C	best	gaps	10	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	best	C	best	contig_N50_Mb	36.75	15_final_raw/IrPhSD_3252.final.agp
+IrPhSD_3252	best	C	best	unplaced_Mb	20.3	15_final_raw/IrPhSD_3252.final.unplaced.fasta
+IrPhSD_3252	best	C	best	written_twice_kb	69	12_shared/written_twice.tsv
+IrPhSD_3252	best	C	best	telomere_to_telomere	14	reports/15_validate.md
+IrPhSD_3252	best	C	best	gene_copies_short	18	reports/15_validate.md
+IrPhSD_3252	best	C	best	genes_over_ploidy	19	16_validate/compleasm
+IrPhSD_3252	best	C	best	edits:group_edits.tsv	46	edits/group_edits.tsv
+IrPhSD_3252	best	C	best	edits:order_edits.tsv	0	edits/order_edits.tsv
+IrPhSD_3252	best	C	best	edits:order_links.tsv	14	edits/order_links.tsv
+IrPhSD_3252	best	C	best	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IrPhSD_3252	best	C	best	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IrPhSD_3252	best	C	best	edits:join_decisions.tsv	1	edits/join_decisions.tsv
+IrPhSD_3252	best	C	best	edits:flip.txt	1	edits/flip.txt
+IrPhSD_3252	best	C	best	alarms_from_stage_07	40	reports
+IrPhSD_3252	best	C	best	resets	3	archive
+IrPhSD_3252	best	C	best	gaps_same_sequence_both_sides	1	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.best_filled.txt (line added after the trial began)
+IrPhSD_3252	best	C	best	gaps_same_sequence_kb	14	final_gap_ends.py; IrPhSD_3252/modes_trial/orch/gap_ends.best_filled.txt (line added after the trial began)
+IrPhSD_3252	best	C	best	agent_tokens	838224	harness, at the agent's last turn
+IrPhSD_3252	best	C	best	core_hours_reserved	178	PBS, wall x cpus of its jobs (24 cpus from this build on; not comparable with the guided runs at 12)
+IrPhSD_3252	best	C	best	core_hours_used	106	PBS, cput of its jobs
+minneola	raw	A	.	placed_Mb	597.34	13_scaffold/minneola.graph.agp
+minneola	raw	A	.	scaffolds	18	13_scaffold/minneola.graph.agp
+minneola	raw	A	.	gaps	27	13_scaffold/minneola.graph.agp
+minneola	raw	A	.	contig_N50_Mb	28.68	13_scaffold/minneola.graph.agp
+minneola	raw	A	.	unplaced_Mb	110.88	13_scaffold/minneola.graph.unplaced.fasta
+minneola	raw	A	.	written_twice_kb	0	12_shared/written_twice.tsv
+minneola	raw	A	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+minneola	raw	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+minneola	raw	A	.	edits:order_links.tsv	0	edits/order_links.tsv
+minneola	raw	A	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+minneola	raw	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+minneola	raw	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+minneola	raw	A	.	edits:flip.txt	0	edits/flip.txt
+minneola	raw	A	.	alarms_from_stage_07	11	reports
+minneola	raw	A	.	resets	0	archive
+minneola	raw	A	.	gaps_same_sequence_both_sides	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.raw_A.txt (line added after the trial began)
+minneola	raw	A	.	gaps_same_sequence_kb	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.raw_A.txt (line added after the trial began)
+minneola	raw	A	.	pieces_put_back	73 of 162	cut_recover.py, 3 sets, cluster groups; minneola/modes_trial/orch/cut_cluster.summary.tsv
+minneola	raw	B	.	placed_Mb	597.34	13_scaffold/minneola.graph.agp
+minneola	raw	B	.	scaffolds	18	13_scaffold/minneola.graph.agp
+minneola	raw	B	.	gaps	27	13_scaffold/minneola.graph.agp
+minneola	raw	B	.	contig_N50_Mb	28.68	13_scaffold/minneola.graph.agp
+minneola	raw	B	.	unplaced_Mb	110.88	13_scaffold/minneola.graph.unplaced.fasta
+minneola	raw	B	.	written_twice_kb	0	12_shared/written_twice.tsv
+minneola	raw	B	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+minneola	raw	B	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+minneola	raw	B	.	edits:order_links.tsv	0	edits/order_links.tsv
+minneola	raw	B	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+minneola	raw	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+minneola	raw	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+minneola	raw	B	.	edits:flip.txt	0	edits/flip.txt
+minneola	raw	B	.	alarms_from_stage_07	18	reports
+minneola	raw	B	.	resets	0	archive
+minneola	raw	B	.	gaps_same_sequence_both_sides	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.raw_B.txt (line added after the trial began)
+minneola	raw	B	.	gaps_same_sequence_kb	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.raw_B.txt (line added after the trial began)
+minneola	raw	B	.	pieces_put_back	85 of 162	cut_recover.py, 3 sets, cluster groups; minneola/modes_trial/orch/cut_cluster.summary.tsv
+minneola	raw	C	.	placed_Mb	638.03	13_scaffold/minneola.graph.agp
+minneola	raw	C	.	scaffolds	19	13_scaffold/minneola.graph.agp
+minneola	raw	C	.	gaps	224	13_scaffold/minneola.graph.agp
+minneola	raw	C	.	contig_N50_Mb	29.25	13_scaffold/minneola.graph.agp
+minneola	raw	C	.	unplaced_Mb	66.39	13_scaffold/minneola.graph.unplaced.fasta
+minneola	raw	C	.	written_twice_kb	26	12_shared/written_twice.tsv
+minneola	raw	C	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+minneola	raw	C	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+minneola	raw	C	.	edits:order_links.tsv	0	edits/order_links.tsv
+minneola	raw	C	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+minneola	raw	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+minneola	raw	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+minneola	raw	C	.	edits:flip.txt	0	edits/flip.txt
+minneola	raw	C	.	alarms_from_stage_07	33	reports
+minneola	raw	C	.	resets	0	archive
+minneola	raw	C	.	gaps_same_sequence_both_sides	2	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.raw_C.txt (line added after the trial began)
+minneola	raw	C	.	gaps_same_sequence_kb	241	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.raw_C.txt (line added after the trial began)
+minneola	raw	C	.	pieces_put_back	86 of 162	cut_recover.py, 3 sets, joint groups; minneola/modes_trial/orch/cut_joint.summary.tsv
+minneola	raw	C	.	pieces_put_back_by_search	87 of 162	cut_recover.py, 3 sets, joint groups; minneola/modes_trial/orch/cut_joint.summary.tsv
+minneola	guided	A	.	placed_Mb	616.47	15_final_raw/minneola.final.agp
+minneola	guided	A	.	scaffolds	18	15_final_raw/minneola.final.agp
+minneola	guided	A	.	gaps	20	15_final_raw/minneola.final.agp
+minneola	guided	A	.	contig_N50_Mb	29.45	15_final_raw/minneola.final.agp
+minneola	guided	A	.	unplaced_Mb	90.54	15_final_raw/minneola.final.unplaced.fasta
+minneola	guided	A	.	written_twice_kb	0	12_shared/written_twice.tsv
+minneola	guided	A	.	telomere_to_telomere	6	reports/15_validate.md
+minneola	guided	A	.	gene_copies_short	70	reports/15_validate.md
+minneola	guided	A	.	genes_over_ploidy	28	16_validate/compleasm
+minneola	guided	A	.	edits:group_edits.tsv	14	edits/group_edits.tsv
+minneola	guided	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+minneola	guided	A	.	edits:order_links.tsv	3	edits/order_links.tsv
+minneola	guided	A	.	edits:accepted_tails.tsv	3	edits/accepted_tails.tsv
+minneola	guided	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+minneola	guided	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+minneola	guided	A	.	edits:flip.txt	0	edits/flip.txt
+minneola	guided	A	.	alarms_from_stage_07	64	reports
+minneola	guided	A	.	resets	1	archive
+minneola	guided	A	.	gaps_same_sequence_both_sides	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.guided_A.txt (line added after the trial began)
+minneola	guided	A	.	gaps_same_sequence_kb	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.guided_A.txt (line added after the trial began)
+minneola	guided	A	.	agent_tokens	511273	harness, at the agent's last turn
+minneola	guided	A	.	core_hours_reserved	120	PBS, wall x cpus of its jobs (24 cpus; not compared with genomes run at 12)
+minneola	guided	A	.	core_hours_used	81	PBS, cput of its jobs
+minneola	guided	B	.	placed_Mb	623.83	15_final_raw/minneola.final.agp
+minneola	guided	B	.	scaffolds	18	15_final_raw/minneola.final.agp
+minneola	guided	B	.	gaps	6	15_final_raw/minneola.final.agp
+minneola	guided	B	.	contig_N50_Mb	30.43	15_final_raw/minneola.final.agp
+minneola	guided	B	.	unplaced_Mb	83.81	15_final_raw/minneola.final.unplaced.fasta
+minneola	guided	B	.	written_twice_kb	0	12_shared/written_twice.tsv
+minneola	guided	B	.	telomere_to_telomere	6	reports/15_validate.md
+minneola	guided	B	.	gene_copies_short	31	reports/15_validate.md
+minneola	guided	B	.	genes_over_ploidy	25	16_validate/compleasm
+minneola	guided	B	.	edits:group_edits.tsv	14	edits/group_edits.tsv
+minneola	guided	B	.	edits:order_edits.tsv	8	edits/order_edits.tsv
+minneola	guided	B	.	edits:order_links.tsv	1	edits/order_links.tsv
+minneola	guided	B	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+minneola	guided	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+minneola	guided	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+minneola	guided	B	.	edits:flip.txt	1	edits/flip.txt
+minneola	guided	B	.	alarms_from_stage_07	59	reports
+minneola	guided	B	.	resets	3	archive
+minneola	guided	B	.	gaps_same_sequence_both_sides	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.guided_B.txt (line added after the trial began)
+minneola	guided	B	.	gaps_same_sequence_kb	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.guided_B.txt (line added after the trial began)
+minneola	guided	B	.	agent_tokens	567060	harness, at the agent's last turn
+minneola	guided	B	.	core_hours_reserved	121	PBS, wall x cpus of its jobs (24 cpus; not compared with genomes run at 12)
+minneola	guided	B	.	core_hours_used	82	PBS, cput of its jobs
+minneola	guided	C	.	placed_Mb	619.83	15_final_raw/minneola.final.agp
+minneola	guided	C	.	scaffolds	18	15_final_raw/minneola.final.agp
+minneola	guided	C	.	gaps	13	15_final_raw/minneola.final.agp
+minneola	guided	C	.	contig_N50_Mb	29.49	15_final_raw/minneola.final.agp
+minneola	guided	C	.	unplaced_Mb	85.32	15_final_raw/minneola.final.unplaced.fasta
+minneola	guided	C	.	written_twice_kb	0	12_shared/written_twice.tsv
+minneola	guided	C	.	telomere_to_telomere	6	reports/15_validate.md
+minneola	guided	C	.	gene_copies_short	68	reports/15_validate.md
+minneola	guided	C	.	genes_over_ploidy	26	16_validate/compleasm
+minneola	guided	C	.	edits:group_edits.tsv	265	edits/group_edits.tsv
+minneola	guided	C	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+minneola	guided	C	.	edits:order_links.tsv	13	edits/order_links.tsv
+minneola	guided	C	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+minneola	guided	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+minneola	guided	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+minneola	guided	C	.	edits:flip.txt	0	edits/flip.txt
+minneola	guided	C	.	alarms_from_stage_07	59	reports
+minneola	guided	C	.	resets	3	archive
+minneola	guided	C	.	gaps_same_sequence_both_sides	1	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.guided_C.txt (line added after the trial began)
+minneola	guided	C	.	gaps_same_sequence_kb	68	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.guided_C.txt (line added after the trial began)
+minneola	guided	C	.	agent_tokens	649073	harness, at the agent's last turn
+minneola	guided	C	.	core_hours_reserved	125	PBS, wall x cpus of its jobs (24 cpus; not compared with genomes run at 12)
+minneola	guided	C	.	core_hours_used	88	PBS, cput of its jobs
+minneola	raw	B vs A	.	disputes	6	blind judge; tests/mode_trial/disputes/minneola/
+minneola	raw	B vs A	.	disputes_won	0	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	raw	B vs A	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	raw	B vs A	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	raw	B vs A	.	disputes_cannot	6	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	raw	B vs A	.	disputes_won_first_verdict	0	blind judge; tests/mode_trial/disputes/minneola/verdict
+minneola	raw	B vs A	.	disputes_lost_first_verdict	0	blind judge; tests/mode_trial/disputes/minneola/verdict
+minneola	raw	B vs A	.	disputes_won_near_exact	0	blind judge; tests/mode_trial/disputes/minneola/near_exact
+minneola	raw	B vs A	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/minneola/near_exact
+minneola	raw	C vs B	.	disputes	11	blind judge; tests/mode_trial/disputes/minneola/
+minneola	raw	C vs B	.	disputes_won	2	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	raw	C vs B	.	disputes_lost	2	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	raw	C vs B	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	raw	C vs B	.	disputes_cannot	7	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	raw	C vs B	.	disputes_won_first_verdict	6	blind judge; tests/mode_trial/disputes/minneola/verdict
+minneola	raw	C vs B	.	disputes_lost_first_verdict	1	blind judge; tests/mode_trial/disputes/minneola/verdict
+minneola	raw	C vs B	.	disputes_won_near_exact	6	blind judge; tests/mode_trial/disputes/minneola/near_exact
+minneola	raw	C vs B	.	disputes_lost_near_exact	1	blind judge; tests/mode_trial/disputes/minneola/near_exact
+minneola	guided	B vs A	.	disputes	5	blind judge; tests/mode_trial/disputes/minneola/
+minneola	guided	B vs A	.	disputes_won	3	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	guided	B vs A	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	guided	B vs A	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	guided	B vs A	.	disputes_cannot	2	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	guided	B vs A	.	disputes_won_first_verdict	3	blind judge; tests/mode_trial/disputes/minneola/verdict
+minneola	guided	B vs A	.	disputes_lost_first_verdict	0	blind judge; tests/mode_trial/disputes/minneola/verdict
+minneola	guided	B vs A	.	disputes_won_near_exact	4	blind judge; tests/mode_trial/disputes/minneola/near_exact
+minneola	guided	B vs A	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/minneola/near_exact
+minneola	guided	C vs B	.	disputes	17	blind judge; tests/mode_trial/disputes/minneola/
+minneola	guided	C vs B	.	disputes_won	0	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	guided	C vs B	.	disputes_lost	5	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	guided	C vs B	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	guided	C vs B	.	disputes_cannot	12	blind judge; tests/mode_trial/disputes/minneola/own
+minneola	guided	C vs B	.	disputes_won_first_verdict	0	blind judge; tests/mode_trial/disputes/minneola/verdict
+minneola	guided	C vs B	.	disputes_lost_first_verdict	12	blind judge; tests/mode_trial/disputes/minneola/verdict
+minneola	guided	C vs B	.	disputes_won_near_exact	0	blind judge; tests/mode_trial/disputes/minneola/near_exact
+minneola	guided	C vs B	.	disputes_lost_near_exact	12	blind judge; tests/mode_trial/disputes/minneola/near_exact
