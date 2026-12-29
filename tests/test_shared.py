@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""Unplaced components on two-copy chains, and what the reports say of copies, on made-up tables. Run: python3 tests/test_shared.py"""
+import os, subprocess, sys, unittest
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts", f"{R}/tests"]
+from agentssembler import report
+from test_hubs import Base as Tables
+G2 = ("#chain\tlength\tgroup", ("a", 9000000, "g01"), ("b", 8000000, "g02"), ("d", 9000000, "g03"), ("e", 8000000, "g04"))
+CH = (("g01", "c0"), ("g02", "c0"), ("g03", "c1"), ("g04", "c1"))
+ov = lambda x, y, n=30000: (x, y, 0, "NA", n)
+
+class Hubs(Tables):
+    """chromosomes c0 (a, b) and c1 (d, e); hub h (shared, no chromosome) and hub k (a two-copy core in no group) with arms x, y between them and connector z"""
+    def build(self, links, ends, arm=600000, repeat=(), genes=(), ploidy=2, extra=()):
+        self.put("10_groups/groups.tsv", *G2, ("h", 300000, "shared"), ("k", 200000, "unassigned"), ("x", arm, "unassigned"), ("y", arm, "unassigned"), ("z", 90000, "unassigned"), ("lone", 900000, "unassigned"), *extra)
+        self.put("10_groups/groups.chroms.tsv", *CH); self.put("10_groups/groups.shared.tsv", "#", ("h", 300000, "unassigned", 9, ".", 1.2))
+        A = [self.p, self.put("ends", "#", *ends), self.put("links", *((c, ".", 1000) for c in "abde"), *links), self.put("core", "#", ("k", 200000, 80, 60, 160, 6, 0)), self.put("rep", *repeat), "--ploidy", ploidy, "--connectors", self.put("con", ("z", 1))]
+        if genes:
+            L = dict(a=9000000, h=300000, x=arm, y=arm, z=90000); self.put("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in L.items()))
+            A += ["--genes", self.put("genes", *((g, "Duplicated", "u" + c, 1000, 2000) for g, c in genes)), "--agp", f"{self.w}/agp"]
+        self.script("review/unplaced_hubs.py", *A); return self.table(self.p + ".unplaced_hubs.tsv"), {r[0]: r[1:] for r in self.table(self.p + ".unplaced_hubs.edits.tsv")}
+    @property
+    def p(self): return f"{self.w}/10_groups/groups"
+    E = [ov("h+", "x-"), ov("h+", "y-"), ov("x+", "k-"), ov("y+", "k-"), ov("k+", "z-"), ov("z+", "a-")]   # out to c0 through the connector only
+    def test_component_named(self):
+        T, E = self.build([("h", "a", 40), ("k", "b", 40), ("h", "d", 60)], self.E, genes=[("g1", "x"), ("g1", "y"), ("g2", "h"), ("g3", "a"), ("g3", "x"), ("g3", "y"), ("g4", "a")])
+        self.assertEqual(len(T), 1); t = T[0]; self.assertEqual((t[0], t[1], t[4], t[6], t[9], t[10], t[11]), ("4", "1700000", "h,k", "c0", "c0:1", "both", "x,y"))
+        self.assertEqual(t[2:4], ["5", "6"])   # g1 2, g2 2 (a hub holds both), g3 1 of the 1 missing; g4 lacks one that nothing here holds
+        self.assertEqual({c: v[:2] for c, v in E.items()}, dict(h=["shared", "with:a"], k=["shared", "with:a"])); self.assertIn("5 gene copies the groups lack", E["h"][2])
+        e = self.put("edits/group_edits.tsv", *((c, *v) for c, v in E.items())); self.script("apply_group_edits.py", self.p, e, f"{self.w}/final"); self.assertEqual({r[0]: r[2] for r in self.table(f"{self.w}/final.shared.tsv")}, dict(h="c0", k="c0"))
+        out, al = report.unplaced_hub_lines(self.w); self.assertEqual(al, []); self.assertIn("all have a row in edits/group_edits.tsv", out[0]); os.remove(e)
+        out, al = report.unplaced_hub_lines(self.w); self.assertEqual(out, []); self.assertIn("4 chains, 1.7 Mb, 5 of the 6 gene copies", al[0]); self.assertIn("ready rows for 2 of 2 hubs", al[0])
+    def test_no_row_where_the_two_disagree(self):
+        T, E = self.build([("h", "d", 60), ("h", "a", 9)], self.E); self.assertEqual((T[0][6], T[0][10], E), ("c1", "disagree", {}))
+        T, E = self.build([("h", "d", 9)], self.E); self.assertEqual((T[0][6], T[0][10], E), (".", "graph_only", {}))
+        T, E = self.build([("h", "d", 60)], self.E[:4]); self.assertEqual((T[0][10], E), ("hic_only", {}))
+    def test_thin(self):
+        T, E = self.build([("h", "a", 40), ("h", "d", 35)], self.E); self.assertEqual((T[0][6], T[0][10], list(E)), ("c0", "thin", ["h", "k"])); self.assertIn("within counting error: check", E["h"][2]); self.assertIn("within counting error, by Hi-C", report.unplaced_hub_lines(self.w)[0][0])
+        self.assertEqual(self.build([("h", "a", 80), ("h", "d", 35)], self.E)[0][0][10], "both")
+    def test_what_is_left_out(self):
+        self.assertEqual(self.build([("h", "a", 60)], self.E, arm=100000), ([], {}))                                   # small, and no genes to say otherwise
+        T, E = self.build([("h", "a", 60), ("k", "d", 90)], self.E, repeat=[("k", 200000, 0.8)]); self.assertEqual((T[0][6], list(E)), ("c0", ["h"]))   # a satellite's pairs say nothing
+        self.put("10_groups/groups.cores.edits.tsv", ("k", "shared", "with:a", "r")); self.assertEqual(list(self.build([("h", "a", 60)], self.E)[1]), ["h"])   # has a row already
+        self.put("10_groups/groups.cores.edits.tsv", ("k", "shared", "with:d", "r")); self.assertIn("puts it on c1: take one of the two", self.build([("h", "a", 60)], self.E)[1]["k"][2])   # its own row says another chromosome
+        os.remove(f"{self.p}.cores.edits.tsv"); T, E = self.build([("h", "a", 60)], self.E, ploidy=3); self.assertEqual((T[0][10], E), ("both", {}))
+    def test_genes_of_a_shared_chain_with_no_chromosome(self):
+        """it is on no scaffold, so its genes are missing, though its group column says shared"""
+        self.build([], self.E); self.put("agp", ("h", 1, 300000, 1, "W", "uh", 1, 300000, "+")); g = self.put("genes", ("g1", "Single", "uh", 100, 200)); A = ["review/genes_placed.py", "--genes", g, "--agp", f"{self.w}/agp", "--groups", self.p + ".tsv", "--ploidy", 2, "--out", f"{self.w}/o"]
+        self.assertIn("short of 2 copies in the groups: 1; of these, with a copy on an unassigned chain: 1", self.script(*A, "--shared", self.p + ".shared.tsv")); self.assertEqual(self.table(f"{self.w}/o"), [["h", "300000", "1", "."]])
+
+if __name__ == "__main__": unittest.main()

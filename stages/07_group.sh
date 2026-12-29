@@ -98,7 +98,12 @@ else rm -f 10_groups/group_copies.tsv   # a table from an earlier run at ploidy 
 fi
 # Genes short of a copy in the groups, and how many the rescue places (D05); needs compleasm on the unitigs (stage 01)
 if has_genes && [ ! -s 10_groups/genes_placed.txt ]; then
-  python3 "$S/review/genes_placed.py" --genes "$GENES" --agp 12_broken/chains.agp --groups "${GB:-10_groups/groups.tsv}" --ploidy "$AS_PLOIDY" --out 10_groups/genes_placed.tsv ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.cores.tsv ] && echo --cores 10_groups/groups.cores.tsv) > 10_groups/genes_placed.txt
+  python3 "$S/review/genes_placed.py" --genes "$GENES" --agp 12_broken/chains.agp --groups "${GB:-10_groups/groups.tsv}" --ploidy "$AS_PLOIDY" --out 10_groups/genes_placed.tsv ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.cores.tsv ] && echo --cores 10_groups/groups.cores.tsv) $([ -s 10_groups/groups.shared.tsv ] && echo --shared 10_groups/groups.shared.tsv) > 10_groups/genes_placed.txt
+fi
+# Unplaced parts of the graph whose hubs hold two copies: what each carries, its chromosome, and ready D14 rows. Changes no group
+if collapsed && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/shared.core.tsv ] && [ ! -s 10_groups/groups.unplaced_hubs.tsv ]; then
+  UH=(--ploidy "$AS_PLOIDY" $CL); [ -s 12_broken/connector_chains.tsv ] && UH+=(--connectors 12_broken/connector_chains.tsv); has_genes && UH+=(--genes "$GENES" --agp 12_broken/chains.agp)
+  python3 "$S/review/unplaced_hubs.py" 10_groups/groups 10_groups/end_links.tsv 12_broken/links.tsv 10_groups/shared.core.tsv 10_groups/chain_repeat.tsv "${UH[@]}" | tee -a 10_groups/hic_group.log
 fi
 if has_ref; then
   B="${AS_BASELINE_AGP:-/dev/null}"

@@ -48,6 +48,21 @@ A thin core or a one-copy stretch does not stop a row or a placement. Shared wro
 
 They do not take part in grouping itself, because sharing them all before it did harm: with `cluster` a shared chain of 0.72 Mb lost its chromosome on one build, and with `joint` 21 Mb changed haplotype set on one build and five chains (10.4 Mb) went to the haplotype that Hi-C speaks against on another.
 
+**Unplaced components that hang on two-copy chains** (`10_groups/groups.unplaced_hubs.tsv`, raised in the 07 report). Where the two haplotypes are nearly identical, Hi-C places neither the hubs nor the arms between them, and the whole stretch stays out. An arm reaches a scaffold only as a path between placed chains, and the paths begin and end at the hubs, so nothing comes in until the hubs are shared. Each row is one such part of the graph: its chains, its Mb, the gene copies it holds of those the groups lack, its hubs, and the chromosome that the graph and the Hi-C of all its hubs together give it. The hubs are shared chains with no chromosome and the short hubs above. Read `call`:
+
+- `both`: the graph and Hi-C agree. `10_groups/groups.unplaced_hubs.edits.tsv` has a row for each hub that has none in `groups.cores.edits.tsv`. On ten diploid builds, grouped four ways each, all 77 such components are on the reference's chromosome.
+- `thin`: they agree, but Hi-C's lead is within counting error. 20 of 23 are right. The rows are there, and say so.
+- `disagree`, `graph_only`, `hic_only`, `none`: no row. Follow the graph from the component's ends and look at its genes and alleles.
+
+Where a hub's own row in `groups.cores.edits.tsv` names another chromosome than its component, the row here says so: in 3 of 3 such cases the component was right. Raised are components of 5 Mb or more, or with 5% of the missing gene copies: none to four a build. Smaller ones are in a line of the report.
+
+*What sharing them does.* Stages 07 to 10 were run without and with these rows, without reads, so arms were chosen by depth and Hi-C alone:
+
+- On one build three components (42 Mb) hold 237, 97 and 10 of the 605 missing gene copies. With 13 rows, 91 of the 113 chains around the two large ones came in, the chromosome went from 27 and 19 Mb to 40 and 33 Mb, gene copies missing and held by unplaced chains fell from 455 to 140, and gaps placed by Hi-C from 10 to 8. The order inside the block follows the reference on both haplotypes. On one of them the whole block lay the wrong way round between its neighbours; the 09 report raised that junction, with the right order as a ready proposal.
+- On a second build 17 rows brought in 79 of 132 chains (+19.5 Mb), with Hi-C gaps from 20 to 23, and 2.0 Mb of one-copy arms then stood on both haplotypes (`over` in `12_shared/arm_usage.tsv`), 1.0 Mb of it one chain. One hub, from a `thin` row, went to the wrong chromosome and took seven chains (1.4 Mb) along.
+
+So nothing is shared by itself. After accepting rows, read the new junctions at D09, and `over` chains and arms at D15: which arm is on which haplotype stays unknown for most.
+
 Under 15 kb between the overlaps a chain is not listed. The 07 report nominates unassigned ones from the middle third of their windows.
 
 **Rescue `fork` chains at 1.2x or more.** A `fork` (stage 07, `10_groups/groups.rescued.tsv`) is a chain whose graph links reach every group of its chromosome: it sits where the haplotypes meet. The report lists those whose median 10 kb window depth is at least 1.2x haplotype depth as shared candidates. On WatsonsChoice (2026-12), 11 of 46 forks read that high and 9 of those ended shared; most of the rest were later placed as bridge connectors. The list only nominates, like the middle-third list: `hub_depth.py` decides.
