@@ -8,7 +8,8 @@ beside that node was given to both haplotypes.
 
 Each chain has a copy target from its depth outside the graph overlaps at both ends: 1 below --twoX, else depth over --hap
 rounded, from 2 to --ploidy. At ploidy 2 that is 1 or 2. A chain with no sequence outside its overlaps carries no weight. Nor does an arm below --minAllele where another arm of the
-same place reaches it: few reads carry it, and its length would beat the arm most reads go through. Junctions sharing candidate chains are solved together. A solution
+same place reaches it: few reads carry it, and its length would beat the arm most reads go through. (Not in satellite, half or more repeated words in --repeat:
+correction loses reads there, and one copy reads down to 0.13 x --hap.) Junctions sharing candidate chains are solved together. A solution
 scores + interior bp for a chain used as often as its target and - interior bp per use above the target. Ties go to the most
 observations, counting reads through the path's joins and Hi-C pairs between its chains and the group's own chains, but only when
 they decide (>= --ratio times and >= --minObs more than the alternative's). Where two solutions have the same reads (homolog junctions
@@ -27,7 +28,7 @@ Interior depth for chains in candidate paths is written to --depth; chains that 
 
 Usage: assign_arms2.py --order order.tsv --bridges graph.bridges.tsv --ranked choices_base.tsv --groups groups.tsv
          --links links.tsv --agp chains.agp --gfa unitigs.gfa --paf ont_vs_chains.paf.gz --out choices.tsv
-         --report report.tsv --depth depth.tsv --unused unused.tsv --twoX X --hap H --ploidy N --minAllele A --maxPair M [--edits arms.tsv]
+         --report report.tsv --depth depth.tsv --unused unused.tsv --twoX X --hap H --ploidy N --minAllele A --maxPair M [--edits arms.tsv] [--repeat chain_repeat.tsv]
 '''
 import argparse, collections, gzip, itertools
 from chainlib import chain_interior, end_overlaps, first_undecided, interior_cover, stable_end, stable_path, utg_resolver
@@ -40,7 +41,7 @@ ap.add_argument("--minAllele", type=float, required=True, help="alternative chai
 ap.add_argument("--maxPair", type=float, required=True, help="two alternatives whose depths sum to at most this are two alleles of one locus")
 ap.add_argument("--ratio", type=float, default=2.0); ap.add_argument("--minObs", type=int, default=5)
 ap.add_argument("--edits", help="rows end_a, end_b, path: the arm of a junction, chosen by hand among its candidates; utg: names as in resolve_utg.py")
-ap.add_argument("--maxCombos", type=int, default=200000)
+ap.add_argument("--repeat", help="chain_repeat.py on the chains: a satellite arm keeps its weight whatever its depth"); ap.add_argument("--maxCombos", type=int, default=200000)
 a = ap.parse_args()
 fl = {"+": "-", "-": "+"}
 base = lambda c: c.split(".g")[0]
@@ -120,7 +121,8 @@ for g, ps in J.values():
                 if keep: sib[c] |= {x for x in t if not any(c in u and x in u for u in sets)}
 for c in need:
     if T[c] >= 2 and any(W[x] and D[x] >= a.minAllele and D[c] + D[x] <= a.maxPair + (T[c] - 2) * a.hap for x in sib[c]): T[c] -= 1
-thin = {c for c in need if W[c] and D[c] < a.minAllele and any(W[x] and D[x] >= a.minAllele for x in sib[c])}
+sat = {s[0] for s in (l.split("\t") for l in open(a.repeat)) if s[0][0] != "#" and float(s[2]) >= .5} if a.repeat else set()
+thin = {c for c in need if W[c] and c not in sat and D[c] < a.minAllele and any(W[x] and D[x] >= a.minAllele for x in sib[c])}
 for c in thin: T[c] = 0
 if thin: print("arms below --minAllele beside one that reaches it, given no weight:", ", ".join(f"{c} {D[c]:.0f}x" for c in sorted(thin)))
 with open(a.depth, "w") as o:

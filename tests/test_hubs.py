@@ -63,7 +63,7 @@ class Arms(Base):
     def choose(self, thin, *edits):
         """one gap between x and y with two arms, a longer one at `thin` and one at 60x, one haplotype being 80x -> path, label"""
         P = self.put; agp = P("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in (("x", 9000), ("y", 9000), ("a", 60000), ("b", 50000))))
-        out = [f"{self.w}/{x}" for x in ("ch", "rep", "dep", "use")]
+        out = [f"{self.w}/{x}" for x in ("ch", "rp", "dep", "use")]
         args = ["--order", P("o", ("g1", "n", "x", "+", 0), ("g1", "n", "y", "+", 1)), "--bridges", P("br", ("x+", "y-", "yes", "a+"), ("x+", "y-", "yes", "b+")), "--ranked", P("rk", ("x+", "y-", "yes", "b+", 30, 30, 0, 0, "a+:3/3/0")), "--groups", P("g", ("x", 9000, "g1"), ("y", 9000, "g1"), ("a", 60000, "unassigned"), ("b", 50000, "unassigned")),
                 "--links", P("lk"), "--agp", agp, "--gfa", P("gfa"), "--paf", P("p.gz", *((f"r{c}{k}", 9, 0, 9, "+", c, n, 0, n, 9, 9, 60, "tp:A:P") for c, n, d in (("a", 60000, thin), ("b", 50000, 60)) for k in range(d))),
                 "--out", out[0], "--report", out[1], "--depth", out[2], "--unused", out[3], "--twoX", 120, "--hap", 80, "--ploidy", 2, "--minAllele", 29, "--maxPair", 214]
@@ -72,6 +72,9 @@ class Arms(Base):
     def test_thin_arm(self):
         self.assertEqual(self.choose(2), ("b+", "coverage")); self.assertEqual(self.state, dict(a="thin", b="ok"))
         self.assertEqual(self.choose(40)[0], "a+")                    # an allele in its own right: length decides, as before
+        self.assertEqual(self.choose(28)[0], "b+"); os.makedirs(f"{self.w}/12_shared"); shutil.copy(f"{self.w}/use", f"{self.w}/12_shared/arm_usage.tsv"); self.assertIn("a (28.0x, 0.35 x haplotype depth)", report.thin_arm_lines(self.w, dict(hap_depth=80))[0])
+        self.script("assign_arms2.py", *self.args, "--repeat", self.put("rep", ("a", 60000, .3))); self.assertEqual(self.table(f"{self.w}/rp")[0][4], "b+")
+        self.script("assign_arms2.py", *self.args, "--repeat", self.put("rep", ("a", 60000, .9))); self.assertEqual(self.table(f"{self.w}/rp")[0][4], "a+")   # satellite: correction loses reads there
     def test_edit(self):
         self.assertEqual(self.choose(40, ("x+", "y-", "b+", "why")), ("b+", "edit")); self.assertEqual(self.choose(40, ("utg:uy-", "utg:ux+", "utg:ub-")), ("b+", "edit"))
         self.args[-1] = self.put("ed", ("x+", "y-", "c+")); self.assertIn("a+ b+", self.script("assign_arms2.py", *self.args, fails=True))
