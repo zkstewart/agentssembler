@@ -63,6 +63,15 @@ class Place(Tables):
         with open(self.args[1], "a") as o: o.write("f\t.\t1000\n")
         self.put("10_groups/groups.dosage.tsv", "#chain", ("s", 500000, "c1", "160.0", 2, "g04,g05", "g03", "1.10", "alleles")); self.script("place_cores.py", *self.args)
         self.assertEqual({r[0]: (r[5], r[8]) for r in self.table(self.p + ".dosage.tsv")}, dict(s=("g04,g05", "alleles"), x=("g04,g05", "graph"), y=("g03,g04", "arbitrary")))
+    def test_three_groups_edit_rows(self):
+        """a hub on one haplotype of a chromosome with three groups is offered to its own group and one more, not to all three"""
+        self.build(["p", "q"], [("d", "p", 40), ("e", "p", 10), ("f", "p", 35), ("d", "q", 20), ("e", "q", 20), ("f", "q", 20)], [("q+", "e-", 9, 0, 30000)], extra=dict(p=("g03", 200000), q=("g03", 200000), f=("g05", 9000000)))
+        with open(self.p + ".chroms.tsv", "a") as o: o.write("g05\tc1\n")
+        with open(self.args[1], "a") as o: o.write("f\t.\t1000\n")
+        self.script("place_cores.py", *self.args); E = self.table(self.p + ".cores.edits.tsv"); self.assertEqual([r[:3] for r in E], [["p", "shared_in", "with:d,with:f"], ["q", "shared_in", "with:d,with:e"]])
+        self.assertIn("g05 was chosen over g04 by: hic", E[0][3]); self.assertIn("g04 was chosen over g05 by: graph", E[1][3])
+        self.script("apply_group_edits.py", self.p, self.put("edits", *E), f"{self.w}/final"); self.assertEqual({r[0]: r[4:6] for r in self.table(f"{self.w}/final.dosage.tsv")}, dict(p=["2", "g03,g05"], q=["2", "g03,g04"]))
+        self.assertFalse(os.path.exists(self.p + ".dosage.tsv"))   # a proposal changes no table
     def test_copies(self):
         """stage 08: shared chain t, on no chromosome, links to the placed hub gr alone, and stays on none; linked to a group's chain it gets one"""
         self.build(["gr"], ends=[("gr+", "d-", 9, 0, 30000), ("t+", "gr-", 9, 0, 30000)]); N = {r[0]: r[1] for r in self.table(self.p + ".tsv")}; agp = self.put("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in N.items())); fai = self.put("fai", *N.items())

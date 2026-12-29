@@ -14,7 +14,8 @@ One that names a chromosome is enough, unless the other names a different one. W
   satellite  over --maxRepeat repeated, where corrected reads do not count copies (D14): left in no group
   one        grouping, or the rescue, put it on one haplotype, and it stays there: the other probably lacks it. PREFIX.cores.edits.tsv has a ready row
              for edits/group_edits.tsv that shares it (D14), unless Hi-C is clear for its own group: own_lead, links per read end to its group over
-             those to the best other group of the chromosome, at --ratio or more with --minLinks links
+             those to the best other group of the chromosome, at --ratio or more with --minLinks links. In a chromosome with more than two groups
+             the row is shared_in: its own group and the best of the others, by the ranking below
   shared     shared before this step
 A chromosome with more than two groups (D05) still has two haplotypes. There the chain goes to two of the groups, chosen as hic_group.py chooses for shared
 chains: groups with a graph link to it first (a linked shared chain counts for the groups that its row in PREFIX.dosage.tsv names), then those without an allele of it (--alleles), then by Hi-C. Such chains are added to PREFIX.dosage.tsv.
@@ -72,13 +73,21 @@ for r in rows(a.alleles) if a.alleles else ():
     x, y, bp = r[0], r[1], min(int(r[2]), int(r[3]))
     if x in size and y in size and bp >= max(a.minConflict, a.minConflictFrac * min(size[x], size[y])) and max(rep.get(x, 0), rep.get(y, 0)) <= a.maxRepeat: held[x].add(grp[y]); held[y].add(grp[x])
 dosed = {r[0]: r[5].split(",") for r in rows(a.prefix + ".dosage.tsv") if grp.get(r[0]) == "shared"} if os.path.exists(a.prefix + ".dosage.tsv") else {}
+def rank(c, gs):
+    """groups gs, best first, each as (graph link, no allele there, Hi-C links per read end, group)"""
+    return sorted(((any(grp.get(y) == g or g in dosed.get(y, ()) for y in nbr[c]), g not in held[c], lk[c][g] / max(ends[g], 1), g) for g in gs), key=lambda v: v[:3], reverse=True)
+def settled(In, Out):
+    """what puts groups In before groups Out"""
+    q = min(v[2] for v in In) / max(max(v[2] for v in Out), 1e-12)
+    return q, next((n for i, n in enumerate(("graph", "alleles")) if all(v[i] for v in In) and not any(v[i] for v in Out)), "hic" if q >= a.ratio else "arbitrary")
 def carriers(c, k, r):
     """the groups that get a copy: all, or two where the chromosome has more"""
     if len(haps[k]) < 3: return haps[k]
-    R = sorted(((any(grp.get(y) == g or g in dosed.get(y, ()) for y in nbr[c]), g not in held[c], lk[c][g] / max(ends[g], 1), g) for g in haps[k]), key=lambda v: v[:3], reverse=True); In, Out = R[:2], R[2:]
-    q = min(v[2] for v in In) / max(max(v[2] for v in Out), 1e-12)
-    how = next((n for i, n in enumerate(("graph", "alleles")) if all(v[i] for v in In) and not any(v[i] for v in Out)), "hic" if q >= a.ratio else "arbitrary")
+    R = rank(c, haps[k]); In, Out = R[:2], R[2:]; q, how = settled(In, Out)
     g = [x for x in haps[k] if x in {v[3] for v in In}]; dos.append([c, r[1], k, r[4], "2", ",".join(g), ",".join(v[3] for v in Out), f"{min(q, 999):.2f}", how]); return g
+def member(g, c):
+    """with: and the longest chain of group g besides c, for an edit row; the label where there is none"""
+    m = [x for x in grp if grp[x] == g and x != c]; return "with:" + max(m, key=lambda x: (size[x], x)) if m else g
 for r in rows(a.cores):
     c = r[0]
     if c not in grp: continue
@@ -92,7 +101,10 @@ for r in rows(a.cores):
     if call == "one":
         v, m = own_lead(c, k); ol = f"{v:.2f}"
         if m < a.minLinks or v < a.ratio:
-            prop.append((c, "shared", "with:" + max((x for x in grp if grp[x] == k and x != c), key=lambda x: (size[x], x), default=c), f"D14: core of {r[3]} kb at {r[4]}x between the graph overlaps, two copies, but in {k} only; Hi-C to that group over the homolog {v:.2f} ({m} links)"))
+            why = f"D14: core of {r[3]} kb at {r[4]}x between the graph overlaps, two copies, but in {k} only; Hi-C to that group over the homolog {v:.2f} ({m} links)"
+            own = "with:" + c if member(k, c) == k else member(k, c); R = rank(c, [g for g in haps[chrom[k]] if g != k])
+            if len(R) < 2: prop.append((c, "shared", own, why))
+            else: prop.append((c, "shared_in", own + "," + member(R[0][3], c), why + f"; its chromosome has {len(R) + 1} groups, and {R[0][3]} was chosen over {','.join(v[3] for v in R[1:])} by: {settled(R[:1], R[1:])[1]}"))
     out.append([*r[:2], *r[3:7], call, k or ".", by, str(n), f"{lead:.2f}", best if n >= a.minLinks else ".", ol])
 if dos:
     D = a.prefix + ".dosage.tsv"; was = open(D).read() if os.path.exists(D) else "#chain\tlength\tchrom\tmedian_depth\tdosage\tgroups\tleft_out\thic_ratio\tcall\n"
