@@ -892,14 +892,15 @@ def count_report(w):
     """order_count.py (settings.order_method: count, D09): its flags, its uncertain junctions, and proposals from the homologs"""
     F = list(rows(f"{w}/12_shared/order_flags.tsv")); J = [r for r in rows(f"{w}/12_shared/order_junctions.tsv") if r[1] == "current"]; P = list(rows(f"{w}/12_shared/order_proposals.tsv"))
     acc = {r[2] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 5 and r[1] == "order"}; by = collections.defaultdict(list); al = []
-    for g, k, t in (r[:3] for r in F): by[k].append(f"{g}: {t}")
+    for g, k, t in (r[:3] for r in F):
+        if k != "rdna_proposal" or g not in acc: by[k].append(f"{g}: {t}")
     val = [float(r[5]) for r in J if r[5] not in (".", "inf")]
     out = [f"Order by pair counts (order_method: count; 12_shared/order_count.log): {len(J)} junctions between runs, {sum(v < 5 for v in val)} with confidence under 5, {sum(5 <= v < 10 for v in val)} from 5 to 10. "
            f"{len(F)} flags (12_shared/order_flags.tsv), {len(P)} proposals from the homologs (12_shared/order_proposals.tsv)."]
     say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
                hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
                telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
-    say.update(rdna_join="Two runs were joined across ribosomal DNA, with the missing part of the array left out of the count: check the join by the homologs, the graph and the telomeres",
+    say.update(rdna_proposal="An order that joins two ends in ribosomal DNA scores higher once the missing part of the array is left out of the count. Not applied: check the join by the homologs, the graph and the telomeres, then copy the group's row from 12_shared/order_proposals.edits.tsv into edits/order_edits.tsv and `reset 09_order --keepDecision`",
                rdna_apart="Two ends in ribosomal DNA may be the two sides of one array, but this order keeps them apart", below_zero="A group's best order scores under 0")
     say.update(uncertain="Competing orders have similar scores", uncertain_turn="Run orientation is uncertain",
                link_left_out="Review competing end links", pile_up="Check duplicated sequence or a misjoin")

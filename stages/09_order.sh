@@ -19,15 +19,16 @@ PAIRS=$D/pairs.tsv.gz; [ -s $D/pairs.rescue_order.tsv.gz ] && PAIRS+=",$D/pairs.
 # settings.order_method: count (the default) runs order_count.py for every group at once, proposals from the homologs included, in place of all
 # the hic_order.py runs below (decay, cross-check, search, calibration, stage 3). What an agent has to look at is in order_flags.tsv (D09).
 CO=(--endLinks $D/order_links.tsv --telomeres $D/telomeres.tsv $KD --threads "$AS_THREADS")
-# chain ends in ribosomal DNA: two that could be the sides of one array are also tried as neighbours with 1 to 8 Mb missing between them (D09)
+# chain ends in ribosomal DNA: two that could be the sides of one array are also tried as neighbours with 1 to 8 Mb missing between them; an order that joins them and scores higher is proposed (D09)
 if [ "${AS_ORDER_METHOD:-count}" = "count" ] && [ -s 12_broken/chains.fasta ]; then
-  python3 "$S/review/rdna_edges.py" --ends $D/groups.tsv 12_broken/chains.fasta > $D/order_rdna_ends.tsv.part && mv $D/order_rdna_ends.tsv.part $D/order_rdna_ends.tsv && CO+=(--rdnaEnds $D/order_rdna_ends.tsv) || echo "rdna_edges.py --ends failed"
+  python3 "$S/review/rdna_edges.py" --ends $D/groups.tsv 12_broken/chains.fasta > $D/order_rdna_ends.tsv.part && mv $D/order_rdna_ends.tsv.part $D/order_rdna_ends.tsv && CO+=(--rdnaEnds $D/order_rdna_ends.tsv --rdnaJoins $D/order_rdna_joins.tsv) || echo "rdna_edges.py --ends failed"
 fi
 if [ "${AS_ORDER_METHOD:-count}" = "count" ] && [ ! -s $D/order.raw.tsv ]; then
   [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ] && CO+=(--alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv)
   python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order.raw.tsv "${CO[@]}" \
     --runsOut $D/order_runs.tsv --junctionsOut $D/order_junctions.tsv --proposalsOut $D/order_proposals.tsv --flagsOut $D/order_flags.tsv --decisionsOut $D/order_decisions.tsv > $D/order_count.log 2>&1 || { tail -5 $D/order_count.log >&2; exit 1; }
   awk -F'\t' 'BEGIN{OFS="\t"; print "#chain","action","group","where","orientation","reason"} !/^#/{print ".","order",$1,$9,".","D09: homolog proposal, moved runs "$3", homolog-supported junctions "$4" -> "$5"; created "$6}' $D/order_proposals.tsv > $D/order_proposals.edits.tsv
+  [ ! -s $D/order_rdna_joins.tsv ] || awk -F'\t' 'BEGIN{OFS="\t"} !/^#/&&$5>=10{print ".","order",$1,$6,".","D09: joins "$2" and "$3" as the two sides of one ribosomal DNA array, "$4/1e6" Mb missing between them; scores "$5" more"}' $D/order_rdna_joins.tsv >> $D/order_proposals.edits.tsv
 fi
 if [ "${AS_ORDER_METHOD:-count}" = "count" ] && [ ! -s $D/order_decisions.tsv ]; then
   echo "Missing count decisions. Reset 09_order before reusing this order." >&2

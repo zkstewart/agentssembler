@@ -63,14 +63,25 @@ class Counts(Base):
         self.genome(self.LAY, .05); G = (20_000, 5_000_000, 30_000_000); self.put("q", *((f"d{g}", "g00", f"a+,b-,gap:{g},c+") for g in G), ("plain", "g00", "a+,b-,c+"))
         self.script("order_count.py", *(f"{self.w}/{x}" for x in ("groups", "p.gz", "fai", "s")), "--kernelDir", self.w, "--scoreOrders", f"{self.w}/q"); s = {r[0]: float(r[3]) for r in self.rows("s")}
         self.assertAlmostEqual(s["d20000"], s["plain"], delta=2); self.assertEqual(max(G, key=lambda g: s[f"d{g}"]), 5_000_000)
+    def rdna(self, *ends):
+        """order, table and flags with these ends in ribosomal DNA"""
+        self.put("ends", "#", *ends); v = self.count("--rdnaEnds", f"{self.w}/ends", "--rdnaJoins", f"{self.w}/rj"); return v, self.rows("rj"), [r[1] for r in self.rows("f") if r[1].startswith("rdna")]
     def test_rdna(self):
-        """ends in one array are tried with megabases missing between; false ones are refused, and either is said"""
-        self.genome(self.LAY, .05, .12, 2); self.put("ends", "#", ("b-", 9, 0), ("c-", 0, 9)); true = (["a+", "b-", "c+"], ["c-", "b+", "a-"])
-        self.assertNotIn(self.count(), true); self.assertIn(self.count("--rdnaEnds", f"{self.w}/ends"), true)
-        self.assertEqual([r[1] for r in self.rows("f") if r[1].startswith("rdna")], ["rdna_join"]); d, = [r for r in self.rows("d") if set(r[1:3]) == {"b-", "c-"}]; self.assertEqual(d[3], "review"); self.assertIn("rdna_join", d[4])
-        self.assertEqual(len(self.rows("j")), 3); self.assertGreaterEqual(float(d[6]), 10)
-        for e in (("b+", 0, 9), ("b-", 0, 9)):                                                 # b's other end, and the right end with its genes reading the other way
-            self.put("ends", "#", e, ("c-", 9, 0) if e[0] == "b+" else ("c-", 0, 9)); self.count("--rdnaEnds", f"{self.w}/ends"); self.assertNotIn("rdna_join", [r[1] for r in self.rows("f")])
+        """ends in one array are tried with megabases missing between: a better order is proposed, never applied; ends that cannot be one array are not tried"""
+        self.genome(self.LAY, .05, .12, 2); true = ("a+,b-,c+", "c-,b+,a-"); was = self.count(); o = open(f"{self.w}/o").read(); j = open(f"{self.w}/j").read(); self.assertNotIn(",".join(was), true)
+        v, (r,), f = self.rdna(("b-", 9, 0), ("c-", 0, 9)); self.assertEqual((v, open(f"{self.w}/o").read(), open(f"{self.w}/j").read(), f), (was, o, j, ["rdna_proposal"]))
+        self.assertEqual((r[0], set(r[1:3])), ("g00", {"b-", "c-"})); self.assertIn(r[5], true); self.assertGreaterEqual(float(r[4]), 10); self.assertIn(int(r[3]), (1_000_000, 2_000_000, 4_000_000, 8_000_000))
+        d = [x for x in self.rows("d") if "rdna_proposal" in x[4]]; self.assertTrue(d); self.assertEqual({x[3] for x in d}, {"review"})      # the junctions it would undo
+        for e in ((("b+", 0, 9), ("c-", 9, 0)), (("b-", 0, 9), ("c-", 0, 9))):                # b's other end, and the right end with its genes reading the other way
+            _, t, f = self.rdna(*e); self.assertNotIn("rdna_proposal", f); self.assertFalse([x for x in t if float(x[4]) >= 10])
+    def test_rdna_two_arrays(self):
+        """an end that already faces the other side of an array is not tried with a third end"""
+        self.genome([[("a", "+", 9, 0), ("b", "+", 5, 3_000_000), ("c", "+", 7, 50_000), ("e", "+", 9, 3_000_000)], self.LAY[1]], .02, .6, 3); self.assertIn(self.count(), (["a+", "b+", "c+", "e+"], ["e-", "c-", "b-", "a-"]))
+        self.assertEqual(self.rdna(("a+", 9, 0), ("b-", 0, 9), ("c+", 9, 0), ("e-", 0, 9))[1:], ([], [])); self.assertEqual(self.rdna(("a+", 9, 0), ("b-", 0, 9), ("e-", 0, 9))[1:], ([], []))
+    def test_rdna_report(self):
+        """the report names the ready-made row until the group has an order edit"""
+        os.makedirs(f"{self.w}/12_shared"); self.put("12_shared/order_flags.tsv", "#", ("g1", "rdna_proposal", "a+ and b-, x")); say = lambda: [x for x in report.count_report(self.w)[1] if "g1: a+ and b-" in x]
+        a, = say(); self.assertIn("order_proposals.edits.tsv", a); os.makedirs(f"{self.w}/edits"); self.put("edits/order_edits.tsv", "#", (".", "order", "g1", "a+,b+", ".", "why")); self.assertEqual(say(), [])
 
 
 class Rdna(Base):
