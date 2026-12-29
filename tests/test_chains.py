@@ -59,6 +59,19 @@ class RdnaJoins(Base):
         self.assertEqual(report.join_rdna_lines(self.w), ([], [])); r = lambda state, q: ("c", 1000, "u-", "v+", state, "8/0", "0/10", "one", 17, q)
         self.put("07_chains2/joins.rdna.tsv", "#h", r("graph", 0), r("own", 9)); L, a = report.join_rdna_lines(self.w); self.assertEqual(a, []); self.assertIn("2, 1 of them not in the graph", L[0]); self.assertIn("c at 1,000", L[0])
         self.put("07_chains2/joins.rdna.tsv", "#h", r("own", 0)); L, (a,) = report.join_rdna_lines(self.w); self.assertIn("c at 1,000 (u- to v+, gene copies 8/0 and 0/10", a)
+class Dropped(Base):
+    def test_dropped_allele(self):
+        """u and v meet where x, of the other haplotype and dropped, differs at 5 sites, or at none: named beside no_allele, which stays"""
+        random.seed(2); flip = dict(zip("ACGT", "CATG")); A = "".join(random.choice("ACGT") for _ in range(40000))
+        for sites, want in ((range(16000, 24000, 1600), ["phased", "5", "x"]), ((), ["unphased", "0", "x"])):
+            S = {"u": A[:25000], "v": A[15000:], "x": "".join(flip[c] if i in sites else c for i, c in enumerate(A))}; at = 0; F = []
+            for n, s in S.items(): F.append((n, len(s), at + 3, len(s), len(s) + 1)); at += len(s) + 4
+            self.put("u.fa", *(z for n, s in S.items() for z in (">" + n, s))); self.put("u.fa.fai", *F); tail = (60, "tp:A:P")
+            self.put("s.gz", ("u", 25000, 0, 25000, "+", "x", 40000, 0, 25000, 25000, 25000, *tail, "cg:Z:25000M"), ("v", 25000, 0, 25000, "+", "x", 40000, 15000, 40000, 25000, 25000, *tail, "cg:Z:25000M"))
+            self.put("j", ("c", 25000, "u+", "v+", 10000)); self.put("k", "u", "v"); a = [f"{self.w}/{x}" for x in ("j", "u.fa", "s.gz", "o")]
+            self.script("join_phase.py", *a, "--keep", f"{self.w}/k"); r, = self.table(f"{self.w}/o"); self.assertEqual((r[5], r[9], r[16:19], len(r)), ("no_allele", ".", want, 21))
+            self.script("join_phase.py", *a); r, = self.table(f"{self.w}/o"); self.assertEqual((r[5], r[16:]), (want[0], ["."] * 5))
+            os.makedirs(f"{self.w}/07_chains2", exist_ok=True); self.script("join_phase.py", *a[:3], f"{self.w}/07_chains2/joins.phase.tsv", "--keep", f"{self.w}/k"); self.assertIn(f"1 {want[0]} against it", report.dropped_allele_line(self.w)[0])
 class Stages(Base):
     def test_wired(self):
         a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa"))

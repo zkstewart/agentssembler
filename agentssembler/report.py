@@ -143,6 +143,13 @@ def join_phase_lines(w):
         out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" + (f"; mostly the same reads as at {r[15].replace(',', ' and ')}, so one finding, not two" if len(r) > 15 and r[15] != "." else "") for r in R if r[5] == "reads_switch"]
     return out
 
+def dropped_allele_line(w):
+    """Stage 04: joins with no kept allele, compared with the dropped unitigs instead (the dropped_ columns of joins.phase.tsv)"""
+    R = [r for r in rows(f"{w}/07_chains2/joins.phase.tsv") if len(r) > 20 and r[5] == "no_allele"]; K = collections.Counter(r[16] for r in R if r[16] != ".")
+    if not K: return []
+    bad = [r for r in R if r[16] == "reads_switch"]
+    return [f"Of the {len(R)} with no allele, a unitig dropped as redundant covers {sum(K.values())}: " + ", ".join(f"{n} {k}" for k, n in K.most_common()) + " against it (dropped_ columns; no verdict rests on them). It can be the other haplotype, or a copy of this one."
+            ] + [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads change haplotype against dropped {r[18]}: keep {r[19]}, switch {r[20]}. Not broken: look at it (D03)" for r in bad]
 def join_rdna_lines(w):
     """Stage 04: joins inside ribosomal DNA that the graph does not have (07_chains2/joins.rdna.tsv). Returns lines and alarms."""
     f = "07_chains2/joins.rdna.tsv"; R = list(rows(f"{w}/{f}")); own = [r for r in R if r[4] == "own"]; bad = [r for r in own if int(r[9]) < 3]; ok = [r for r in own if r not in bad]
@@ -178,7 +185,7 @@ def r_chains(w, c, s):
     if a and b and abs(a - b) > 0.05 * max(a, b): al.append(f"07_chains2 ({Mb(a)}) and 08_final_chains ({Mb(b)}) should hold nearly the same sequence: join verification may have run on incomplete chains.")
     V = list(rows(f"{w}/07_chains2/joins.verify.tsv")); low = [r for r in V if int(r[5]) < 10]; br = [r for r in V if int(r[5]) < 3]
     out.append(f"Joins {len(V)}; under 3 reads {len(br)} (broken by rule); under 10 reads {len(low)} (review in joins.verify.tsv).")
-    out += join_phase_lines(w); o2, a2 = join_rdna_lines(w); out += o2; al += a2
+    out += join_phase_lines(w) + dropped_allele_line(w); o2, a2 = join_rdna_lines(w); out += o2; al += a2
     if os.path.exists(f"{w}/07_chains2/restored_arms.tsv"): out.append(f"Restored arms: {sum(1 for _ in rows(f'{w}/07_chains2/restored_arms.tsv'))}.")
     pin = s.get("length_scale") if isinstance(s, dict) else None; f = f"{w}/state/length_scale.json"
     if pin not in (None, "auto"): out.append(f"Length scale {float(pin):g}, set in config.yaml. Seeds for grouping are chains of {Mb(1e6 * float(pin))} or more.")
