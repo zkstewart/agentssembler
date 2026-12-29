@@ -63,7 +63,7 @@ Everything else is written by a stage, and **must not be edited by hand**.
 | `edits/order_links.tsv` | D07, D09, D10 | The type column is free text: `telomere_tip`, `curated`, `ttt` ([TANGLES](TANGLES.md)), except `overlap:N`: an end overlap the graph lacks, joined with no gap after a sequence check ([D10](decisions/D10_curation.md)) |
 | `edits/order_edits.tsv` | D09 | Actions `unplace`, `append`, `prepend`, and `order`: a group's whole order (oriented chains in the `where` column), copied from `12_shared/order_proposals.edits.tsv` (homologs, or ribosomal DNA) |
 | `edits/arms.tsv` | D15 | The arm of a junction, chosen by hand among its candidates. Collapsed samples only |
-| `edits/names.tsv` | stage 10 | Replaces the automatic names |
+| `edits/names.tsv` | stage 10 | Replaces the automatic names. With the `chains` column of `13_scaffold/names.tsv`, `flip` follows the order when it is written from its other end |
 | `edits/accepted_tails.tsv` | D16 | Rows copied unchanged from `12_shared/tails.tsv` |
 | `edits/fill_retry.tsv` | D11 | |
 | `edits/flip.txt` | D11, D12 | |
@@ -172,6 +172,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 | `placed_copies.tsv` (ploidy 1): sequence written twice in one scaffold, with the reads on each side; `one_copy` is one copy's reads (D09). Stage 15 repeats it as `16_validate/placed_copies.tsv` | 10, read at D16 |
 | `gap_copies.tsv`: sequence one scaffold holds twice, both times at a gap, at any ploidy. Stages 11 and 15 repeat it as `13_scaffold/gap_copies.tsv` and `16_validate/gap_copies.tsv` | 10, read at D16 |
 | `homolog_direction.tsv`: the pre-build's scaffolds against their first homolog, bp forward and reversed; an `inverted` one goes in `edits/flip.txt`, which stage 12 applies | 10, read at D16 |
+| `names.check.tsv`: with names in `edits/names.tsv`, whether each still fits the order and the groups (`ok`, `turned`, `moved`, `unclear`, `against`) | 10 |
 
 ## `13_scaffold/` (stages 08, 10, 11)
 

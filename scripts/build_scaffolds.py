@@ -63,7 +63,7 @@ within = {l.split("\t")[0]: float(l.split("\t")[2]) for l in open(a.stats) if l[
 names = {}; flips = set()
 for l in open(a.names):
     if l[0] == "#": continue
-    g, n, f = l.rstrip().split("\t"); names[g] = n
+    g, n, f = l.rstrip().split("\t")[:3]; names[g] = n
     if f == "flip": flips.add(g)
 
 ov = {}; rd = {}; curated = set()   # curated: curated overlap joins, checked against the sequence

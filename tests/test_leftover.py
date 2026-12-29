@@ -93,4 +93,33 @@ class LostSame(Base):
         self.put("12_shared/chain_forks.tsv", ("LOST", "X", ".", 1, 2, "h", 60, 60, "d", "Y", ".", "ungrouped", 1, 150000, 30, 60, 60)); self.assertIn("X->Y (150 kb).", self.alarm())
 
 
+class PinnedNames(Base):
+    """g01 = A (3 Mb) B (2 Mb) S (shared, 9 Mb); g02 = C, S. Names pinned on one writing of the order"""
+    def names(self, order, pinned=None, groups=(("A", 3, "g01"), ("B", 2, "g01"), ("S.g01", 9, "g01"), ("C", 4, "g02"), ("S.g02", 9, "g02")), ref=False):
+        self.put("g.tsv", "#", *((c, n * 10**6, g) for c, n, g in groups)); self.put("ch.tsv", ("g01", "c1"), ("g02", "c1")); self.put("o.tsv", "#", *((g, i, c[:-1], c[-1]) for g, v in order.items() for i, c in enumerate(v)))
+        a = ["--groups", f"{self.w}/g.tsv", "--chroms", f"{self.w}/ch.tsv", "--order", f"{self.w}/o.tsv", "--out", f"{self.w}/n.tsv"]
+        if ref:   # every chain runs forward on the reference as unitig u<chain>, A at 0, B at 4 Mb
+            self.put("c.agp", *((c, 1, n * 10**6, 1, "W", "u" + c, 1, n * 10**6, "+") for c, n in (("A", 3), ("B", 2))))
+            self.put("r.paf.gz", *((("u" + c), n * 10**6, k * 500000, (k + 1) * 500000, "+", "ref1", 10**7, at + k * 500000, at + (k + 1) * 500000, 1, 1, 60, "tp:A:P") for c, n, at in (("A", 3, 0), ("B", 2, 4 * 10**6)) for k in range(2 * n))); a += ["--agp", f"{self.w}/c.agp", "--paf", f"{self.w}/r.paf.gz"]
+        if pinned: self.put("p.tsv", "#", *pinned); self.put("12_shared/names.check.tsv"); a += ["--pinned", f"{self.w}/p.tsv", "--check", f"{self.w}/12_shared/names.check.tsv"]
+        self.script("auto_names.py", *a); return self.rows("n.tsv")
+    O = {"g01": ["A+", "S.g01+", "B-"], "g02": ["C+", "S.g02-"]}; T = {"g01": ["B+", "S.g01-", "A-"], "g02": ["C+", "S.g02-"]}
+    def test_column(self): self.assertEqual({r[0]: r[3] for r in self.names(self.O)}, {"g01": "A+,B-", "g02": "C+"})   # not the shared chain
+    def test_flip_follows_the_order(self):
+        pin = [("g01", "x_h1", "flip", "A+,B-"), ("g02", "x_h2", ".", "C+")]
+        self.assertEqual([r[:3] for r in self.names(self.O, pin)], [["g01", "x_h1", "flip"], ["g02", "x_h2", "."]]); self.assertEqual(report.pinned_names(self.w), ([], []))
+        n = self.names(self.T, pin); self.assertEqual(n, [["g01", "x_h1", ".", "A-,B+"], ["g02", "x_h2", ".", "C+"]]); o, al = report.pinned_names(self.w); self.assertIn("x_h1 (g01)", o[0]); self.assertEqual(al, [])
+        self.assertEqual([r[4] for r in (self.names(self.T, n), self.rows("12_shared/names.check.tsv"))[1]], ["ok", "ok"])   # the written table can be pinned again
+    def test_groups_renumbered(self):
+        self.names({"g02": self.O["g01"], "g01": self.O["g02"]}, [("g01", "x_h1", ".", "A+,B-"), ("g02", "x_h2", ".", "C+")]); self.assertIn("x_h1 (g01, its chains are in g02)", report.pinned_names(self.w)[1][0])
+    def test_file_without_the_column(self):
+        pin = [("g01", "x_h1", "."), ("g02", "x_h2", ".")]
+        self.assertEqual([r[:3] for r in self.names(self.T, pin)], [list(p) for p in pin]); self.assertEqual(report.pinned_names(self.w), ([], []))   # no reference: nothing to compare with
+        self.assertEqual([r[:3] for r in self.names({**self.T, "g01": ["B-", "A-"]}, pin, ref=True)], [list(p) for p in pin]); al = report.pinned_names(self.w)[1]; self.assertEqual(len(al), 1); self.assertIn("x_h1 (g01)", al[0]); self.assertNotIn("x_h2", al[0])
+    def test_long_chain_turned_inside_the_order(self):
+        r = self.names({**self.O, "g01": ["A-", "B+"]}, [("g01", "x_h1", "flip", "A+,B-"), ("g02", "x_h2", ".", "C+")], ref=True); self.assertEqual(r[0][2], "flip"); self.assertIn("x_h1 (g01)", report.pinned_names(self.w)[1][0])
+    def test_builder_reads_four_columns(self):
+        for f in ("build_scaffolds.py", "review/tel_ends.py"): self.assertIn('split("\\t")[:3]; names[g] = n', open(f"{R}/scripts/{f}").read())
+
+
 if __name__ == "__main__": unittest.main()

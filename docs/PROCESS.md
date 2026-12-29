@@ -101,7 +101,7 @@ The search's scoring runs in a small C kernel (`order_kernel.c`), which the stag
 
 ## 10_arms_tails, then D17, D15, D16
 
-Sets names, chooses arms at bridges (jointly if collapsed), builds once, then lists one-sided tails and tests them. Names are conventions: `<chrom>_h<k>`, with arbitrary haplotype numbers, and `flip` writes a scaffold in the reference's direction only. To set names yourself, copy `13_scaffold/names.tsv` to `edits/names.tsv`, change it, and `reset WORK 10_arms_tails`. **Nothing here changes layout except accepted tails.**
+Sets names, chooses arms at bridges (jointly if collapsed), builds once, then lists one-sided tails and tests them. Names are conventions: `<chrom>_h<k>`, with arbitrary haplotype numbers, and `flip` writes a scaffold in the reference's direction only. To set names yourself, copy `13_scaffold/names.tsv` to `edits/names.tsv`, change it, and `reset WORK 10_arms_tails`. `flip` is against the way the order is written, and stage 09 can write the same order from its other end: keep the `chains` column, and stage 10 turns `flip` with it (`12_shared/names.check.tsv`; the report says which, and raises names whose chains are in another group since a regrouping). **Nothing here changes layout except accepted tails.**
 
 **Check, before tails (D16):** the tangle check ([TANGLES.md](TANGLES.md)).
 

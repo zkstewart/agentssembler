@@ -6,13 +6,13 @@ source "$AS_REPO/stages/lib.sh"
 D=12_shared; T=13_scaffold; mkdir -p $T $D/pre
 O=$D/order.tsv; GRP=$D/groups.tsv; [ -s $D/groups.edited.tsv ] && GRP=$D/groups.edited.tsv
 # Hand names must end in _h<k> and be unique: stages 12-15 find each scaffold's haplotype and its homologs by that suffix
+A=(--groups "$GRP" --chroms 10_groups/final.chroms.tsv --out $T/names.tsv --order "$O")
+has_ref && A+=(--agp 12_broken/chains.agp --paf "$UREF")
 if has_rows edits/names.tsv; then
   awk -F'\t' '$1!~/^#/ && NF{ if ($2 !~ /_h[0-9]+$/) { print "ERROR: edits/names.tsv: " $2 " does not end in _h<k> (a haplotype number)"; e=1 } if (n[$2]++) { print "ERROR: edits/names.tsv: " $2 " is used twice"; e=1 } } END{exit e}' edits/names.tsv >&2
-  cp edits/names.tsv $T/names.tsv
-elif [ ! -s $T/names.tsv ]; then
-  A=(--groups "$GRP" --chroms 10_groups/final.chroms.tsv --out $T/names.tsv --order "$O")
-  has_ref && A+=(--agp 12_broken/chains.agp --paf "$UREF")
-  python3 "$S/auto_names.py" "${A[@]}"
+  python3 "$S/auto_names.py" "${A[@]}" --pinned edits/names.tsv --check $D/names.check.tsv   # flip follows the order if it is written from its other end now
+else
+  rm -f $D/names.check.tsv; [ -s $T/names.tsv ] || python3 "$S/auto_names.py" "${A[@]}"
 fi
 step $T/repeat_chains.fasta python3 "$S/extract_repeat_chains.py" 07_chains2/repeat_chains.txt 06_chains/chains.fasta $T/repeat_chains.fasta
 if collapsed; then

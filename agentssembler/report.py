@@ -1182,6 +1182,16 @@ def thin_arm_lines(w, s):
     return [f"Arms given no weight, under 0.36 x haplotype depth beside another that reaches it (thin in 12_shared/arm_usage.tsv, D15): {len(U)}, the deepest first: "
             + ", ".join(f"{r[0]} ({r[3]}x" + (f", {float(r[3]) / h:.2f} x haplotype depth" if h else "") + (", still used" if int(r[5]) else "") + ")" for r in U[:12]) + (", ..." if len(U) > 12 else "")
             + ". One just under the bound is a close call, though its junction says coverage: look at the reads through both arms."] if U else []
+def pinned_names(w):
+    """stage 10: rows of edits/names.tsv that do not fit the order or the groups they are used on (auto_names.py --pinned)"""
+    f = "12_shared/names.check.tsv"; K = collections.defaultdict(list)
+    for r in rows(f"{w}/{f}"): K[r[4]].append(r)
+    say = lambda k: ", ".join(f"{r[1]} ({r[0]}{', its chains are in ' + r[5] if k == 'moved' else ''})" for r in K[k]); al = []
+    out = [f"Names from edits/names.tsv whose flip was changed, since the order is now written from its other end: {say('turned')}. The scaffolds keep the direction they had when the names were set ({f})."] if K["turned"] else []
+    if K["moved"]: al.append(f"edits/names.tsv gives names to groups that hold other chains now: {say('moved')}. A regrouping renumbers the groups, so these names may be on the wrong scaffolds. Correct the group column, or empty the file for automatic names, then `reset 10_arms_tails` ({f}).")
+    if K["against"]: al.append(f"edits/names.tsv has a flip that the reference does not give for this order, and no `chains` column to tell why: {say('against')}. If the order was written from its other end since, the scaffold now comes out reversed: change the flip, or say that it is meant ({f}).")
+    if K["unclear"]: al.append(f"edits/names.tsv: the longest chains of {say('unclear')} lie the other way in the order than when the names were set, but the reference still agrees with the flip, which was left alone. Look whether the order turned the scaffold or only those chains ({f}).")
+    return out, al
 def r_arms(w, c, s):
     T = list(rows(f"{w}/12_shared/tails.tsv")); C = list(rows(f"{w}/12_shared/tail_checks.tsv")); L = collections.Counter(r[3] for r in T); placed = sum(int(r[2]) - int(r[1]) + 1 for r in rows(f"{w}/12_shared/pre/{c['sample']}.agp") if r[4] == "W"); out = [f"Pre-build placed {Mb(placed)}."]
     out.append(f"Tail candidates: {len(T)}, {Mb(sum(int(r[5]) for r in T))}; labels {dict(L)}. Tests: 12_shared/tail_checks.tsv; passing {sum(r[-1] == 'pass' for r in C)}.")
@@ -1198,7 +1208,7 @@ def r_arms(w, c, s):
     A = list(rows(f"{w}/12_shared/arm_report.tsv"))
     out += thin_arm_lines(w, s)
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
-    al = direction_alarms(w, "12_shared/homolog_direction.tsv")
+    al = direction_alarms(w, "12_shared/homolog_direction.tsv"); no, na = pinned_names(w); out += no; al += na
     po, pa = placed_copies_report(w, c, "12_shared/placed_copies.tsv"); out += po; al += pa
     go, ga = gap_copies_report(w, c, "12_shared/gap_copies.tsv", "D16: fix it now, before the build is mapped", "12_shared/placed_copies.tsv"); out += go; al += ga
     far = [r for r in C if "far_end_repeats_next_chain" in r[-1]]
