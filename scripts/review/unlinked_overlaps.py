@@ -2,7 +2,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''Chain ends that are the same sequence, tip to tip, with no graph link between them (D06, D09, D10). The assembler drops some overlaps, and the unitig
-alignments (alleles.*.tsv) can lack them too, so this compares the ends themselves: the last --window bp at each end, by a sample of their 31-mers.
+alignments (alleles.*.tsv) can lack them too, so this compares the ends themselves: the last --window bp at each end, by a sample of their 31-mers (one in 16; fewer where chain ends add up to over 640 Mb, to bound the memory).
 A row: one chain runs --minBp or more into the other, with --minLike of the sampled 31-mers in place. Lists only; nothing groups by it.
 Such chains are the next piece of one haplotype, or chains of two haplotypes that are the same here. Copies of one sequence share its reads, so the
 reads on every chain that holds it (column copies, in haplotypes; holders is how many places hold it) say how far that is known:
@@ -19,20 +19,23 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 for x in "fasta links depth".split(): p.add_argument(x)
 p.add_argument("--hap", type=float, required=True, help="read depth of one haplotype"); p.add_argument("--window", type=int, default=250000); p.add_argument("--minBp", type=int, default=10000)
 p.add_argument("--minLike", type=float, default=0.9); p.add_argument("--one", type=float, default=1.3); p.add_argument("--two", type=float, default=1.6)
+p.add_argument("--most", type=float, default=4e7, help="31-mers of chain ends to hold at once: one in 16 is sampled, and fewer where that would be more")
 a = p.parse_args(); F = Fasta(a.fasta); L = F.size; C = sorted(c for c in L if L[c] >= a.minBp); K = 31; BIN = 100; MANY = 6
 linked = {frozenset(l.split("\t")[:2]) for l in open(a.links) if l[0] != "#" and int(l.rstrip("\n").split("\t")[4]) > 0}
 D = collections.defaultdict(list)
 for l in open(a.depth):
     if l[0] != "#": s = l.split("\t"); D[s[0]].append((int(s[1]), float(s[3]) / a.hap))
-def sampled(i, x, y):
-    """one in 16 of the 31-mers of chain i that start in x to y: (k-mer, chain, position, strand, reads)"""
-    k, fw, ok = kmers(F.get(C[i], x, y + K - 1)); m = np.nonzero(ok & ((k * np.uint64(0x9E3779B97F4A7C15)) >> np.uint64(60) == 0))[0]; w = D[C[i]] or [(0, 0.0)]
-    return k[m], np.full(len(m), i, np.int32), m + x, fw[m], np.array([d for _, d in w], np.float32)[np.maximum(0, np.searchsorted([s for s, _ in w], m + x, "right") - 1)]
 ends = []; inner = []
 for i, c in enumerate(C):
     w = a.window
     if L[c] <= 2 * w: ends.append((i, 0, L[c]))
     else: ends += [(i, 0, w), (i, L[c] - w, L[c])]; inner += [(i, x, min(x + 1000000, L[c] - w)) for x in range(w, L[c] - w, 1000000)]
+ONE = 16
+while sum(y - x for _, x, y in ends) / ONE > a.most and ONE < 256: ONE *= 2   # memory goes with the 31-mers kept: up to 130 bytes each
+def sampled(i, x, y):
+    """one in ONE of the 31-mers of chain i that start in x to y: (k-mer, chain, position, strand, reads)"""
+    k, fw, ok = kmers(F.get(C[i], x, y + K - 1)); m = np.nonzero(ok & (k * np.uint64(0x9E3779B97F4A7C15) < np.uint64(2 ** 64 // ONE)))[0]; w = D[C[i]] or [(0, 0.0)]
+    return k[m], np.full(len(m), i, np.int32), m + x, fw[m], np.array([d for _, d in w], np.float32)[np.maximum(0, np.searchsorted([s for s, _ in w], m + x, "right") - 1)]
 k, ch, pos, fw, dep = (np.concatenate(v) for v in zip(*(sampled(*e) for e in ends))); o = np.lexsort((pos, ch, k)); k, ch, pos, fw, dep = k[o], ch[o], pos[o], fw[o], dep[o]
 at = np.nonzero(np.concatenate([[True], k[1:] != k[:-1]]))[0]; cnt = np.diff(np.append(at, len(k))); S = np.array([L[c] for c in C])
 H = []                                              # (chain x, chain y, ends, overlap) of every anchor pair that could be a tip-to-tip overlap
@@ -55,7 +58,7 @@ if H:
         """the sampled 31-mers in the last n bp of an end"""
         v = pos[first[i]:first[i + 1]]; return first[i] + np.nonzero(v >= S[i] - n if end == "+" else v <= n - K)[0]
     H = np.concatenate(H); key, num = np.unique(np.concatenate([np.c_[H[:, :3], H[:, 3] // BIN + d] for d in (0, 1)]), axis=0, return_counts=True); best = {}
-    ok = num * 16 >= 0.5 * a.minBp
+    ok = num * ONE >= 0.5 * a.minBp
     for (x, y, e, b), n in zip(key[ok].tolist(), num[ok].tolist()):
         if n > best.get((x, y, e), (0, 0))[0]: best[x, y, e] = (n, b)
     o = np.lexsort((H[:, 2], H[:, 1], H[:, 0])); H = H[o]; code = (H[:, 0] * len(C) + H[:, 1]) * 4 + H[:, 2]

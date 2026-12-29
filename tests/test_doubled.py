@@ -69,6 +69,8 @@ class T(unittest.TestCase):
             fasta(f"{d}/c.fa", S); put(f"{d}/l", "#h\nf+\tg-\t0\tNA\t20000\na+\tb-\t1\t5\t0\n"); put(f"{d}/w", "#h\n" + "".join(f"{c}\t{x}\t{x + 10000}\t{depth.get(c, 50)}\t0\t0\n" for c in S for x in range(0, len(S[c]), 10000)))
             got = [(x[0], x[1], x[2], x[5], x[8], x[9]) for x in table(self.ok(run("review/unlinked_overlaps.py", f"{d}/c.fa", f"{d}/l", f"{d}/w", "--hap", 50)))]
             self.assertEqual(sorted(got), [("a+", "b-", "20000", "2", "1.00", "one_haplotype"), ("c+", "d+", "20000", "3", "2.00", "both")])
+            # with fewer 31-mers held at once (a build with much more chain-end sequence): the same pairs
+            few = table(self.ok(run("review/unlinked_overlaps.py", f"{d}/c.fa", f"{d}/l", f"{d}/w", "--hap", 50, "--most", 10000))); self.assertEqual(sorted((x[0], x[1], x[2], x[5], x[8], x[9]) for x in few), sorted(got))
             # stage 09: neighbours in the order are listed as written twice, with the row that joins them; with a chain between them they are not
             put(f"{d}/u", "a+\tb-\t20000\t1.00\t0.00\t2\t.5\t.5\t1\tone_haplotype\t50000\t50000\n"); put(f"{d}/n", "#h\n")
             def wt(o): put(f"{d}/o", "".join(f"g1\t{i + 1}\t{c}\t{z}\t1\n" for i, (c, z) in enumerate(o))); return table(self.ok(run("review/written_twice.py", f"{d}/o", f"{d}/n", f"{d}/n", f"{d}/c.fa.fai", "--unlinked", f"{d}/u", "--proposals", f"{d}/pr")))
