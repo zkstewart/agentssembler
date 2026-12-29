@@ -161,6 +161,21 @@ def join_rdna_lines(w):
 def low_cross(r, j):
     """D04: a join that is not in the graph, that no unique read crosses and that Hi-C does not cross either, though both sides have it: r of chain_breaks.tsv, j of joins.verify.tsv"""
     return len(j) > 9 and j[9] == "no" and int(j[6]) < 3 and min(int(r[8]), int(r[9])) >= 200 and float(r[6]) >= 20 and int(r[5]) < 0.1 * float(r[6])
+def route_lines(w):
+    """Stage 05: joins that passed a longer overlap by (10_groups/join_routes.d04.tsv). Returns lines and alarms."""
+    f = "10_groups/join_routes.d04.tsv"; R = list(rows(f"{w}/{f}"))
+    if not R: return [], []
+    J = {}
+    for r in R: J.setdefault((r[0], int(r[1])), []).append(r)
+    K = collections.Counter(r[-1] for r in R); order = ["leaves", "even", "few", "stays"]
+    one = lambda r: f"{r[9]}{r[10]} by dropped {r[8]} (overlap {int(r[7]):,}; Hi-C there {r[13]}, along the chain {r[12]}: {r[14]})"
+    show = sorted((v for v in J.values() if any(r[-1] != "stays" for r in v)), key=lambda v: (min(order.index(r[-1]) for r in v), -max(int(r[7]) / max(int(r[4]), 1) for r in v)))
+    out = [f"Joins whose unitig overlaps a dropped unitig further, one that leads to another chain ({f}): {len(J)}; Hi-C " + ", ".join(f"{K[k]} {k}" for k in order if K[k]) + ". Many are ordinary: at the edge of shared sequence one of two real ways was dropped. Longest against the join's own overlap first:"]
+    for v in show[:10]: out.append(f"- {v[0][0]} at {int(v[0][1]):,}: {v[0][2]} to {v[0][3]} by {int(v[0][4]):,} bp, but {v[0][5]} unitig to " + "; ".join(one(r) for r in v[:3]))
+    if len(show) > 10: out.append(f"- ... and {len(show) - 10} more in the table")
+    bad = [v for v in show if any(r[-1] == "leaves" for r in v)]
+    return out, [f"{len(bad)} join{'s' if len(bad) > 1 else ''} where Hi-C follows the dropped way, not the chain ({f}, call leaves): " + ", ".join(f"{v[0][0]} at {int(v[0][1]):,}" for v in bad[:12]) + (" ..." if len(bad) > 12 else "")
+                 + ". The chain most likely changes haplotype there. Check them (D04, \"a way passed by\") and break them in edits/chain_breaks.txt."] if bad else []
 
 def phase_trial_lines(w):
     """Stage 05: joins that change haplotype by the trial grouping (10_groups/phase_breaks.d04.tsv). Returns lines and alarms."""
@@ -242,6 +257,7 @@ def r_hic(w, c, s):
             out.append(f"The rescue is for diploids only, so it stays off at ploidy {c['ploidy']} (D04); these chains are for D16 and D13.")
         else: al += [x[len("ALARM: "):] + f" The setting is now {'on' if on else 'off'}." for x in L_ if x.startswith("ALARM")]
     o, l = phase_trial_lines(w); out += o; al += l
+    o, l = route_lines(w); out += o; al += l
     return out, al
 def shared_seed_alarms(w, c, mw, s=None):
     """(lines, alarms) on grouping's seeds before stage 07: chains of at least the seed length above min_within, and how many are shared

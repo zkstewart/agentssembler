@@ -59,6 +59,26 @@ class RdnaJoins(Base):
         self.assertEqual(report.join_rdna_lines(self.w), ([], [])); r = lambda state, q: ("c", 1000, "u-", "v+", state, "8/0", "0/10", "one", 17, q)
         self.put("07_chains2/joins.rdna.tsv", "#h", r("graph", 0), r("own", 9)); L, a = report.join_rdna_lines(self.w); self.assertEqual(a, []); self.assertIn("2, 1 of them not in the graph", L[0]); self.assertIn("c at 1,000", L[0])
         self.put("07_chains2/joins.rdna.tsv", "#h", r("own", 0)); L, (a,) = report.join_rdna_lines(self.w); self.assertIn("c at 1,000 (u- to v+, gene copies 8/0 and 0/10", a)
+class Routes(Base):
+    def run_(self, links, pairs=(), extra=()):
+        """chain c = u + v, joined by 5 kb; chain d = w + z; x and y dropped"""
+        self.put("agp", ("c", 1, 600000, 1, "W", "u", 1, 600000, "+"), ("c", 600001, 900000, 2, "W", "v", 5001, 305000, "+"), ("d", 1, 400000, 1, "W", "w", 1, 400000, "-"), ("d", 400001, 700000, 2, "W", "z", 1, 300000, "+"))
+        self.put("j", "#h", ("c", 600000, "u+", "v+", 5000)); self.put("g", ("L", "u", "+", "v", "+", "5000M"), *links); self.put("p.gz", *pairs)
+        self.script("join_routes.py", *(f"{self.w}/{x}" for x in ("agp", "j", "g", "p.gz", "o")), *extra); return self.table(f"{self.w}/o")
+    def test_found(self):
+        X = ("L", "u", "+", "x", "-", "60000M"); self.assertEqual(self.run_([X, ("L", "x", "-", "w", "+", "9000M")]), [])       # w is met at its inner end: it lies on its other strand in d
+        end = [X, ("L", "x", "-", "z", "-", "9000M")]; self.assertEqual([r[5:12] for r in self.run_(end)], [["left", "x", "60000", "x", "d", "+", "300000"]])
+        via = [X, ("L", "x", "-", "y", "+", "8000M"), ("L", "y", "+", "w", "-", "9000M")]; self.assertEqual([r[8:11] for r in self.run_(via)], [["x,y", "d", "-"]]); self.assertEqual(self.run_(via, extra=("--hops", 1)), [])
+        self.assertEqual(self.run_([("L", "u", "+", "x", "-", "14999M"), end[1]]), []); self.assertEqual(self.run_([("L", "u", "+", "x", "-", "15000M"), end[1]])[0][7], "15000")
+        rep = self.put("rep", ("r", 9, "x+")); self.assertEqual(self.run_(end, extra=("--repeat", rep)), [])
+        self.assertEqual(self.run_([("L", "v", "-", "x", "-", "60000M"), end[1]])[0][5], "right")
+    def test_hic(self):
+        end = [("L", "u", "+", "x", "-", "60000M"), ("L", "x", "-", "z", "-", "9000M")]; other = [("d", 690000, "c", 590000)] * 12; own = [("c", 700000, "c", 590000)] * 12
+        for p, want in ((other, ["0", "12", "leaves"]), (own, ["12", "0", "stays"]), (other + own, ["12", "12", "even"]), (other[:9], ["0", "9", "few"]), ([("d", 100, "c", 590000)] * 12, ["0", "0", "few"])): self.assertEqual(self.run_(end, p)[0][12:], want)
+    def test_report(self):
+        self.assertEqual(report.route_lines(self.w), ([], [])); r = lambda c, o, call: (c, 600000, "u+", "v+", o, "left", "x", 60000, "x,y", "d", "+", 300000, 1, 40, call)
+        self.put("10_groups/join_routes.d04.tsv", "#h", r("c1", 5000, "few"), r("c2", 300, "few"), r("c3", 9, "stays")); L, a = report.route_lines(self.w); self.assertEqual(a, []); self.assertEqual([l.split()[1] for l in L[1:]], ["c2", "c1"])
+        self.put("10_groups/join_routes.d04.tsv", "#h", r("c1", 300, "few"), r("c2", 5000, "leaves")); L, (a,) = report.route_lines(self.w); self.assertIn("c2 at 600,000", a); self.assertNotIn("c1", a); self.assertEqual(L[1].split()[1], "c2")
 class Dropped(Base):
     def test_dropped_allele(self):
         """u and v meet where x, of the other haplotype and dropped, differs at 5 sites, or at none: named beside no_allele, which stays"""
@@ -74,6 +94,6 @@ class Dropped(Base):
             os.makedirs(f"{self.w}/07_chains2", exist_ok=True); self.script("join_phase.py", *a[:3], f"{self.w}/07_chains2/joins.phase.tsv", "--keep", f"{self.w}/k"); self.assertIn(f"1 {want[0]} against it", report.dropped_allele_line(self.w)[0])
 class Stages(Base):
     def test_wired(self):
-        a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa"))
+        a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa")); self.assertIn("join_routes.py", b)
         for f in ("04_chains.sh", "05_hic_chains.sh"): self.assertEqual(subprocess.run(["bash", "-n", f"{R}/stages/{f}"]).returncode, 0)
 if __name__ == "__main__": unittest.main()

@@ -111,6 +111,7 @@ Windows that are a fraction of a chromosome cannot be the same bp on yeast, citr
 |---|---|---|
 | Seed length for grouping | 1 Mb | `hic_group.py --seedLen` |
 | Chimera test: reach each side of a junction, flank for the contact profile, shortest side tested | 500 kb, 1 Mb, 100 kb | `chain_breaks.py` |
+| Ways passed by: reach each side of a join | 500 kb | `join_routes.py` |
 | Contact map bin | 250 kb | `contact_map.py` |
 | Dosage bin against the reference; runs reported at 4 bins | 500 kb | `dosage.py` |
 
