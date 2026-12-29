@@ -23,8 +23,9 @@ fi
 # which end where the chains end and so cannot turn away.
 OJ=$T/$AS_SAMPLE.graph.overlap_joins.tsv
 if has_rows $OJ && [ ! -s $A/overlap_join_reads.tsv ]; then
-  if collapsed; then for h in $(haps_of $AGP); do cat $R/$h/in.agp; done > $A/overlap_joins.agp; else cp $AGP $A/overlap_joins.agp; fi
-  python3 "$S/validate/join_reads.py" $A/overlap_joins.agp $A/overlap_joins.merged.tsv $A/raw_vs_target*.paf.gz --overlaps $OJ --overlapsOut $A/overlap_join_reads.tsv > $A/overlap_joins.log 2>&1 || echo "join_reads.py failed for the overlap joins: $A/overlap_joins.log"
+  # raw.hN: each haplotype's own scaffolds only. A read is in every raw_vs_target.hN, so there it would count once per haplotype.
+  if collapsed; then OP=($A/raw.h*.paf.gz); for h in $(haps_of $AGP); do cat $R/$h/in.agp; done > $A/overlap_joins.agp; else OP=($A/raw_vs_target.paf.gz); cp $AGP $A/overlap_joins.agp; fi
+  python3 "$S/validate/join_reads.py" $A/overlap_joins.agp $A/overlap_joins.merged.tsv "${OP[@]}" --overlaps $OJ --overlapsOut $A/overlap_join_reads.tsv > $A/overlap_joins.log 2>&1 || echo "join_reads.py failed for the overlap joins: $A/overlap_joins.log"
 fi
 [ -s $A/cmp.by_length.tsv ] || python3 "$S/rawreads/compare_reads.py" $A/cmp $A/reads.tsv.gz $A/corrected.lens.tsv.gz "${SETS[@]}" > $A/compare.log 2>&1
 # reads near gaps only, in a small FASTA

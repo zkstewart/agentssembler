@@ -57,4 +57,19 @@ class PhaseReads(unittest.TestCase):
         r = self.call([x for i in range(4) for x in ((f"x{i}", 40000, 0, 20000, "+", "c_h1", 600000, 180000, 200000), (f"x{i}", 40000, 20000, 40000, "+", "c_h2", 600000, 220000 + 50000 * i, 240000 + 50000 * i))], flank=False)
         self.assertEqual((r["trans"], r["trans_unfit"], r["class"]), ("1", "3", "thin"))
 
+class OverlapJoins(unittest.TestCase):
+    """chain S is on both haplotypes; the join S|B was made on h2 only, and the unitig of the overlap is S's"""
+    def test_scaffold_of_the_join(self):
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/s.agp", agp(("c_h1", [("S", 1, 100000, "+"), 100, ("C", 1, 50000, "+")]), ("c_h2", [("A", 1, 30000, "+"), ("S", 1, 100000, "+"), ("B", 20001, 80000, "+")])))
+            put(f"{d}/oj.tsv", "#scaffold\tend_a\tend_b\toverlap\tfirst_unitig\tfirst_base\tlast_unitig\tlast_base\nc_h2\tchainS.g2+\tchainB-\t20000\tS\t80001\tS\t100000\n")
+            put(f"{d}/r.paf.gz", paf(("r1", 60000, 0, 60000, "+", "c_h2", 190000, 90000, 150000), ("r2", 60000, 0, 60000, "+", "c_h1", 150100, 40000, 100000)))
+            run(f"{S}/validate/join_reads.py", f"{d}/s.agp", f"{d}/m.tsv", f"{d}/r.paf.gz", "--overlaps", f"{d}/oj.tsv", "--overlapsOut", f"{d}/o.tsv"); r = table(f"{d}/o.tsv")[0]
+            self.assertEqual((r["scaffold"], r["first"], r["last"], r["through_10000"]), ("c_h2", "110001", "130000", "1"))
+    def test_stage_counts_a_read_once(self):
+        """each raw_vs_target.hN holds both haplotypes, so the stage gives the ones with the other haplotype taken out"""
+        with open(f"{R}/stages/13_rawreads.sh") as f: st = f.read()
+        i = st.index("validate/join_reads.py"); block = st[st.rindex("if collapsed", 0, i):i + 200]
+        self.assertIn("OP=($A/raw.h*.paf.gz)", block); self.assertIn('"${OP[@]}"', block); self.assertNotIn("raw_vs_target*", block); self.assertLess(st.index("$A/raw.$h.paf.gz"), i)
+
 if __name__ == "__main__": unittest.main()
