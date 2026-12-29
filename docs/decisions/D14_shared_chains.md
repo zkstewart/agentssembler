@@ -60,6 +60,7 @@ Where a hub's own row in `groups.cores.edits.tsv` names another chromosome than 
 
 - On one build three components (42 Mb) hold 237, 97 and 10 of the 605 missing gene copies. With 13 rows, 91 of the 113 chains around the two large ones came in, the chromosome went from 27 and 19 Mb to 40 and 33 Mb, gene copies missing and held by unplaced chains fell from 455 to 140, and gaps placed by Hi-C from 10 to 8. The order inside the block follows the reference on both haplotypes. On one of them the whole block lay the wrong way round between its neighbours; the 09 report raised that junction, with the right order as a ready proposal.
 - On a second build 17 rows brought in 79 of 132 chains (+19.5 Mb), with Hi-C gaps from 20 to 23, and 2.0 Mb of one-copy arms then stood on both haplotypes (`over` in `12_shared/arm_usage.tsv`), 1.0 Mb of it one chain. One hub, from a `thin` row, went to the wrong chromosome and took seven chains (1.4 Mb) along.
+- On two more builds, 7 and 8 rows brought in 4.3 and 5.2 Mb, and missing gene copies held by unplaced chains fell from 281 to 124 and from 88 to 23. But one component of 5.1 Mb hardly moved (2 of 17 chains), and its hub, sharing one end with a satellite of 2.24 Mb whose place had next to no Hi-C, pushed that chain out of the scaffold; the other build lost four chains (0.7 Mb) that had been placed. Hi-C gaps stayed at 49 and rose from 29 to 31.
 
 So nothing is shared by itself. After accepting rows, read the new junctions at D09, and `over` chains and arms at D15: which arm is on which haplotype stays unknown for most.
 
