@@ -340,10 +340,17 @@ def core_class_lines(w, s, grouped=False):
     t = f"{len(C)} chains, {Mb(sum(int(r[1]) for r in C))}"
     if not grouped:
         return [f"Two copies by the core alone (10_groups/shared.core.tsv): {t}. Their ends read near 1x because neighbours overlap them; between the overlaps they read 2x: {say(C)}. "
-                + ("Classed specific, and no shared candidates: grouping puts each on one haplotype or none, and D14 decides." if str(s.get("collapsed", "false")).lower() == "true" else "Not used, since collapsed is false: each goes on one haplotype at most (D01).")]
+                + ("Classed specific, and no shared candidates: grouping puts each on one haplotype or none. " + ("Stage 07 then makes those in no group shared, where graph links or Hi-C name the chromosome (place_cores); D14 decides the rest." if str(s.get("place_cores", "false")).lower() == "true" else "D14 decides.") if str(s.get("collapsed", "false")).lower() == "true" else "Not used, since collapsed is false: each goes on one haplotype at most (D01).")]
     of = {r[0]: r[2] for r in rows(f"{w}/10_groups/groups.tsv")}; S = {r[0] for r in rows(f"{w}/10_groups/groups.shared.tsv")}
     un = [r for r in C if of.get(r[0], "unassigned") == "unassigned"]; one = [r for r in C if r not in un and r[0] not in S and of[r[0]] != "shared"]
-    return [f"Two copies by the core alone (10_groups/shared.core.tsv, D14): {t}. {n}: {len(v)}, {Mb(sum(int(r[1]) for r in v))}: {say(v)}." for n, v in (("In no group, so missing from both haplotypes", un), ("On one haplotype, so missing from the other", one)) if v]
+    P = {r[0]: r for r in rows(f"{w}/10_groups/groups.cores.tsv") if r[6] == "placed"}; pl = [r for r in C if r[0] in P]; out = []; wh = lambda v: ", ".join(f"{r[0]} to {P[r[0]][7]}" for r in v)
+    ed = sum(1 for _ in rows(f"{w}/10_groups/groups.cores.edits.tsv"))
+    if pl:   # place_cores.py; `leans` is empty for a chain with few Hi-C links
+        side = [r for r in pl if P[r[0]][8] == "graph" and P[r[0]][11] not in (".", P[r[0]][7])]; arm = [r for r in pl if int(r[6]) >= 50 or H[r[0]] & {"yes", "check"}]
+        out = [f"Two copies by the core alone (10_groups/shared.core.tsv, D14): {t}. Made shared after grouping, on both haplotypes now (10_groups/groups.cores.tsv): {len(pl)}, {Mb(sum(int(r[1]) for r in pl))}: {say(pl)}."
+               + (f" Placed by graph links while their Hi-C leans to another chromosome: {wh(side)}. Each is right if its neighbours are: check them together (D06)." if side else "")
+               + (f" With a stretch of one copy, which is on both haplotypes too now: {', '.join(r[0] for r in arm)}. To keep it on one, break it off (D04, D14)." if arm else "")]
+    return out + [f"Two copies by the core alone (10_groups/shared.core.tsv, D14): {t}. {n}: {len(v)}, {Mb(sum(int(r[1]) for r in v))}: {say(v)}." for n, v in (("In no group, so missing from both haplotypes", un), ("On one haplotype, so missing from the other" + (f" ({ed} of them have a ready row in 10_groups/groups.cores.edits.tsv, to copy into edits/group_edits.tsv)" if ed else ""), one)) if v]
 def hub_edge_alarms(w, part=""):
     """stages 05 and 06: proposed hub breaks with satellite beyond the edge, where corrected reads cannot show that two copies end (hub_edges.py)"""
     E = [r for r in rows(f"{w}/10_groups/hub_edges{part}.tsv") if r[4] == "yes" and r[8] != "ends"]; raw = [r for r in E if r[7] != "."]; f = f"10_groups/hub_edges{part}.tsv"
@@ -737,7 +744,7 @@ def r_group(w, c, s):
         hub = [f"{u} ({st.median(W[u][len(W[u]) // 3:2 * len(W[u]) // 3]):.0f}x)" for u in Un if u not in core and len(W[u]) >= 6 and 1.54 * h <= st.median(W[u][len(W[u]) // 3:2 * len(W[u]) // 3]) <= (max(int(c["ploidy"]), 2) + 0.68) * h]
         if hub: out.append(f"Unassigned with {'2x' if int(c['ploidy']) <= 2 else '2x or more'} depth in their middle third, candidates only; test each with review/hub_depth.py (D14): {', '.join(hub)}.")
         # a rescue fork sits where the haplotypes meet; read near 2x it is collapsed shared sequence (WatsonsChoice: 9 of 11 at >= 1.2x ended shared)
-        fk = [(r[0], st.median(W[r[0]]) / h) for r in rows(f"{w}/10_groups/groups.rescued.tsv") if r[4] == "fork" and W[r[0]]]
+        fk = [(r[0], st.median(W[r[0]]) / h) for r in rows(f"{w}/10_groups/groups.rescued.tsv") if r[4] == "fork" and W[r[0]] and of.get(r[0], none)[0] != "shared"]
         hi = sorted([x for x in fk if x[1] >= 1.2], key=lambda x: -x[1])
         if hi: out.append(f"Rescue fork chains at >= 1.2x haplotype depth (median of 10 kb windows), shared candidates for D14, {len(hi)} of {len(fk)}: "
                           + ", ".join(f"{x} ({d:.2f}x)" for x, d in hi) + ". Test each with review/hub_depth.py: its interior depth decides, not this list.")
@@ -758,6 +765,7 @@ def r_group(w, c, s):
     if HC:
         fmt = lambda kv: f"{kv[0]} ({sum(int(r[6]) for r in kv[1])} kb, {G.get(kv[0], '?')})"
         hc = sorted(HC.items(), key=lambda kv: -sum(int(r[6]) for r in kv[1])); yes = [kv for kv in hc if any(r[-1] == "yes" for r in kv[1])]; rest = [kv for kv in hc if kv not in yes]
+        rest = [kv for kv in rest if G.get(kv[0]) != "shared" or any(r[-1] == "check" for r in kv[1])]   # shared since (place_cores.py): the core is on both haplotypes
         share = [kv for kv in rest if any(r[-1] == "share" for r in kv[1])]; chk = [kv for kv in rest if kv not in share and any(r[-1] == "check" for r in kv[1])]; no = [kv for kv in rest if kv not in share + chk]
         if yes: al.append(f"{len(yes)} chains classed single-copy hold a breakable core of 2x unique reads (10_groups/hub_cores.tsv): " + ", ".join(map(fmt, yes[:15])) + (" ..." if len(yes) > 15 else "")
                           + ". Each is a collapsed hub whose arms read 1x on MAPQ 0 reads. Unless a chain is already shared, break it at break_left/break_right, mark the core shared, and `reset 06_evidence --remap` in one round (D04, D06, D14).")

@@ -17,7 +17,8 @@ A copy is named <chain>.<group>. Every per-chain input for ordering and scaffold
 
 A shared chain with no Hi-C assignment takes its chromosome from graph links (>= --minOverlap, or a unitig cut in --cutLinks:
 a 2x core cut out of its unitig at D04 takes the chromosome of the arms it was cut from) to assigned shared chains or
-group members, if they agree. Otherwise it stays as a single unassigned chain.
+group members, if they agree. Otherwise it stays as a single unassigned chain. Short hubs that stage 07 placed after grouping (--cores) have no say
+in that, so that they move no other chain.
 
 Dosage: a chain listed in groups_prefix.dosage.tsv (hic_group.py, or a shared_in edit) is copied only into the groups named there,
 and every rule above then applies to those copies alone. A pair or link to a haplotype without a copy is dropped, and such a graph
@@ -29,7 +30,7 @@ Usage: make_shared_copies.py groups_prefix chains.agp chains.fai pairs.tsv.gz en
 import argparse, collections, gzip, os
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "prefix agp fai pairs links stats telomeres out".split(): p.add_argument(x)
-p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--cutLinks", help="cut_links.py output")
+p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--cutLinks", help="cut_links.py output"); p.add_argument("--cores", help="place_cores.py's table: chains it placed name no other chain's chromosome here")
 a = p.parse_args(); os.makedirs(a.out, exist_ok=True)
 L = {l.split("\t")[0]: int(l.split("\t")[1]) for l in open(a.fai)}
 gr = {}
@@ -55,6 +56,7 @@ CUT = set()                                     # chain ends that meet at a unit
 if a.cutLinks:
     for l in open(a.cutLinks):
         if l[0] != "#" and l.strip(): CUT.add(frozenset(l.split("\t")[:2]))
+late = {l.split("\t")[0] for l in open(a.cores) if l[0] != "#" and l.split("\t")[6] == "placed"} if a.cores else set()
 # graph-assign the rest, repeating because neighbours can be assigned in turn
 def chrom_of(c):
     if c in shared: return shared[c]
@@ -67,7 +69,7 @@ while changed:
         if int(ov) < a.minOverlap and frozenset((x, y)) not in CUT: continue
         u, v = x[:-1], y[:-1]
         for s, t in ((u, v), (v, u)):
-            if s in sh_all and s not in shared and chrom_of(t): votes[s][chrom_of(t)] += 1
+            if s in sh_all and s not in shared and t not in late and chrom_of(t): votes[s][chrom_of(t)] += 1
     for c, v in votes.items():
         if len(v) == 1:
             shared[c] = next(iter(v)); changed = True; print(f"# {c} assigned to {shared[c]} by graph links")

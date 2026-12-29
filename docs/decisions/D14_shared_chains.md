@@ -22,17 +22,23 @@ A chain found at D18 is shared by the same edit, and `reset 08_bridges`.
 
 `chain0175  shared  with:<a chain of that chromosome>  Interior depth 64.6x; Hi-C to chr3 5.23x next chromosome (32,356 pairs), no separation between g17 and g18; 13 complete genes; graph-linked hub of the chr3 gap`
 
-**Short hubs: read their core.** Reads in a graph overlap are split with the neighbour, so over a short hub the median of all windows reads near 1x, and the class is `specific`: on Busk five of 190-335 kb had medians of 64-88x and interiors of 27-119 kb at 125-156x. `10_groups/shared.core.tsv` lists every `specific` chain whose core, the sequence clear of the overlaps, reads 2x over 15 kb or more. The 06 report names them, and the 07 report says which grouping left in no group and which it put on one haplotype. On ten diploid builds that is 143 chains (32 Mb). Raw reads, which had no part in the rule, put 140 of them at 1.4 copies or more. 43 had been made shared by hand, 31 were on one haplotype and 69 on none. So most belong on both haplotypes: go through the list, and mark a chain shared unless something speaks against it:
+**Short hubs: read their core.** Reads in a graph overlap are split with the neighbour, so over a short hub the median of all windows reads near 1x, and the class is `specific`: on Busk five of 190-335 kb had medians of 64-88x and interiors of 27-119 kb at 125-156x. `10_groups/shared.core.tsv` lists every `specific` chain whose core, the sequence clear of the overlaps, reads 2x over 15 kb or more. The 06 report names them. On ten diploid builds that is 144 chains (32 Mb). Raw reads, which had no part in the rule, put 141 of them at 1.4 copies or more.
+
+**What stage 07 does with them** (`settings.place_cores`, ploidy 2; `10_groups/groups.cores.tsv` has a row for each):
+
+- **In no group after grouping and the rescue:** made shared, where graph links or Hi-C name its chromosome (`placed`). The rules are those for shared chains above, and each is judged against the finished groups, so no other chain's call moves. Where a chromosome has three groups (D05) the chain goes to two of them, and `10_groups/groups.dosage.tsv` says which and why. Over the ten builds, 93 of 144 were placed with `cluster` and 63 with `joint`; with the rescue on, 71 and 48. Of the 275 calls in these four runs, 264 are on the reference's chromosome, 10 are not and one the reference cannot say. All 10 follow graph links to chains of their own chromosome that grouping had put in a wrong set, so the thing to mend there is the set (D05, D06). The report names the chains whose Hi-C leans to another chromosome than their graph links: of 17 such calls 5 were wrong.
+- **Nothing names its chromosome** (`none`), the two disagree (`conflict`), or it is mostly repeat (`satellite`): left in no group, for you.
+- **On one haplotype** (`one`): it stays there, and the other haplotype probably lacks it. Of 196 such calls in the same runs raw reads read 191 as two copies, and Hi-C was tied between the homologs in 175. `10_groups/groups.cores.edits.tsv` has a ready row for each, but not where Hi-C is clear for its own group. Copy the ones you accept into `edits/group_edits.tsv`.
+
+To undo a placement, give the chain an `unassigned` row. Look at these first, in all three classes:
 
 - **A core of one or two windows** (`core_windows`) is little to go by. 38 of 40 such chains agreed with raw reads, but one at 2.4x by a single window read one copy. `hub_depth.py` gives the depth over the core to the base.
 - **A 1x stretch inside the core** (`core_under_2x_kb`; `10_groups/hub_cores.tsv` has a row for a chain with a long 1x arm, `yes`, `check` or `no`). Shared whole, the arm goes on both haplotypes. Break it off (D04) where the row says `yes`; otherwise weigh its length against the core's. The droop at a contig's end also reads so.
-- **Hi-C clearly for one homolog.**
+- **Hi-C clearly for one homolog** (`own_lead` for a chain on one haplotype).
 
-They are no candidates by default, because sharing them all before grouping did harm on some builds, against the old class on the same inputs. With `group_method: cluster` the groups stayed as they were on ten citrus builds, 100 of 132 chains went to the chromosome the reference gives and none to a wrong one, and genes short of two copies fell (223 to 164, 324 to 276 and 116 to 97 on three builds). But on one build a shared chain of 0.72 Mb that was placed before lost its chromosome. With `joint`, 21 Mb changed haplotype set and genes short rose from 241 to 283 on one build, and five chains (10.4 Mb) went to the haplotype that Hi-C speaks against on another. To share them all, and compare the 07 reports (group sizes, D05 and D06 warnings, chains that were shared before):
+A thin core or a one-copy stretch does not stop the placement. Shared wrongly, a one-copy chain is one copy too many; left out, it is one too few; and most of them hold two.
 
-```bash
-cat 10_groups/shared.candidates.txt <(grep -v '^#' 10_groups/shared.core.tsv | cut -f1) >> edits/shared.txt   # then: agentssembler reset WORK 07_group
-```
+They do not take part in grouping itself, because sharing them all before it did harm: with `cluster` a shared chain of 0.72 Mb lost its chromosome on one build, and with `joint` 21 Mb changed haplotype set on one build and five chains (10.4 Mb) went to the haplotype that Hi-C speaks against on another.
 
 Under 15 kb between the overlaps a chain is not listed. The 07 report nominates unassigned ones from the middle third of their windows.
 

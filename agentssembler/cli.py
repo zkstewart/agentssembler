@@ -7,7 +7,7 @@ from .stages import STAGES, BY_ID, GUIDES
 from . import report, compare, __version__
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, raw_depth_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, allele_clip=False, found_sets=True, flat_gate=1.7, group_method="cluster", order_method="count")
+DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, raw_depth_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, allele_clip=False, found_sets=True, place_cores=False, flat_gate=1.7, group_method="cluster", order_method="count")
 METHODS = dict(group_method=("cluster", "joint"), order_method=("search", "count"))   # stages 07 and 09: the first script and its replacement
 TOOLS = dict(minimap2="minimap2", samtools="samtools", seqkit="seqkit", bwa="bwa", samblaster="samblaster", juicer_tools="", compleasm="", plot_python="")
 
@@ -197,7 +197,7 @@ def stage_env(w):
         AS_HIC_R1_LINK=input_link(w, i["hic_r1"], "hic_R1", dict(fasta=".fa", fastq=".fq"), "hic_R1.fq.gz"),
         AS_HIC_R2_LINK=input_link(w, i["hic_r2"], "hic_R2", dict(fasta=".fa", fastq=".fq"), "hic_R2.fq.gz"),
         AS_COLLAPSED=str(s.get("collapsed", "false")).lower(), AS_UNLOC_PURGE=str(s.get("unloc_purge", 0.2)), AS_HAP_FIRST=str(s.get("hap_first", c["ploidy"] == 2)).lower(), AS_HEMI_DENSITY=str(float(s["hemizygous_density"] or 0)),   # false or null: off
-        AS_REFINE_CHROMS=str(s["refine_chroms"]).lower(), AS_FOUND_SETS=str(s["found_sets"]).lower(), AS_ALLELE_REPAIR=str(s["allele_repair"]).lower(), AS_ALLELE_CLIP=str(s["allele_clip"]).lower(), AS_FLAT_GATE=str(float(s["flat_gate"] or 0)), AS_GROUP_METHOD=s["group_method"], AS_ORDER_METHOD=s["order_method"],   # flat_gate false or null: off
+        AS_REFINE_CHROMS=str(s["refine_chroms"]).lower(), AS_FOUND_SETS=str(s["found_sets"]).lower(), AS_PLACE_CORES=str(s["place_cores"]).lower(), AS_ALLELE_REPAIR=str(s["allele_repair"]).lower(), AS_ALLELE_CLIP=str(s["allele_clip"]).lower(), AS_FLAT_GATE=str(float(s["flat_gate"] or 0)), AS_GROUP_METHOD=s["group_method"], AS_ORDER_METHOD=s["order_method"],   # flat_gate false or null: off
         AS_LINEAGE=str(bus.get("lineage", "")), AS_BUSCO_LIB=abspath(bus.get("library")))
     for k, v in t.items(): e["AS_" + k.upper()] = str(v)
     if s.get("hap_depth"):
