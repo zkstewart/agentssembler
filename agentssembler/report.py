@@ -800,6 +800,12 @@ def r_order(w, c, s):
     if nb:
         al.append(f"{len(nb)} pair{'s' if len(nb) != 1 else ''} of neighbours {'have' if len(nb) != 1 else 'has'} the same sequence at the facing ends with no graph link between them, {sum(int(r[3]) for r in nb) / 1e3:,.0f} kb (12_shared/written_twice.tsv): {tw(nb)}. "
                   "As it stands, the build holds each on both sides of a gap. Most are one stretch that both chains reach into. 12_shared/overlap_joins.edits.tsv has the row that joins each: check it, then copy it into edits/order_links.tsv (D10).")
+    ch = [r for r in rows(f"{w}/12_shared/overlap_joins.edits.tsv") if "CHECK: " in r[-1]]
+    if ch: al.append(f"{len(ch)} of the ready-made rows in 12_shared/overlap_joins.edits.tsv may take the other haplotype's chain: " + "; ".join(f"{r[0]} {r[1]}: {r[3].split('CHECK: ')[1]}" for r in ch[:6])
+                     + ". The end named there has no neighbour in its own group. Compare the two arrangements before copying the row (D10).")
+    tu = list(rows(f"{w}/12_shared/order_turns.tsv"))
+    if tu: al.append(f"Neighbours whose ends would be the same sequence if one lay the other way round (12_shared/order_turns.tsv): " + "; ".join(f"{r[0]} {r[1]}|{r[2]}, {int(r[3]) / 1e3:.0f} kb with {r[4].replace('+', ' and ')} turned" for r in tu[:6])
+                     + ". Hi-C often cannot tell which way a short chain lies; the sequence can. Check the orientation, and join the two in edits/order_links.tsv if it holds (D09, D10).")
     if far: out.append(f"The same sequence at two facing ends, with chains between and no graph link (12_shared/written_twice.tsv): {tw(far)}. Often a repeat; a small chain between may belong elsewhere (D09).")
     XC = list(rows(f"{w}/12_shared/order_crosscheck.tsv"))
     HJ = collections.defaultdict(dict)   # stage 3's homolog-contradicted junctions, keyed as order_crosscheck.py writes them

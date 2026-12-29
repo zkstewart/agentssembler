@@ -94,4 +94,20 @@ class Search(Base):
             self.assertEqual(log.returncode, 0, log.stderr[-900:]); j, = [x for x in self.rows("j") if x[2:4] == ["A+", "B-"]]; self.assertEqual((j[7], j[11]), ("28", want)); self.assertIn("either way round" if want == "no" else "Hi-C confirms", [l for l in log.stderr.splitlines() if "CONTRADICTED g01: A|B" in l][0])
 
 
+class Joins(Base):
+    def look(self, order, links=()):
+        self.put("fai", *((c, 900_000) for c in "ABCD")); self.put("o", "#", *(("g1", i + 1, c[0], c[1], 1) for i, c in enumerate(order))); self.put("l", "#", *links); self.put("g", "#", *((c, 9, "g1" if c in "AB" else "g2") for c in "ABCD"))
+        self.put("e", "#", ("B-", "s-", 0, "NA", 9000)); self.put("b", "#", ("A+", "C+", "no", "s+,t-", 9, 9000)); self.put("dv", "#", ("A", 800_000, 900_000, "B", 0, 100_000, 0.0, "+"))
+        D = self.w; self.script("review/written_twice.py", *(f"{D}/{x}" for x in "ole"), f"{D}/fai", "--dovetails", f"{D}/dv", "--proposals", f"{D}/12_shared/overlap_joins.edits.tsv", "--turns", f"{D}/12_shared/order_turns.tsv", "--groups", f"{D}/g", "--bridges", f"{D}/b")
+        return self.rows("12_shared/overlap_joins.edits.tsv"), self.rows("12_shared/order_turns.tsv")
+    def test_ready_made(self):
+        """a ready-made join names the free chain of the other group that the graph leads to; one that has a neighbour of its own is not named"""
+        os.makedirs(f"{self.w}/12_shared"); (p,), t = self.look(["A+", "B+"]); self.assertEqual((p[:3], t), (["A+", "B-", "overlap:100000"], [])); self.assertIn("CHECK: the graph leads from A+ to C+ in g2", p[3]); self.assertTrue(any("other haplotype's chain: A+ B-" in x for x in report.r_order(self.w, {}, {})[1]))
+        (p,), _ = self.look(["A+", "B+"], [("C+", "D-", "direct")]); self.assertNotIn("CHECK", p[3]); self.assertFalse(any("other haplotype's chain" in x for x in report.r_order(self.w, {}, {})[1]))
+    def test_turns(self):
+        """neighbours that would share their ends if one were turned"""
+        os.makedirs(f"{self.w}/12_shared"); p, t = self.look(["A+", "B-"]); self.assertEqual((p, t), ([], [["g1", "A+", "B-", "100000", "B", "sequence"]])); self.assertTrue(any("g1 A+|B-, 100 kb with B turned" in x for x in report.r_order(self.w, {}, {})[1]))
+        self.assertEqual(self.look(["A+", "B-"], [("A+", "B+", "direct")])[1], [])
+
+
 if __name__ == "__main__": unittest.main()
