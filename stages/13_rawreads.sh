@@ -47,7 +47,7 @@ PY
 fi
 # re-fill the current final AGP from raw reads, then map to the candidate with CIGARs for the audit
 cat $F/$AS_SAMPLE.final.fasta $F/$AS_SAMPLE.final.unplaced.fasta > $A/fill/in.fasta; "$AS_SAMTOOLS" faidx $A/fill/in.fasta
-RF=(--seqkit "$AS_SEQKIT" --minimap2 "$MM" --preset "$AS_RAW_PRESET" --fillTag raw); AUD=(); REPORTS=()
+RF=(--seqkit "$AS_SEQKIT" --minimap2 "$MM" --preset "$AS_RAW_PRESET" --fillTag raw --consensus); AUD=(); REPORTS=()
 # depth of the reads on the chains, as in stage 12
 [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && RF+=(--depth 11_ont_chains/depth.windows.tsv --chains 12_broken/chains.agp --hap "$AS_HAP" --maxDepth "$(awk "BEGIN{print $AS_REPEAT/$AS_HAP}")")
 if collapsed; then

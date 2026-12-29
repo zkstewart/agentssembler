@@ -1,6 +1,6 @@
 # D18. Which read-derived joins survive raw reads?
 
-**Only with raw reads.** Corrected reads remain first choice for fills, because single raw reads are too noisy to compare. Raw reads recover overlap closures that correction lost, and they audit joins.
+**Only with raw reads.** Corrected reads remain first choice for fills, because single raw reads are noisy. Raw reads recover overlap closures that correction lost, and they audit joins.
 
 **Read:** `17_raw_reads/audit.tsv` (one row per join with a suggestion), `cmp.by_length.tsv`, `cmp.by_q.tsv`, `cmp.sites.tsv`, and `reports/13_rawreads.md`.
 
@@ -23,7 +23,7 @@
   - **Read the raw figure beside the corrected one.** At one gap of 14Q044 raw reads usually match at 0.06 where corrected reads match at 0.99, the only one of 1,108 sites that far apart. Raw reads as a group fit badly there, so a best read above that says nothing.
   - **A read that matches as its neighbours do, inside a repeat, shows that the read lies in the repeat.** It does not show which copy, so it is not evidence that the two chains meet. `audit.tsv` tests the joins themselves, by alignment.
   - `raw_span` is every read. Rows with `ctl` are control sites every 500 kb, not junctions; those are in `13_scaffold/S.graph.junctions.tsv`.
-- A raw-read fill of stage 13 is one read's sequence, and keeps some error. Say so for each, or make it again with `gap_consensus.py` (below).
+- A raw-read fill is the consensus of the reads that agree (3 or more; the note column says how many), and still keeps some error (rates below). With 2 reads it is one read's sequence, and may keep over ten errors per kb. Say so for each.
 - Low-quality raw reads can look like disagreement: at chr7_h1:11467902 two reads at 80% identity looked like an 83% conflict, and the fill was correct.
 - Do not read pooled depth ratios: use medians per flank. Two arrays inflated the pooled figure from about 50% to 17-23% in my first report. Pooled spanner counts mislead too: on Busk, every q20 raw spanner at a gap (37) was at one array.
 - **A join whose note says `trim removed N whole component(s)`** took out an overlap longer than the unitig at the gap edge. Reads across it cannot tell one overlap written twice from two copies of a repeat, so the fill asks the read depth, and takes the unitigs out only where the two sides hold up to 1.5 copies' reads (the note gives the figure). On soy123 five such joins read 0.81 to 1.19 and hold up. A sixth, chr20 36.36 Mb, reads 1.98: a trial without the check closed it, and raw reads then lay over it at 220x against 94 to 120x at the other five. Between about 1.3 and 1.5, look at the depth over the join yourself.
