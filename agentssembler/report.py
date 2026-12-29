@@ -1029,12 +1029,25 @@ def tail_cut_alarms(w):
             [f"{len(cuts)} accepted tail{'s were' if len(cuts) != 1 else ' was'} cut short because the order already places a chain on {'them' if len(cuts) != 1 else 'it'}: "
              + "; ".join(txt) + ". The build follows the order. Where the order's call is weak (arbitrary, cut_arm_arbitrary) and the tail is a graph "
              "path, the tail may be right: move the chain to the tail's group (D06, D14) or take the tail out (D16)."])
+MIXED_REVERSE = 0.8   # share reversed: 1.00 on a scaffold written backwards, 0.70 on one that also held a real 4 Mb inversion; 0.53 and 0.55 where a chain stood in the wrong place
 def direction_alarms(w, p):
-    """Homologs written in opposite directions (review/homolog_direction.py), less those edits/flip.txt already lists."""
-    fl = {r[0] for r in rows(f"{w}/edits/flip.txt")}
-    inv = [r for r in rows(f"{w}/{p}") if r[4] == "inverted" and not {r[0], r[1]} & fl]
-    return [f"{r[0]} is written in reverse against {r[1]} ({Mb(int(r[3]))} inverted, {Mb(int(r[2]))} forward; {p}). A direction flag, not biology: "
-            "list one of the two in edits/flip.txt now, before 12_fill, which applies it. Found after stage 12, it costs `reset 12_fill` (D12)." for r in inv]
+    """Homologs that would end up in opposite directions once stage 12 has applied edits/flip.txt (review/homolog_direction.py measures them before it).
+    With much sequence in both directions the order inside a scaffold is the first suspect, not its direction."""
+    fl = {r[0] for r in rows(f"{w}/edits/flip.txt")}; al = []
+    for r in rows(f"{w}/{p}"):
+        inv = r[4] == "inverted"; turned = [x for x in r[:2] if x in fl]
+        if r[4] == "no_alignment" or inv == (len(turned) == 1): continue
+        fw, rv = int(r[2]), int(r[3]); had = f"({Mb(rv)} inverted, {Mb(fw)} forward; {p})"
+        if not inv:
+            al.append(f"edits/flip.txt turns {turned[0]} round, but it is written forward against {r[1] if turned[0] == r[0] else r[0]} {had}: stage 12 would turn a right scaffold backwards. "
+                      "The row is probably from before a reset. Take it out before 12_fill, or say why it stays (D12).")
+        elif turned: al.append(f"{r[0]} is written in reverse against {r[1]} {had}, and edits/flip.txt turns both round, which changes nothing between them: list one of the two (D12).")
+        elif rv < MIXED_REVERSE * (fw + rv):
+            al.append(f"{r[0]} against {r[1]} has much sequence in both directions {had}: not a simple writing direction. A large chain or block in the wrong place or turned round does this, "
+                      "and so does a real inversion; a flip would hide either. Check the order of both scaffolds first (D09, back to 09_order if it is wrong). List one of the two in edits/flip.txt only if the order stands (D12).")
+        else: al.append(f"{r[0]} is written in reverse against {r[1]} {had}. A direction flag, not biology: "
+                        "list one of the two in edits/flip.txt now, before 12_fill, which applies it. Found after stage 12, it costs `reset 12_fill` (D12).")
+    return al
 def swap_alarms(p, pre=False):
     """Hi-C gaps that swapping two chains between homologs would close (review/rescue_swaps.py). pre: the stage 10 pre-build, before any
     scaffold is built, when a swap costs only stages 08-10; ask the user then rather than at D13."""

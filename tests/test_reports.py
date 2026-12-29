@@ -101,4 +101,14 @@ class Weak(Base):
         r = script("review/weak_placed.py", *a, self.put("p.tsv.gz", ("a", 1, "b", 2), ("a", 1, "n", 2))); self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual([l.split("\t")[:6] for l in r.stdout.splitlines()[1:]], [["a", "g1", "1/2", "1", "1", "1"], ["b.g1", "g1", "2/2", "1", "1", "0"]])
         r = script("review/weak_placed.py", *a, self.put("q.tsv.gz", ("a", 1, "b.g1", 2))); self.assertNotEqual(r.returncode, 0); self.assertIn("12_broken/pairs.tsv.gz", r.stderr)
+class Flip(Base):
+    def alarms(self, fw, rv, *flip):
+        self.put("d.tsv", ("#scaffold",), ("c_h2", "c_h1", fw, rv, "inverted" if rv > fw else "forward" if fw else "no_alignment")); self.put("edits/flip.txt", "#scaffold\treason", *((f, "why") for f in flip))
+        return " | ".join(report.direction_alarms(self.w, "d.tsv"))
+    def test_direction(self):
+        self.assertEqual(self.alarms(20e6.__int__(), 100000), ""); self.assertEqual(self.alarms(0, 0), "")
+        self.assertIn("A direction flag, not biology", self.alarms(100000, 20000000)); self.assertEqual(self.alarms(100000, 20000000, "c_h2"), ""); self.assertEqual(self.alarms(100000, 20000000, "c_h1"), "")
+        a = self.alarms(9200000, 10500000); self.assertIn("not a simple writing direction", a); self.assertNotIn("not biology", a)
+        self.assertIn("flip.txt turns c_h2 round, but it is written forward against c_h1", self.alarms(20000000, 100000, "c_h2")); self.assertIn("turns c_h1 round, but it is written forward against c_h2", self.alarms(20000000, 100000, "c_h1"))
+        self.assertIn("turns both round", self.alarms(100000, 20000000, "c_h1", "c_h2")); self.assertEqual(self.alarms(20000000, 100000, "c_h1", "c_h2"), "")
 if __name__ == "__main__": unittest.main()
