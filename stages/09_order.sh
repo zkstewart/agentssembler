@@ -92,7 +92,7 @@ if has_rows edits/order_edits.tsv; then
   # what the edits did, against the search's order: links lost and gained, neighbours joined at the wrong ends, and the score change (D09)
   python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check
   if [ -s $D/order_edit_check.orders.tsv ] && [ "${AS_ORDER_METHOD:-count}" = "count" ]; then
-    python3 "$S/order_count.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv "${CO[@]}" --scoreOrders $D/order_edit_check.orders.tsv >> $D/order_count.log 2>&1
+    python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv "${CO[@]}" --scoreOrders $D/order_edit_check.orders.tsv >> $D/order_count.log 2>&1
   elif [ -s $D/order_edit_check.orders.tsv ]; then
     python3 "$S/hic_order.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/order_edit_check.orders.tsv
   fi

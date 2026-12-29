@@ -80,4 +80,18 @@ class Bridges(Base):
         self.assertEqual(run("--hops", 2, "--beyond", 0), [near, []]); near, far = run("--hops", 3); self.assertEqual(len(near), 2); self.assertEqual(far, [])
         self.put("12_shared/graph.beyond.tsv", "#", ("a+", "b-", "yes", 3, "s1+,s2+,s3+", 2000000), ("a+", "z-", "no", 3, "s1+,s2+,s3+", 2)); a = self.table()[1]
         self.assertIn("short of 1 pair of ends", a); self.assertIn("a+ to b- (3 chains, 2.0 Mb)", a); self.assertNotIn("z-", a)
+class Order(Base):
+    def test_edit_score_uses_every_group(self):
+        """order_count.py learns contact against distance from the chains it is given, so the edited groups alone are not enough"""
+        l, = [l for l in open(f"{R}/stages/09_order.sh") if "order_count.py" in l and "--scoreOrders" in l]
+        self.assertIn("$D/groups.tsv", l); self.assertNotIn("order_edit_check.groups.tsv", l)
+    def test_placed_on_density_alone(self):
+        """named: x (dense, unsure, no link). Not: thin (the builder leaves it out), lk (linked), sure, tel (telomere), moved by hand"""
+        o = lambda g, k, c, conf, link: (g, k, c, "+", 100000, 9, conf, conf, link)
+        self.put("12_shared/order.tsv", o("g1", 1, "big", "inf", "."), o("g1", 2, "x", 3.0, "no"), o("g1", 3, "thin", 1.0, "no"), o("g1", 4, "sure", 30.0, "no"), o("g1", 5, "lk", 2.0, "yes"), o("g1", 6, "tel", 1.0, "no"), o("g2", 1, "hand", "0", "."), ("g2", ".", "out", ".", 5, 0, ".", ".", "unplaced_in_group"))
+        self.put("12_shared/chain_stats.tsv", *((c, 100000, 50 if c == "thin" else 5000, 0) for c in "big x thin sure lk tel hand out".split())); self.put("12_shared/telomeres.tsv", ("tel", 1, 0, 9, "-T"))
+        self.put("edits/order_edits.tsv", (".", "order", "g2", "hand+", ".", "why")); a, = report.density_only(self.w, dict(min_within=700))
+        self.assertIn("1 chain, 0.1 Mb", a); self.assertIn("x in g1 (100 kb, confidence 3)", a)
+        for c in ("thin in", "sure in", "lk", "tel in", "hand", "big"): self.assertNotIn(c, a)
+        self.assertEqual(report.density_only(self.w, {}), [])                                      # no threshold known: nothing to say
 if __name__ == "__main__": unittest.main()

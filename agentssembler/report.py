@@ -876,6 +876,7 @@ def r_order(w, c, s):
         out.append(f"Order search (12_shared/by_chrom/*.log): {len(Q)} groups; escapes improved the first climb in {len(esc)}" + (f": {', '.join(esc)}" if esc else "")
                    + f". Groups whose best single block move ties the order (margin 0): {len(tie)}" + (f" ({', '.join(tie[:12])})" if tie else "") + ".")
     o3, a3 = count_report(w) if os.path.exists(f"{w}/12_shared/order_flags.tsv") else stage3_report(w)
+    if os.path.exists(f"{w}/12_shared/order_flags.tsv"): a3 += density_only(w, s)
     ro, ra = run_orientation_alarms(w)
     return out + o3 + ro, al + a3 + ra
 def count_report(w):
@@ -911,6 +912,26 @@ def count_report(w):
         if r[0] not in acc: al.append(f"The homologs support another order for {r[0]} that Hi-C cannot tell from the one found (12_shared/order_proposals.tsv). Accept it by copying its row from "
                                       "12_shared/order_proposals.edits.tsv into edits/order_edits.tsv, then `reset 09_order --keepDecision`; or record at D09 why not. D09.")
     return out, al
+def density_only(w, s, under=10):
+    """chains the order is unsure of (position confidence under `under`), with no link to a neighbour and no telomere, that stage 11 will still place:
+    build_scaffolds.py keeps any chain with enough Hi-C pairs inside itself, which says nothing about where it belongs. Chains an order row moved are left out"""
+    s = s if isinstance(s, dict) else {}; pin = s.get("min_within"); f = f"{w}/state/hic_density.json"
+    mw = float(pin) if pin not in (None, "auto") else json.load(open(f))["min_within"] if os.path.exists(f) else None
+    if mw is None: return []
+    dens = {r[0]: float(r[2]) for r in rows(f"{w}/12_shared/chain_stats.tsv")}; T = {r[0]: r[4] for r in rows(f"{w}/12_shared/telomeres.tsv") if len(r) > 4}
+    hand = {r[2] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 5 and r[1] == "order"}; O = collections.defaultdict(list); v = []
+    for r in rows(f"{w}/12_shared/order.tsv"):
+        if r[1] != "." and len(r) > 8: O[r[0]].append(r)
+    for g, R in O.items():
+        for k, r in enumerate(R):
+            linked = r[8] == "yes" or (k + 1 < len(R) and R[k + 1][8] == "yes")
+            if linked or float(r[7]) >= under or dens.get(r[2], 0) < mw or "T" in T.get(r[2], "--") or (g in hand and r[6] == r[7] == "0"): continue
+            v.append((int(r[4]), r[2], g, float(r[7]), dens[r[2]]))
+    if not v: return []
+    v.sort(reverse=True)
+    return [f"{len(v)} chain{'s' if len(v) != 1 else ''}, {Mb(sum(x[0] for x in v))}, will be placed though the order is unsure of {'them' if len(v) != 1 else 'it'} (confidence under {under}, no link, no telomere): "
+            + ", ".join(f"{c} in {g} ({n / 1e3:.0f} kb, confidence {q:.0f})" for n, c, g, q, _ in v[:12]) + (" ..." if len(v) > 12 else "")
+            + f". The builder keeps any chain with {mw:,.0f} pairs/Mb or more within itself, wherever it stands. If nothing else supports the place, `unplace` the chain in edits/order_edits.tsv now; after stage 11 it costs a reset to here (D09)."]
 def stage3_report(w):
     """stage 3 of hic_order.py (D09): proposals from the homologs where Hi-C is blind, and junctions a homolog contradicts"""
     out = []; al = []; st = f"{w}/12_shared/order_stage3.txt"
