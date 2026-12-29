@@ -1220,7 +1220,11 @@ def r_validate(w, c, s):
                      f"Single windows ({sum(1 for v in K.values() if len(v) == 1)}) are counted, not listed.")
     m = f"{V}/sv/inv/merged.tsv"
     if os.path.exists(m) and not glob.glob(f"{V}/sv/inv/*_vs_*.paf"): out.append("Inverted homolog blocks: not tested, as no chromosome has two haplotypes to align.")
-    elif os.path.exists(m): out.append(f"Inverted homolog blocks to test: {sum(1 for _ in open(m))} (sv/inv/merged.tsv, sv/bp_reads.tsv, sv/inversion_test.txt).")
+    elif os.path.exists(m):
+        out.append(f"Inverted homolog blocks to test, of 400 kb aligned or more: {sum(1 for _ in open(m))} (sv/inv/merged.tsv, sv/bp_reads.tsv, sv/inversion_test.txt).")
+        sm = [l.rstrip("\n").split("\t") for l in open(f"{V}/sv/inv/small.tsv")] if os.path.exists(f"{V}/sv/inv/small.tsv") else []
+        if sm: out.append(f"Smaller inverted blocks, 100 to 400 kb aligned, listed but not tested (sv/inv/small.tsv): {len(sm)}: " + ", ".join(f"{r[0]} ({r[2].split()[1]} kb)" for r in sm[:12]) + (" ..." if len(sm) > 12 else "")
+                          + ". Hi-C says little about the direction of blocks this small. Grade one only after its own test (D12).")
     o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected"); out += o_; al += a_
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
     al += placed_copies_report(w, c, "16_validate/placed_copies.tsv", final=True)[1]

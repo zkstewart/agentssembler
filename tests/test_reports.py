@@ -111,4 +111,17 @@ class Flip(Base):
         a = self.alarms(9200000, 10500000); self.assertIn("not a simple writing direction", a); self.assertNotIn("not biology", a)
         self.assertIn("flip.txt turns c_h2 round, but it is written forward against c_h1", self.alarms(20000000, 100000, "c_h2")); self.assertIn("turns c_h1 round, but it is written forward against c_h2", self.alarms(20000000, 100000, "c_h1"))
         self.assertIn("turns both round", self.alarms(100000, 20000000, "c_h1", "c_h2")); self.assertEqual(self.alarms(20000000, 100000, "c_h1", "c_h2"), "")
+class Validate(Base):
+    def test_small_inverted_blocks(self):
+        paf = lambda a, n, s="-": ("q_h2", 9000000, a, a + n, s, "q_h1", 9000000, a, a + n, n, n, 60)
+        p = self.put("x.paf", paf(0, 500000), paf(2000000, 250000), paf(4000000, 60000), paf(6000000, 300000, "+")); r = script("merge_inverted.py", "--small", f"{self.w}/small", p)
+        self.assertEqual((r.returncode, r.stdout), (0, script("merge_inverted.py", p).stdout), r.stderr); self.assertEqual(r.stdout.split()[0], "q_h2:0:500000"); self.assertEqual(len(r.stdout.splitlines()), 1)
+        self.assertEqual(open(f"{self.w}/small").read(), "q_h2:2000000:2250000\tq_h1:2000000:2250000\taligned 250 kb\n")
+        self.put("16_validate/sv/inv/merged.tsv", r.stdout.strip()); self.put("16_validate/sv/inv/small.tsv", open(f"{self.w}/small").read().strip()); self.put("16_validate/sv/inv/a_vs_b.paf", paf(0, 5))
+        o = " ".join(report.r_validate(self.w, C2, {})[0]); self.assertIn("of 400 kb aligned or more: 1 ", o); self.assertIn("1: q_h2:2000000:2250000 (250 kb)", o)
+    def test_reset_takes_tail_joins(self):
+        """files a stage names with --out, not by redirect, are covered by a reset too"""
+        self.put("config.yaml", "sample: s", "chromosomes: 1", "ploidy: 2", "inputs: {}"); self.put("state/15_validate.done", "{}"); f = [self.put(f"16_validate/tail_joins.{x}", "a") for x in ("tsv", "log")]
+        with contextlib.redirect_stdout(io.StringIO()): cli.cmd_reset(types.SimpleNamespace(work=self.w, stage="15_validate", remap=False, keepDecision=False))
+        for x in f: self.assertFalse(os.path.exists(x), x)
 if __name__ == "__main__": unittest.main()

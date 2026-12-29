@@ -57,7 +57,7 @@ for c, ns in H.items():
     os.remove(r)
 PY
 shopt -s nullglob; INV=($V/sv/inv/*_vs_*.paf); shopt -u nullglob   # without nullglob an unmatched pattern is passed as it stands
-python3 "$S/merge_inverted.py" ${INV[@]+"${INV[@]}"} > $V/sv/inv/merged.tsv
+python3 "$S/merge_inverted.py" --small $V/sv/inv/small.tsv ${INV[@]+"${INV[@]}"} > $V/sv/inv/merged.tsv
 if [ -s $V/sv/inv/merged.tsv ]; then
   B=$(cut -f1,2 $V/sv/inv/merged.tsv | tr '\t' ' ' | tr '\n' ' ')
   python3 "$S/inversion_test.py" $V/identity.agp $V/pairs.scaffold.tsv.gz $B > $V/sv/inversion_test.txt 2>&1 || true
