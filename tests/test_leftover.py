@@ -37,6 +37,9 @@ class AuditBreaks(Base):
     def test_reads_that_end_there(self):
         r = self.audit(0, *((f"t{i}", 40000, 0, 40000, 80000) for i in range(2)), *((f"e{i}", 30500, 0, 30000, 70000) for i in range(9)))   # 500 bp left over: the read's own end
         self.assertEqual((r["breaks"], r["suggest"]), ("0", "pass"))
+    def test_one_read_in_two_files_is_one(self):
+        r = self.audit(0, ("t0", 40000, 0, 40000, 80000), ("b0", 40000, 0, 30000, 70000), files=2)
+        self.assertEqual((r["through"], r["through_q20"], r["through_q20_clean"], r["breaks"], r["suggest"]), ("1", "1", "1", "1", "under_2_clean_q20_reads"))
 
 
 if __name__ == "__main__": unittest.main()

@@ -8,6 +8,8 @@ that the agent must read, not obey. See docs/decisions/D11_gap_closures.md.
 Input: readfill reports (label=report.tsv), the AGP holding the joins, a PAF from `minimap2 -c --eqx` against that AGP's sequences, and
 for the overlap test the FASTA each report's gap IDs refer to.
 
+If collapsed, there is one PAF per haplotype, each with only the other's shared sequence masked, so a read over unshared sequence is in both. Every read is
+counted once, by its best alignment (MAPQ, then the smallest indel); depth_40kb sums the files as they are, so there it is up to twice the real depth.
 Columns: reads through the join with at least --flank bp each side, the same at MAPQ >= 20, those with no indel above --maxIndel within 2 kb,
 reads that stop with 2 kb or more left over (breaks: the most within 1 kb of each other, from 500 bp before the join to 500 bp past it or its fill; a read
 that ends there by itself is not counted), identity at the join and in the flanks, read/target length ratio, alignments per kb within 20 kb (a tandem
@@ -80,7 +82,7 @@ for path in a.paf:
             if te - ts >= 2000:   # a read that stops here with 2 kb or more of it left over; one that stops at its own end is no break
                 if x0 - 500 <= te <= x1 + 500 and hi >= 2000: j["stops"].append((te, s[0]))
                 if x0 - 500 <= ts <= x1 + 500 and lo >= 2000: j["stops"].append((ts, s[0]))
-            j["reads"].append(dict(thru=ts <= x0 - a.flank and te >= x1 + a.flank, mq=mq, mx=mx, farL=farL, farR=farR,
+            j["reads"].append(dict(name=s[0], thru=ts <= x0 - a.flank and te >= x1 + a.flank, mq=mq, mx=mx, farL=farL, farR=farR,
                 idJ=eqJ / nJ if nJ >= 200 else None, idF=eqF / nF if nF >= 200 else None, ratio=rb / tb if tb else None))
 def faidx(fa, t, x, y):
     return "".join(subprocess.run(["samtools", "faidx", fa, f"{t}:{x + 1}-{y}"], capture_output=True, text=True, check=True).stdout.split("\n")[1:])
@@ -112,7 +114,7 @@ med = lambda R, k: round(st.median(x[k] for x in R if x[k] is not None), 4) if a
 with open(a.out, "w") as o:
     o.write("#join\tsource\tmethod\tscaffold\tposition\tfill_bp\ttrim_left\ttrim_right\tthrough\tthrough_q20\tthrough_q20_clean\tbreaks\tid_join\tid_flank\tlen_ratio\tdepth_40kb\ttrim_cover\ttrim_identity\tclean_far_left\tclean_far_right\ttrim_kept_on\tsuggest\n")
     for j in J:
-        R = j["reads"]; T = [x for x in R if x["thru"]]; Q = [x for x in T if x["mq"] >= 20]; C = [x for x in Q if x["mx"] <= a.maxIndel]; br = breaks(j)
+        R = j["reads"]; T = list({x["name"]: x for x in sorted((x for x in R if x["thru"]), key=lambda x: (x["mq"], -x["mx"]))}.values()); Q = [x for x in T if x["mq"] >= 20]; C = [x for x in Q if x["mx"] <= a.maxIndel]; br = breaks(j)
         depth = (j["aln"] / 40000) if j["pos"] else 0; ov = overlapTest(j); ratio = med(Q, "ratio"); why = []
         if not j["pos"]: why.append("join_not_found")
         if len(C) < 2: why.append("under_2_clean_q20_reads")
