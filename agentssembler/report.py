@@ -23,7 +23,8 @@ def r_inputs(w, c, s):
     if not os.path.exists(g): out.append("No compleasm on the unitigs (compleasm not set): later stages cannot count the genes each decision gains or loses.")
     else:
         z = [l.strip() for l in open(g) if re.match(r"^[SDFM]:", l)]
-        out.append(f"compleasm on the unitigs (01_genes): {' '.join(z)}. This is what the assembly could hold: at ploidy 2 with distinct haplotypes, most genes are D here. "
+        P = int(c["ploidy"]); norm = "at ploidy 1, most genes are S here" if P < 2 else f"at ploidy {P} with distinct haplotypes, most genes are D here"
+        out.append(f"compleasm on the unitigs (01_genes): {' '.join(z)}. This is what the assembly could hold: {norm}. "
                    "Stages 05, 07 and 10 lift these hits onto chains.")
     return out, []
 def unitig_genes(w):
@@ -57,8 +58,8 @@ def homozygosity_alarms(w, c, s):
     sh, long = r; P = int(c["ploidy"])
     t = f"{100 * sh:.0f}% of long-unitig sequence (unitigs of {Mb(long)} or more) is at 1.54 x hap_depth ({float(s['hap_depth']):g}x) or above"
     if sh > COLLAPSE_ALARM:
-        what = ("group_method joint can still find the chromosomes, but not which heterozygous stretches lie on one haplotype (soy123 at ploidy 2: two halves of the "
-                "Hi-C disagree on 20%)" if s.get("group_method") == "joint" else f"grouping cannot form {P} haplotype groups per chromosome (soy123 at ploidy 2: 87% "
+        what = ("group_method joint can still find the chromosomes, but not which heterozygous stretches lie on one haplotype (an inbred sample entered at ploidy 2: two halves of the "
+                "Hi-C disagree on 20%)" if s.get("group_method") == "joint" else f"grouping cannot form {P} haplotype groups per chromosome (an inbred sample entered at ploidy 2: 87% "
                 "here, 96% of seed bp shared, 4 groups instead of 40)")
         return [], [f"{t}: most of the genome is collapsed, so the haplotypes are largely identical, as in an inbred sample. At ploidy {P} nearly every chain "
                     f"will be shared, and {what}. Unless the main peak is truly {P} haplotypes collapsed by design, enter ploidy 1 with hap_depth at the main peak and "
@@ -307,7 +308,7 @@ def grouping_log_alarms(w, want):
     for g in re.finditer(r"# pair (c\d+): ([\d.]+) \+ ([\d.]+) Mb, allelic ([\d.]+) Mb; next best for either ([\d.]+) Mb", log):
         cid, x, y, own, nxt = g.group(1), *map(float, g.groups()[1:])
         if own < 0.05 * min(x, y): al.append(f"Pair {cid} ({x} + {y} Mb) shares only {own} Mb of alleles: these groups are not homologs. A split chromosome, or one with no homolog (D05).")
-        elif nxt > 0.25 * own: al.append(f"Pair {cid} has {nxt} Mb of alleles with another group, against {own} Mb within the pair: a chain of another chromosome in one of these groups, or two chromosomes merged (D05; 17Q015 and 292 needed a group edit here). "
+        elif nxt > 0.25 * own: al.append(f"Pair {cid} has {nxt} Mb of alleles with another group, against {own} Mb within the pair: a chain of another chromosome in one of these groups, or two chromosomes merged (D05; two builds needed a group edit here). "
                                     "In an allopolyploid entered at ploidy 2, homeologs also align: if every pair shows this, read it against the homeolog divergence instead.")
     ref = re.search(r"# refine chroms: (.*)", log)
     sus = re.search(r"# suspect groups \(over ([\d.]+) x the median ([\d.]+) Mb, or unpaired\): (.*); merge-score ratio at the target (\S+)", log)
@@ -318,7 +319,7 @@ def grouping_log_alarms(w, want):
                   "In a collapsed sample with thin Hi-C, a haplotype's own chains are separated by shared stretches, and one early wrong merge can hold several chromosomes in one group. "
                   "`refine_chroms` re-scores only these groups' chains against every other chromosome by observed/expected Hi-C, shared chains included, and regroups the chromosomes that change: "
                   "record D05 with `--set refine_chroms=true` and `reset 07_group --keepDecision`, then read this report again. "
-                  "It fixed the grouping of 17Q015 and IrPhSD_3252 (chromosome purity 0.96 and 0.87 to 1.00) and cannot change a build with no suspect group (D05).")
+                  "It fixed the grouping of two builds (chromosome purity 0.96 and 0.87 to 1.00) and cannot change a build with no suspect group (D05).")
     if ref:
         al.append(f"Chromosome refinement ran (refine_chroms): {ref.group(1)}. The pair lines and unpaired warnings above it in 10_groups/hic_group.log describe the groups before refinement. "
                   "Check each regrouped chromosome's groups for allele pairing and size, and give a reason at D05 for any chain you move back (D05).")
@@ -515,7 +516,7 @@ def r_group(w, c, s):
     al += alarms
     o2, a2 = shared_unassigned(w); out += o2; al += a2
     lg = f"{w}/10_groups/hic_group.log"; fl = re.search(r"# flatness index (\S+) .*?; (.*)", open(lg).read()) if os.path.exists(lg) else None
-    if fl: out.append(f"Hi-C flatness index {fl.group(1)} (1.40 on IrPhSD_4153, whose Hi-C barely separates chromosomes; 1.98-3.41 on four other citrus builds): {fl.group(2)}.")
+    if fl: out.append(f"Hi-C flatness index {fl.group(1)} (1.40 on a build whose Hi-C barely separated chromosomes; 1.98-3.41 on four others): {fl.group(2)}.")
     hz = [r for r in rows(f"{w}/10_groups/groups.hemizygous.tsv") if r[6] == "yes"]
     if hz: al.append(f"{len(hz)} seed{'' if len(hz) == 1 else 's'} scored as hemizygous-like, {Mb(sum(int(r[1]) for r in hz))} (10_groups/groups.hemizygous.tsv): " + ", ".join(f"{r[0]} ({int(r[1]) / 1e6:.1f} Mb, {float(r[3]):.1f} x Hi-C depth, allelic {float(r[5]):.2f})" for r in hz[:8]) + (" ..." if len(hz) > 8 else "")
                      + ". Dense unique Hi-C with no allele partner: a chromosome with no homolog, such as X or Z outside the PAR in a heterogametic sample. Expect a group that pairs with nothing, or with the other sex chromosome over the PAR only; later stages still treat it as one haplotype of a pair (D05).")
@@ -779,7 +780,7 @@ def r_order(w, c, s):
                 if why and r[0] not in acc:
                     al.append(f"In {r[0]} the cross-check search disagrees with the real order {where}: the real order there rests on pairs between shared copies, which carry the other haplotype's Hi-C "
                               f"(real objective {float(r[2]):+,.0f} for the cross-check's order, Hi-C alone {float(r[3]):+,.0f}); and {'; and '.join(why)}. "
-                              "Check each such junction against the homolog's order and the graph links there now, and record at D09 what you find. On IrPhSD_3252 and WatsonsChoice, "
+                              "Check each such junction against the homolog's order and the graph links there now, and record at D09 what you find. On two builds, "
                               "3 of the 4 groups the cross-check disagreed on held a junction later changed by hand, two only at D12 (a run's orientation, an inversion call). "
                               "The cross-check's own order is not the answer either: in one of the three it broke the right junction but put the run at the wrong end.")
                 else:
