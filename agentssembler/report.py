@@ -874,6 +874,12 @@ def r_order(w, c, s):
     if nb:
         al.append(f"{len(nb)} pair{'s' if len(nb) != 1 else ''} of neighbours {'have' if len(nb) != 1 else 'has'} the same sequence at the facing ends with no graph link between them, {sum(int(r[3]) for r in nb) / 1e3:,.0f} kb (12_shared/written_twice.tsv): {tw(nb)}. "
                   "As it stands, the build holds each on both sides of a gap. Most are one stretch that both chains reach into. 12_shared/overlap_joins.edits.tsv has the row that joins each: check it, then copy it into edits/order_links.tsv (D10).")
+    ch = [r for r in rows(f"{w}/12_shared/overlap_joins.edits.tsv") if "CHECK: " in r[-1]]
+    if ch: al.append(f"{len(ch)} of the ready-made rows in 12_shared/overlap_joins.edits.tsv may take the other haplotype's chain: " + "; ".join(f"{r[0]} {r[1]}: {r[3].split('CHECK: ')[1]}" for r in ch[:6])
+                     + ". The end named there has no neighbour in its own group. Compare the two arrangements before copying the row (D10).")
+    tu = list(rows(f"{w}/12_shared/order_turns.tsv"))
+    if tu: al.append(f"Neighbours whose ends would be the same sequence if one lay the other way round (12_shared/order_turns.tsv): " + "; ".join(f"{r[0]} {r[1]}|{r[2]}, {int(r[3]) / 1e3:.0f} kb with {r[4].replace('+', ' and ')} turned" for r in tu[:6])
+                     + ". Hi-C often cannot tell which way a short chain lies; the sequence can. Check the orientation, and join the two in edits/order_links.tsv if it holds (D09, D10).")
     if far: out.append(f"The same sequence at two facing ends, with chains between and no graph link (12_shared/written_twice.tsv): {tw(far)}. Often a repeat; a small chain between may belong elsewhere (D09).")
     XC = list(rows(f"{w}/12_shared/order_crosscheck.tsv"))
     HJ = collections.defaultdict(dict)   # stage 3's homolog-contradicted junctions, keyed as order_crosscheck.py writes them
@@ -960,13 +966,16 @@ def count_report(w):
     """order_count.py (settings.order_method: count, D09): its flags, its uncertain junctions, and proposals from the homologs"""
     F = list(rows(f"{w}/12_shared/order_flags.tsv")); J = [r for r in rows(f"{w}/12_shared/order_junctions.tsv") if r[1] == "current"]; P = list(rows(f"{w}/12_shared/order_proposals.tsv"))
     acc = {r[2] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 5 and r[1] == "order"}; by = collections.defaultdict(list); al = []
-    for g, k, t in (r[:3] for r in F): by[k].append(f"{g}: {t}")
+    for g, k, t in (r[:3] for r in F):
+        if k != "rdna_proposal" or g not in acc: by[k].append(f"{g}: {t}")
     val = [float(r[5]) for r in J if r[5] not in (".", "inf")]
     out = [f"Order by pair counts (order_method: count; 12_shared/order_count.log): {len(J)} junctions between runs, {sum(v < 5 for v in val)} with confidence under 5, {sum(5 <= v < 10 for v in val)} from 5 to 10. "
            f"{len(F)} flags (12_shared/order_flags.tsv), {len(P)} proposals from the homologs (12_shared/order_proposals.tsv)."]
     say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
                hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
-               telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
+               telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show, whatever the confidence: look at the sequence between them")
+    say.update(rdna_proposal="An order that joins two ends in ribosomal DNA scores higher once the missing part of the array is left out of the count. Not applied: check the join by the homologs, the graph and the telomeres, then copy the group's row from 12_shared/order_proposals.edits.tsv into edits/order_edits.tsv and `reset 09_order --keepDecision`",
+               rdna_apart="Two ends in ribosomal DNA may be the two sides of one array, but this order keeps them apart")
     say.update(uncertain="Competing orders have similar scores", uncertain_turn="Run orientation is uncertain",
                link_left_out="Review competing end links", pile_up="Check duplicated sequence or a misjoin")
     decisions = list(rows(f"{w}/12_shared/order_decisions.tsv"))
@@ -999,7 +1008,7 @@ def rdna_alarms(w):
             + "; ".join(([f"on both sides of a junction, in one direction as in one array: {say(J)}"] if J else []) + ([f"on both sides of a junction, but turned against each other, so a chain there may lie the wrong way round: {say(T)}"] if T else [])
                         + ([f"on both sides of a junction joined by a link, which proves nothing if it is of reads alone (graph_overlap -1 in 12_shared/end_links.tsv): {say(K)}"] if K else [])
                         + ([f"at two ends of a group that are not joined, though they could be the two sides of one array: {say(A)}"] if A else []))
-            + ". Megabases can be missing between such ends, so few Hi-C pairs across them is what a true join shows, and `count` scores it too low; a read there fits any copy and proves nothing. "
+            + ". Megabases can be missing between such ends, so few Hi-C pairs across them is what a true join shows; a read there fits any copy and proves nothing. "
               f"Decide by the graph, the homologs and the telomeres (D09). {RDNA_SEES}."]
 def rdna_gaps(w):
     """stage 11: gaps with ribosomal DNA on both sides, for the hand-over"""
@@ -1054,6 +1063,9 @@ def stage3_report(w):
     resolved = [c.split(": ")[0] + ": " + c.split(": ")[1] for c in con if not still(c)]; con = [c for c in con if still(c)]
     if resolved: out.append("Contradicted junctions an accepted order edit removed: " + ", ".join(resolved) + ".")
     blind = [c for c in con if "(blind)" in c or "(Hi-C weak)" in c]; seen = [c for c in con if "(Hi-C confirms)" in c]
+    turn = [c for c in con if "(Hi-C fits either way round)" in c]
+    if turn: al.append("Junctions a homolog's graph joins contradict, with as many Hi-C pairs, or nearly, if a run beside them is turned round (12_shared/order_stage3.txt): " + "; ".join(turn)
+                       + ". The pairs show that the two are near each other and not which way the run lies, so look for an order error before calling an SV (D09).")
     if blind: al.append("Junctions Hi-C cannot see that a homolog's graph joins contradict (12_shared/order_stage3.txt): " + "; ".join(blind)
                         + ". Each is a guess the homolog disputes: covered by a proposal above, or to be judged at D09.")
     if seen: out.append("Junctions Hi-C confirms that a homolog contradicts (SV candidates for D12, no order change): " + "; ".join(seen) + ".")

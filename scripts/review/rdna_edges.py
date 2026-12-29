@@ -18,11 +18,13 @@ With order.tsv the gaps are the junctions with no link (end_link not yes), and t
 With stage 04's joins.verify.tsv the gaps are the joins inside chains, all of them, named by chain, position and the two unitigs; state is graph where the
 assembly graph has the link and own where stage 04 made it from an alignment. In an array an alignment fits any copy, on any chromosome with an array, so an
 own join there rests on nothing. Its rows end with the reads across the join, at any MAPQ and at 20 or more. Joins are overlaps of tens of kb: use --window 100000.
-Usage: rdna_edges.py order.tsv|scaffolds.agp|joins.verify.tsv chains.fasta|scaffolds.fasta [--window 300000 --minGenes 2]'''
+--ends: a table of chains in place of an order (its first column); prints each chain end that is rDNA, with its copies towards / away from it (order_count.py --rdnaEnds).
+Usage: rdna_edges.py order.tsv|scaffolds.agp|joins.verify.tsv chains.fasta|scaffolds.fasta [--window 300000 --minGenes 2]
+       rdna_edges.py --ends groups.tsv chains.fasta'''
 import argparse, collections, itertools
 MOTIF = {"18S": "GTAGTCATATGCTTGTCTC", "5.8S": "GAAGAACGTAGCGAAATGCGATAC", "25S": "GCATATCAATAAGCGGAGGA"}
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-p.add_argument("layout"); p.add_argument("fasta"); p.add_argument("--window", type=int, default=300000); p.add_argument("--minGenes", type=int, default=2); a = p.parse_args()
+p.add_argument("layout"); p.add_argument("fasta"); p.add_argument("--window", type=int, default=300000); p.add_argument("--minGenes", type=int, default=2); p.add_argument("--ends", action="store_true"); a = p.parse_args()
 FL = {"+": "-", "-": "+"}; rc = lambda s: s[::-1].translate(str.maketrans("ACGT", "TGCA"))
 fai = {l.split("\t")[0]: tuple(map(int, l.split("\t")[1:5])) for l in open(a.fasta + ".fai")}; F = open(a.fasta, "rb")
 def seq(c, x, y):
@@ -42,6 +44,13 @@ if open(a.layout).readline().startswith("#chain\tpos\tleft\tright\toverlap\tspan
     for c, p, left, right, _, n, q, *r in rows:
         p = int(p); x, y = genes(c, p - W, p, True), genes(c, p, p + W, False)
         if rdna(x) and rdna(y): put(c, p, left, right, {"yes": "graph", "no": "own"}.get(r[-1], "."), show(x), show(y), facing(x, y), n, q)
+    raise SystemExit
+if a.ends:
+    print("#end", "towards", "away", sep="\t")
+    for c in dict.fromkeys(r[0].split(".g")[0] for r in rows):
+        n = fai[c][0]
+        for e, g in ((c + "-", genes(c, 0, min(W, n), False)), (c + "+", genes(c, max(0, n - W), n, True))):
+            if max(g) >= a.minGenes: print(e, *g, sep="\t")
     raise SystemExit
 if rows and len(rows[0]) > 6 and rows[0][4] in "WNUADFGOP":
     for s, R in itertools.groupby(rows, key=lambda r: r[0]):

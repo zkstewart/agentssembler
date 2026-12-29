@@ -24,6 +24,12 @@ process, so the pairs are read once.
 5. --alleleBlocks: among the arrangements Hi-C cannot tell from the best one (confidence under --tie), the one the homologs' joined runs
    support best is proposed, never applied (D09).
 
+6. --rdnaEnds: two free ends in ribosomal DNA that could be the two sides of one array, and that the order found keeps apart. The assembly breaks off on
+   both sides of an array, so 1 to 8 Mb can be missing between them, and as neighbours with nothing missing they are charged for all the pairs
+   that far-off sequence lacks. So the best order that joins them with 1, 2, 4 or 8 Mb between is looked for. If it scores higher by twice --tie it is
+   proposed (rdna_proposal, --rdnaJoins); if not, what it loses or gains is given (rdna_apart). It is never applied: a distance left free makes some
+   wrong joins look good. One pair a group, and never an end with a link or a telomere, nor one that already faces the other side of an array.
+
 The search climbs from a greedy start and from --kicks disturbed copies of the best order, with a fixed seed, so it gives the same result
 each time. The log says how many climbs came back to the best order: few of many means the group is hard, and its order less certain than
 its junctions say.
@@ -39,7 +45,8 @@ Out files, in the columns of hic_order.py: OUT.raw.tsv style order (out), --runs
 for each thing an agent should look at. LLRs are divided by phi: 3 is weak, 10 is firm.
 
 Usage: order_count.py groups.tsv pairs.tsv.gz[,more.tsv.gz] chains.fai out.tsv --endLinks order_links.tsv --telomeres telomeres.tsv
-       order_count.py groups.tsv pairs.tsv.gz chains.fai out.tsv --scoreOrders orders.tsv   (name, group, chain+,chain-,...: score these and stop)
+       order_count.py groups.tsv pairs.tsv.gz chains.fai out.tsv --scoreOrders orders.tsv   (name, group, chain+,chain-,...: score these and stop;
+              gap:N between two chains sets them N bp apart in place of --gap: is it missing sequence that costs a join its score?)
 '''
 import argparse, collections, ctypes, hashlib, math, multiprocessing, os, shutil, subprocess, sys, tempfile, time
 import numpy as np
@@ -148,7 +155,7 @@ class Wide:
 
 class Grid:
     """The score tables. A table row holds, for two unit sides, the score at knots of their separation: seen pairs by log rate, minus expected
-    pairs, both less their value with the units very far apart (so 0 means no evidence that they are near)."""
+    pairs, both less their value at the background rate (so 0 means no evidence that they are near)."""
     def __init__(self, decay, span):
         self.octaves = max(1, int(math.log2(span + OFF)) - 16 + 1); self.kn = self.octaves * (NB + 2)
         sep = np.concatenate([2.0 ** (16 + o) * (1 + np.arange(NB + 2) / NB) - OFF for o in range(self.octaves)])
@@ -157,7 +164,7 @@ class Grid:
         self.edge = np.array(e); self.mid = (self.edge[1:] + self.edge[:-1]) / 2; self.C = len(self.mid)                  # exposure cells, by distance from a unit's side
         d = [0.0]
         while d[-1] < 2 * span + 1e5: d.append(d[-1] + max(5000.0, 0.06 * d[-1]))
-        self.d = np.array(d); self.D = len(d); r = decay.rate(self.d[:, None] + sep[None]); far = decay.rate(self.d + 4.0 * span + 1e8)[:, None]
+        self.d = np.array(d); self.D = len(d); r = decay.rate(self.d[:, None] + sep[None]); far = decay.bg         # the same for every table, so that totals compare
         self.logr = np.log(r) - np.log(far); self.rate = (r - far)
         t = self.mid[:, None] + self.mid[None]; k, f = self.slot(t); z = np.arange(self.C)[None] * self.D
         self.key = np.concatenate([(z + k).ravel(), (z + k + 1).ravel()]); self.wt = np.concatenate([(1 - f).ravel(), f.ravel()])
@@ -413,6 +420,8 @@ def main():
     p.add_argument("--kicks", type=int, default=12, help="climbs from disturbed copies of the best order; fewer above 60 runs"); p.add_argument("--threads", type=int, default=1)
     p.add_argument("--alleleBlocks"); p.add_argument("--repeat", help="chain_repeat.tsv: chains over --maxRepeat are not lifted to a homolog"); p.add_argument("--maxRepeat", type=float, default=0.5)
     p.add_argument("--tie", type=float, default=5.0, help="arrangements losing less than this (LLR / phi) are ones Hi-C cannot tell from the best")
+    p.add_argument("--rdnaEnds", help="rdna_edges.py --ends: chain ends in ribosomal DNA, with the gene copies that read towards the end and away from it")
+    p.add_argument("--rdnaJoins", help="write the best order that joins two of --rdnaEnds, per group, with the bp missing between them and the score it gains (D09)")
     p.add_argument("--faint", type=float, default=0.13, help="chains with under this share of a typical chain's pairs per bp inside them, and no link or telomere, are put in after the rest is ordered (0.13: as settings.min_within); 0: never")
     p.add_argument("--window", type=int, default=500000, help="bp each side of a junction for its count of seen and expected pairs")
     p.add_argument("--runsOut"); p.add_argument("--junctionsOut"); p.add_argument("--proposalsOut"); p.add_argument("--flagsOut"); p.add_argument("--decisionsOut"); p.add_argument("--scoreOrders"); p.add_argument("--kernelDir")
@@ -461,7 +470,10 @@ def main():
         for l in open(a.telomeres):
             r = l.rstrip("\n").split("\t")
             if l[0] != "#" and len(r) > 4 and "T" in r[4]: tel[r[0]] = r[4]
-    expo = lambda c: M.exposure(ix[c])
+    expo = lambda c: M.exposure(ix[c]); rdna = {}
+    if a.rdnaEnds:
+        for l in open(a.rdnaEnds):
+            if l[0] != "#" and l.strip(): e, x, y = l.split()[:3]; rdna[(e[:-1], e[-1])] = int(x) >= int(y)      # whether the genes read towards the end
     def side_cum(c, e, w):
         """expected-pair weight within w bp of a chain end, in 10 steps: (distances from the end, integral of v in each step)"""
         x, cum = expo(c); t = np.linspace(0, min(w, L[c]), 11); s = np.interp(t, x, cum) if e == "-" else cum[-1] - np.interp(L[c] - t, x, cum); return (t[1:] + t[:-1]) / 2, np.diff(s)
@@ -473,35 +485,71 @@ def main():
         n = (d1 <= a.window) & (d2 <= a.window); w = W[s][k][n]; t1, p1 = side_cum(c1, s1, a.window); t2, p2 = side_cum(c2, s2, a.window); d = t1[:, None] + t2[None] + gap
         e = float((p1[:, None] * p2[None] * lam.rate(d)).sum()); seen = float(w.sum()); bg = float((p1[:, None] * p2[None]).sum() * lam.bg)
         return seen, e, float((w * np.log(lam.rate(d1[n] + d2[n] + gap) / lam.bg)).sum() - e + bg)
-    def build(g, units):
-        """the search for rigid units (lists of oriented chains) of group g"""
+    def build(g, units, empty=()):
+        """the search for rigid units (lists of oriented chains) of group g, and after them units of `empty` bp that Hi-C does not see"""
         where = {}; ln = []; ex_ = []
         for u, r in enumerate(units):
             pos = 0; xs = [np.zeros(1)]; cs = [np.zeros(1)]; tot = 0.0
             for c, o in r:
+                if c is None: pos += o; xs.append(np.array([pos])); cs.append(np.array([tot])); continue      # o bp of missing sequence
                 x, cum = expo(c)
                 if o == "-": x, cum = L[c] - x[::-1], cum[-1] - cum[::-1]
                 where[ix[c]] = (u, pos, o); xs.append(pos + x[1:]); cs.append(tot + cum[1:]); pos += L[c]; tot += cum[-1]
             ln.append(pos); ex_.append((np.concatenate(xs), np.concatenate(cs)))
+        for m in empty: ln.append(m); ex_.append((np.array([0.0, m]), np.zeros(2)))
         k = gs.index(g); s = slice(gcut[k], gcut[k + 1]); n = len(names); wu = np.full(n, -1); wp = np.zeros(n); wo = np.zeros(n, bool); wl = np.zeros(n)
         for i, (u, pos, o) in where.items(): wu[i] = u; wp[i] = pos; wo[i] = o == "+"; wl[i] = L[names[i]]
         x, y = X[s], Y[s]; ua, ub = wu[x], wu[y]; z = (ua >= 0) & (ub >= 0) & (ua != ub); x, y, ua, ub = x[z], y[z], ua[z], ub[z]
         pa = wp[x] + np.where(wo[x], U[s][z], wl[x] - U[s][z]); pb = wp[y] + np.where(wo[y], Z[s][z], wl[y] - Z[s][z]); f = ua > ub
         grid = Grid(lam, float(sum(ln) + a.gap * len(ln))); ln = np.array(ln, dtype=np.float64)
         T = grid.table(ex_, ln, (np.where(f, ub, ua), np.where(f, pb, pa), np.where(f, ua, ub), np.where(f, pa, pb), W[s][z].astype(np.float64)))
-        return Search(lib, T, grid.kn, ln, a.gap, np.zeros(2 * len(units))), [e[1][-1] for e in ex_]
+        return Search(lib, T, grid.kn, ln, a.gap, np.zeros(2 * len(ln))), [e[1][-1] for e in ex_]
     if a.scoreOrders:
         with open(a.out + ".part", "w") as o:
             o.write("#name\tgroup\tchains\tobjective\tpriors\thic_all_pairs\n"); last = (None, None, None)
             for l in open(a.scoreOrders):
                 if l[0] == "#" or not l.strip(): continue
-                nm, g, v = l.rstrip("\n").split("\t")[:3]; v = [(x[:-1], x[-1]) for x in v.split(",") if x]
+                nm, g, v = l.rstrip("\n").split("\t")[:3]; at = []; empty = []; v = [x for x in v.split(",") if x]
+                for x in v:
+                    if x.startswith("gap:"):
+                        if int(x[4:]) > 1.5 * a.gap: empty.append(max(int(x[4:]) - 2 * a.gap, 1)); at.append((None, "+"))      # it has --gap on either side
+                    else: at.append((x[:-1], x[-1]))
+                v = [x for x in at if x[0]]
                 if any(of.get(c) != g for c, _ in v): sys.exit(f"{nm}: a chain is not in group {g}")
-                key = (g, tuple(sorted(c for c, _ in v)))
-                if last[0] != key: last = (key, build(g, [[(c, "+")] for c in key[1]])[0], {c: k for k, c in enumerate(key[1])})
-                t = last[1].total((I_([last[2][c] for c, _ in v]), I_([x == "-" for _, x in v])))
+                key = (g, tuple(sorted(c for c, _ in v)), tuple(empty))
+                if last[0] != key: last = (key, build(g, [[(c, "+")] for c in key[1]], empty)[0], {c: k for k, c in enumerate(key[1])})
+                e = iter(range(len(v), len(at))); t = last[1].total((I_([last[2][c] if c else next(e) for c, _ in at]), I_([x == "-" for _, x in at])))
                 h = sum(tuple(sorted((x, (y[0], FL[y[1]])))) in links for x, y in zip(v, v[1:])); o.write(f"{nm}\t{g}\t{len(v)}\t{t:.1f}\t{h}\t{t:.1f}\n")
         os.replace(a.out + ".part", a.out); return
+    def join_rdna(g, runs, order, S, tb, cur, cap, faint):
+        """the best order that joins two ends across a ribosomal DNA array the order found keeps apart: (end, end, bp missing, score gained, oriented chains), or None"""
+        E = []; n = len(runs); of_ = lambda c, s: rdna.get((COPY.sub("", c), s)); best = None
+        for u, r in enumerate(runs):
+            for right, (c, s) in ((0, (r[0][0], FL[r[0][1]])), (1, r[-1])):
+                if of_(c, s) is not None and tb[2 * u + right] <= 0: E.append((u, right, (c, s), of_(c, s)))
+        turn = lambda u, t: [(c, o if not t else FL[o]) for c, o in (runs[u] if not t else reversed(runs[u]))]; edges = lambda v: {frozenset((x, (y[0], FL[y[1]]))) for x, y in zip(v, v[1:])}
+        flat_ = lambda o, U: [(c, x if not t else FL[x]) for u, t in zip(*(v.tolist() for v in o)) for c, x in (U[u] if not t else reversed(U[u])) if c]
+        met = edges(flat_(order, runs)); near = {p for e in E for f in E if e[0] != f[0] and e[3] and not f[3] and (p := frozenset((e[2], f[2]))) in met}      # arrays the order has already, scored without what they lack
+        E = [e for e in E if not any(e[2] in p for p in near)]
+        for x, e in enumerate(E):
+            for f in E[:x]:
+                if e[0] == f[0] or e[3] == f[3]: continue                                    # one run, or genes that do not run one way
+                two = ((e[0], 1 - e[1]), (f[0], f[1])); ids = [u for u in range(n) if u not in (e[0], f[0])]; new = {u: q for q, u in enumerate(ids)}; m = len(ids)
+                tb2 = np.concatenate([np.ravel([tb[[2 * u, 2 * u + 1]] for u in ids]), [tb[2 * e[0] + 1 - e[1]], tb[2 * f[0] + 1 - f[1]]]])
+                for miss in (1_000_000, 2_000_000, 4_000_000, 8_000_000):
+                    I, _ = build(g, [turn(*two[0]), turn(*two[1])], (miss - 2 * a.gap,)); own = I.total((I_([0, 2, 1]), I_([0, 0, 0])))      # what the two show each other: not in a table that has them as one unit
+                    U = [runs[u] for u in ids] + [turn(*two[0]) + [(None, miss)] + turn(*two[1])]; T, _ = build(g, U); T.bonus(tb2); K = Wide(T) if m + 1 > Wide.FULL else T
+                    for gone in (f, e):                                                        # from the joined runs at either one's place
+                        w = [(new.get(u, m), t if u in new else int(t != dict(two)[u])) for u, t in zip(*(v.tolist() for v in order)) if u != gone[0]]
+                        s, o, _, _ = K.climb((I_([u for u, _ in w]), I_([t for _, t in w])), cap)
+                        if (best is None or s + own > best[0]) and near <= edges(flat_(o, U)): best = (s + own, e[2], f[2], miss, U, tb2, o)
+        S.bonus(tb)
+        if best is None: return None
+        s, x, y, miss, U, tb2, o = best
+        if faint:
+            k = len(U); U = U + [[(c, "+")] for c in faint]; T, mass = build(g, U)
+            o, _ = put_faint(T, np.concatenate([tb2, np.zeros(2 * len(faint))]), o, sorted(range(k, len(U)), key=lambda q: (-mass[q], q)), (np.zeros(k + 1), np.zeros((k, 2)), np.zeros((k, 2)), []))
+        return x, y, miss, (s - cur) / M.phi, flat_(o, U)
     # ---- one group
     def solve(g):
         t1 = time.time(); cs = sorted(gr[g], key=lambda c: (-L[c], c)); k = gs.index(g); s = slice(gcut[k], gcut[k + 1]); cnt = np.bincount(X[s], minlength=len(names)) + np.bincount(Y[s], minlength=len(names)); flags = []; pu = sorted(((v, names[i], names[j]) for (q, i, j), v in piled.items() if q == k and v >= 100), reverse=True)
@@ -571,6 +619,10 @@ def main():
         k = set(chosen); out = [e for e in sorted(mine) if e not in k]; flags += inside
         for e in cut: flags.append(("ring", f"links close a ring; opened at {e[0][0]}{e[0][1]} {e[1][0]}{e[1][1]}, where Hi-C supports it least"))
         thr = a.tie * M.phi; jl, _, ul, _ = H.losses(order); S.bonus(np.zeros(2 * n)); hj, _, hu, ties = H.losses(order, thr, 100000); S.bonus(tb)
+        array = join_rdna(g, runs, order, S, tb, cur, cap, faint) if rdna else None
+        if array:                                                                              # with the distance free a join gains a little by chance: it has to be as firm as any junction
+            x, y, miss, gain, _ = array; flags.append(("rdna_proposal" if gain >= 2 * a.tie else "rdna_apart", f"{x[0]}{x[1]} and {y[0]}{y[1]}, both in ribosomal DNA that reads one way, could be the two sides of one array: the best order that joins them, with "
+                                                       + (f"{miss / 1e6:.0f} Mb missing between, scores {gain:.0f} more" if gain >= 2 * a.tie else f"1 to 8 Mb missing between, loses {-gain:.0f}" if gain <= 0 else f"1 to 8 Mb missing between, gains only {gain:.0f}")))
         left = {}
         if Q:                                                                                  # a junction is no surer than the choice of links it rests on
             v = [(c, o if not t else FL[o]) for u, t in zip(*(x.tolist() for x in order)) for c, o in (runs[u] if not t else reversed(runs[u]))]; pos = np.cumsum([0] + [len(runs[u]) for u in order[0].tolist()])
@@ -586,6 +638,7 @@ def main():
         if tried >= 4 and back * 4 < tried: flags.append(("hard_search", f"only {back} of {tried} climbs from disturbed orders came back to the best one: other orders score nearly as well, or are hard to leave"))
         facing = lambda q: int(tb[2 * q[0][0] + q[1][0]] > 0) + int(tb[2 * q[0][-1] + 1 - q[1][-1]] > 0)
         outw = facing(order); T = int((tb > 0).sum()); ties = [x for x in ties if facing(S.apply(order, x[1])) >= outw]   # a proposal never turns a telomere in
+        net = (cur - BIG * outw) / M.phi
         if T > outw: flags.append(("telomeres", f"{T} free telomeric ends, {outw} facing out: a chain from another group, an interstitial telomere repeat, or two chromosomes"))
         worst = float(min(hj[1:n].min() if n > 1 else 0, 0))
         if n > 1 and (tb > 0).any():
@@ -595,7 +648,7 @@ def main():
             m = len(runs); runs = runs + [[(c, "+")] for c in faint]; S, mass = build(g, runs); tb = np.concatenate([tb, np.zeros(2 * len(faint))])
             order, (jl, hu, ul, ties) = put_faint(S, tb, order, sorted(range(m, len(runs)), key=lambda q: (-mass[q], q)), (jl, hu, ul, ties))
         return dict(order=[(int(u), int(o)) for u, o in zip(*order)], runs=runs, rest=rest, jl=jl / M.phi, hu=hu / M.phi, ul=ul / M.phi, cnt={c: int(cnt[ix[c]]) for c in cs}, flags=flags, chosen=chosen, out=out, ties=[(x / M.phi, m) for x, m in ties], left={e: (x, y / M.phi, z) for e, (x, y, z) in left.items()},
-                    piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h}, stat=f"{len(use) + len(faint)} chains in {len(runs)} runs, {len(faint)} of them Hi-C hardly sees and put in last ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; {time.time() - t1:.1f} s")
+                    array=array, piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h}, stat=f"{len(use) + len(faint)} chains in {len(runs)} runs, {len(faint)} of them Hi-C hardly sees and put in last ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; score {net:.0f}; {time.time() - t1:.1f} s")
     todo = sorted(gs, key=lambda g: -len(gr[g])); res = {}
     if a.threads > 1 and len(todo) > 1:
         global _solve; _solve = solve
@@ -626,12 +679,13 @@ def main():
             unseen = e * vis(g, x[0]) * vis(g, y[0]) < 3 and s < 0.5 * e                                         # at the rate these two show anywhere, none is no surprise
             Jn[k] = dict(seen=s, exp=e, blind=e < 5 or unseen, against=not unseen and e >= 10 and s < ctl * e and tail(s, e) < 1e-3, for_=e >= 5 and s >= 0.5 * e, link=lk)
         return Jn[k]
+    genes = lambda c, s: rdna.get((COPY.sub("", c), s)); both = lambda x, y: {genes(*x), genes(y[0], FL[y[1]])} == {True, False}
     for g in gs:
         v = flat(g)
         for x, y in zip(v, v[1:]):
             j = junc(g, x, y)
             if j["against"] and j["link"]: res[g]["flags"].append(("link_against_hic", f"{x[0]}{x[1]}|{y[0]}{y[1]}: {j['seen']:.0f} Hi-C pairs across a linked junction that should show {j['exp']:.0f}"))
-            elif j["against"]: res[g]["flags"].append(("few_pairs", f"{x[0]}{x[1]}|{y[0]}{y[1]}: {j['seen']:.0f} Hi-C pairs where neighbours should show {j['exp']:.0f}: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)"))
+            elif j["against"]: res[g]["flags"].append(("few_pairs", f"{x[0]}{x[1]}|{y[0]}{y[1]}: {j['seen']:.0f} Hi-C pairs where neighbours should show {j['exp']:.0f}: the best place found, but these two may not be neighbours (sequence missing between them, or one misplaced)" + ("; both ends are ribosomal DNA and read one way, so the first is likely" if both(x, y) else "")))
     # ---- homologs, where Hi-C cannot tell
     prop = {}; hom = None
     if a.alleleBlocks:
@@ -647,8 +701,8 @@ def main():
             v = flat(g)
             for x, y in zip(v, v[1:]):
                 s = hom.support(g, x, y, R)
-                if s[1]: j = junc(g, x, y); R["flags"].append(("homolog_against", f"{x[0]}{x[1]}|{y[0]}{y[1]}: {s[1]} homolog(s) against, {s[0]} for; Hi-C {j['seen']:.0f} pairs of {j['exp']:.0f} expected ("
-                                                          + ("sees the junction: an SV candidate, D12" if j["for_"] else "cannot see it" if j["blind"] else "weak") + ")" + ("" if not j["link"] else "; a linked junction")))
+                if s[1]: j = junc(g, x, y); either = not j["link"] and min(R["ul"][q][0] for q, (u, _) in enumerate(R["order"]) if {x[0], y[0]} & {c for c, _ in R["runs"][u]}) < 2 * a.tie; R["flags"].append(("homolog_against", f"{x[0]}{x[1]}|{y[0]}{y[1]}: {s[1]} homolog(s) against, {s[0]} for; Hi-C {j['seen']:.0f} pairs of {j['exp']:.0f} expected ("
+                                                          + ("sees the junction, but a run beside it fits nearly as well turned round: an order error comes before an SV" if j["for_"] and either else "sees the junction: an SV candidate, D12" if j["for_"] else "cannot see it" if j["blind"] else "weak") + ")" + ("" if not j["link"] else "; a linked junction")))
     write(a, gs, res, flat, junc, hom, prop, L, M, gr); nf = sum(l[0] != "#" for l in open(a.flagsOut)) if a.flagsOut and os.path.exists(a.flagsOut) else sum(len(res[g]['flags']) for g in gs)   # the rows of the flags file: it also lists uncertain turns, links left out and junctions under --tie
     log(f"# done in {time.time() - t0:.0f} s; {nf} flags, {len(prop)} homolog proposals")
 
@@ -754,11 +808,12 @@ def decisions(g, R, flat, junc, hom, alternative, tie):
     A run turn only affects its outside edges. A proposed order only
     challenges edges it would remove. Search failures affect the whole group.
     """
-    global_flags = {k for k, _ in R["flags"] if k not in {"link_against_hic", "few_pairs", "homolog_against", "pile_up"}}
+    global_flags = {k for k, _ in R["flags"] if k not in {"link_against_hic", "few_pairs", "homolog_against", "pile_up", "rdna_proposal", "rdna_apart"}}
     rivals = {x for e in R["out"] if competing(R, e, tie) for x in e}
     def edge(x, y):
         return frozenset((x, (y[0], FL[y[1]])))
     alt = {edge(x, y) for x, y in zip(alternative, alternative[1:])}
+    v = R.get("array"); array = {edge(x, y) for x, y in zip(v[4], v[4][1:])} if v and v[3] >= 2 * tie else set()
     prev = None
     for q, run in enumerate(R["order"]):
         for i, y in enumerate(flat(g, [run])):
@@ -776,6 +831,8 @@ def decisions(g, R, flat, junc, hom, alternative, tie):
                 why.add("homolog_proposal")
             if hom and hom.support(g, x, y, R)[1]:
                 why.add("homolog_against")
+            if array and pair not in array:
+                why.add("rdna_proposal")
             if j["against"]:
                 why.add("link_against_hic" if j["link"] else "few_pairs")
             elif j["blind"]:
@@ -836,6 +893,11 @@ def write(a, gs, res, flat, junc, hom, prop, L, M, gr):
                 mv = [num[u] for q, (u, t) in enumerate(arr) if R["order"][q] != (u, t)]
                 o.write(f"{g}\tno\t{','.join(map(str, sorted(mv)))}\t{h0[0]}\t{h[0]}\t" + ";".join(f"{sgn(x)}|{sgn(y)}:support={hom.support(g, x, y, R)[0]},cross={junc(g, x, y)['seen']:.0f}" for x, y in new)
                         + f";hic_loss={loss:.1f}\t{fmt(R['order'])}\t{fmt(arr)}\t{','.join(sgn(x) for x in v)}\n")
+    if a.rdnaJoins:
+        with whole(a.rdnaJoins) as o:
+            o.write("#group\tend_a\tend_b\tbp_missing\tscore_gained\torder\n")
+            for g in gs:
+                if res[g]["array"]: x, y, miss, gain, v = res[g]["array"]; o.write(f"{g}\t{sgn(x)}\t{sgn(y)}\t{miss}\t{gain:.1f}\t{','.join(sgn(c) for c in v)}\n")
     if a.decisionsOut:
         with whole(a.decisionsOut) as o:
             print("#group", "left_end", "right_end", "status", "reasons", "source", "confidence", "seen", "expected", sep="\t", file=o)
