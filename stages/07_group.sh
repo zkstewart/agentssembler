@@ -86,10 +86,10 @@ elif [ -s 12_broken/pairs.rescued.tsv.gz ]; then
   fi
   RT=10_groups/rescue_preview/groups.rescued.tsv; GB=10_groups/groups.tsv
 fi
-# settings.place_cores: short hubs (10_groups/shared.core.tsv) still in no group become shared, judged against the finished groups, so that no
-# call made above can move. After the rescue for that reason, and at ploidy 2 only: above it a short hub's dosage has not been tested (D14)
-if [ "${AS_PLACE_CORES:-false}" = "true" ] && collapsed && [ "$AS_PLOIDY" = 2 ] && [ -s 10_groups/shared.core.tsv ] && [ ! -s 10_groups/groups.cores.tsv ]; then
-  python3 "$S/place_cores.py" 10_groups/groups 12_broken/links.tsv 10_groups/end_links.tsv 10_groups/shared.core.tsv 10_groups/chain_repeat.tsv --alleles 10_groups/alleles.pairs.tsv $CL | tee -a 10_groups/hic_group.log
+# Short hubs (10_groups/shared.core.tsv) still in no group, judged against the finished groups: ready D14 rows that share them, or with
+# settings.place_cores they are shared here. After the rescue, and at ploidy 2 only: above it a short hub's dosage has not been tested (D14)
+if collapsed && [ "$AS_PLOIDY" = 2 ] && [ -s 10_groups/shared.core.tsv ] && [ ! -s 10_groups/groups.cores.tsv ]; then
+  python3 "$S/place_cores.py" 10_groups/groups 12_broken/links.tsv 10_groups/end_links.tsv 10_groups/shared.core.tsv 10_groups/chain_repeat.tsv --alleles 10_groups/alleles.pairs.tsv $([ "${AS_PLACE_CORES:-false}" = "true" ] || echo --propose) $CL | tee -a 10_groups/hic_group.log
 fi
 # A chain held twice in one group (one haplotype's sequence twice): listed for D06 and D14, never changed here
 if [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ]; then

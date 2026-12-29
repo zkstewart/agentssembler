@@ -340,11 +340,12 @@ def core_class_lines(w, s, grouped=False, ploidy=2):
     t = f"{len(C)} chains, {Mb(sum(int(r[1]) for r in C))}"
     if not grouped:
         return [f"Two copies by the core alone (10_groups/shared.core.tsv): {t}. Their ends read near 1x because neighbours overlap them; between the overlaps they read 2x: {say(C)}. "
-                + ("Classed specific, and no shared candidates: grouping puts each on one haplotype or none. " + ("Stage 07 then makes those in no group shared, where graph links or Hi-C name the chromosome (place_cores); D14 decides the rest." if str(s.get("place_cores", "false")).lower() == "true" and int(ploidy) == 2 else "D14 decides.") if str(s.get("collapsed", "false")).lower() == "true" else "Not used, since collapsed is false: each goes on one haplotype at most (D01).")]
+                + ("Classed specific, and no shared candidates: grouping puts each on one haplotype or none. " + ("Stage 07 then makes those in no group shared, where graph links or Hi-C name the chromosome (place_cores); D14 decides the rest." if str(s.get("place_cores", "false")).lower() == "true" and int(ploidy) == 2 else "D14 decides" + (", with ready rows from stage 07." if int(ploidy) == 2 else ".")) if str(s.get("collapsed", "false")).lower() == "true" else "Not used, since collapsed is false: each goes on one haplotype at most (D01).")]
     of = {r[0]: r[2] for r in rows(f"{w}/10_groups/groups.tsv")}; S = {r[0] for r in rows(f"{w}/10_groups/groups.shared.tsv")}
     un = [r for r in C if of.get(r[0], "unassigned") == "unassigned"]; one = [r for r in C if r not in un and r[0] not in S and of[r[0]] != "shared"]
     P = {r[0]: r for r in rows(f"{w}/10_groups/groups.cores.tsv") if r[6] == "placed"}; pl = [r for r in C if r[0] in P]; out = []; wh = lambda v: ", ".join(f"{r[0]} to {P[r[0]][7]}" for r in v)
-    ed = sum(1 for _ in rows(f"{w}/10_groups/groups.cores.edits.tsv"))
+    ed = {r[0] for r in rows(f"{w}/10_groups/groups.cores.edits.tsv")}
+    rdy = lambda v: (lambda k: f" ({k} of them have a ready row in 10_groups/groups.cores.edits.tsv, to copy into edits/group_edits.tsv)" if k else "")(sum(r[0] in ed for r in v))
     if pl:   # place_cores.py; `leans` is empty for a chain with few Hi-C links
         K = collections.Counter(r[1] for r in rows(f"{w}/10_groups/groups.chroms.tsv")); lone = [r for r in pl if K[P[r[0]][7]] == 1]
         side = [r for r in pl if P[r[0]][8] == "graph" and P[r[0]][11] not in (".", P[r[0]][7])]; arm = [r for r in pl if int(r[6]) >= 50 or H[r[0]] & {"yes", "check"}]
@@ -352,7 +353,7 @@ def core_class_lines(w, s, grouped=False, ploidy=2):
                + (f" Still one copy, since the chromosome has a single group (D05): {wh(lone)}." if lone else "")
                + (f" Placed by graph links while their Hi-C leans to another chromosome: {wh(side)}. Each is right if its neighbours are: check them together (D06)." if side else "")
                + (f" With a stretch of one copy, which is on both haplotypes too now: {', '.join(r[0] for r in arm)}. To keep it on one, break it off (D04, D14)." if arm else "")]
-    return out + [f"Two copies by the core alone (10_groups/shared.core.tsv, D14): {t}. {n}: {len(v)}, {Mb(sum(int(r[1]) for r in v))}: {say(v)}." for n, v in (("In no group, so missing from both haplotypes", un), ("On one haplotype, so missing from the other" + (f" ({ed} of them have a ready row in 10_groups/groups.cores.edits.tsv, to copy into edits/group_edits.tsv)" if ed else ""), one)) if v]
+    return out + [f"Two copies by the core alone (10_groups/shared.core.tsv, D14): {t}. {n}: {len(v)}, {Mb(sum(int(r[1]) for r in v))}: {say(v)}." for n, v in (("In no group, so missing from both haplotypes" + rdy(un), un), ("On one haplotype, so missing from the other" + rdy(one), one)) if v]
 def hub_edge_alarms(w, part=""):
     """stages 05 and 06: proposed hub breaks with satellite beyond the edge, where corrected reads cannot show that two copies end (hub_edges.py)"""
     E = [r for r in rows(f"{w}/10_groups/hub_edges{part}.tsv") if r[4] == "yes" and r[8] != "ends"]; raw = [r for r in E if r[7] != "."]; f = f"10_groups/hub_edges{part}.tsv"

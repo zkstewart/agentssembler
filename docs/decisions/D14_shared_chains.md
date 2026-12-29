@@ -24,20 +24,27 @@ A chain found at D18 is shared by the same edit, and `reset 08_bridges`.
 
 **Short hubs: read their core.** Reads in a graph overlap are split with the neighbour, so over a short hub the median of all windows reads near 1x, and the class is `specific`: on Busk five of 190-335 kb had medians of 64-88x and interiors of 27-119 kb at 125-156x. `10_groups/shared.core.tsv` lists every `specific` chain whose core, the sequence clear of the overlaps, reads 2x over 15 kb or more. The 06 report names them. On ten diploid builds that is 144 chains (32 Mb). Raw reads, which had no part in the rule, put 141 of them at 1.4 copies or more.
 
-**What stage 07 does with them** (`settings.place_cores`, ploidy 2; `10_groups/groups.cores.tsv` has a row for each):
+**What stage 07 does with them** (ploidy 2; `10_groups/groups.cores.tsv` has a row for each, and `10_groups/groups.cores.edits.tsv` has ready rows). It changes no group unless `settings.place_cores` is true. Copy the rows you accept into `edits/group_edits.tsv`.
 
-- **In no group after grouping and the rescue:** made shared, where graph links or Hi-C name its chromosome (`placed`). The rules are those for shared chains above, and each is judged against the finished groups, so no other chain's call moves. Where a chromosome has three groups (D05) the chain goes to two of them, and `10_groups/groups.dosage.tsv` says which and why. Over the ten builds, 93 of 144 were placed with `cluster` and 63 with `joint`; with the rescue on, 71 and 48. Of the 275 calls in these four runs, 264 are on the reference's chromosome, 10 are not and one the reference cannot say. All 10 follow graph links to chains of their own chromosome that grouping had put in a wrong set, so the thing to mend there is the set (D05, D06). The report names the chains whose Hi-C leans to another chromosome than their graph links: of 17 such calls 5 were wrong.
-- **What it changes in the scaffolds:** stages 07 to 10 run whole on three builds, five runs, kept the order of all other chains. A short hub in no group can still come in as a bridge arm, so the gain differs: with `cluster`, genes on fewer than two haplotypes went from 369 to 326 and from 327 to 302 on two builds, and stayed at 31 on a third, where 17 of the 20 hubs were on both haplotypes already. With `joint` they went from 104 to 102 and stayed at 183.
-- **Nothing names its chromosome** (`none`), the two disagree (`conflict`), or it is mostly repeat (`satellite`): left in no group, for you.
-- **On one haplotype** (`one`): it stays there, and the other haplotype probably lacks it. Of 196 such calls in the same runs raw reads read 191 as two copies, and Hi-C was tied between the homologs in 175. `10_groups/groups.cores.edits.tsv` has a ready row for each, but not where Hi-C is clear for its own group. Copy the ones you accept into `edits/group_edits.tsv`.
+- **In no group after grouping and the rescue** (`proposed`): a row that shares it, where graph links or Hi-C name its chromosome. The rules are those for shared chains above, and each is judged against the finished groups. Over the ten builds that is 93 of 144 with `cluster` and 63 with `joint`; with the rescue on, 71 and 48. Of the 275 calls in these four runs, 264 are on the reference's chromosome, 10 are not and one the reference cannot say. All 10 follow graph links to chains of their own chromosome that grouping had put in a wrong set, so the thing to mend there is the set (D05, D06). The reason says when Hi-C leans to another chromosome than the graph links: of 17 such calls 5 were wrong.
+- **On one haplotype** (`one`): the other haplotype probably lacks it, and the row shares it. Of 196 such calls in the same runs raw reads read 191 as two copies, and Hi-C was tied between the homologs in 175. There is no row where Hi-C is clear for its own group.
+- **Nothing names its chromosome** (`none`), the two disagree (`conflict`), or it is mostly repeat (`satellite`): no row.
+- **A chromosome with three groups** (D05) still has two haplotypes, so the row is `shared_in` with two of them, and its reason says what chose them. `arbitrary` is a guess.
 
-To undo a placement, give the chain an `unassigned` row. Look at these first, in all three classes:
+**What sharing the chains in no group does to the scaffolds.** Stages 07 to 10 were run with and without them in eight runs on six builds:
+
+- Good: with `cluster`, genes on fewer than two haplotypes went from 369 to 326, 327 to 302 and 177 to 173 on three builds, and stayed at 31 on a fourth, where 17 of the 20 hubs were on both haplotypes already as bridge arms. With `joint` they went from 104 to 102 and stayed at 183.
+- Bad: on one build a hub opened a bridge with no reads through a 0.78 Mb chain of one copy, and both haplotypes got it. On two others 0.3 Mb of one-copy sequence in bridge arms was doubled. Hi-C gaps rose from 13 to 14 and from 19 to 21 on two builds. Some other chains were ordered or turned differently on two builds, at junctions flagged uncertain.
+
+So it is not the default. After sharing any, look at stage 10 for chains marked `over` in `12_shared/arm_usage.tsv` and for new bridges without reads (D15). With `place_cores: true` stage 07 makes the chains in no group shared itself (`placed`; those on one haplotype stay as rows). A chain that it placed has no say in the chromosome of other shared chains at stage 08, unless an edit names it. To undo a placement, give the chain an `unassigned` row.
+
+Look at these first, in all classes:
 
 - **A core of one or two windows** (`core_windows`) is little to go by. 38 of 40 such chains agreed with raw reads, but one at 2.4x by a single window read one copy. `hub_depth.py` gives the depth over the core to the base.
 - **A 1x stretch inside the core** (`core_under_2x_kb`; `10_groups/hub_cores.tsv` has a row for a chain with a long 1x arm, `yes`, `check` or `no`). Shared whole, the arm goes on both haplotypes. Break it off (D04) where the row says `yes`; otherwise weigh its length against the core's. The droop at a contig's end also reads so.
 - **Hi-C clearly for one homolog** (`own_lead` for a chain on one haplotype).
 
-A thin core or a one-copy stretch does not stop the placement. Shared wrongly, a one-copy chain is one copy too many; left out, it is one too few; and most of them hold two.
+A thin core or a one-copy stretch does not stop a row or a placement. Shared wrongly, a one-copy chain is one copy too many; left out, it is one too few; and most of them hold two.
 
 They do not take part in grouping itself, because sharing them all before it did harm: with `cluster` a shared chain of 0.72 Mb lost its chromosome on one build, and with `joint` 21 Mb changed haplotype set on one build and five chains (10.4 Mb) went to the haplotype that Hi-C speaks against on another.
 

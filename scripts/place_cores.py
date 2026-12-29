@@ -3,12 +3,14 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''Stage 07, after grouping by either method and after the Hi-C allele rescue: the short hubs of shared.core.tsv (chain_class.py: one copy by the median of all
 windows, two between the graph overlaps) that ended in no group become shared chains, so that both haplotypes get them. Ploidy 2 only.
+With --propose (stage 07 when settings.place_cores is off) the calls are made, but no group changes.
 Each is judged against the finished groups and shared chains, never against another short hub, so no call made before can move and their order does not matter.
 The rules are those of hic_group.py for shared chains:
   graph  every grouped or shared chain at the nearest hop, up to --graphHops, is on one chromosome (overlaps of --minOverlap or more, or a unitig cut)
   hic    --minLinks links or more to a chromosome, and --ratio times the next by links per read end
 One that names a chromosome is enough, unless the other names a different one. Written to PREFIX.cores.tsv, a row for every short hub:
   placed     now shared, in PREFIX.tsv and PREFIX.shared.tsv; by: graph, hic or both
+  proposed   with --propose, in place of placed: still in no group. PREFIX.cores.edits.tsv has a ready row that shares it
   none       neither names a chromosome: left in no group
   conflict   they name different ones: left in no group
   satellite  over --maxRepeat repeated, where corrected reads do not count copies (D14): left in no group
@@ -27,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chainlib import read_cut_links
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "prefix links endLinks cores repeat".split(): p.add_argument(x)
-p.add_argument("--alleles"); p.add_argument("--cutLinks"); p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0)
+p.add_argument("--alleles"); p.add_argument("--propose", action="store_true", help="change no group: write the placements as edit rows"); p.add_argument("--cutLinks"); p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0)
 p.add_argument("--graphHops", type=int, default=3); p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--maxRepeat", type=float, default=0.5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--minConflictFrac", type=float, default=0.1)
 a = p.parse_args()
@@ -80,11 +82,10 @@ def settled(In, Out):
     """what puts groups In before groups Out"""
     q = min(v[2] for v in In) / max(max(v[2] for v in Out), 1e-12)
     return q, next((n for i, n in enumerate(("graph", "alleles")) if all(v[i] for v in In) and not any(v[i] for v in Out)), "hic" if q >= a.ratio else "arbitrary")
-def carriers(c, k, r):
-    """the groups that get a copy: all, or two where the chromosome has more"""
-    if len(haps[k]) < 3: return haps[k]
-    R = rank(c, haps[k]); In, Out = R[:2], R[2:]; q, how = settled(In, Out)
-    g = [x for x in haps[k] if x in {v[3] for v in In}]; dos.append([c, r[1], k, r[4], "2", ",".join(g), ",".join(v[3] for v in Out), f"{min(q, 999):.2f}", how]); return g
+def carriers(c, k):
+    """the groups that get a copy: all, or two where the chromosome has more; with those left out, the ratio and what settled it"""
+    if len(haps[k]) < 3: return haps[k], [], 0, None
+    R = rank(c, haps[k]); g = {v[3] for v in R[:2]}; return [x for x in haps[k] if x in g], [v[3] for v in R[2:]], *settled(R[:2], R[2:])
 def member(g, c):
     """with: and the longest chain of group g besides c, for an edit row; the label where there is none"""
     m = [x for x in grp if grp[x] == g and x != c]; return "with:" + max(m, key=lambda x: (size[x], x)) if m else g
@@ -95,7 +96,15 @@ for r in rows(a.cores):
     if grp[c] != "unassigned": call, k = ("shared", where.get(c)) if grp[c] == "shared" else ("one", grp[c])
     elif rep.get(c, 0) > a.maxRepeat: call, k = "satellite", None
     elif gk and hk and gk != hk: call, k = "conflict", f"{gk},{hk}"
-    elif gk or hk: call, k = "placed", gk or hk; new[c] = [c, r[1], k, str(lk[c][k]), ",".join(carriers(c, k, r)), f"{lead:.2f}"]
+    elif gk or hk:
+        call, k = "proposed" if a.propose else "placed", gk or hk; g, no, q, how = carriers(c, k)
+        if not a.propose:
+            new[c] = [c, r[1], k, str(lk[c][k]), ",".join(g), f"{lead:.2f}"]
+            if no: dos.append([c, r[1], k, r[4], "2", ",".join(g), ",".join(no), f"{min(q, 999):.2f}", how])
+        else:
+            m = [member(x, c) for x in g]; act = ("shared_in", ",".join(m)) if no else ("shared", next((x for x in m if x[:5] == "with:"), k))
+            prop.append((c, *act, f"D14: core of {r[3]} kb at {r[4]}x between the graph overlaps, two copies, in no group; on {k} by {by}" + (f", though Hi-C leans to {best}" if not hk and n >= a.minLinks and best != k else "")
+                         + (f"; its chromosome has {len(g + no)} groups, and {' and '.join(g)} were chosen over {','.join(no)} by: {how}" if no else "") + (f"; {r[6]} kb of the core under 2x: look whether to break it off first (D04)" if int(r[6]) >= 50 else "")))
     else: call, k = "none", None
     ol = "."
     if call == "one":
@@ -116,4 +125,4 @@ if new:   # the shared table first: a row there means nothing until PREFIX.tsv s
 save(a.prefix + ".cores.edits.tsv", "#chain\taction\tvalue\treason\n" + "".join("\t".join(v) + "\n" for v in prop))
 save(a.prefix + ".cores.tsv", "#chain\tlength\tcore_kb\tcore_depth\tcore_windows\tcore_under_2x_kb\tcall\tchrom_or_group\tby\tlinks\tlead\tleans\town_lead\n" + "".join("\t".join(v) + "\n" for v in out))
 T = collections.Counter(v[6] for v in out)
-print(f"# short hubs placed as shared after grouping: {len(new)} of {len(out)}, {sum(int(v[1]) for v in new.values()) / 1e6:.1f} Mb" + "".join(f"; {k} {T[k]}" for k in ("none", "conflict", "satellite", "one", "shared") if T[k]))
+print(f"# short hubs placed as shared after grouping: {len(new)} of {len(out)}, {sum(int(v[1]) for v in new.values()) / 1e6:.1f} Mb" + "".join(f"; {k} {T[k]}" for k in ("proposed", "none", "conflict", "satellite", "one", "shared") if T[k]))

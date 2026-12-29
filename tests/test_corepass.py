@@ -72,6 +72,20 @@ class Place(Tables):
         self.assertIn("g05 was chosen over g04 by: hic", E[0][3]); self.assertIn("g04 was chosen over g05 by: graph", E[1][3])
         self.script("apply_group_edits.py", self.p, self.put("edits", *E), f"{self.w}/final"); self.assertEqual({r[0]: r[4:6] for r in self.table(f"{self.w}/final.dosage.tsv")}, dict(p=["2", "g03,g05"], q=["2", "g03,g04"]))
         self.assertFalse(os.path.exists(self.p + ".dosage.tsv"))   # a proposal changes no table
+    def test_propose(self):
+        """--propose makes the same calls and changes no group; its rows, applied at stage 08, share the same chains in the same groups"""
+        C = ["gr", "hi", "no", "ar"]; X = [("a", "hi", 30), ("b", "hi", 20), ("a", "gr", 20), ("d", "gr", 20), *((x, "ar", 40) for x in "def")]; E = [("gr+", "s-", 9, 0, 30000), ("ar+", "d-", 9, 0, 30000), ("ar-", "f+", 9, 0, 30000)]; got = {}
+        for v in ((), ("--propose",)):
+            self.build(C, X, E, extra=dict(f=("g05", 9000000)))
+            self.put("10_groups/groups.tsv", self.before["tsv"].rstrip("\n")); self.put("10_groups/groups.shared.tsv", self.before["shared.tsv"].rstrip("\n"))
+            with open(self.p + ".chroms.tsv", "a") as o: o.write("g05\tc1\n")
+            with open(self.args[1], "a") as o: o.write("f\t.\t1000\n")
+            if os.path.exists(self.p + ".dosage.tsv"): os.remove(self.p + ".dosage.tsv")
+            log = self.script("place_cores.py", *self.args, *v); R = {r[0]: r for r in self.table(self.p + ".cores.edits.tsv")}
+            self.script("apply_group_edits.py", self.p, self.put("edits", "#", *R.values()), f"{self.w}/final"); got[v] = [{r[0]: r[2] for r in self.table(f"{self.w}/final.shared.tsv")}, {r[0]: r[5] for r in self.table(f"{self.w}/final.dosage.tsv")}]
+        self.assertEqual(open(self.p + ".tsv").read(), self.before["tsv"]); self.assertEqual(open(self.p + ".shared.tsv").read(), self.before["shared.tsv"]); self.assertFalse(os.path.exists(self.p + ".dosage.tsv")); self.assertIn("proposed 3", log)
+        self.assertEqual(got[()][0], got[("--propose",)][0]); self.assertEqual(got[("--propose",)][1]["ar"], got[()][1]["ar"]); self.assertEqual(R["ar"][1:3], ["shared_in", "with:d,with:f"]); self.assertIn("though Hi-C leans to c0", R["gr"][3])
+        self.assertIn("missing from both haplotypes (3 of them have a ready row", report.core_class_lines(self.w, {}, True)[0])
     def test_copies(self):
         """stage 08: shared chain t, on no chromosome, links to the placed hub gr alone, and stays on none; linked to a group's chain it gets one"""
         self.build(["gr"], ends=[("gr+", "d-", 9, 0, 30000), ("t+", "gr-", 9, 0, 30000)]); N = {r[0]: r[1] for r in self.table(self.p + ".tsv")}; agp = self.put("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in N.items())); fai = self.put("fai", *N.items())
@@ -88,9 +102,9 @@ class Place(Tables):
             self.assertEqual("t.g03" in {r[0] for r in self.table(f"{self.w}/o/groups.tsv")}, on, row)
     def test_default(self):
         from agentssembler import cli
-        self.assertIs(cli.DEFAULTS["place_cores"], True); os.makedirs(f"{self.w}/00_inputs"); inp = {k: self.put(k, ">x", "A") for k in ("unitigs_fasta", "unitigs_gfa", "corrected_reads", "hic_r1", "hic_r2")}
+        self.assertIs(cli.DEFAULTS["place_cores"], False); os.makedirs(f"{self.w}/00_inputs"); inp = {k: self.put(k, ">x", "A") for k in ("unitigs_fasta", "unitigs_gfa", "corrected_reads", "hic_r1", "hic_r2")}
         def env(s): self.put("config.yaml", "sample: s", "chromosomes: 2", "ploidy: 2", "inputs:", *(f"  {k}: {v}" for k, v in inp.items()), "settings: {hap_depth: 80" + s + "}"); return cli.stage_env(self.w)["AS_PLACE_CORES"]
-        self.assertEqual((env(""), env(", place_cores: false")), ("true", "false"))
+        self.assertEqual((env(""), env(", place_cores: true")), ("false", "true"))
     def test_report(self):
         self.build(["gr", "hi", "no"], links=[("a", "hi", 30), ("a", "gr", 20), ("d", "gr", 15)], ends=[("gr+", "s-", 9, 0, 30000)]); self.put("10_groups/hub_cores.tsv", ("hi", *"." * 13, "check"))
         a, b = report.core_class_lines(self.w, {}, True)
