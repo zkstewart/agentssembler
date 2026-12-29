@@ -8,12 +8,19 @@
 | `reads_overlap` | Flanks overlap; one trimmed | Accepted; audited in D18. **Can be wrong in tandem arrays** |
 | `no_span` | No spanning read | Leave. On 13Q010, WatsonsChoice and Busk most gaps were this |
 | `too_few_reads` | One read | Leave |
-| `inconsistent` | Reads disagree | Leave |
+| `inconsistent` | Under 75% of the reads across the gap agree on its length and sequence. A read that finds no place counts as disagreeing; reads of the other haplotype are left out first | Leave |
+| `ambiguous_repeat` | The same repeat stands on both sides, and the reads fit the two flanks at more than one spacing | Leave |
+| `array_depth` | A flank reads over `repeat_depth` beside the gap: an array, and no read shows how many copies are missing | Leave. No retry, no manual fill |
+| `overlap_differs` | The reads overlap the flanks, but the two stretches are under 98% alike, so they are not one stretch written twice | Leave |
 | `local_realign_failed` | Reads leave a flank more than `--maxTrim` from its end | Leave |
 | `read_conflict` | Reads continue elsewhere | Report as a misjoin candidate. On the first 13Q010 builds, at chr3_h2, they fit repeat anchoring |
 | `trim_too_long` | The overlap is longer than the unitig at the gap edge, and taking whole unitigs out is not safe: the note says how many copies' reads lie on the two sides (over 1.5: a repeat), or the trim would reach another gap or join | Leave. One copy's reads (up to 1.5) close by themselves as `reads_overlap`, and the note names the unitigs removed |
 
 **Action available:** with a shared flank on a collapsed sample, a read can get MAPQ 0 in spite of masking. If a gap reports many low-MAPQ spanning reads, list its scaffold in `edits/fill_retry.tsv` (`chr6_h2<TAB>1<TAB>reason`; the second column is the MAPQ, optionally followed by `maxTrim=N`, below) and `reset 12_fill --keepDecision`. It closed one gap on WatsonsChoice with 28 of 28 reads.
+
+**Reads by haplotype.** The note says how many crossing reads were left out as the other haplotype's, from differences in the flanks alone, never from the gap. With no difference in the flanks nothing is sorted.
+
+**Stage 12 often cannot see an array.** Correction loses most reads there: both arrays that raw reads showed at 370x and 990x read under one haplotype's depth with corrected reads. So `array_depth` acts mostly at stage 13, and D18's audit still has to pass every closure of stage 12.
 
 **Do not loosen `--minIdentity` or `--maxTrim` globally.** Loosening gained 1 gap and lost 2 on WatsonsChoice.
 

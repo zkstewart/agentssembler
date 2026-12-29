@@ -1033,9 +1033,12 @@ def r_fill(w, c, s):
     st_ = f"{w}/15_final/stats.txt"
     if os.path.exists(st_): out.append(open(st_).read().strip())
     al = []
+    for k, why in (("array_depth", "a flank lies in an array, whose length the reads do not show"), ("ambiguous_repeat", "the reads fit the two flanks at more than one spacing")):
+        x = [f"{r[0]} ({r[6]} unique, {r[7]} low-MAPQ reads)" for r in F if r[4] == k]
+        if x: out.append(f"Left open as {k}, {why}: {', '.join(x)}. Do not retry or fill these (D11).")
     lm = []
     for r in F:
-        if r[5] == "no" and int(r[7]) >= 10 and int(r[6]) < 2: lm.append(r[0])
+        if r[5] == "no" and int(r[7]) >= 10 and int(r[6]) < 2 and r[4] != "array_depth": lm.append(r[0])
     if lm: al.append(f"Many low-MAPQ spanning reads at {lm}: consider edits/fill_retry.tsv (D11).")
     lt = [f"{r[0]} ({r[6]} unique)" for r in F if r[4] == "local_realign_failed" and r[5] == "no" and int(r[6]) >= 5]
     if lt: al.append(f"Unique reads span {', '.join(lt)} but leave a flank more than --maxTrim from its end (note column). Find out why before trimming: "

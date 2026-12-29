@@ -10,14 +10,19 @@ haplotype it matches best and its MAPQ says how uniquely. A gap is filled only f
 
   1. anchor >= --minAnchor bp in BOTH flanks with MAPQ >= --minMapq (the read belongs to this
      haplotype at both ends, not to a homolog), reaching the gap edge (within --slack bp), in a
-     consistent order and orientation; and
-  2. agree with each other: the fill each read spells between fixed cut points in the flanks is
+     consistent order and orientation. Each read then gets one place across both flanks together (gaplib.py place):
+     in a repeat, a read that fits several spacings has no say, and with < --minReads (or under a quarter) that know the gap stays open
+     (ambiguous_repeat);
+  2. are of this haplotype, as far as differences in the flanks tell (gaplib.py sort_haplotypes): the others are left out; and
+  3. agree with each other: the fill each read spells between fixed cut points in the flanks is
      >= --minIdentity identical to the medoid fill for >= --minAgree of the reads (and
-     >= --minReads reads).
+     >= --minReads reads). A read that finds no place agrees with nothing.
 
-The fill is the medoid read's sequence between the cut points. The cut points sit at the flank
+The fill is the medoid read's sequence between the cut points (with --consensus, the consensus of the reads that agree). The cut points sit at the flank
 ends, moved inwards (trimming the flank by <= --maxTrim bp) only where the reads stop matching a
-flank before its end. Where the reads show the flanks overlap, the overlap is removed instead.
+flank before its end. Where the reads show the flanks overlap, the overlap is removed instead, if it stands on both
+flanks at >= --minIdentity (else overlap_differs).
+With --hap, a gap beside an array stays open (array_depth): one where a flank reads over --maxDepth haplotypes, by the reads given here or by --depth.
 An overlap longer than the component at the gap edge is removed with whole components, but only where
 the read depth of its two copies adds up to one copy (--depth): two copies of a repeat look the same
 to the reads across the gap, and would be made one.
@@ -49,23 +54,11 @@ Usage: readfill.py --agp in.agp --fasta in.fasta --paf reads.paf.gz --reads read
 import os, re, sys, gzip, bisect, argparse, tempfile, statistics, subprocess, collections, concurrent.futures
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chainlib import ChainDepth
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill
 try:
     import parasail
 except ImportError:
     parasail = None
-
-COMP = str.maketrans("ACGTNacgtn", "TGCANtgcan")
-def rc(s): return s.translate(COMP)[::-1]
-
-Aln = collections.namedtuple("Aln", "q ql qs qe strand t tl ts te mapq oqs oqe")
-LAln = collections.namedtuple("LAln", "q qs qe strand t ts te cigar")
-
-def parse_paf(line):
-    s = line.split("\t", 12)
-    ql, qs, qe = int(s[1]), int(s[2]), int(s[3])
-    # oriented query coordinates: positions on the read as it runs along the target's + strand
-    oqs, oqe = (qs, qe) if s[4] == "+" else (ql - qe, ql - qs)
-    return Aln(s[0], ql, qs, qe, s[4], s[5], int(s[6]), int(s[7]), int(s[8]), int(s[11]), oqs, oqe)
 
 def read_agp(path):
     rows = collections.defaultdict(list)
@@ -88,84 +81,23 @@ def whole_trim(rs, edits, k, trim, step):
         trim -= clen(rs[k]); out.append(k); k = n
     return out, k, trim
 
-def flank_copies(rs, i, i2, n, depth, hap):
-    '''Read depth of the n bp before the gap (rows i to i2) and of the n bp after it, added up, in copies. One overlap written on both
-    sides has one copy's reads between them; two copies of a repeat have two. None where under half of either side has a depth.'''
-    tot = 0
+def side_depths(rs, i, i2, n, depth):
+    '''Read depth of the n bp before the gap (rows i to i2) and of the n bp after it, less at another gap or the scaffold's end: [left, right].
+    None for a side where under half of the bases asked for have a depth.'''
+    out = []
     for k, step in ((i - 1, -1), (i2 + 1, 1)):
         bp = s = 0; need = n
         while need > 0 and 0 <= k < len(rs) and rs[k][4] not in ("N", "U"):
             r = rs[k]; x0, x1 = int(r[6]) - 1, int(r[7]); m = min(need, x1 - x0)
             x0, x1 = (x1 - m, x1) if (r[8] == "+") == (step == -1) else (x0, x0 + m)   # the end that faces the gap
             b, d, _ = depth.over(r[5], x0, x1); bp += b; s += d; need -= m; k += step
-        if bp < n / 2: return None
-        tot += s / bp
-    return tot / hap
+        out.append(s / bp if bp and bp >= n / 2 else None)
+    return out
 
-class Fasta:
-    '''random access through the .fai'''
-    def __init__(self, fasta):
-        self.f = open(fasta, "rb"); self.idx = {}
-        for l in open(fasta + ".fai"):
-            s = l.split("\t"); self.idx[s[0]] = (int(s[1]), int(s[2]), int(s[3]), int(s[4]))
-    def get(self, name, start=0, end=None): # 0-based half-open
-        ln, off, lb, by = self.idx[name]
-        start = max(0, start); end = ln if end is None else min(ln, end)
-        if end <= start: return ""
-        a = off + (start // lb) * by + start % lb
-        b = off + (end // lb) * by + end % lb
-        return os.pread(self.f.fileno(), b - a, a).decode().replace("\n", "").replace("\r", "").upper()
-
-CIG = re.compile(r"(\d+)([MIDNSHP=X])")
-def run_minimap2(mm2, preset, ref, qry, extra=()):
-    out = subprocess.run([mm2, "-x", preset, "-c", "-t", "1", "--secondary=no", *extra, ref, qry],
-                         capture_output=True, text=True, check=True).stdout
-    alns = []
-    for l in out.splitlines():
-        s = l.split("\t")
-        cg = next(x[5:] for x in s[12:] if x.startswith("cg:Z:"))
-        alns.append(LAln(s[0], int(s[2]), int(s[3]), s[4], s[5], int(s[7]), int(s[8]),
-                         [ (int(n), op) for n, op in CIG.findall(cg) ]))
-    return alns
-
-def q_at(a, t):
-    '''query position at the reference boundary t (bases [ts, t) of the reference lie before it)'''
-    qp, tp = a.qs, a.ts
-    if t <= tp: return qp - (tp - t)
-    for n, op in a.cigar:
-        if op in "M=X":
-            if tp + n >= t: return qp + (t - tp)
-            qp += n; tp += n
-        elif op in "DN":
-            if tp + n >= t: return qp
-            tp += n
-        elif op == "I": qp += n
-    return qp + (t - tp)
-
-def t_at(a, q):
-    '''reference position at the query boundary q'''
-    qp, tp = a.qs, a.ts
-    if q <= qp: return tp - (qp - q)
-    for n, op in a.cigar:
-        if op in "M=X":
-            if qp + n >= q: return tp + (q - qp)
-            qp += n; tp += n
-        elif op in "DN": tp += n
-        elif op == "I":
-            if qp + n >= q: return tp
-            qp += n
-    return tp + (q - qp)
-
-def max_indel(a, t0, t1):
-    '''largest indel of alignment a within reference interval [t0, t1)'''
-    tp, m = a.ts, 0
-    for n, op in a.cigar:
-        if op in "M=X": tp += n
-        elif op in "DN":
-            if tp < t1 and tp + n > t0: m = max(m, n)
-            tp += n
-        elif op == "I" and t0 <= tp <= t1: m = max(m, n)
-    return m
+def flank_copies(rs, i, i2, n, depth, hap):
+    '''side_depths added up, in copies. One overlap written on both sides has one copy's reads between them; two copies of a repeat have two. None where a side has no depth.'''
+    d = side_depths(rs, i, i2, n, depth)
+    return None if None in d else sum(d) / hap
 
 def identity(a, b, mm2, tmp):
     '''matching bases / longer length'''
@@ -176,14 +108,7 @@ def identity(a, b, mm2, tmp):
     if max(la, lb) <= 3000 and parasail is not None:
         r = parasail.nw_stats_striped_16(a, b, 5, 2, parasail.dnafull)
         return r.matches / max(la, lb)
-    if max(la, lb) <= 300: # no parasail: plain edit distance
-        prev = list(range(lb + 1))
-        for i in range(1, la + 1):
-            cur = [i] + [0] * lb
-            for j in range(1, lb + 1):
-                cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] != b[j - 1]))
-            prev = cur
-        return 1 - prev[lb] / max(la, lb)
+    if max(la, lb) <= 3000: return 1 - edit_distance(a, b) / max(la, lb) # no parasail; minimap2 cannot align so short a sequence whole
     fa, fb = os.path.join(tmp, "a.fa"), os.path.join(tmp, "b.fa")
     open(fa, "w").write(f">a\n{a}\n"); open(fb, "w").write(f">b\n{b}\n")
     out = subprocess.run([mm2, "-x", "asm20", "-c", "-t", "1", fa, fb], capture_output=True, text=True, check=True).stdout
@@ -212,11 +137,15 @@ def main():
     p.add_argument("--minReads", type=int, default=2)
     p.add_argument("--minAgree", type=float, default=0.75)
     p.add_argument("--minIdentity", type=float, default=0.98)
+    p.add_argument("--consensus", action="store_true", help="fill with the consensus of the reads that agree, where there are 3 or more, not with one of them (stage 13: a raw read keeps about 1%% error)")
     p.add_argument("--target", help="the FASTA the reads were mapped to (assembly + unplaced): enables excision of "
                    "segments that reads skip and that are duplicated elsewhere")
     p.add_argument("--chains", help="the chain AGP of --depth (12_broken/chains.agp)"); p.add_argument("--hap", type=float, help="read depth of one haplotype, for --depth")
     p.add_argument("--depth", help="read depth in windows along the chains (11_ont_chains/depth.windows.tsv). With it, a flank overlap longer than the component at the "
                    "gap edge may remove whole components, where the reads there are one copy's; without it such a gap stays (trim_too_long)")
+    p.add_argument("--maxDepth", type=float, default=4.4, help="with --depth: a gap is an array's, and stays open (array_depth), where the last --arrayFlank bp of either flank read over this "
+                   "many times one haplotype. The stages give repeat_depth / hap_depth, which is over what all haplotypes together read")
+    p.add_argument("--arrayFlank", type=int, default=20000)
     p.add_argument("--maxCopies", type=float, default=1.5, help="whole components go only where the reads of the two sides add up to this many copies or fewer")
     p.add_argument("--maxExcise", type=int, default=2000000, help="longest segment that may be excised")
     p.add_argument("--minDupCover", type=float, default=0.9, help="excise only if >= this fraction of the segment ...")
@@ -252,11 +181,15 @@ def main():
 
     # pass 1: reads touching a gap edge; pass 2: all their alignments
     op = (lambda f: gzip.open(f, "rt")) if a.paf.endswith(".gz") else open
-    touch = set()
+    touch = set(); beside = collections.defaultdict(lambda: [0] * 4)     # gap -> bp of alignments, any MAPQ, in the last 5 and 20 kb of the left flank and the first of the right
     with op(a.paf) as fh:
         for l in fh:
             x = parse_paf(l)
             if near(x.t, x.ts, x.te): touch.add(x.q)
+            v = byscaf.get(x.t, ()); i = bisect.bisect_left(starts[x.t], x.ts - 10**6) if v else 0
+            while i < len(v) and v[i][2] - a.arrayFlank < x.te:
+                for k, (u0, u1) in enumerate((v[i][2] - w, v[i][2]) if not side else (v[i][3], v[i][3] + w) for side in (0, 1) for w in (5000, a.arrayFlank)): beside[v[i]][k] += max(0, min(u1, x.te) - max(u0, x.ts))
+                i += 1
     alns = collections.defaultdict(list)
     with op(a.paf) as fh:
         for l in fh:
@@ -274,15 +207,7 @@ def main():
     for q, xs in alns.items():
         for g in { g for x in xs for g in near(x.t, x.ts, x.te) }:
             sc, _, g0, g1 = g
-            L = [ x for x in xs if x.t == sc and x.te >= g0 - a.slack and x.ts <= g0 - a.minAnchor ]
-            R = [ x for x in xs if x.t == sc and x.ts <= g1 + a.slack and x.te >= g1 + a.minAnchor ]
-            best = None
-            for l in L:
-                for r in R:
-                    if l.strand != r.strand: continue
-                    if l is r or -a.maxOverlap <= r.oqs - l.oqe <= 10**6:
-                        mq = min(l.mapq, r.mapq)
-                        if best is None or mq > best[1]: best = (l.strand, mq)
+            L, R, best = crossing(xs, sc, g0, g1, a.slack, a.minAnchor, a.maxOverlap)
             if best:
                 if best[1] >= a.minMapq: span[g][q] = best
                 else: lowq[g].add(q)
@@ -366,8 +291,17 @@ def main():
         if J not in excise: lowq[J] = lowq[g]; elsewhere[J] = elsewhere[g]; deadend[J] = deadend[g]
     print(f"# {len(skipc)} segments skipped by >= {a.minReads} reads; {len(excise)} duplicated elsewhere -> excised", file=sys.stderr)
 
+    # A flank in an array holds the reads of many copies: whatever crosses there does not show how many copies the gap has lost. No closure, and no retry.
+    # Two measures, since correction can lose nearly all of an array's reads: the reads given here beside the gap (raw ones show an array that corrected ones do not), and --depth.
+    array = {}
+    if a.hap:
+        for J in joins:
+            if span[J] or lowq[J]:
+                g = next(g for g in gaps if (g[0], g[1]) == (J[0], J[1])); x = [ n / w for n, w in zip(beside[g], (5000, a.arrayFlank) * 2) ]
+                if depth: x += [ y for y in side_depths(rows[J[0]], J[1], J[2], a.arrayFlank, depth) if y is not None ]
+                if max(x) > a.maxDepth * a.hap: array[J] = max(x) / a.hap
     # read sequences needed for the fills
-    cand = [ J for J in joins if len(span[J]) >= a.minReads ]
+    cand = [ J for J in joins if len(span[J]) >= a.minReads and J not in array ]
     need = { q for g in cand for q in span[g] }
     tmp = tempfile.mkdtemp(prefix="readfill.", dir=os.path.dirname(os.path.abspath(a.out)))
     names = os.path.join(tmp, "names.txt"); rf = os.path.join(tmp, "reads.fasta")
@@ -381,68 +315,80 @@ def main():
     asm = Fasta(a.fasta)
     print(f"# {len(cand)} joins with >= {a.minReads} uniquely anchored spanning reads ({len(need)} reads)", file=sys.stderr)
 
+    each = max(1, a.threads // max(1, len(cand)))     # minimap2 threads per gap, where there are fewer gaps than threads
+
     def build(g):
         '''-> (status, note, cutL, cutR, fill, n_agree, ident_median, n_support) in window coordinates'''
         sc, _, _, g0, g1 = g
         d = tempfile.mkdtemp(dir=tmp)
         Lw = asm.get(sc, max(0, g0 - a.window), g0); Rw = asm.get(sc, g1, g1 + a.window)
-        # each flank on its own: where the flanks overlap, a joint reference would give the
-        # overlapping read stretch to only one of them
-        refL = os.path.join(d, "L.fa"); open(refL, "w").write(f">L\n{Lw}\n")
-        refR = os.path.join(d, "R.fa"); open(refR, "w").write(f">R\n{Rw}\n")
-        qf = os.path.join(d, "reads.fa")
-        with open(qf, "w") as fh:
-            for q, (strand, _) in span[g].items():
-                s = reads.get(q); fh.write(f">{q}\n{s if strand == '+' else rc(s)}\n")
         rseq = { q: (reads.get(q) if st == "+" else rc(reads.get(q))) for q, (st, _) in span[g].items() }
-        la = collections.defaultdict(dict)
-        for x in run_minimap2(a.minimap2, a.preset, refL, qf) + run_minimap2(a.minimap2, a.preset, refR, qf):
-            if x.strand != "+": continue
-            cur = la[x.q].get(x.t)
-            if x.t == "L" and (cur is None or x.te > cur.te): la[x.q]["L"] = x
-            if x.t == "R" and (cur is None or x.ts < cur.ts): la[x.q]["R"] = x
-        ok = { q: v for q, v in la.items() if "L" in v and "R" in v and v["L"].te >= len(Lw) - a.maxTrim
-               and v["R"].ts <= a.maxTrim and v["L"].qs < v["R"].qe }
-        if len(ok) < a.minReads:
-            both = [ v for v in la.values() if "L" in v and "R" in v ]
-            obs = (f"; the reads stop matching the left flank a median {statistics.median(len(Lw) - v['L'].te for v in both):.0f} bp "
-                   f"before the gap and start on the right flank {statistics.median(v['R'].ts for v in both):.0f} bp after it") if both else ""
-            return ("local_realign_failed", f"{len(ok)} reads realign to both flank ends within --maxTrim{obs}", 0, 0, "", 0, 0, 0)
+        P, clear, vague, off, alien = place(rseq, Lw, Rw, a.minimap2, a.preset, d, a.maxTrim, a.maxOverlap, a.minAnchor, each)
+        qf = os.path.join(d, "reads.fa")
+        if len(P) < a.minReads:
+            obs = (f"; the reads stop matching the left flank a median {statistics.median(x for x, _ in off.values()):.0f} bp "
+                   f"before the gap and start on the right flank {statistics.median(x for _, x in off.values()):.0f} bp after it") if off else ""
+            return ("local_realign_failed", f"{len(P)} reads realign to both flank ends within --maxTrim{obs}", 0, 0, "", 0, 0, 0)
+        if len(clear) < max(a.minReads, len(P) / 4):
+            return ("ambiguous_repeat", f"{len(vague)} of {len(P)} reads fit both flanks at more than one spacing (a repeat on both sides), so they do not show the length", 0, 0, "", len(clear), 0, 0)
+        cutL = min(v.L.te for v in P.values()); cutR = max(v.R.ts for v in P.values())
+        this, other, unclear, sites = sort_haplotypes(P, rseq, { q: v[0] for q, v in span[g].items() }, cutL, cutR)
+        note = f"reads by haplotype, from {sites} differences in the flanks: {len(this)} as the flanks, {len(other)} other, {len(unclear)} unclear" if sites else ""
+        lost = len(span[g]) - len(P) - len(alien)     # reads across the gap that could not be placed: they agree with nothing
+        # reads of the other haplotype have no say; those the flanks cannot tell apart have one, unless they stand in the way of reads known to be this haplotype's
+        for use in ([ set(P) - other ] + ([ this ] if unclear else [])):
+            res = vote(g, { q: {"L": P[q].L, "R": P[q].R} for q in P if q in use }, clear & use, lost, rseq, Lw, Rw, qf, d)
+            if res[0] == "filled": break
+        if sites and unclear and res[0] == "filled": note += " (left out)" if use == this else " (used)"
+        return (res[0], "; ".join(x for x in (note, res[1]) if x), *res[2:])
+
+    def vote(g, ok, clear, lost, rseq, Lw, Rw, qf, d):
+        '''the outcome from the reads in ok; those not in clear fit more than one length, and add nothing to the number that agree. lost: reads with no place'''
+        n = len(ok) + lost
         cutL = min(v["L"].te for v in ok.values()); cutR = max(v["R"].ts for v in ok.values())
         qa = { q: q_at(v["L"], cutL) for q, v in ok.items() }
         qb = { q: q_at(v["R"], cutR) for q, v in ok.items() }
-        over = [ q for q in ok if qb[q] < qa[q] ]
         note = ""
-        if over:
-            if len(over) < len(ok) * a.minAgree:
-                return ("inconsistent", f"{len(over)} of {len(ok)} reads overlap the flanks", cutL, cutR, "", 0, 0, 0)
+        # 3 bases either way are read errors: such a read goes with the others
+        if statistics.median_low(qb[q] - qa[q] for q in sorted(clear)) < 0:
+            over = [ q for q in ok if qb[q] - qa[q] <= 3 ]
+            if len(over) < n * a.minAgree:
+                return ("inconsistent", f"{len(over)} of {n} reads overlap the flanks", cutL, cutR, "", 0, 0, 0)
             ts_ = sorted(t_at(ok[q]["R"], qa[q]) for q in over)
-            cutR = ts_[len(ts_) // 2] # median position in R that follows the left cut
+            cutR = max(0, ts_[len(ts_) // 2]) # median position in R that follows the left cut
+            if cutR > 0:
+                like = overlap_identity(Lw, Rw, cutL, cutR)
+                if like < a.minIdentity:
+                    return ("overlap_differs", f"{len(over)} of {len(ok)} reads overlap the flanks by {cutR} bp, but that much of the two flanks is only {like:.1%} alike: not one stretch written twice", cutL, cutR, "", 0, 0, 0)
             agree = [ q for q in over if abs(t_at(ok[q]["R"], qa[q]) - cutR) <= 50 ]
             fills = { q: "" for q in agree }; med = 1.0
             note = f"flanks overlap: right flank trimmed by {cutR} bp"
             best = None
         else:
-            fills = { q: rseq[q][qa[q]:qb[q]] for q in ok }
+            fills = { q: rseq[q][qa[q]:qb[q]] for q in ok if qb[q] - qa[q] >= -3 }
             qs_ = list(fills)
             M = { (i, j): 1.0 for i in qs_ for j in qs_ if i == j }
             for i in range(len(qs_)):
                 for j in range(i + 1, len(qs_)):
                     M[(qs_[i], qs_[j])] = M[(qs_[j], qs_[i])] = identity(fills[qs_[i]], fills[qs_[j]], a.minimap2, d)
             best = max(qs_, key=lambda i: (sum(M[(i, j)] for j in qs_), -abs(len(fills[i]) - statistics.median(len(f) for f in fills.values()))))
-            agree = [ j for j in qs_ if M[(best, j)] >= a.minIdentity ]
+            agree = [ j for j in qs_ if M[(best, j)] >= a.minIdentity or (max(len(fills[best]), len(fills[j])) < 200 and edit_distance(fills[best], fills[j]) <= 3) ]
             others = [ M[(best, j)] for j in qs_ if j != best ]
             med = statistics.median(others) if others else 1.0
-        if len(agree) < a.minReads or len(agree) < len(ok) * a.minAgree:
-            return ("inconsistent", f"{len(agree)} of {len(ok)} reads agree with the medoid fill", cutL, cutR, "", len(agree), med, 0)
+        if len(clear & set(agree)) < a.minReads or len(agree) < n * a.minAgree:
+            return ("inconsistent", f"{len(agree)} of {n} reads agree with the medoid fill", cutL, cutR, "", len(agree), med, 0)
         fill = fills[best] if best else ""
+        if a.consensus and fill and len(agree) > 2:
+            lf, rf_ = Lw[max(0, cutL - 1000):cutL], Rw[cutR:cutR + 1000]
+            new = consensus_fill({ q: rseq[q][max(0, q_at(ok[q]["L"], cutL - len(lf))):q_at(ok[q]["R"], cutR + len(rf_))] for q in agree }, lf, fill, rf_, a.minimap2, a.preset, d)[0]
+            if new and identity(new, fill, a.minimap2, d) >= a.minIdentity: fill = new; note = f"consensus of {len(agree)} reads"
         # check: the spanning reads realign through the new local sequence
         new = Lw[:cutL] + fill + Rw[cutR:]
         nref = os.path.join(d, "new.fa"); open(nref, "w").write(f">N\n{new}\n")
         t0, t1 = cutL - 1000, cutL + len(fill) + 1000
         sup = set()
-        for x in run_minimap2(a.minimap2, a.preset, nref, qf):
-            if x.strand == "+" and x.ts <= t0 and x.te >= t1 and max_indel(x, cutL - 500, cutL + len(fill) + 500) <= 50:
+        for x in run_minimap2(a.minimap2, a.preset, nref, qf, (*LOCAL, "-t", str(each))):
+            if x.q in ok and x.strand == "+" and x.ts <= t0 and x.te >= t1 and max_indel(x, cutL - 500, cutL + len(fill) + 500) <= 50:
                 sup.add(x.q)
         if len(sup) < a.minReads:
             return ("check_failed", f"only {len(sup)} reads align through the filled sequence", cutL, cutR, fill, len(agree), med, len(sup))
@@ -538,6 +484,7 @@ def main():
                 continue
             if res: method, note = res[0], res[1]
             if g in excise: method, note = "excised_gap", xs + "; fill " + (f"{method}: {note}" if res else "not attempted")
+            elif g in array: method, note = "array_depth", f"a flank reads {array[g]:.1f} times one haplotype's depth within {a.arrayFlank // 1000} kb of the gap: an array, whose length the reads do not show"
             elif res: pass
             elif ew and ew.most_common(1)[0][1] >= max(a.minReads, ns): method, note = "read_conflict", ",".join(f"{k}:{n}" for k, n in ew.most_common(3))
             elif ns: method, note = "too_few_reads", "."
