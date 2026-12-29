@@ -32,6 +32,14 @@
 - Many spanners with disagreeing lengths mean an array, and they still confirm the adjacency. Say that, and leave the gap (Busk chr6_h2, 306 spanners, 8-14 kb of disagreement).
 - `15_validate` writes `join_reads.tsv` for merged joins, which this audit does not cover. `no_q20` with many reads at low MAPQ is usually near-identical alleles: the read shows the join is possible, not which haplotype it belongs to.
 
+**Ends that raw reads join: `17_raw_reads/end_joins.tsv`.** Pairs among scaffold ends, both edges of every gap and the ends of unplaced chains, by reads with 4 kb or more on each side at MAPQ 5. `call` is `join` when 3 reads or more agree on the spacing within 1 kb, they are at least half of the pair's reads, and no other partner of either end has a third as many. MAPQ is low in satellite even for reads placed rightly (2 of 13 reach 20 at one true-looking join), so the agreement is the evidence, not MAPQ.
+
+- *How far to trust it:* with three builds cut at 240 places each where the sequence is known to be whole, 358 of 360 cuts in unique sequence came back as `join`, 285 of 360 where most reads have MAPQ under 20, and no cut end was joined to anything else. With the true partner left out, 6 pairs with one of those 1,440 ends would have passed on agreement, 4 of them with the homolog. The MAPQ in this test is that of the uncut alignment, so real low-MAPQ ends may do worse.
+- *The alarm* follows each run from a placed end through unplaced chains, and names chains reached from two places. On minneola it found six chains (2.5 Mb), one run ending in the telomere that the scaffold lacks; on the finished builds of 14Q044 and IrPhSD_3252 (trial) none. Other builds have 0 to 8 such ends.
+- *Before acting* check the graph, the depth of the chain (one haplotype or two), and the homolog's end. `spacing` and `rival` rows are arrays and repeats: no evidence of a neighbour.
+- *To place a run:* `edits/group_edits.tsv` (`chainX  group  with:chainY`) and a `curated` row in `edits/order_links.tsv` for each pair, as named in `chain_a` and `chain_b`; then `reset 07_group`. That repeats the ordering and the mappings after it. If it is not worth that for this run, list the chains for the user at D13.
+- *Two placed ends joined* means that the order there may be wrong ([D09](D09_order.md)).
+
 **Correction behaviour to expect:** it loses and shortens reads near gaps, and it does not move reads between haplotypes. See "Read correction" in [RECORD](../RECORD.md).
 
 **Edit:** `edits/join_decisions.tsv`: `scaffold, left_unitig, right_unitig, reason`, with unitig names without orientation, for every join to reverse or reject. It works on corrected joins as well as raw ones, and brings back what the join took out: whole unitigs, or an excised run with its gaps. Give the two unitigs that meet in the candidate. Then `run`.

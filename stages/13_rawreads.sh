@@ -27,6 +27,9 @@ if has_rows $OJ && [ ! -s $A/overlap_join_reads.tsv ]; then
   if collapsed; then OP=($A/raw.h*.paf.gz); for h in $(haps_of $AGP); do cat $R/$h/in.agp; done > $A/overlap_joins.agp; else OP=($A/raw_vs_target.paf.gz); cp $AGP $A/overlap_joins.agp; fi
   python3 "$S/validate/join_reads.py" $A/overlap_joins.agp $A/overlap_joins.merged.tsv "${OP[@]}" --overlaps $OJ --overlapsOut $A/overlap_join_reads.tsv > $A/overlap_joins.log 2>&1 || echo "join_reads.py failed for the overlap joins: $A/overlap_joins.log"
 fi
+# Scaffold ends, gap edges and unplaced chains that raw reads join (D18): read filling looks across one gap only, and Hi-C is too thin in satellite
+if collapsed; then EP=($A/raw.h*.paf.gz); else EP=($A/raw_vs_target.paf.gz); fi
+step $A/end_joins.tsv python3 "$S/rawreads/end_joins.py" $AGP $A/end_joins.tsv "${EP[@]}" --chains 12_shared/chains.agp --names $T/names.tsv
 [ -s $A/cmp.by_length.tsv ] || python3 "$S/rawreads/compare_reads.py" $A/cmp $A/reads.tsv.gz $A/corrected.lens.tsv.gz "${SETS[@]}" > $A/compare.log 2>&1
 # reads near gaps only, in a small FASTA
 if [ ! -s $A/neargap.fasta ]; then

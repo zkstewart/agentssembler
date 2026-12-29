@@ -127,7 +127,7 @@ Writes scaffolds, junctions, placements and unplaced sequence. Chains with too l
 
 ## 13_rawreads, then D18 (1-2 h; optional)
 
-Streams raw reads into minimap2 against the same targets as the corrected reads. Compares them at gaps and control sites, extracts reads near gaps, re-fills, and audits every read-derived join, old and new. Repeats the tail scan with raw reads (`17_raw_reads/gap_tails.tsv`), since correction loses reads near gaps.
+Streams raw reads into minimap2 against the same targets as the corrected reads. Compares them at gaps and control sites, extracts reads near gaps, re-fills, and audits every read-derived join, old and new. Repeats the tail scan with raw reads (`17_raw_reads/gap_tails.tsv`), since correction loses reads near gaps. Lists pairs of scaffold ends, gap edges and unplaced chains that raw reads join (`17_raw_reads/end_joins.tsv`).
 
 ## 14_apply_joins
 

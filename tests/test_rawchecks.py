@@ -96,4 +96,48 @@ class Audit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             put(f"{d}/17_raw_reads/audit.tsv", "#h\n" + "\t".join(["c_h1:5", "raw", "reads", "c_h1", *"123456789012345"[:14], "array_depth"]) + "\n"); self.assertEqual(report.r_raw(d, {"sample": "s"}, {})[1], ["c_h1:5 (raw, reads): array_depth"])
 
+class EndJoins(unittest.TestCase):
+    """c_h1 (100 kb, chain K) ends 1 kb short of unplaced chain U (50 kb), and U's other end overlaps the end of V by 2 kb"""
+    E = "#end_a\tend_b\treads\tagree_1kb\tmapq20\tspacing\trival_a\trival_b\tchain_a\tchain_b\tcall\n"
+    def call(self, reads, gap=False):
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/s.agp", agp(("c_h1", [("k1", 1, 60000, "+"), *([100, ("k2", 1, 39900, "-")] if gap else [("k2", 1, 40000, "-")])]))); put(f"{d}/ch.agp", agp(("chainK", [("k1", 1, 60000, "+"), ("k2", 1, 40000, "-")])))
+            put(f"{d}/n.tsv", "g1\tc_h1\t.\n"); put(f"{d}/r.paf.gz", paf(*reads)); run(f"{S}/rawreads/end_joins.py", f"{d}/s.agp", f"{d}/o.tsv", f"{d}/r.paf.gz", f"{d}/r.paf.gz", "--chains", f"{d}/ch.agp", "--names", f"{d}/n.tsv")
+            return {(r["end_a"], r["end_b"]): r for r in table(f"{d}/o.tsv")}
+    def reads(self, n, gaps, to="unplaced_chainU", q=7, tag="r"):
+        """n reads over the end of c_h1 into the START of `to`, alternating strands; gaps: read between the two, per read"""
+        out = []
+        for i in range(n):
+            g = gaps[i % len(gaps)]; L = 20000 + g; a, b = ((0, 10000, "+"), (10000 + g, L, "+")) if i % 2 else ((10000 + g, L, "-"), (0, 10000, "-"))
+            out += [(f"{tag}{i}", L, *a, "c_h1", 100000, 90000, 100000, q), (f"{tag}{i}", L, *b, to, 50000, 0, 10000, q)]
+        return out
+    def test_join(self):
+        r = self.call(self.reads(4, [1000, 1200]))["c_h1:END", "unplaced_chainU:START"]   # the same PAF twice: a read counts once
+        self.assertEqual((r["reads"], r["agree_1kb"], r["mapq20"], r["chain_a"], r["chain_b"], r["call"]), ("4", "4", "0", "chainK+", "chainU-", "join")); self.assertAlmostEqual(int(r["spacing"]), 1100, delta=101)
+    def test_array_and_rival_are_no_join(self):
+        self.assertEqual(self.call(self.reads(6, [0, 5000, 11000, 17000, 23000, 29000]))["c_h1:END", "unplaced_chainU:START"]["call"], "spacing")
+        r = self.call(self.reads(6, [500]) + self.reads(3, [500], "unplaced_chainW", tag="w")); self.assertEqual({k[1]: v["call"] for k, v in r.items()}, {"unplaced_chainU:START": "rival", "unplaced_chainW:START": "rival"})
+        self.assertEqual(self.call(self.reads(6, [500], q=3)), {})
+    def test_one_gap_is_left_out(self):
+        self.assertEqual(self.call([x for i in range(4) for x in ((f"g{i}", 20000, 0, 10000, "+", "c_h1", 100000, 50000, 60000), (f"g{i}", 20000, 10000, 20000, "+", "c_h1", 100000, 60100, 70100))], gap=True), {})
+    def test_report_follows_the_run(self):
+        row = lambda a, b, ca, cb, call="join": f"{a}\t{b}\t9\t8\t2\t-300\t0\t0\t{ca}\t{cb}\t{call}\n"; U, V = "unplaced_chainU", "unplaced_chainV"
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/13_scaffold/s.graph.placement.tsv", "#c\nchainU\t50000\nchainV\t70000\n"); put(f"{d}/16_validate/telomeres.chains.tsv", "#s\nchainV\t70000\t0\t900\t-T\n"); p = f"{d}/17_raw_reads/end_joins.tsv"
+            self.assertEqual(report.end_join_lines(d), ([], []))
+            put(p, self.E + row("c_h1:END", f"{U}:START", "chainK+", "chainU-") + row(f"{U}:END", f"{V}:START", "chainU+", "chainV-") + row("repeat_chainX:END", "repeat_chainY:END", "chainX+", "chainY+")); out, al = report.end_join_lines(d)
+            self.assertEqual(len(al), 1); self.assertIn("1 scaffold end or gap edge into unplaced chains, 2 of them, 0.1 Mb", al[0]); self.assertIn("c_h1:END (chainK+) > chainU- 8 of 9 reads, -300 bp > chainV- 8 of 9 reads, -300 bp, ends in a telomere", al[0])
+            put(p, self.E + row("c_h1:gap5:left", f"{U}:START", "chainK+", "chainU-") + row("c_h1:gap5:right", f"{U}:END", "chainL-", "chainU+")); self.assertIn("both edges of one gap, so the run may fill it: chainU", report.end_join_lines(d)[1][0])
+            put(p, self.E + row("c_h1:END", f"{U}:START", "chainK+", "chainU-") + row("d_h1:END", f"{U}:END", "chainL-", "chainU+")); self.assertIn("two places, of which at most one is right unless the chain is in both haplotypes: chainU", report.end_join_lines(d)[1][0])
+            put(p, self.E + row("c_h1:END", "d_h1:START", "chainK+", "chainL-")); al = report.end_join_lines(d)[1]; self.assertEqual(len(al), 1); self.assertIn("two placed ends", al[0])
+            put(p, self.E + row("c_h1:END", f"{U}:START", "chainK+", "chainU-", "rival")); self.assertEqual(report.end_join_lines(d)[1], [])
+    def test_ungrouped_links(self):
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/10_groups/groups.tsv", "".join(f"{c}\t50000\t{g}\n" for c, g in (("K", "g1"), ("L", "g2"), ("U", "unassigned"), ("V", "unassigned"), ("W", "unassigned"), ("C", "unassigned"), ("S", "shared")))); put(f"{d}/12_broken/connector_chains.tsv", "C\t1\n")
+            put(f"{d}/10_groups/end_links.tsv", "#h\nK+\tU+\t6\t500\t-1\nK+\tL-\t1\t5\t-1\nK-\tV+\t9\t5\t12000\nL+\tW-\t3\t5\t-1\nL+\tK-\t2\t5\t-1\nC+\tK+\t0\tNA\t900\nC-\tL-\t7\t1\t-1\nS+\tU-\t8\t1\t-1\n"); out, al = report.ungrouped_link_lines(d)
+            self.assertIn("ungrouped one (10_groups/end_links.tsv), 3: K- (g1) to V+ (50 kb), 9 reads, graph overlap 12,000; K+ (g1) to U+ (50 kb), 6 reads; L+ (g2) to W- (50 kb), 3 reads.", out[0]); self.assertEqual(len(al), 1); self.assertIn("no graph overlap: K+ (g1) to U+ (50 kb), 6 reads. ", al[0])
+    def test_stage(self):
+        with open(f"{R}/stages/13_rawreads.sh") as f: st = f.read()
+        self.assertIn("rawreads/end_joins.py", st); self.assertLess(st.index("$A/raw.$h.paf.gz"), st.index("end_joins.py")); from agentssembler.stages import BY_ID; self.assertIn("17_raw_reads/end_joins.tsv", BY_ID["13_rawreads"].outputs)
+
 if __name__ == "__main__": unittest.main()
