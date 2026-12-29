@@ -40,4 +40,11 @@ class Class(Base):
         self.assertEqual(T, dict(h=["shared", "40", "160.0"], n=["specific", "10", "160.0"], s=["specific", "40", "80.0"], a=["shared", "180", "160.0"])); self.assertEqual([r[0] for r in self.table(f"{self.w}/sh")], ["h", "a"])
         # hub_cores.py: h is settled, a still has an arm to take off
         self.script("review/hub_cores.py", w, agp, f"{self.w}/o", f"{self.w}/hc", "--sharedLo", 123); self.assertEqual({r[0]: r[-1] for r in self.table(f"{self.w}/hc")}, {"a": "yes"})
+    def test_trial_pieces(self):
+        """phase_trial.py: a piece of two hub unitigs, each at 2x only between its overlaps, is shared; one of 1x unitigs is not"""
+        from phase_trial import shared_pieces
+        w = self.windows("w", a=[(0, 60, 80, 0), (60, 90, 160, 0), (90, 150, 80, 0)], b=[(0, 150, 80, 0)], c=[(0, 50, 160, 0)])
+        agp = self.put("agp", ("p", 1, 150000, 1, "W", "a", 1, 150000, "+"), ("q", 1, 150000, 1, "W", "b", 1, 150000, "+"), ("r", 1, 50000, 1, "W", "c", 1, 50000, "-"))
+        gfa = self.put("gfa", ("L", "x", "+", "a", "+", "60000M"), ("L", "a", "+", "y", "+", "60000M"), ("L", "x", "+", "c", "+", "50000M"))   # c: nothing clear of its overlap, so all of it speaks
+        self.assertEqual(sorted(shared_pieces(agp, w, 123, 214, gfa)), ["p", "r"])
 if __name__ == "__main__": unittest.main()
