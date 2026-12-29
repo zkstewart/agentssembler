@@ -84,7 +84,7 @@ Now they cost nothing. At D06 the same breaks cost a `reset 06_evidence --remap`
 
 ## Also at D04: a way passed by
 
-Stage 04 joins kept unitigs only. Where a unitig end overlaps a dropped unitig much further than the one it was joined to, and the dropped one leads to the free end of another chain, the chain took the thinner of two ways. `10_groups/join_routes.d04.tsv` lists these joins; the report shows the first ten, `leaves` first, then by how far the dropped overlap exceeds the join's own. `call` is what Hi-C says:
+Stage 04 joins kept unitigs only. Where a unitig end overlaps a dropped unitig much further than the one it was joined to, and the dropped one leads to the free end of another chain, the chain took the thinner of two ways. `10_groups/join_routes.d04.tsv` lists these joins; the report shows the first ten (from ploidy 2: at ploidy 1 second alleles are dropped on purpose), `leaves` first, then by how far the dropped overlap exceeds the join's own. `call` is what Hi-C says:
 
 - `leaves`: the near side meets the other chain, not its own continuation. **An alarm.** All 13 with trio truth on human_v2 change haplotype. On the citrus diploids it names two, both broken before on other evidence.
 - `even`: 4 of 5 with truth change haplotype.

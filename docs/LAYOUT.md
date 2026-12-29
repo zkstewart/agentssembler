@@ -12,7 +12,7 @@ Stages are numbered 01 to 15. Directories are numbered 00 to 17. **The two sets 
 | `02_map_unitigs` | `02_ont_map/`, `03_unitig_align/` | |
 | `03_depth` | `04_copynumber/` | D01 |
 | `04_chains` | `04_copynumber/copy_number.tsv`, `05_nonredundant/`, `06_chains/`, `07_chains2/`, `08_final_chains/` | D03 |
-| `05_hic_chains` | `09_hic_map/`, `10_groups/chain_breaks.tsv`, `10_groups/join_routes.d04.tsv`; from ploidy 2: `10_groups/phase_breaks.d04*`, `10_groups/chain_repeat.d04.tsv`; collapsed only: `07_chains2/depth*`, `10_groups/hub_cores.d04.tsv` | D04 |
+| `05_hic_chains` | `09_hic_map/`, `10_groups/chain_breaks.tsv`; from ploidy 2: `10_groups/join_routes.d04.tsv`, `10_groups/phase_breaks.d04*`, `10_groups/chain_repeat.d04.tsv`; collapsed only: `07_chains2/depth*`, `10_groups/hub_cores.d04.tsv` | D04 |
 | `06_evidence` | `12_broken/`, `11_ont_chains/`, `10_groups/` (alleles, chain statistics, end links, shared candidates), `16_validate/telomeres.chains.tsv` | |
 | `07_group` | `10_groups/` (`groups*`, `shared.txt`, `eval_groups.txt`, `chain_forks.txt`, `group_copies.tsv`) | D05, D06, D14 |
 | `08_bridges` | `10_groups/final*`, `12_shared/`, `13_scaffold/bridges/` | D07 |

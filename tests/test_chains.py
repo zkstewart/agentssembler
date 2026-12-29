@@ -82,6 +82,7 @@ class Routes(Base):
         via = [X, ("L", "x", "-", "y", "+", "8000M"), ("L", "y", "+", "w", "-", "9000M")]; self.assertEqual([r[8:11] for r in self.run_(via)], [["x,y", "d", "-"]]); self.assertEqual(self.run_(via, extra=("--hops", 1)), [])
         self.assertEqual(self.run_([("L", "u", "+", "x", "-", "14999M"), end[1]]), []); self.assertEqual(self.run_([("L", "u", "+", "x", "-", "15000M"), end[1]])[0][7], "15000")
         rep = self.put("rep", ("r", 9, "x+")); self.assertEqual(self.run_(end, extra=("--repeat", rep)), [])
+        con = self.put("con", "#h", ("d", "x", 60000, 70000)); self.assertEqual(self.run_(end, extra=("--contained", con)), [])     # x is in chain d, only not in its AGP
         self.assertEqual(self.run_([("L", "v", "-", "x", "-", "60000M"), end[1]])[0][5], "right")
     def test_hic(self):
         end = [("L", "u", "+", "x", "-", "60000M"), ("L", "x", "-", "z", "-", "9000M")]; other = [("d", 690000, "c", 590000)] * 12; own = [("c", 700000, "c", 590000)] * 12
@@ -113,6 +114,6 @@ class RestoredArms(Base):
         b = lambda n: ("L", "n", "+", "b", "+", f"{n}M"); self.assertEqual(back(), ["x"]); self.assertEqual(back(b(20000)), []); self.assertEqual(back(b(19999)), ["x"]); self.assertEqual(back(b(20000), depth=150), ["x"]); self.assertEqual(back(depth=50), [])
 class Stages(Base):
     def test_wired(self):
-        a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa")); self.assertIn('--hap "$AS_HAP"; fi', a); self.assertIn("join_routes.py", b)
+        a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa")); self.assertIn('--hap "$AS_HAP"; fi', a); self.assertRegex(b, r'"\$AS_PLOIDY" -ge 2 \]; then\n *step 10_groups/join_routes'); self.assertIn("--contained 08_final_chains/chains.contained.tsv", b)
         for f in ("04_chains.sh", "05_hic_chains.sh"): self.assertEqual(subprocess.run(["bash", "-n", f"{R}/stages/{f}"]).returncode, 0)
 if __name__ == "__main__": unittest.main()

@@ -18,7 +18,8 @@ end (other), over windows of one size (window_bp: the shortest of --window, the 
   even    10 or more to either, less than twice apart
   few     under 10 to both: Hi-C cannot tell, the usual answer
 near is the unitig whose end has the two ways: left or right of the join. Positions are on chains.agp.
-Usage: join_routes.py chains.agp chains.joins.tsv links.gfa pairs.tsv.gz out.tsv [--repeat repeat_chains.txt] [--window 500000]
+For ploidy 2 and above: a build of one haplotype drops every second allele, and to pass one by means nothing.
+Usage: join_routes.py chains.agp chains.joins.tsv links.gfa pairs.tsv.gz out.tsv [--repeat repeat_chains.txt] [--contained chains.contained.tsv] [--window 500000]
 '''
 import argparse, collections, gzip, os
 from chainlib import FLIP, gfa_overlap
@@ -55,9 +56,9 @@ def beyond(adj, start, free, inside, barred, hops):
     return found
 
 
-def routes(parts, joins, adj, barred, longer, more, hops):
+def routes(parts, joins, adj, barred, contained, longer, more, hops):
     '''(chain, position, left, right, overlap, side, dropped unitig, its overlap, path, (other chain, its end))'''
-    inside = {u for v in parts.values() for u, _, _ in v}; free = {}
+    inside = {u for v in parts.values() for u, _, _ in v} | contained; free = {}
     for c, v in parts.items(): free[v[-1][0], v[-1][1]] = c, "+"; free[v[0][0], FLIP[v[0][1]]] = c, "-"
     for c, p, left, right, o, *_ in joins:
         p, o = int(p), int(o); best = {}
@@ -102,6 +103,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     [p.add_argument(x) for x in "agp joins gfa pairs out".split()]
     p.add_argument("--repeat", help="repeat_chains.txt: high-copy chains, whose unitigs lead nowhere in particular")
+    p.add_argument("--contained", help="chains.contained.tsv: unitigs that are in a chain though its AGP leaves them out, so not dropped")
     p.add_argument("--window", type=int, default=500000); p.add_argument("--longer", type=float, default=1.3)
     p.add_argument("--more", type=int, default=10000); p.add_argument("--hops", type=int, default=3); a = p.parse_args()
     parts = collections.defaultdict(list)
@@ -109,7 +111,8 @@ def main():
         if r[4] == "W": parts[r[0]].append((r[5], r[8], int(r[2])))
     length = {c: v[-1][2] for c, v in parts.items()}
     barred = {u.rstrip("+-") for r in rows(a.repeat) for u in r[2].split(",")} if a.repeat and os.path.exists(a.repeat) else set()
-    R = list(routes(parts, rows(a.joins), graph(a.gfa), barred, a.longer, a.more, a.hops)); tests = []; size = []
+    held = {r[1] for r in rows(a.contained)} if a.contained and os.path.exists(a.contained) else set()
+    R = list(routes(parts, rows(a.joins), graph(a.gfa), barred, held, a.longer, a.more, a.hops)); tests = []; size = []
     for r in R:
         near, own, other = windows(r, length, a.window); tests.append((r[0], near, own, r[9][0], other)); size.append(own[1] - own[0])
     N = contacts(a.pairs, tests); tally = collections.Counter()
