@@ -51,13 +51,18 @@ class Hubs(Tables):
 
 class Twin(Tables):
     """chain x, linked by Hi-C to chromosome A only, with nothing to choose a haplotype: balance takes g01, where t may hold the same sequence"""
-    def rescue(self, depth=(80, 80), held="t", clip=False, x=100000):
+    def rescue(self, depth=(80, 80), held="t", clip=True, x=100000):
         L = [("t", 400000, "g01"), ("p", 9000000, "g02"), ("q", 9000000, "g03"), ("r", 9000000, "g04"), ("x", x, "unassigned")]
         self.put("g/groups.tsv", "#", *L); self.put("g/groups.chroms.tsv", ("g01", "A"), ("g02", "A"), ("g03", "B"), ("g04", "B"))
         self.put("r.gz", *[("x", 1, "p", 1, "ua")] * 50); self.put("u.gz"); f = [self.put("al", "#"), self.put("rep", *((c, n, 0) for c, n, _ in L))]
         A = [f"{self.w}/g/groups", f"{self.w}/r.gz", f"{self.w}/u.gz", *f, "--blocks", self.put("bl", "#", ("x", 0, 30000, held, 100000, 130000, .0004, "+")), "--depthWindows", self.windows("w", x=[(0, 100, depth[0], 0)], t=[(0, 400, depth[1], 0)], p=[(0, 400, 80, 0)]), "--hap", 80]
         if clip: A += ["--clipped", self.put("cl", "#", (held, 130000, 195000, "x", 30000, 95000, .0004, "+", "allele"))]
         self.script("rescue/rescue_groups.py", *A); return {r[0]: r[3:5] for r in self.table(f"{self.w}/g/groups.rescued.tsv")}["x"]
+    def test_goes_to_the_other_haplotype(self): self.assertEqual(self.rescue(), ["g02", "allele"])
+    def test_balance_stands(self):
+        self.assertEqual(self.rescue(clip=False), ["g01", "arbitrary"])       # the blocks alone cover 30 of 100 kb
+        self.assertEqual(self.rescue(depth=(40, 40)), ["g01", "arbitrary"])   # one copy between the two: listed by group_copies.py, not moved
+        self.assertEqual(self.rescue(held="p"), ["g01", "arbitrary"])         # the copy is on the other haplotype already
     def test_graph_through_a_connector(self):
         """graph_to looks one connector further when no link leads to a chromosome; the report says it"""
         self.rescue(); A = [f"{self.w}/g/groups"] + [f"{self.w}/{f}" for f in ("r.gz", "u.gz", "al", "rep")] + ["--endLinks", self.put("el", "#", ov("x+", "c-"), ov("c+", "q-"), ov("x-", "n-"), ov("n+", "r-")), "--connectors", self.put("con", ("c", 1))]
