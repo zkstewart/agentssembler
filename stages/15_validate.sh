@@ -11,6 +11,10 @@ python3 "$S/agp_stats.py" $AGP | tee $V/stats.txt
 if [ "$AS_PLOIDY" -eq 1 ] && [ -n "${AS_HAP:-}" ]; then
   python3 "$S/review/placed_copies.py" $AGP "$USELF" 12_broken/chains.agp 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > $V/placed_copies.tsv
 else rm -f $V/placed_copies.tsv; fi
+# The same at gaps, at any ploidy (stages 10 and 11 checked the build): what is left for D13
+DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP")
+[ -s $FA.fai ] || "$AS_SAMTOOLS" faidx $FA
+python3 "$S/review/gap_copies.py" $AGP $FA "${DP[@]}" > $V/gap_copies.tsv
 # The two tables the agent fills by hand (D12, D13, D17). Headers only; never replaced once present.
 [ -e $V/sv/sv_calls.tsv ] || cp "$AS_REPO/config/handover_templates/sv_calls.tsv" $V/sv/sv_calls.tsv
 [ -e $V/curation_targets.tsv ] || cp "$AS_REPO/config/handover_templates/curation_targets.tsv" $V/curation_targets.tsv

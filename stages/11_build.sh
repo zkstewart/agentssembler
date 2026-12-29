@@ -16,3 +16,6 @@ RS=(); [ -s 10_groups/groups.rescued.tsv ] && RS=(--rescued 10_groups/groups.res
 python3 "$S/review/rescue_swaps.py" $T/$AS_SAMPLE.graph.junctions.tsv $D/end_links.tsv $D/graph.bridges.tsv $T/rescue_swaps.tsv "${RS[@]}" >> $T/build.log
 # Gaps inside a ribosomal DNA array, where 100 N can stand for megabases: named for the hand-over (D09, D13)
 python3 "$S/review/rdna_edges.py" $T/$AS_SAMPLE.graph.agp $T/$AS_SAMPLE.graph.fasta > $T/rdna_gaps.tsv.part && mv $T/rdna_gaps.tsv.part $T/rdna_gaps.tsv || echo "rdna_edges.py failed"
+# Sequence held twice, both times at a gap, again with the tails, before stage 12 maps reads (stage 10 checked the pre-build; D16)
+DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP")
+python3 "$S/review/gap_copies.py" $T/$AS_SAMPLE.graph.agp $T/$AS_SAMPLE.graph.fasta "${DP[@]}" > $T/gap_copies.tsv

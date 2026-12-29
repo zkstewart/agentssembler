@@ -17,7 +17,7 @@ Stages are numbered 01 to 15. Directories are numbered 00 to 17. **The two sets 
 | `07_group` | `10_groups/` (`groups*`, `shared.txt`, `eval_groups.txt`, `chain_forks.txt`, `group_copies.tsv`) | D05, D06, D14 |
 | `08_bridges` | `10_groups/final*`, `12_shared/`, `13_scaffold/bridges/` | D07 |
 | `09_order` | `12_shared/` (`order*`, `by_chrom/`) | D09, D10 |
-| `10_arms_tails` | `12_shared/` (`choices.tsv`, `arm_*`, `tails*`, `chain_forks.tsv`, `rescue_swaps.tsv`, `homolog_direction.tsv`, `placed_copies.tsv` at ploidy 1, `pre/`), `13_scaffold/names.tsv`, `13_scaffold/repeat_chains.fasta` | D17, D15, D16 |
+| `10_arms_tails` | `12_shared/` (`choices.tsv`, `arm_*`, `tails*`, `chain_forks.tsv`, `rescue_swaps.tsv`, `homolog_direction.tsv`, `placed_copies.tsv` at ploidy 1, `gap_copies.tsv`, `pre/`), `13_scaffold/names.tsv`, `13_scaffold/repeat_chains.fasta` | D17, D15, D16 |
 | `11_build` | `13_scaffold/` | |
 | `12_fill` | `14_readfill/`, `15_final/` | D11 |
 | `13_rawreads` | `17_raw_reads/` | D18 |
@@ -125,7 +125,7 @@ Only `pairs.tsv.gz` and `pairs.rescued.tsv.gz` are read later, by any stage or r
 |---|---|
 | `chain_breaks.tsv`; `hub_cores.d04.tsv` **[C]** (collapsed hubs on the chains D04 breaks, from stage 04's mapping, which also gets `07_chains2/depth.*`) | 05, read at D04 |
 | `phase_breaks.d04.tsv` (from ploidy 2: every join stage 04 left open, broken and grouped on a scratch layout, with a call), `phase_breaks.d04.txt` (its `break` rows, ready for `edits/chain_breaks.txt`), `phase_breaks.d04.log` (the trial grouping's log), `chain_repeat.d04.tsv` (repeat fraction of `08_final_chains`) | 05, read at [D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype) |
-| `alleles.pairs.tsv`, `alleles.blocks.tsv`, `alleles.dovetails.tsv` (identical end overlaps: graph links, not alleles), `chain_stats.tsv`, `chain_repeat.tsv`, `end_links.tsv`, `shared.candidates.txt` | 06 |
+| `alleles.pairs.tsv`, `alleles.blocks.tsv`, `alleles.dovetails.tsv` (identical end overlaps: graph links, not alleles), `alleles.clipped.tsv` (alignments that end in a trimmed overlap, which the other three leave out unless `allele_clip` is on; only `group_copies.tsv` uses it), `unlinked_overlaps.tsv` (chain ends that are the same sequence with no graph link, and whether one haplotype or both hold it), `chain_stats.tsv`, `chain_repeat.tsv`, `end_links.tsv`, `shared.candidates.txt` | 06 |
 | `hub_cores.tsv` **[C]**: chains classed single-copy with a 2x core of unique reads, the unitig-boundary breaks that free it, and whether it is breakable | 06, read at D06 |
 | `groups.tsv`, `groups.chroms.tsv`, `groups.shared.tsv` **[C]**, `groups.dosage.tsv` **[C]** (above ploidy 2, and only if a shared chain is in fewer haplotypes than its chromosome has; with `group_method: joint` its `hic_ratio` column is a score), `groups.hemizygous.tsv` (every seed's Hi-C depth per Mb against the median, allelic share and read depth, and whether it was scored as hemizygous-like), `groups.margins.tsv` **[set: group_method joint]** (what each chain would lose in its next best set and on the other haplotype), `hic_group.log`, `shared.txt` **[C]**, `eval_groups.txt` **[ref]**, `chain_forks.txt` **[C]**; `groups.rescued.tsv` and `groups.hic.tsv` (grouping before the rescue) **[set: hic_allele_rescue]**, or `rescue_preview/` and `rescue_preview.txt` (what it would place) when off; `genes_placed.txt`, `genes_placed.tsv` **[opt: compleasm]** | 07, read at D05 |
 | `groups.decisions.tsv`, `groups.review.tsv`, `groups.queue.tsv` | 07, joint grouping before rescue and edits. Per-chain status, complete evidence by case (including within-chain `phase_switch` leads when the AGP and positional pairs are available) and a prioritized index of cases for [D05](decisions/D05_group_count.md) |
@@ -166,6 +166,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 | `chain_forks.tsv` **[C]**: forks with `LOST` rows first, for D16's tangle check | 10 |
 | `rescue_swaps.tsv`: Hi-C gaps of the pre-build that swapping two chains between homologs would close; a swap is a group edit and `reset 08_bridges` | 10, read at D16 |
 | `placed_copies.tsv` (ploidy 1): sequence written twice in one scaffold, with the reads on each side; `one_copy` is one copy's reads (D09). Stage 15 repeats it as `16_validate/placed_copies.tsv` | 10, read at D16 |
+| `gap_copies.tsv`: sequence one scaffold holds twice, both times at a gap, at any ploidy. Stages 11 and 15 repeat it as `13_scaffold/gap_copies.tsv` and `16_validate/gap_copies.tsv` | 10, read at D16 |
 | `homolog_direction.tsv`: the pre-build's scaffolds against their first homolog, bp forward and reversed; an `inverted` one goes in `edits/flip.txt`, which stage 12 applies | 10, read at D16 |
 
 ## `13_scaffold/` (stages 08, 10, 11)
@@ -177,6 +178,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 - `rescue_swaps.tsv` (stage 11): the same test as stage 10's on the final scaffolds, read at D13.
 - `rdna_gaps.tsv` (stage 11): gaps with ribosomal DNA on both sides, for the hand-over ([D09](decisions/D09_order.md)).
 - `homolog_direction.tsv` (stage 11): stage 10's direction check repeated on the scaffolds with tails. An `inverted` scaffold goes in `edits/flip.txt` before stage 12.
+- `gap_copies.tsv` (stage 11): stage 10's check for sequence written twice at a gap, repeated with the tails.
 
 Scaffolds are named `chrN_hK`. Unplaced sequence is named `unplaced_<chain>` or `repeat_*`.
 
@@ -215,7 +217,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 ## `16_validate/` (stage 15, and one file from stage 06)
 
 - `telomeres.chains.tsv` (stage 06), `telomeres.final.tsv`, `stats.txt`.
-- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`.
+- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`, `gap_copies.tsv`.
 - `dosage.txt`, `sv_candidates.tsv` **[ref]**.
 - `tail_joins.tsv`, `tail_joins.log` **[edit: accepted_tails]**.
 - `maps/specific/` and `maps/scaffold/`, each with `crosstalk.tsv` and `chrN.png`; `maps/specific.log`, `maps/scaffold.log` **[opt: plot_python]**.
@@ -225,7 +227,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - `sv/sv_calls.tsv`, `curation_targets.tsv`: **yours to fill.**
 - `juicebox/`: `out_JBAT.hic`, `out_JBAT.assembly`, `out_JBAT.sizes`, `out_JBAT.components.tsv`, `juicer_tools.log`, `done.ok` **[opt: juicer_tools]**.
 - `compleasm/`: `hK/` and `unplaced/` (compleasm's own output, with `summary.txt`), `hK.log`, `unplaced.log`, `complement.txt` **[opt: compleasm]**; `hK_unloc/` and `hK_unloc.log`: haplotype K's scaffolds plus its unlocalized sequences **[opt: compleasm, ploidy 2]**.
-- `unloc/` **[ploidy 2]**: `SAMPLE.unloc.fasta` (`<scaffold>_unloc_NN`: unplaced chains with a known chromosome and no position), `SAMPLE.unloc.tsv` (chain, haplotype, phase evidence, depth), `SAMPLE.unplaced_rest.fasta`, `SAMPLE.unloc.skipped.tsv`, `SAMPLE.unloc.conflicts.tsv` (allele pairs that could not all be split, once each), `unloc.txt`. Part of the assembly handed over, with the scaffolds; leaving it out is the user's call ([D13](decisions/D13_user_decisions.md)).
+- `unloc/` **[ploidy 2]**: `SAMPLE.unloc.fasta` (`<scaffold>_unloc_NN`: unplaced chains with a known chromosome and no position), `SAMPLE.unloc.tsv` (chain, haplotype, phase evidence, depth), `SAMPLE.unplaced_rest.fasta`, `SAMPLE.unloc.skipped.tsv` (every sequence left in it, with the reason), `SAMPLE.unloc.conflicts.tsv` (allele pairs that could not all be split, once each), `unloc.txt`. Part of the assembly handed over, with the scaffolds; leaving it out is the user's call ([D13](decisions/D13_user_decisions.md)).
 
 ## Re-running
 

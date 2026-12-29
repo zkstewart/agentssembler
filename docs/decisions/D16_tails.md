@@ -23,6 +23,8 @@ Record the check in the reason even when nothing is done, for example: `Tangle c
 
 **A full set with unknown assignment.** If as many arms as the ploidy match one chromosome and pass tests 1-3, place them, labelled arbitrary: the chromosome-level content is right whichever arm goes where. Where the flank is collapsed, there was no phase information to lose. Record it, and end haplotype blocks there.
 
+**Does its far end repeat the chain across the gap?** `tail_checks.tsv` columns `across` and `far_end_bp`, and `far_end_repeats_next_chain` in `suggest`. The copy tests ask how much of the *whole* tail is elsewhere, so a tail of 276 kb whose last 55 kb start the next chain passed them, and the build held those 55 kb twice (seen on one build). Such a tail reaches the chain across the gap. If the haplotype fits, it closes the gap: put it in the order as a chain, with an `overlap:N` row for the far end ([D10](D10_curation.md)). Otherwise leave it out. Do not accept it as a tail.
+
 **Risks to weigh, besides mosaicism:**
 
 - False duplication inflates length and duplicated gene counts, and can look like copy-number variation. This is the largest.
@@ -42,8 +44,27 @@ Record the check in the reason even when nothing is done, for example: `Tangle c
 
 ## Genes on tails
 
-`12_shared/tail_genes.tsv` (with genes on the unitigs) gives each tail's genes, and how many have no full set of placed copies elsewhere (`short`). A tail with short genes is worth testing; the genes do not pass it. On 292 the user chose the five gene-carrying tails at D13 for completeness; two had strong raw-read support (134 and 104 reads at q20) and three little or none. A tail left unplaced keeps its genes in the assembly as unlocalized sequence when its chromosome is known (stage 15), so the gain from placing it is position, not genes.
+`12_shared/tail_genes.tsv` (with genes on the unitigs) gives each tail's genes, and how many have no full set of placed copies elsewhere (`short`). A tail with short genes is worth testing; the genes do not pass it. On 292 the user chose the five gene-carrying tails at D13 for completeness; two had strong raw-read support (134 and 104 reads at q20) and three little or none. A tail left unplaced keeps its genes in the assembly as unlocalized sequence only if stage 15 can name its chromosome: ploidy 2, and an unplaced component of 300 kb or more whose graph contacts are all with one chromosome. Then the gain from placing it is position, not genes. A smaller one stays in the unplaced file, and its genes are lost to the haplotypes (14Q044 chain0147, 276 kb, with two genes chr05_h2 lacks). After stage 15, `16_validate/unloc/*.unloc.skipped.tsv` gives the reason for every sequence left out.
 
 `12_shared/unplaced_genes.tsv` does the same for every chain left unplaced and on no tail, sorted by `short`, with `lost_from` naming the placed chain whose LOST fork leads to it. Use it in the tangle check: a LOST row or tangle whose chains carry short genes is worth the work, one carrying none rarely is. On the 292 rebuild, 54 of 99 such chains carried genes (178 short); the one LOST target, chain0266, carried 1.
+
+## Sequence written twice at a gap
+
+`12_shared/gap_copies.tsv` (stage 10, `review/gap_copies.py`, any ploidy) lists sequence of 10 kb or more that one scaffold of the pre-build holds twice, both times at a gap or scaffold end. The report raises it as an alarm. Fix it here: stage 11 repeats the check with the tails (`13_scaffold/gap_copies.tsv`) but does not stop, and stage 12 maps the reads. Stage 15 lists what is left.
+
+- **`same`:** one overlap, written on both sides. If the two chains are neighbours there, join them with an `overlap:N` row ([D10](D10_curation.md)); stage 09 writes the row where it can (`12_shared/overlap_joins.edits.tsv`).
+- **`alike`:** more differences, up to about 2.5% (beyond that the check finds nothing). Usually the two arms of a bubble, one after the other. Leave out the arm whose neighbours reach each other without it, or break the shared chain it sits on (D04).
+- **`array`:** two ends that agree inside a repeat. Not an alarm, because equal ends need not be one copy there.
+- **`reads_a`, `reads_b`** are in haplotypes. Two halves are one copy. Two full copies can still be one too many, if the homolog holds the sequence as well: count it there. If it does not, both haplotypes' copies may be on this scaffold, and one belongs on the homolog; or the copy is real.
+
+How often a row is one copy written twice depends on the genome. Counted by corrected reads over every chain that holds the sequence, on finished builds made before this check:
+
+| Build | `same` and `alike` rows | written more often than read | as often as read | between |
+|---|---|---|---|---|
+| 12 citrus | 68 | 64 | 4 | 0 |
+| soybean, ploidy 1 | 39 | 39 | 0 | 0 |
+| human_v2 | 146 | 81 | 52 | 13 |
+
+The second kind is usually both haplotypes' copies on one scaffold: so are all 20 rows of 270 kb or more on human_v2, up to 3.3 Mb. So look at every row, and count before leaving anything out: there, dropping a copy loses a haplotype's sequence. The check sees copies of up to about 8 Mb, but not one that is mostly repeat.
 
 **Direction, at this stop:** the report flags a pre-build scaffold written in reverse against its homolog (`12_shared/homolog_direction.tsv`). List it in `edits/flip.txt` now: this is the last stop before stage 12 maps reads ([D12](D12_sv_calls.md)).

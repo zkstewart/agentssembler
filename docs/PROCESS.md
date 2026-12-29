@@ -111,6 +111,8 @@ Sets names, chooses arms at bridges (jointly if collapsed), builds once, then li
 
 **Direction:** `12_shared/homolog_direction.tsv` compares each pre-build scaffold with its first homolog. The report flags one written in reverse: list it in `edits/flip.txt` now, which stage 12 applies before mapping reads ([D12](decisions/D12_sv_calls.md)). Stage 11 has no stop, so this is the last stop before stage 12.
 
+**Sequence written twice:** `12_shared/gap_copies.tsv` lists sequence the pre-build holds twice on one scaffold, both times at a gap. An alarm; join the two chains or leave one out before stage 12 ([D16](decisions/D16_tails.md#sequence-written-twice-at-a-gap)).
+
 **Genes on tails:** with genes on the unitigs, `12_shared/tail_genes.tsv` gives each tail's genes and how many have no full set of placed copies elsewhere. They make a tail worth testing; they do not pass it ([D16](decisions/D16_tails.md)).
 
 A break or a TTT result goes in as edits, followed by a `reset` back (`06_evidence --remap` for a break). Doing it here costs a stage-06 mapping, against stages 12-15 if it is found after validation. On GammaCitrus both chr5 telomeric arms and a 779 kb lost allele were behind such forks.
