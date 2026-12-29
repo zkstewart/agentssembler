@@ -95,7 +95,7 @@ fi
 if has_rows edits/order_edits.tsv; then
   python3 "$S/apply_order_edits.py" edits/order_edits.tsv $D/order.raw.tsv $D/groups.tsv $D/order.tsv $D/groups.edited.tsv $D/order_homolog_junctions.tsv
   # what the edits did, against the search's order: links lost and gained, neighbours joined at the wrong ends, and the score change (D09)
-  python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check
+  python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check $([ -s $D/order_rdna_joins.tsv ] && echo $D/order_rdna_joins.tsv)
   if [ -s $D/order_edit_check.orders.tsv ] && [ "${AS_ORDER_METHOD:-count}" = "count" ]; then
     python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv "${CO[@]}" --scoreOrders $D/order_edit_check.orders.tsv >> $D/order_count.log 2>&1
   elif [ -s $D/order_edit_check.orders.tsv ]; then

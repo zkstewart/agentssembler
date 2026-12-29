@@ -78,6 +78,14 @@ class Counts(Base):
         """an end that already faces the other side of an array is not tried with a third end"""
         self.genome([[("a", "+", 9, 0), ("b", "+", 5, 3_000_000), ("c", "+", 7, 50_000), ("e", "+", 9, 3_000_000)], self.LAY[1]], .02, .6, 3); self.assertIn(self.count(), (["a+", "b+", "c+", "e+"], ["e-", "c-", "b-", "a-"]))
         self.assertEqual(self.rdna(("a+", 9, 0), ("b-", 0, 9), ("c+", 9, 0), ("e-", 0, 9))[1:], ([], [])); self.assertEqual(self.rdna(("a+", 9, 0), ("b-", 0, 9), ("e-", 0, 9))[1:], ([], []))
+    def test_rdna_edit_scored(self):
+        """an order edit that takes the proposal is scored with the megabases it was proposed with, so it shows the gain and not a loss"""
+        self.genome(self.LAY, .05, .12, 2); _, (r,), _ = self.rdna(("b-", 9, 0), ("c-", 0, 9)); D = self.w; self.put("ed", "#", (".", "order", "g00", r[5], ".", "why")); gain = {}
+        self.script("apply_order_edits.py", f"{D}/ed", f"{D}/o", f"{D}/groups", f"{D}/fin", f"{D}/gfin")
+        for k, more in (("with", [f"{D}/rj"]), ("without", [])):
+            self.script("review/order_edit_check.py", f"{D}/o", f"{D}/fin", f"{D}/links", f"{D}/groups", f"{D}/{k}", *more); self.script("order_count.py", *(f"{D}/{x}" for x in ("groups", "p.gz", "fai", "s")), "--endLinks", f"{D}/links", "--kernelDir", D, "--scoreOrders", f"{D}/{k}.orders.tsv")
+            s = {x[0]: float(x[3]) for x in self.rows("s")}; gain[k] = s["edited"] - s["raw"]
+        self.assertGreater(gain["with"], 10); self.assertGreater(gain["with"], gain["without"] + 10); self.assertIn(f"gap:{r[3]}", open(f"{D}/with.orders.tsv").read().splitlines()[1]); self.assertNotIn("gap:", open(f"{D}/with.orders.tsv").read().splitlines()[0])
     def test_rdna_report(self):
         """the report names the ready-made row until the group has an order edit"""
         os.makedirs(f"{self.w}/12_shared"); self.put("12_shared/order_flags.tsv", "#", ("g1", "rdna_proposal", "a+ and b-, x")); say = lambda: [x for x in report.count_report(self.w)[1] if "g1: a+ and b-" in x]
