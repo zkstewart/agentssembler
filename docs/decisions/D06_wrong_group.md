@@ -32,11 +32,14 @@
 - `one_haplotype`: one haplotype's reads. The two chains are neighbours on it, or one is spare. On 12 citrus builds all 9 such pairs that were placed are on one scaffold, none on homologs.
 - `both`: both haplotypes hold it, and the overlap does not say which chain follows which. Of the placed pairs, 378 are on one scaffold and 482 on homologs. Let Hi-C decide.
 
-**Chains the rescue placed with no evidence of their own** (`chrom_by` in `10_groups/groups.rescued.tsv`, with `hic_allele_rescue` on):
-- `allele_follows`: the chain is where its allele is, and its other Hi-C leads elsewhere. On 12 saved builds, each grouped with `cluster` and with `joint`, the reference has 24 of 60 such chains on another chromosome (3 of 26 with `cluster`, 21 of 34 with `joint`), against 9 of 921 of the other rescued chains. The allele is then often misplaced as well. Look up both chains in `10_groups/end_links.tsv` and their genes: where the graph leads to another chromosome, move or unassign both.
-- `few`: 10 to 30 pairs in all, as a rule. The next build may put it elsewhere. Leave it out unless a graph link or an allele agrees.
+**Chains the rescue placed with no evidence of their own** (`chrom_by` in `10_groups/groups.rescued.tsv`, with `hic_allele_rescue` on). Counts are of 12 saved builds, six of them one clone, each grouped with `cluster` and with `joint`, against the reference where it can tell:
+- `hic_against`: the chain is where its allele is, and its other Hi-C names another chromosome. One case, and it was misplaced.
+- `allele_follows`: the chain is where its allele is, and its other Hi-C leads nowhere clearly. 25 of 97 are on another chromosome (4 of 39 with `cluster`, 21 of 58 with `joint`), against 10 of 895 of the calls that other Hi-C carries (`hic`, `hic_leads`). The allele is then often misplaced as well.
+- `few`: about 10 to 40 pairs in all. The next build may put it elsewhere. Leave it out unless a graph link or an allele agrees.
 
-**A chain whose graph links all lead to another chromosome.** One of the two chains at the link is misplaced, and the link does not say which. Among chains that grouping itself placed (12 saved builds, `cluster` and `joint`), the reference sided with the placement of the chain in 18 such cases and with the link in 4: often a small neighbour is the misplaced one. So grouping is not overruled. Look at the shorter chain first, and unassign it when only an allele put it there.
+Look up the chain and its allele in `10_groups/end_links.tsv` (`graph_to` has the chromosomes the chain's own links lead to) and their genes: where these lead to another chromosome, move or unassign both. A `?` in `graph_to` is a linked chain with no chromosome: at a fork it may be the true way on, so the other link proves little.
+
+**A chain whose graph links all lead to another chromosome.** One of the two chains at the link is misplaced, and the link does not say which. Among chains that grouping itself placed (12 saved builds, `cluster` and `joint`), there were 21 such cases. The reference sided with the placement of the chain in 18 and with the link in 1; 2 it could not tell: often a small neighbour is the misplaced one. So grouping is not overruled. Look at the shorter chain first, and unassign it when only an allele put it there.
 
 A haplotype call `arbitrary` turns over whenever the groups change a little. That is no news about the chain: it was a coin flip in both builds.
 

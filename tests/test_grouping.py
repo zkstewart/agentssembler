@@ -20,30 +20,38 @@ class Base(unittest.TestCase):
 
 
 class Rescue(Base):
-    """chain x (100 kb) is loose; its allele al is on chromosome A, and B and C are others. Each has two haplotypes of 1 Mb"""
-    def rescue(self, pairs, links=(), alen=400000):
-        self.put("10_groups/groups.tsv", "#chain\tlength\tgroup", ("al", alen, "g01"), ("a1", 10**6 - alen, "g01"), ("a2", 10**6, "g02"), ("b1", 10**6, "g03"), ("b2", 10**6, "g04"), ("c1", 10**6, "g05"), ("c2", 10**6, "g06"), ("x", 10**5, "unassigned"))
+    """chain x (100 kb) is loose; its allele al is on chromosome A, and B and C are others. Each has two haplotypes of 1 Mb. The columns
+    chrom_by, own_allele_links and graph_to describe the call; they never change it"""
+    def rescue(self, pairs, links=(), partners=("al",), alen=400000, dove=()):
+        C = [("al", alen, "g01"), ("a1", 10**6 - alen, "g01"), ("a2", 10**6, "g02"), ("b1", 10**6, "g03"), ("b2", 10**6, "g04"), ("c1", 10**6, "g05"), ("c2", 10**6, "g06"), ("x", 10**5, "unassigned"), ("free", 10**5, "unassigned"), ("sh", 10**5, "shared")]
+        self.put("10_groups/groups.tsv", "#chain\tlength\tgroup", *C); self.put("10_groups/groups.shared.tsv", "#", ("sh", 10**5, "A", 9, "g01,g02", "."))
         self.put("10_groups/groups.chroms.tsv", *((f"g0{i + 1}", "AABBCC"[i]) for i in range(6)))
-        self.put("al.tsv", "#", ("x", "al", 90000, 90000, .001)); self.put("rep.tsv", *((c, 1, 0) for c in ("al", "a1", "a2", "b1", "b2", "c1", "c2", "x")))
-        self.put("r.gz", *(r for y, n in pairs.items() for r in [("x", 1, y, 1, "ua")] * n)); self.put("u.gz"); self.put("el.tsv", "#", *links)
-        self.script("rescue/rescue_groups.py", f"{self.w}/10_groups/groups", *(f"{self.w}/{f}" for f in ("r.gz", "u.gz", "al.tsv", "rep.tsv")), "--endLinks", f"{self.w}/el.tsv")
-        q = {r[0]: r for r in self.rows("10_groups/groups.rescued.tsv")}.get("x"); return q and (q[2], q[3], q[8], int(q[9]))
+        self.put("al.tsv", "#", *(("x", y, 90000 if y == "al" else 7000, 90000 if y == "al" else 7000, .001) for y in partners)); self.put("rep.tsv", *((c[0], 1, 0) for c in C))
+        self.put("r.gz", *(r for y, n in pairs.items() for r in [("x", 1, y, 1, "ua")] * n)); self.put("u.gz"); self.put("el.tsv", "#", *links); self.put("dv.tsv", "#", *(("x", 0, 80000, y, 0, 80000, 0) for y in dove))
+        self.script("rescue/rescue_groups.py", f"{self.w}/10_groups/groups", *(f"{self.w}/{f}" for f in ("r.gz", "u.gz", "al.tsv", "rep.tsv")), "--endLinks", f"{self.w}/el.tsv", "--dovetails", f"{self.w}/dv.tsv")
+        q = {r[0]: r for r in self.rows("10_groups/groups.rescued.tsv")}.get("x"); return q and (q[2], q[8], int(q[5]), int(q[9]))
+    def said(self): return " ".join(report.rescue_alarms(self.w))
     def test_own_allele_is_no_witness(self):
         # 100 pairs with its own allele, and the rest lead to B: named as following the allele, and said in the report
-        self.assertEqual(self.rescue({"al": 100, "b1": 9, "b2": 5, "c1": 8}), ("A", "g02", "allele_follows", 100))
-        t = " ".join(report.rescue_alarms(self.w)); self.assertIn("1 chain placed by the Hi-C allele rescue only follows its allele", t); self.assertIn("x (100 kb, A, 100 of 100 pairs", t)
-    def test_other_pairs_decide(self):
-        # without the allele B wins outright; with it A does
-        self.assertEqual(self.rescue({"al": 200, "b1": 50, "b2": 30, "c1": 10}), ("B", "g03", "hic", 0))
-    def test_other_pairs_lead_there_too(self): self.assertEqual(self.rescue({"al": 100, "a1": 12, "a2": 14, "b1": 20}), ("A", "g02", "hic_leads", 100)); self.assertEqual(report.rescue_alarms(self.w), [])
-    def test_graph_over_allele(self):
+        self.assertEqual(self.rescue({"al": 100, "b1": 9, "b2": 5, "c1": 8}), ("A", "allele_follows", 100, 100))
+        self.assertIn("1 chain placed by the Hi-C allele rescue only follows its allele", self.said()); self.assertIn("x (100 kb, A, 100 of 100 pairs", self.said())
+    def test_other_pairs_against_the_call(self):
+        # the other pairs name B by themselves: the chain stays, under a name of its own, and is raised
+        self.assertEqual(self.rescue({"al": 200, "b1": 50, "b2": 30, "c1": 10}), ("A", "hic_against", 200, 200)); self.assertIn("name another chromosome", self.said())
+    def test_a_few_background_pairs_do_not_outvote_hundreds(self):
+        self.assertEqual(self.rescue({"al": 300, "a1": 200, "a2": 250, "c1": 12}, partners=("al", "a1", "a2"))[:3], ("A", "hic_against", 750))
+        self.assertEqual(self.rescue({"al": 60, "b1": 300, "c1": 10, "c2": 2}, partners=("al", "b1"))[:3], ("B", "hic_against", 300))
+    def test_other_pairs_lead_there_too(self): self.assertEqual(self.rescue({"al": 100, "a1": 40, "a2": 44, "b1": 50}), ("A", "hic_leads", 184, 100)); self.assertEqual(self.said(), "")
+    def test_one_pair_is_no_lead(self): self.assertEqual(self.rescue({"al": 200, "a2": 1})[1], "allele_follows"); self.assertEqual(self.rescue({"al": 200, "a2": 8})[1], "hic_leads")
+    def test_dovetail_partner_is_no_witness(self): self.assertEqual(self.rescue({"a2": 100, "b1": 4}, partners=(), dove=("a2",))[:2], ("A", "allele_follows"))
+    def test_graph_is_said_and_moves_nothing(self):
         p = {"al": 100, "b1": 9, "b2": 5, "c1": 8}; L = lambda y, n: ("x+", y + "-", 0, "NA", n)
-        self.assertEqual(self.rescue(p, [L("c1", 20000)])[::2], ("C", "graph"))
-        self.assertEqual(self.rescue(p, [L("c1", 20000), L("b1", 20000)])[::2], ("A", "allele_follows"))   # links to two others say nothing
-        self.assertEqual(self.rescue({"a1": 60, "a2": 60, "c1": 5}, [L("c1", 20000)])[::2], ("A", "hic"))   # Hi-C of its own stands
+        for links, to in (([], "."), ([L("c1", 20000)], "C"), ([L("c1", 20000), L("free", 20000)], "C,?"), ([L("c1", 20000), L("sh", 20000)], "A,C"), ([L("c1", 2000)], ".")):
+            self.assertEqual(self.rescue(p, links)[:2], ("A", "allele_follows")); self.assertEqual({r[0]: r for r in self.rows("10_groups/groups.rescued.tsv")}["x"][10], to)
+            self.assertEqual("graph links to C" in self.said(), to[0] == "C")
     def test_few_pairs(self):
-        self.assertEqual(self.rescue({"a1": 7, "a2": 6, "b1": 6})[::2], ("A", "few")); self.assertIn("so few pairs", report.rescue_alarms(self.w)[0])
-        self.assertEqual(self.rescue({"a1": 70, "a2": 60, "b1": 60})[::2], ("A", "hic"))
+        self.assertEqual(self.rescue({"a1": 7, "a2": 6, "b1": 6})[:2], ("A", "few")); self.assertIn("so few pairs", self.said())
+        self.assertEqual(self.rescue({"a1": 70, "a2": 60, "b1": 60})[:2], ("A", "hic"))
 
 
 class Foreign(Base):

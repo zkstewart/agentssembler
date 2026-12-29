@@ -619,14 +619,13 @@ def foreign_alarm(w, joint):
     return [head + "read under half a haplotype's depth and are tied to nothing else, but their GC is this genome's (10_groups/foreign.tsv): another organism of like GC, or a chromosome that only part of the cells hold. " + t + now + " Nothing was set aside. D05 says how to tell them apart."]
 def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
     """calls of the Hi-C allele rescue that no evidence of their own carries (rescue_groups.py, chrom_by)"""
-    R = [r for r in rows(f"{w}/{t}") if len(r) > 9 and r[3] != "unassigned"]; al = []
-    v = sorted((r for r in R if r[8] == "allele_follows"), key=lambda r: -int(r[1]))
-    if v: al.append(f"{len(v)} chain{' placed by the Hi-C allele rescue only follows its allele' if len(v) == 1 else 's placed by the Hi-C allele rescue only follow their alleles'}, {Mb(sum(int(r[1]) for r in v))} ({t}, chrom_by): "
-                    + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}, {r[9]} of {r[5]} pairs with its own alleles)" for r in v[:10]) + (" ..." if len(v) > 10 else "")
-                    + ". Their other pairs lead to another chromosome or to none. Each is right if its allele is: check the pair by graph links and genes, and unassign both if the graph leads elsewhere (D06).")
-    v = [r for r in R if r[8] == "few"]
-    if v: al.append(f"{len(v)} chain{'' if len(v) == 1 else 's'} placed by the Hi-C allele rescue on so few pairs that counting error could turn the chromosome: " + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}, {r[5]} pairs)" for r in v[:10])
-                    + (" ..." if len(v) > 10 else "") + ". Unsettled: leave a chain out unless a graph link or an allele agrees (D06).")
+    R = sorted((r for r in rows(f"{w}/{t}") if len(r) > 10 and r[3] != "unassigned"), key=lambda r: -int(r[1])); al = []
+    def one(r): return f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}, {r[9]} of {r[5]} pairs with its own alleles{', graph links to ' + r[10] if set(r[10].split(',')) - {'.', '?', r[2]} else ''})"
+    for k, a, b, c in (("hic_against", " is where its allele is, while its other Hi-C pairs name another chromosome", "s are where their alleles are, while their other Hi-C pairs name another chromosome", "One of the two is wrong"),
+                       ("allele_follows", " placed by the Hi-C allele rescue only follows its allele", "s placed by the Hi-C allele rescue only follow their alleles", "The other pairs lead to no chromosome clearly, so such a chain is right if its allele is"),
+                       ("few", " placed by the Hi-C allele rescue rests on so few pairs that counting error could turn the chromosome", "s placed by the Hi-C allele rescue rest on so few pairs that counting error could turn the chromosome", "Unsettled, not wrong")):
+        v = [r for r in R if r[8] == k]
+        if v: al.append(f"{len(v)} chain{a if len(v) == 1 else b}, {Mb(sum(int(r[1]) for r in v))} ({t}, chrom_by {k}): " + ", ".join(map(one, v[:10])) + (" ..." if len(v) > 10 else "") + f". {c}: check the chain and its allele by graph links and genes (D06).")
     return al
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
