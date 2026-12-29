@@ -634,17 +634,35 @@ def r_bridges(w, c, s):
     if wm: al.append(f"{len(wm)} group edit{'s' if len(wm) != 1 else ''} name a chain with `with:` that the edits then moved (10_groups/final.with_moved.tsv): "
                      + ", ".join(f"{r[0]} {r[1]} with:{r[2]} went to {r[3]}, but {r[2]} is now in {r[4]}" for r in wm[:6])
                      + ". `with:` means the named chain's group or chromosome at stage 07, before any edit. Check each row: if it meant where the named chain ends up, name a chain that stays put and `reset 08_bridges --keepDecision`; if it meant the stage 07 group (one another row empties), say so at D05 (D05, D14).")
-    notes = [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."]
+    tel = {r[0]: r[4] for r in rows(f"{w}/12_shared/telomeres.tsv") if len(r) > 4}; TT = collections.defaultdict(list)   # tips whose free end is telomeric, by tip chain
+    for r in T:
+        tip = r[2].split(",")[-1]
+        if tel.get(tip[:-1], "--")[tip[-1] == "+"] == "T" and f"{r[0]} ({r[1]})" not in TT[tip[:-1]]: TT[tip[:-1]].append(f"{r[0]} ({r[1]})")
+    tt = (f"Telomeric tips: {len(TT)} chain{'s' if len(TT) != 1 else ''} with a telomere at the free end, each with the ends whose paths reach it: "
+          + "; ".join(f"{c} from {', '.join(v[:6])}{' ...' if len(v) > 6 else ''}" for c, v in sorted(TT.items())[:15]) + ("; ..." if len(TT) > 15 else "") + ". " if TT
+          else "None of them ends in a telomere. " if tel else "")
+    notes = [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). {tt}A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."]
+    CB = [r for r in rows(f"{w}/13_scaffold/bridges/choices.tsv") if len(r) > 8 and r[8] != "."]; weak = [r for r in CB if r[6] == "0"]
+    if weak: notes.append(f"Junctions with more than one path: {len(CB)}. At {len(weak)} of them no read runs through the whole of the first-ranked path (full_reads 0 in 13_scaffold/bridges/choices.tsv). "
+                          "The rank there rests on reads across one seam or the other, and can change between runs whose paths there are the same, as reads are mapped to all paths together. Do not take it as evidence for a path.")
+    far = [r for r in rows(f"{w}/12_shared/graph.beyond.tsv") if r[2] == "yes"]
+    if far: al.append(f"The search for bridges stopped at its limit (hops) short of {len(far)} pair{'s' if len(far) != 1 else ''} of ends in one group that a longer path connects (12_shared/graph.beyond.tsv): "
+                      + ", ".join(f"{r[0]} to {r[1]} ({r[3]} chains, {Mb(int(r[5]))})" for r in far[:8]) + (" ..." if len(far) > 8 else "")
+                      + ". No stage uses these paths, so such a pair stays a gap. If the ends belong together, record D07 with a higher `--set hops=N` and `reset 08_bridges --keepDecision` (SETTINGS, `hops`).")
     path = "13_scaffold/bridges/outer/anchors.tsv"
     panel = list(rows(f"{w}/{path}"))
     if panel:
         ranked = [r for r in panel if r[3] == "1"]
-        changed = [r for r in ranked if r[4] == "0"]
+        seen = {tuple(r[:2]) for r in panel if int(r[12]) > 0}   # junctions where a read reaches both outer flanks of some path
+        moved = [r for r in ranked if r[4] == "0"]; changed = [r for r in moved if tuple(r[:2]) in seen]
         impossible = [r for r in ranked if r[8] == "0"]
         supported = sum(int(r[12]) > 0 for r in ranked)
         notes.append(f"Of {len(ranked)} top-ranked paths, {supported} had qualifying outer reads "
                      f"and {len(impossible)} lacked testable flanks. See {path} for all paths. "
                      "The wider targets are for review only. Check the actual stage 10 arm choice separately.")
+        if len(moved) > len(changed):
+            notes.append(f"Extended targets also change the ranking at {len(moved) - len(changed)} junctions where no path has a qualifying outer read "
+                         f"(ranked 1 and expanded_best 0 in {path}). These reads cannot settle them, so they are counted, not raised.")
         def preview(items):
             return ", ".join(f"{r[0]} to {r[1]}" for r in items[:5])
         if changed:

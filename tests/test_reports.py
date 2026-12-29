@@ -53,4 +53,31 @@ class Hubs(Base):
         self.assertIn("3 breakable", a); self.assertIn("chain0002 at 100000/200000", new); self.assertIn("chain0003", new); self.assertNotIn("chain0001b", new); self.assertIn("chain0001b", left); self.assertNotIn("chain0004", a)
         self.assertIn(a, report.r_evidence(self.w, C2, {})[1])
         self.put("10_groups/hub_cores.tsv", row("chain0004", "no")); self.assertEqual(report.new_hub_alarms(self.w), [])
+class Bridges(Base):
+    def table(self, tips=(), outer=()):
+        self.put("12_shared/graph.bridges.tsv", "#"); self.put("12_shared/graph.tips.tsv", "#", *tips); self.put("12_shared/telomeres.tsv", ("t1", 1, 0, 90, "-T"), ("t2", 1, 90, 0, "T-"), ("t3", 1, 90, 0, "T-"))
+        if outer: self.put("13_scaffold/bridges/outer/anchors.tsv", "#", *outer)
+        return [" ".join(x) for x in report.r_bridges(self.w, dict(C2, ploidy=1), {})]
+    def test_telomeric_tips(self):
+        """a tip counts if the telomere is at its free end: t1+ and t2- are, t3+ carries it at the joined end"""
+        o, _ = self.table([("a+", "g1", "x+,t1+", 9, 9), ("a+", "g1", "y+,t1+", 9, 9), ("b-", "g2", "t2-", 9, 9), ("c-", "g2", "t3+", 9, 9), ("c-", "g2", "x+", 9, 9)])
+        self.assertIn("Telomeric tips: 2 chains", o); self.assertIn("t1 from a+ (g1); t2 from b- (g2)", o); self.assertNotIn("t3 from", o)
+        self.assertIn("None of them ends in a telomere", self.table([("c-", "g2", "x+", 9, 9)])[0])
+    def test_ranking_alarm_needs_a_read(self):
+        """another winner on the wide targets is an alarm only where some read reaches both outer flanks"""
+        r = lambda x, p, ranked, best, outer: (x, "z-", p, ranked, best, "known", 9000, 9000, 1, 5, 5, 0, outer, "t")
+        o, a = self.table(outer=[r("a+", "p", 1, 0, 0), r("a+", "q", 0, 1, 0), r("b+", "p", 1, 0, 0), r("b+", "q", 0, 1, 2), r("c+", "p", 1, 1, 3)])
+        self.assertIn("change the ranking at 1 junction (b+ to z-)", a); self.assertNotIn("a+ to z-", a); self.assertIn("also change the ranking at 1 junctions", o)
+    def test_rank_without_a_read(self):
+        self.put("13_scaffold/bridges/choices.tsv", "#", ("a+", "b-", "yes", "p", 9, 9, 0, 1, "q:3/3/0"), ("c+", "d-", "yes", "p", 9, 9, 4, 1, "q:3/3/0"), ("e+", "f-", "yes", "p", 9, 9, 0, 1, "."))
+        self.assertRegex(self.table()[0], r"more than one path: 2\. At 1 of them no read runs through")
+    def test_paths_past_the_limit(self):
+        """a-s1-s2-s3-b needs 3 hops: at 2 it is named, not used, and the other outputs are as before"""
+        self.put("groups.tsv", *((c, 10, g) for c, g in (("a", "g1"), ("b", "g1"), ("c", "g1"), ("s1", "unassigned"), ("s2", "unassigned"), ("s3", "unassigned"), ("u", "unassigned"))))
+        self.put("el.tsv", ("a+", "s1-", 9, 9, 9000), ("s1+", "s2-", 9, 9, 9000), ("s2+", "s3-", 9, 9, 9000), ("s3+", "b-", 9, 9, 9000), ("b+", "u-", 9, 9, 9000), ("u+", "c-", 9, 9, 9000))
+        run = lambda *x: (script("chain_bridges.py", f"{self.w}/el.tsv", f"{self.w}/groups.tsv", f"{self.w}/o", *x), [[l.split("\t")[:4] for l in open(f"{self.w}/o.{k}.tsv").read().splitlines()[1:]] for k in ("bridges", "beyond")])[1]
+        near, far = run("--hops", 2); self.assertEqual([r[:2] for r in near], [["b+", "c-"]]); self.assertEqual(far, [["a+", "b-", "yes", "3"]])
+        self.assertEqual(run("--hops", 2, "--beyond", 0), [near, []]); near, far = run("--hops", 3); self.assertEqual(len(near), 2); self.assertEqual(far, [])
+        self.put("12_shared/graph.beyond.tsv", "#", ("a+", "b-", "yes", 3, "s1+,s2+,s3+", 2000000), ("a+", "z-", "no", 3, "s1+,s2+,s3+", 2)); a = self.table()[1]
+        self.assertIn("short of 1 pair of ends", a); self.assertIn("a+ to b- (3 chains, 2.0 Mb)", a); self.assertNotIn("z-", a)
 if __name__ == "__main__": unittest.main()

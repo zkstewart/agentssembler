@@ -4,6 +4,8 @@
 
 **Attach when** a short telomeric chain has a graph link to an assigned chain's end, in a group lacking a telomere there, and no group ends up with more than 2 telomeric ends.
 
+**The report names the telomeric tips**: paths whose last chain has a telomere at its free end, with the ends they start from. Most builds have none to six such chains among 15 to 250 tips. One reached from the ends of two haplotypes can go to one of them only.
+
 **Leave unplaced when** the link is weak or conflicting, or when competing tips remain unresolved.
 
 **Ask the user when** every read at the junction is MAPQ 0, because the tip is near-identical to another placed copy. The placement then rests on the graph alone and may be mosaic ([D13](D13_user_decisions.md)). On one genome the user chose, in two builds, to place one such path (two chains, 1.29 Mb with a connector): it carries 19 genes otherwise short of three copies and gives the scaffold its second telomere.
@@ -22,13 +24,18 @@
 
 Then `agentssembler reset WORK 08_bridges --keepDecision`, because group edits are applied in that stage.
 
+## Paths past the limit
+
+`12_shared/graph.beyond.tsv` lists pairs of ends that only a path of up to 4 more chains than `hops` connects. No stage uses them, so each stays a gap; the report raises those within one group. Five of 15 finished builds had 1 to 8. If the two ends belong together, set `hops` higher with this decision and `reset 08_bridges --keepDecision`, or join them at D09.
+
 ## Checking a bridge between two placed ends
 
 With joint grouping or count ordering, stage 08 also writes `13_scaffold/bridges/outer/anchors.tsv`. This check covers paths through unassigned chains between two ends in the same group. One-ended tips still need the checks above.
 
-1. Find the oriented ends and compare all paths. `ranked=1` identifies the winner in `bridges/choices.tsv` used as evidence by stage 10. `expanded_best=1` applies the same seam ranking to the wider targets. A different winner indicates sensitivity to the target panel or read recruitment. Verify the eventual arm choice in `12_shared/choices.tsv` when available.
+1. Find the oriented ends and compare all paths. `ranked=1` identifies the winner in `bridges/choices.tsv` used as evidence by stage 10. `expanded_best=1` applies the same seam ranking to the wider targets. A different winner indicates sensitivity to the target panel or read recruitment. Verify the eventual arm choice in `12_shared/choices.tsv` when available. The report raises an alarm for a different winner only where some path has a qualifying outer read; the others are counted, since no read can settle them.
 2. Check `graph` and `possible`. The remap includes up to 30 kb beyond each terminal overlap. `left_bp` and `right_bp` measure available sequence outside those overlaps. Unknown or overlong overlaps and flanks shorter than 5 kb prevent a test. Investigate inconsistent graph edges against the broken chains.
 3. `left_reads`, `right_reads` and `full_reads` count primary alignments across the splice points with at least 2 kb on either side. A splice can be inside repeated overlap sequence. `outer_reads` counts distinct primary reads with at least 5 kb aligned outside **each** overlap in one alignment, MAPQ 20–254 and no insertion, deletion or skipped interval of 5 kb or more. A read qualifying on competing paths at this junction counts for neither.
+   **`full_reads` 0 means the rank is a guess.** No read then runs through the whole path, and the rank rests on reads across one seam or the other. All paths are mapped together, so it can change when a path elsewhere does: between two runs of the same build, 5 of 21 and 5 of 34 junctions whose own paths had not changed got another first path, every one with no full read before or after.
 4. Inspect alternatives with outer support even if the ranking holds. MAPQ measures competition within the mapped targets. Check other genomic placements independently. Zero outer reads can reflect read length, low coverage or missing flank sequence. Keep uncertain paths open for review.
 
 The second pass uses extra mapping time and temporary space. It leaves the original ranking and the stage 10 inputs intact. For an older build, run the second pass alone, with `OUT` a new directory outside the build. `WORK/12_shared/base.bridges.tsv` stands in for `graph.bridges.tsv` where it exists:
