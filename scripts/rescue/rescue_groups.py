@@ -5,6 +5,18 @@
 Chromosome: links from rescued pairs (hic_rescue_pairs.py) to chains already in each chromosome's groups, per Mb of those chains; the
 best chromosome needs >= --minLinks links and >= --ratio times the next, as hic_group.py's step 3. Rounds repeat with the chains placed
 so far, so a block of chains can follow its anchored end inward.
+An allele-ambiguous end lies on one of its two alleles by chance, so a pair between a chain and its own allele is mostly a pair within one
+sequence: it says where the allele was put and nothing about the chromosome. So all pairs must pass both limits, and then the pairs with
+chains that are no allele partner (alleles.pairs.tsv, any length) are read alone. Column chrom_by says what the chromosome rests on:
+  hic             those pairs pass both limits by themselves, and name the chromosome, whatever all pairs together say
+  few             they do, but on so few pairs that the lead over the next chromosome is within counting error (one-sided 5%)
+  hic_leads       only all pairs together pass; the others alone lead to the same chromosome, short of the limits
+  allele_follows  only all pairs together pass, and the others alone lead elsewhere or nowhere: the chain follows its allele, and is
+                  right if that is. On 12 saved builds, each grouped both ways, the reference has 24 of 60 such chains on another
+                  chromosome, against 9 of 921 of the rest
+  graph           as allele_follows, but its graph links (>= 5 kb or >= 3 reads, or a dovetail) to chains that grouping placed all lead to one
+                  other chromosome, and those chains are together as long as it is: a graph link outranks an allele, so it goes there
+  unit            no Hi-C: the unit of a broken chain (--breaks, below)
 Haplotype, in this order: a group holding an allele of the chain is excluded (call allele). An allele is a block of >= --minConflict bp,
 or of >= --alleleFrac of the shorter chain when that is less: with the fixed floor alone, a chain under 50 kb could never be an allele,
 and two identical short copies could both land in one group (RECORD, 2026-12 rebuild: chain0563, 42 kb, de 0 to chain0421; chain0566, 30 kb,
@@ -83,7 +95,7 @@ chromosome, all as the reference has them; calls made before stand).
 Shared and high-repeat chains are otherwise left alone. Rewrites prefix.tsv (the original is kept as prefix.hic.tsv) and writes prefix.rescued.tsv.
 Usage: rescue_groups.py groups_prefix rescued_pairs.tsv.gz unique_pairs.tsv.gz alleles.pairs.tsv chain_repeat.tsv
        [--breaks breaks.txt] [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
-import argparse, collections, gzip, os, shutil, sys
+import argparse, collections, gzip, math, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from chainlib import read_cut_links, is_cut, core_units
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -144,6 +156,9 @@ if a.groupEdits and os.path.exists(a.groupEdits):   # chains the D14 edits make 
     for l in open(a.groupEdits):
         s = l.rstrip("\n").split("\t")
         if l[0] != "#" and len(s) > 1 and s[1] in ("shared", "shared_in"): cand.discard(s[0])
+PARTNER = collections.defaultdict(set)                       # chain -> every chain it aligns to in alleles.pairs.tsv: what an ambiguous end's other hit can be
+for l in open(a.alleles):
+    if l[0] != "#": s = l.split("\t"); PARTNER[s[0]].add(s[1]); PARTNER[s[1]].add(s[0])
 R = collections.defaultdict(collections.Counter)            # candidate -> other chain -> rescued links
 for l in gzip.open(a.rescued, "rt"):
     s = l.split("\t"); x, y = s[0], s[2]
@@ -329,6 +344,29 @@ def unit_pass(rnd):   # pieces of a broken chain (--breaks; see the docstring): 
                 grp[x] = gs[0]; placed_bp[gs[0]] += L[x]; how[x] = call; changed = True
                 out.append((x, L[x], ch, gs[0], call, 0, 0.0, rnd))
         if not changed: break
+grouped = {c: chrom[g] for c, g in grp.items() if g in chrom}   # as grouping had them, before the rescue
+chrom_by = {}                                                 # chain -> (what its chromosome rests on, pairs with its own alleles there)
+def ranked(k, clen): return sorted(((n / (clen[ch] / 1e6), n, ch) for ch, n in k.items() if clen[ch]), reverse=True)
+def passes(d):   # the best chromosome's ratio to the next, or None when it falls short
+    if not d or d[0][1] < a.minLinks: return None
+    r = d[0][0] / d[1][0] if len(d) > 1 and d[1][0] > 0 else float("inf")
+    return r if r >= a.ratio else None
+def find_chrom(c, clen):   # (chromosome, links, ratio), or None; see the docstring
+    k = collections.Counter(); own = collections.Counter()
+    for o, n in R[c].items():
+        ch = chrom[grp[o]] if grp.get(o) in chrom else on.get(o)
+        if ch: (own if o in PARTNER[c] else k)[ch] += n
+    d = ranked(k + own, clen); r = passes(d)
+    if not r: return None
+    x = ranked(k, clen); rx = passes(x)
+    if rx:
+        few = len(x) > 1 and rx < math.exp(1.645 * math.sqrt(1 / x[0][1] + 1 / x[1][1]))
+        chrom_by[c] = ("few" if few else "hic", own[x[0][2]]); return x[0][2], x[0][1], rx
+    ch = d[0][2]; by = "hic_leads" if x and x[0][2] == ch else "allele_follows"
+    if by == "allele_follows":
+        near = [y for y in GL[c] if y in grouped]; to = {grouped[y] for y in near}
+        if len(to) == 1 and ch not in to and sum(L[y] for y in near) >= L[c]: ch = to.pop(); by = "graph"
+    chrom_by[c] = (by, own[ch]); return ch, (k + own)[ch], r
 def run_rounds(first):   # rounds from `first` until one places nothing (at most --rounds); returns the last round that placed
     global out
     for rnd in range(first, first + a.rounds):
@@ -339,15 +377,8 @@ def run_rounds(first):   # rounds from `first` until one places nothing (at most
         new = []
         for c in sorted(cand, key=lambda c: -L[c]):
             if grp[c] != "unassigned" or c in blocked or c in REPCUT: continue
-            k = collections.Counter()
-            for o, n in R[c].items():
-                if grp.get(o) in chrom: k[chrom[grp[o]]] += n
-                elif o in on: k[on[o]] += n
-            d = sorted(((n / (clen[ch] / 1e6), n, ch) for ch, n in k.items() if clen[ch]), reverse=True)
-            if not d or d[0][1] < a.minLinks: continue
-            r = d[0][0] / d[1][0] if len(d) > 1 and d[1][0] > 0 else float("inf")
-            if r < a.ratio: continue
-            new.append((c, d[0][2], d[0][1], r, rnd))
+            f = find_chrom(c, clen)
+            if f: new.append((c, *f, rnd))
         if not new: return rnd - 1
         while new:
             c, ch, n, r, rc = new.pop(0)                         # rc: the round a chain first passed (kept when it is placed again)
@@ -418,8 +449,11 @@ with open(a.prefix + ".tsv", "w") as o:
     for h in hdr: o.write("\t".join(h) + "\n")
     for r in rows: o.write("\t".join([r[0], r[1], grp[r[0]]] + r[3:]) + "\n")
 with open(a.prefix + ".rescued.tsv", "w") as o:
-    o.write("#chain\tlength\tchrom\tgroup\tcall\trescued_links\tratio_to_next\tround\n")
-    for c, n, ch, g, call, k, r, rnd in out: o.write(f"{c}\t{n}\t{ch}\t{g}\t{call}\t{k}\t{r:.2f}\t{rnd}\n")
+    o.write("#chain\tlength\tchrom\tgroup\tcall\trescued_links\tratio_to_next\tround\tchrom_by\town_allele_links\n")
+    for c, n, ch, g, call, k, r, rnd in out:
+        by, own = chrom_by.get(c, ("unit", 0))
+        o.write(f"{c}\t{n}\t{ch}\t{g}\t{call}\t{k}\t{r:.2f}\t{rnd}\t{by}\t{own}\n")
 done = [x for x in out if x[3] != "unassigned"]
 left = collections.Counter(x[4] for x in out if x[3] == "unassigned")
-print(f"# rescue: {len(done)} chains, {sum(x[1] for x in done)/1e6:.1f} Mb placed in {last} rounds; calls {dict(collections.Counter(x[4] for x in done))}; left unassigned {dict(left) or 0}")
+by = collections.Counter(chrom_by.get(x[0], ("unit", 0))[0] for x in done)
+print(f"# rescue: {len(done)} chains, {sum(x[1] for x in done)/1e6:.1f} Mb placed in {last} rounds; calls {dict(collections.Counter(x[4] for x in done))}; chromosome by {dict(by)}; left unassigned {dict(left) or 0}")

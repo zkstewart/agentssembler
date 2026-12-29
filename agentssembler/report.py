@@ -598,6 +598,17 @@ def group_cases(w):
     return out, alarms
 
 
+def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
+    """calls of the Hi-C allele rescue that no evidence of their own carries (rescue_groups.py, chrom_by)"""
+    R = [r for r in rows(f"{w}/{t}") if len(r) > 9 and r[3] != "unassigned"]; al = []
+    v = sorted((r for r in R if r[8] == "allele_follows"), key=lambda r: -int(r[1]))
+    if v: al.append(f"{len(v)} chain{' placed by the Hi-C allele rescue only follows its allele' if len(v) == 1 else 's placed by the Hi-C allele rescue only follow their alleles'}, {Mb(sum(int(r[1]) for r in v))} ({t}, chrom_by): "
+                    + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}, {r[9]} of {r[5]} pairs with its own alleles)" for r in v[:10]) + (" ..." if len(v) > 10 else "")
+                    + ". Their other pairs lead to another chromosome or to none. Each is right if its allele is: check the pair by graph links and genes, and unassign both if the graph leads elsewhere (D06).")
+    v = [r for r in R if r[8] == "few"]
+    if v: al.append(f"{len(v)} chain{'' if len(v) == 1 else 's'} placed by the Hi-C allele rescue on so few pairs that counting error could turn the chromosome: " + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}, {r[5]} pairs)" for r in v[:10])
+                    + (" ..." if len(v) > 10 else "") + ". Unsettled: leave a chain out unless a graph link or an allele agrees (D06).")
+    return al
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
@@ -674,6 +685,7 @@ def r_group(w, c, s):
                          + ". Even cut at the run's edges (inside the unitigs where needed), the freed piece would read 2x in under 75% of its windows: the run is patchy or short. "
                          "Each chain's core is missing from one haplotype as placed. The choice is D14's: leave it on one haplotype, or mark the chain shared and duplicate its 1x arms; weigh the genes on each.")
     RS = [r for r in rows(f"{w}/10_groups/groups.rescued.tsv") if r[4] in ("collapsed", "redundant")]
+    al += rescue_alarms(w)
     if RS:
         k = collections.defaultdict(list)
         for r in RS: k[r[4]].append(r[0])
