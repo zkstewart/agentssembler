@@ -73,4 +73,18 @@ class T(unittest.TestCase):
             put(f"{d}/u", "a+\tb-\t20000\t1.00\t0.00\t2\t.5\t.5\t1\tone_haplotype\t50000\t50000\n"); put(f"{d}/n", "#h\n")
             def wt(o): put(f"{d}/o", "".join(f"g1\t{i + 1}\t{c}\t{z}\t1\n" for i, (c, z) in enumerate(o))); return table(self.ok(run("review/written_twice.py", f"{d}/o", f"{d}/n", f"{d}/n", f"{d}/c.fa.fai", "--unlinked", f"{d}/u", "--proposals", f"{d}/pr")))
             self.assertEqual(wt(["a+", "b+"]), [["g1", "a+", "b+", "20000", "0", "0", "sequence"]]); self.assertEqual(table(get(f"{d}/pr"))[0][:3], ["a+", "b-", "overlap:20000"]); self.assertEqual(wt(["a+", "c+", "b+"]), []); self.assertEqual(wt(["b+", "a+"]), [])
+    def test_allele_table_lists_what_it_drops(self):
+        # e's unitig loses its last 5 kb to its neighbour, so its alignment inside a is dropped: listed, cut, and used by the check for a chain held twice
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/c.agp", "A\t1\t200000\t1\tW\tua\t1\t200000\t+\nE\t1\t55000\t1\tW\tue\t1\t55000\t+\n")
+            with gzip.open(f"{d}/s.gz", "wt") as o: o.write("ua\t200000\t20000\t80000\t+\tue\t60000\t0\t60000\t60000\t60000\t60\tde:f:0.0\tcg:Z:60000M\n")
+            self.ok(run("allele_table.py", f"{d}/c.agp", f"{d}/s.gz", f"{d}/al")); self.assertEqual(table(get(f"{d}/al.blocks.tsv")), []); self.assertEqual(table(get(f"{d}/al.pairs.tsv")), [])
+            self.assertEqual(table(get(f"{d}/al.clipped.tsv")), [["A", "20000", "75000", "E", "0", "55000", "0.0", "+", "allele"]]); put(f"{d}/g", "A\t200000\tg1\nE\t55000\tg1\n")
+            self.assertEqual(table(self.ok(run("review/group_copies.py", f"{d}/g", f"{d}/al.blocks.tsv"))), []); self.assertEqual([x[0] for x in table(self.ok(run("review/group_copies.py", f"{d}/g", f"{d}/al.blocks.tsv", f"{d}/al.clipped.tsv")))], ["E"])
+            self.ok(run("allele_table.py", f"{d}/c.agp", f"{d}/s.gz", f"{d}/al", "--clip")); self.assertEqual(table(get(f"{d}/al.clipped.tsv")), []); self.assertEqual(len(table(get(f"{d}/al.blocks.tsv"))), 1)
+    def test_group_copies_long_part(self):
+        # 400 kb of a 600 kb chain is 67%: a copy all the same. 67% of a short chain is not enough
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/g", "a\t600000\tg1\nb\t900000\tg1\nc\t60000\tg1\n"); put(f"{d}/b", "a\t0\t400000\tb\t0\t400000\t0.0\t+\nc\t0\t40000\tb\t500000\t540000\t0.0\t+\n")
+            self.assertEqual([(x[0], x[6]) for x in table(self.ok(run("review/group_copies.py", f"{d}/g", f"{d}/b")))], [("a", "0.67")])
 if __name__ == "__main__": unittest.main()

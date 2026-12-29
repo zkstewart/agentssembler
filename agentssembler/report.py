@@ -248,6 +248,8 @@ def r_evidence(w, c, s):
     U = list(rows(f"{w}/10_groups/unlinked_overlaps.tsv")); one = [r for r in U if r[9] == "one_haplotype"]
     if U: out.append(f"Chain ends that are the same sequence with no graph link between them (10_groups/unlinked_overlaps.tsv): {len(U)} pairs. For {sum(r[9] == 'both' for r in U)} both haplotypes hold the stretch, so the overlap does not say which chain follows which. "
                      + (f"Only one haplotype holds it for {len(one)}, so those two are neighbours or one is spare: " + ", ".join(f"{r[0]} {r[1]} {int(r[2]) / 1e3:.0f} kb" for r in one[:8]) + (", ..." if len(one) > 8 else "") + ". " if one else "") + "Look a pair up before joining or parting it (D06, D10); stage 09 lists those the order makes neighbours.")
+    CL = [r for r in rows(f"{w}/10_groups/alleles.clipped.tsv")]
+    if CL: out.append(f"Alignments between chains that the allele table leaves out because they end in a trimmed overlap: {len(CL)} (10_groups/alleles.clipped.tsv). Grouping does not see them; the check for a chain held twice in one group does (group_copies.tsv).")
     out += unitig_cut_lines(w)
     return out, al
 def unitig_cut_lines(w):
@@ -276,7 +278,7 @@ def copies_alarm(w, rel, when):
     """review/group_copies.py: a chain held twice in one group"""
     C = list(rows(f"{w}/{rel}"))
     if not C: return []
-    return [f"{len(C)} chains are near-identical copies (interior blocks at de <= 0.002 over >= 80%) of another chain in the same group ({rel}): "
+    return [f"{len(C)} chains are near-identical copies (interior blocks at de <= 0.002 over >= 80%, or over half and 300 kb) of another chain in the same group ({rel}): "
             + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}) in {r[3]}, {r[5]}" for r in C[:10]) + (" ..." if len(C) > 10 else "")
             + f". That is one haplotype's sequence twice. Unassign the shorter copy, or move it to the homolog where it is that haplotype's allele ({when})."]
 def placed_copies_report(w, c, rel, final=False, trim=50000):
