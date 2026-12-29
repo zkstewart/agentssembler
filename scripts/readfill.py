@@ -12,11 +12,14 @@ haplotype it matches best and its MAPQ says how uniquely. A gap is filled only f
      haplotype at both ends, not to a homolog), reaching the gap edge (within --slack bp), in a
      consistent order and orientation. Each read then gets one place across both flanks together (gaplib.py place):
      in a repeat, a read that fits several spacings has no say, and with < --minReads (or under a quarter) that know the gap stays open
-     (ambiguous_repeat);
-  2. are of this haplotype, as far as differences in the flanks tell (gaplib.py sort_haplotypes): the others are left out; and
+     (ambiguous_repeat). So it does where the closed sequence is a tandem repeat over the join, and < --minReads reads reach
+     past the repeat or tell its units apart (gaplib.py lost_units): units may be missing;
+  2. are of this haplotype, as far as differences in the flanks tell (gaplib.py sort_haplotypes): the others are left out. Where
+     hardly a read has the bases of either flank the gap stays open (other_haplotype); where reads fit one flank only the note says
+     two_haplotypes, and the vote decides; and
   3. agree with each other: the fill each read spells between fixed cut points in the flanks is
      >= --minIdentity identical to the medoid fill for >= --minAgree of the reads (and
-     >= --minReads reads). A read that finds no place agrees with nothing.
+     >= --minReads reads). A read that finds no place agrees with nothing, nor do reads that leave a flank at one and the same base.
 
 The fill is the medoid read's sequence between the cut points (with --consensus, the consensus of the reads that agree). The cut points sit at the flank
 ends, moved inwards (trimming the flank by <= --maxTrim bp) only where the reads stop matching a
@@ -54,7 +57,7 @@ Usage: readfill.py --agp in.agp --fasta in.fasta --paf reads.paf.gz --reads read
 import os, re, sys, gzip, bisect, argparse, tempfile, statistics, subprocess, collections, concurrent.futures
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chainlib import ChainDepth
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, lost_units, leave_together
 try:
     import parasail
 except ImportError:
@@ -332,13 +335,16 @@ def main():
         if len(clear) < max(a.minReads, len(P) / 4):
             return ("ambiguous_repeat", f"{len(vague)} of {len(P)} reads fit both flanks at more than one spacing (a repeat on both sides), so they do not show the length", 0, 0, "", len(clear), 0, 0)
         cutL = min(v.L.te for v in P.values()); cutR = max(v.R.ts for v in P.values())
-        this, other, unclear, sites = sort_haplotypes(P, rseq, { q: v[0] for q, v in span[g].items() }, cutL, cutR)
+        this, other, unclear, sites, shared, doubt, switch, oneside = sort_haplotypes(P, rseq, { q: v[0] for q, v in span[g].items() }, cutL, cutR)
         note = f"reads by haplotype, from {sites} differences in the flanks: {len(this)} as the flanks, {len(other)} other, {len(unclear)} unclear" if sites else ""
-        lost = len(span[g]) - len(P) - len(alien)     # reads across the gap that could not be placed: they agree with nothing
+        if switch or oneside: note += ("; " if note else "") + f"two_haplotypes: {switch or oneside}"
+        if doubt: return ("other_haplotype", doubt, 0, 0, "", 0, 0, 0)
+        leave = leave_together(alien); lost = len(span[g]) - len(P) - len(alien) + leave     # reads across the gap that could not be placed, or leave a flank together: they agree with nothing
         # reads of the other haplotype have no say; those the flanks cannot tell apart have one, unless they stand in the way of reads known to be this haplotype's
         for use in ([ set(P) - other ] + ([ this ] if unclear else [])):
             res = vote(g, { q: {"L": P[q].L, "R": P[q].R} for q in P if q in use }, clear & use, lost, rseq, Lw, Rw, qf, d)
             if res[0] == "filled": break
+        if leave: note += ("; " if note else "") + f"{leave} reads across the gap leave a flank at one place"
         if sites and unclear and res[0] == "filled": note += " (left out)" if use == this else " (used)"
         return (res[0], "; ".join(x for x in (note, res[1]) if x), *res[2:])
 
@@ -386,12 +392,15 @@ def main():
         new = Lw[:cutL] + fill + Rw[cutR:]
         nref = os.path.join(d, "new.fa"); open(nref, "w").write(f">N\n{new}\n")
         t0, t1 = cutL - 1000, cutL + len(fill) + 1000
-        sup = set()
-        for x in run_minimap2(a.minimap2, a.preset, nref, qf, (*LOCAL, "-t", str(each))):
+        sup = set(); best_ = {}
+        for x in run_minimap2(a.minimap2, a.preset, nref, qf, ("--eqx", *LOCAL, "-t", str(each))):
+            if x.q in agree and x.strand == "+" and (x.q not in best_ or x.te - x.ts > best_[x.q].te - best_[x.q].ts): best_[x.q] = x
             if x.q in ok and x.strand == "+" and x.ts <= t0 and x.te >= t1 and max_indel(x, cutL - 500, cutL + len(fill) + 500) <= 50:
                 sup.add(x.q)
         if len(sup) < a.minReads:
             return ("check_failed", f"only {len(sup)} reads align through the filled sequence", cutL, cutR, fill, len(agree), med, len(sup))
+        lost_ = lost_units(new, cutL, cutL + len(fill), best_, rseq, a.minReads, a.minimap2, d)
+        if lost_: return ("ambiguous_repeat", lost_, cutL, cutR, "", len(agree), med, len(sup))
         return ("filled", note, cutL, cutR, fill, len(agree), med, len(sup))
 
     results = {}
@@ -484,7 +493,7 @@ def main():
                 continue
             if res: method, note = res[0], res[1]
             if g in excise: method, note = "excised_gap", xs + "; fill " + (f"{method}: {note}" if res else "not attempted")
-            elif g in array: method, note = "array_depth", f"a flank reads {array[g]:.1f} times one haplotype's depth within {a.arrayFlank // 1000} kb of the gap: an array, whose length the reads do not show"
+            elif g in array: method, note = "array_depth", f"a flank reads {array[g]:.1f} times one haplotype's depth within {a.arrayFlank // 1000} kb of the gap: an array, where reads that cross do not show how many units are missing unless they cross all of it"
             elif res: pass
             elif ew and ew.most_common(1)[0][1] >= max(a.minReads, ns): method, note = "read_conflict", ",".join(f"{k}:{n}" for k, n in ew.most_common(3))
             elif ns: method, note = "too_few_reads", "."

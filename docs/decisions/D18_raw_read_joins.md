@@ -43,7 +43,7 @@ Stages 12 and 13 close gaps by rule. A manual fill is a hand edit: you propose i
 **When:** reads of this haplotype cross the gap and agree, and the rules left it open: too few of them agreed on one read's sequence (raw reads), or raw reads show that the two flanks meet or overlap.
 
 **Never:**
-- a gap in an array (`array_depth`), or where the reads fit several spacings (`ambiguous_repeat`);
+- a gap in an array (`array_depth`), or a repeat whose length the reads do not show (`ambiguous_repeat`);
 - where the reads differ in length: that is two haplotypes the flanks do not tell apart, or an array;
 - from one read.
 

@@ -27,7 +27,7 @@ class Consensus(unittest.TestCase):
             o, _ = cons(Gap(d, T[:45000], mutate(r, T[41000:45000], 0.05) + T[45000:], reads_over(r, T, 43000)), "corrected"); self.assertIn("refused: overlap_differs", o)
     def test_two_haplotypes(self):
         r = random.Random(6); T = seq(r, 82000); h2 = mutate(r, T[:40000], 0.002) + T[40000:41000] + seq(r, 200) + T[41000:]
-        with tempfile.TemporaryDirectory() as d: o, f = cons(Gap(d, T[:40000], T[42000:], {**reads_over(r, T, 41000, 4), **reads_over(r, h2, 41100, 3, tag="o")}), "corrected"); self.assertEqual(f, T[40000:42000], o); self.assertIn("3 of the other", o)
+        with tempfile.TemporaryDirectory() as d: o, f = cons(Gap(d, T[:40000], T[42000:], {**reads_over(r, T, 41000, 4), **reads_over(r, h2, 41100, 3, tag="o")}), "corrected"); self.assertEqual(f, T[40000:42000], o); self.assertIn("3 that differ", o)
     def test_consensus_of_raw_reads(self):
         r = random.Random(8); T = seq(r, 82000)
         with tempfile.TemporaryDirectory() as d:

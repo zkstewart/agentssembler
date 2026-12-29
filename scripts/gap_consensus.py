@@ -8,7 +8,7 @@ The sequence of one gap from the reads that cross it, with its evidence and its 
 3. Their majority per column, on the read nearest the others, repeated until it stands still. Raw reads keep about 1% error each, so one of them is never the fill.
 4. Each read against the result: a read agrees with no indel over 50 bp and at least --minIdentity (0.98 for corrected reads, 0.95 with raw ones).
 Verdict: `fill`, `none` (the flanks meet or overlap; the row then holds the trims), or `refused` with the reason: too few reads (under --minReads), under 75% agree, a repeat in which the
-reads do not show the length, an array (--maxDepth), flanks that overlap but differ. A refusal is a result: leave the gap.
+reads do not show the length (or how many units it has), an array (--maxDepth), flanks that overlap but differ, reads of another haplotype than the flanks', or flanks of two haplotypes. A refusal is a result: leave the gap.
 Writes PREFIX.txt (evidence), PREFIX.reads.tsv (a line per read) and, unless refused, PREFIX.row.tsv and PREFIX.fasta. Before copying the row, put your own reason in front of its last column.
 Usage: gap_consensus.py WORK SCAFFOLD LEFT_UNITIG RIGHT_UNITIG --out PREFIX [--reads corrected|raw|both]
        gap_consensus.py - SCAFFOLD LEFT_UNITIG RIGHT_UNITIG --out PREFIX --set corrected=in.agp,in.fasta,reads.paf.gz,reads.fasta [--set raw=...] [--depth W --chains C --hap H]
@@ -16,7 +16,7 @@ With both kinds, raw reads of a molecule that is also there corrected are left o
 '''
 import argparse, collections, gzip, json, os, re, shutil, statistics, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, lost_units, leave_together
 from readfill import read_agp, side_depths
 from chainlib import ChainDepth
 from apply_manual_fills import join_md5
@@ -103,14 +103,18 @@ def work(a, S, dep, mm, sk, tmp, say):
             fq = o and o[0][0] == "@"
             for n, s in zip(o[::4 if fq else 2], o[1::4 if fq else 2]): q = n[1:].split()[0]; st = (take[q] == "+") == fwd; rseq[q] = s.upper() if st else rc(s.upper()); strand[q] = "+" if st else "-"; kind[q] = k
     L, R = W; LL = len(L); say(f"{sc}, {lu} | {ru}: reads that anchor {a.minAnchor} bp in both flanks at MAPQ {a.minMapq}: " + ", ".join(f"{k} {sum(v == k for v in kind.values())}" + (f" (and {nlow[k]} under that MAPQ, not used)" if nlow[k] else "") for k in S))
-    P, clear, vague, off, alien = place(rseq, L, R, mm, preset, tmp, a.maxTrim, a.maxOverlap, a.minAnchor, a.threads) if rseq else ({}, set(), set(), {}, set())
-    minReads = a.minReads or (3 if "corrected" in S else 5)
-    say(f"Placed across both flanks: {len(P)}; of these {len(vague)} fit more than one length (a repeat on both sides) and have no say. Not placed, though aligned to both: {len(off)}; from elsewhere (over 5% of the read fits neither flank): {len(alien)}")
+    P, clear, vague, off, alien = place(rseq, L, R, mm, preset, tmp, a.maxTrim, a.maxOverlap, a.minAnchor, a.threads) if rseq else ({}, set(), set(), {}, {})
+    minReads = a.minReads or (3 if "corrected" in S else 5); leave = leave_together(alien)
+    say(f"Placed across both flanks: {len(P)}; of these {len(vague)} fit more than one length (a repeat on both sides) and have no say. Not placed, though aligned to both: {len(off)}; from elsewhere (over 5% of the read fits neither flank): {len(alien)}" + (f", {leave} of them leaving a flank at one place" if leave else ""))
     if len(clear) < max(2, len(P) / 4): return f"refused: {'ambiguous_repeat' if vague else 'too_few_reads'}. {len(clear)} of {len(P)} reads show a length"
     # flank ends the reads do not match are trimmed; a read that stops earlier than the others is left out instead
     mL, mR = statistics.median_low(LL - P[q].L.te for q in clear), statistics.median_low(P[q].R.ts for q in clear); mL, mR = (0 if mL <= 50 else mL), (0 if mR <= 50 else mR)
-    this, other, unclear, sites = sort_haplotypes(P, rseq, strand, LL - mL, mR)
-    say(f"By haplotype, from {sites} differences in the flanks: {len(this)} as the flanks, {len(other)} of the other, {len(unclear)} unclear" if sites else "By haplotype: the flanks show no difference between these reads, so all are used")
+    this, other, unclear, sites, shared, doubt, switch, oneside = sort_haplotypes(P, rseq, strand, LL - mL, mR)
+    say(f"By haplotype, from {sites} differences in the flanks: {len(this)} as the flanks, {len(other)} that differ, {len(unclear)} unclear" if sites else "By haplotype: " + (switch if switch else "the flanks show no difference between these reads" if not shared else
+        f"at {shared} places in the flanks 2 or more reads have one other base, but these do not sort the reads into groups") + ", so all are used")
+    if doubt: return f"refused: other_haplotype. {doubt[0].upper() + doubt[1:]}"
+    if switch: return "refused: two_haplotypes. Reads of two haplotypes cross, and neither fit both flanks. Look at the join first (D17)"
+    if oneside: say(f"TWO HAPLOTYPES? {oneside[0].upper() + oneside[1:]}, though they fit the other flank. Either the join is of two haplotypes, or that flank is sequence both share, written with the bases of one. The fill is of these reads' haplotype")
     use = [ q for q in P if q in this and q in clear and LL - P[q].L.te <= mL + 50 and P[q].R.ts <= mR + 50 ]
     corr = [ q for q in use if kind[q] == "corrected" ]; make = corr if len(corr) >= 3 else use; rawmade = any(kind[q] == "raw" for q in make); minReads = a.minReads or (5 if rawmade else 3); minId = a.minIdentity or (0.95 if rawmade else 0.98)
     if len(make) < 2: return f"refused: too_few_reads. {len(use)} reads of this haplotype reach both flank ends"
@@ -153,13 +157,18 @@ def work(a, S, dep, mm, sk, tmp, say):
         o.write("#read\tkind\tlength\thaplotype\tbases_between\tlengths_it_fits\tedits\tidentity\tlargest_indel\tleft_join_exact\tright_join_exact\tagrees\n")      # edits: over the fill and 1 kb of each flank
         for r in sorted(rows, key=lambda r: (r[3], r[1], r[-1], r[0])): o.write("\t".join(map(str, r)) + "\n")
     good = [ q for q in make if q in agree ]; J = { r[0]: r for r in rows }; jl, jr = (sum(J[q][k] == 1 for q in use) for k in (9, 10))
-    src = " and ".join(sorted({ kind[q] for q in make })); ev = f"consensus of {len(make)} {src} reads" + (f" of this haplotype ({len(other)} of the other and {len(unclear)} unclear left out, {sites} differences in the flanks)" if sites else "") + f"; {len(agree)} of {len(clear & this) + len(off)} agree, {exact} exactly; {len(weak)} columns under 80%; joins read exactly by {jl} and {jr}"
+    src = " and ".join(sorted({ kind[q] for q in make })); ev = f"consensus of {len(make)} {src} reads" + (f" of this haplotype ({len(other)} that differ and {len(unclear)} unclear left out, {sites} differences in the flanks)" if sites else "") + f"; {len(agree)} of {len(clear & this) + len(off) + leave} agree, {exact} exactly; {len(weak)} columns under 80%; joins read exactly by {jl} and {jr}"
     say(f"Result: {len(fill)} bp; " + ev)
     if weak: say("Columns under 80% (position in the fill, reads): " + "; ".join(f"{x} {dict(c)}" for x, c in weak[:20]) + (" ..." if len(weak) > 20 else ""))
     if rawmade: say("Made from raw reads: runs of one letter are the weak point, and errors shared by most reads stay in")
-    n = len(clear & this) + len(off)     # reads that stop short of a flank end, or find no place, agree with nothing
+    n = len(clear & this) + len(off) + leave     # reads that stop short of a flank end, find no place or leave a flank together agree with nothing
     if len(agree) < a.minAgree * n: return f"refused: inconsistent. {len(agree)} of {n} reads agree with the consensus"
     if len(good) < minReads: return f"refused: too_few_reads. {len(good)} agree, {minReads} are needed"
+    closed = L[:cutL] + fill + R[cutR:]; open(nf, "w").write(f">N\n{closed}\n"); open(qf, "w").write("".join(f">{q}\n{rseq[q]}\n" for q in good)); al = {}
+    for x in run_minimap2(mm, preset, nf, qf, ("--eqx", *LOCAL)):
+        if x.strand == "+" and (x.q not in al or x.te - x.ts > al[x.q].te - al[x.q].ts): al[x.q] = x
+    lost = lost_units(closed, cutL, cutL + len(fill), al, rseq, minReads, mm, tmp)
+    if lost: return f"refused: ambiguous_repeat. {lost[0].upper() + lost[1:]}"
     if trimL >= nl or trimR >= nr: return "refused: the reads take off a whole unitig at the edge of the gap"
     name = a.name or f"rf_manual_{sc}_{lu}_{ru}"; tr = (f" trimLeft={trimL}" if trimL else "") + (f" trimRight={trimR}" if trimR else "")
     if fill: open(a.out + ".fasta", "w").write(f">{name}\n{fill}\n")

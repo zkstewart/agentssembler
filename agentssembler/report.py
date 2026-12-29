@@ -1026,6 +1026,10 @@ def fill_rows(w, c):
     for f in fill_reports(w, c) + sorted(glob.glob(f"{w}/14_readfill/retry_*/fill.report.tsv")):
         for r in rows(f): g[r[0]] = r
     return list(g.values())
+def two_haplotypes(F, d):
+    """closures between flanks of two haplotypes, as the note of readfill.py says"""
+    x = [f"{r[0]} {r[1][:-1]}|{r[2][:-1]}" for r in F if r[5] == "yes" and "two_haplotypes:" in r[16]]
+    return [f"Closed between flanks that no read fits both of ({d}, note column): {', '.join(x)}. The length holds; the phase may change there, unless one flank is sequence both haplotypes share (D11, D17)."] if x else []
 def r_fill(w, c, s):
     K = collections.Counter(); F = fill_rows(w, c)
     for r in F: K[(r[4], r[5])] += 1
@@ -1033,9 +1037,11 @@ def r_fill(w, c, s):
     st_ = f"{w}/15_final/stats.txt"
     if os.path.exists(st_): out.append(open(st_).read().strip())
     al = []
-    for k, why in (("array_depth", "a flank lies in an array, whose length the reads do not show"), ("ambiguous_repeat", "the reads fit the two flanks at more than one spacing")):
+    for k, why in (("array_depth", "a flank lies in an array, whose length the reads do not show"), ("ambiguous_repeat", "a repeat whose length the reads do not show"),
+                   ("other_haplotype", "the reads across it are not of the haplotype written in the flanks")):
         x = [f"{r[0]} ({r[6]} unique, {r[7]} low-MAPQ reads)" for r in F if r[4] == k]
         if x: out.append(f"Left open as {k}, {why}: {', '.join(x)}. Do not retry or fill these (D11).")
+    out += two_haplotypes(F, "14_readfill")
     lm = []
     for r in F:
         if r[5] == "no" and int(r[7]) >= 10 and int(r[6]) < 2 and r[4] != "array_depth": lm.append(r[0])
@@ -1077,6 +1083,7 @@ def r_raw(w, c, s):
         if G: out.append("Gaps with a raw q20 spanning read, and how well its best one matches (matching bases per aligned base; usual for reads there in brackets): "
                          + "; ".join(f"{g['t']}:{int(g['gs']) + 1} {g['raw_spanq20']} reads, {float(g['raw_spanq20_match']):.2f} ({float(g['raw_match_med']):.2f})" for g in G)
                          + ". A read far under what is usual there is not evidence for the join (D18).")
+    out += two_haplotypes([r for f in sorted(glob.glob(f"{w}/17_raw_reads/fill/fill.report.tsv") + glob.glob(f"{w}/17_raw_reads/fill/h*/fill.report.tsv")) for r in rows(f)], "17_raw_reads/fill")
     al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv")
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))
     if ph:

@@ -92,10 +92,21 @@ class Library(unittest.TestCase):
     def test_sort_haplotypes(self):
         D = range(100, 900, 100); none = ((), ())
         P, rs = self.place_of({"a": none, "b": none, "c": ((50,), ()), "x": (D, ()), "y": (D, (7,)), "z": (list(D)[:4], ())}); st = dict(a="+", b="-", c="+", x="+", y="-", z="+")
-        this, other, unclear, n = gaplib.sort_haplotypes(P, rs, st, 1000, 0); self.assertEqual((this, other, unclear, n), ({"a", "b", "c"}, {"x", "y"}, {"z"}, 8))
+        x = gaplib.sort_haplotypes(P, rs, st, 1000, 0); self.assertEqual((*x[:4], x.doubt, x.switch, x.oneside), ({"a", "b", "c"}, {"x", "y", "z"}, set(), 8, None, None, None))     # z differs at half of the places: not a read of the flanks
         # nothing is sorted: no differences; one odd read; the groups are the two strands, as errors of the base caller would be; differences only beyond the cut
         for spec, st, cut in (({k: none for k in "abcd"}, "+-+-", 1000), ({"a": none, "b": none, "c": none, "x": (D, ())}, "+-+-", 1000), ({"a": none, "b": none, "x": (D, ()), "y": (D, ())}, "++--", 1000), ({"a": none, "b": none, "x": (D, ()), "y": (D, ())}, "+-+-", 90)):
-            P, rs = self.place_of(spec); self.assertEqual(gaplib.sort_haplotypes(P, rs, dict(zip(spec, st)), cut, 0), (set(spec), set(), set(), 0))
+            P, rs = self.place_of(spec); self.assertEqual(gaplib.sort_haplotypes(P, rs, dict(zip(spec, st)), cut, 0)[:4], (set(spec), set(), set(), 0))
+    def test_reads_that_are_not_of_the_flanks(self):
+        A, B, C = range(100, 900, 100), range(130, 900, 100), range(160, 900, 100); none = ((), ()); go = lambda spec: (lambda P, rs: gaplib.sort_haplotypes(P, rs, dict(zip(spec, "+-" * 20)), 1000, 0))(*self.place_of(spec))
+        # three haplotypes: reads of the second and third differ from the flanks at two thirds of the places each, and nothing used to be sorted
+        x = go({**{f"a{i}": none for i in range(4)}, **{f"b{i}": ([*A, *B], ()) for i in range(4)}, **{f"c{i}": ([*A, *C], ()) for i in range(4)}}); self.assertEqual((x.this, len(x.other), x.doubt), ({"a0", "a1", "a2", "a3"}, 8, None))
+        # one read of the flanks or none, against six of the other haplotype
+        for n in (0, 1): x = go({**{f"a{i}": none for i in range(n)}, **{f"b{i}": (A, B) for i in range(6)}}); self.assertIn("another haplotype", x.doubt); self.assertGreater(x.shared, 0)
+        # the left flank from one haplotype, the right one from the other; and reads of the left one only
+        x = go({**{f"a{i}": ((), A) for i in range(4)}, **{f"b{i}": (A, ()) for i in range(3)}}); self.assertIn("4 reads have the left", x.switch); self.assertEqual((len(x.this), x.sites, x.doubt), (7, 0, None))
+        x = go({f"a{i}": ((), A) for i in range(4)}); self.assertIn("right flank", x.oneside); self.assertEqual((x.doubt, x.switch), (None, None))
+    def test_reads_that_leave_together(self):
+        self.assertEqual(gaplib.leave_together({"a": ("L", 500), "b": ("L", 560), "c": ("R", 510), "d": None, "e": ("L", 30)}), 2); self.assertEqual(gaplib.leave_together({"a": ("L", 500), "c": ("R", 510)}), 0)
 
 @unittest.skipUnless(MM and SK, "needs minimap2 and seqkit")
 class Fill(unittest.TestCase):
@@ -118,6 +129,18 @@ class Fill(unittest.TestCase):
             for L, at, want in ((12000, (13000, 13200, 13400, 14300, 14500), "ambiguous_repeat"), (26000, (8300, 8500, 8700, 8900), "reads")):
                 g = Gap(d, T[:20500], T[23700:], {f"r{i}": T[x:x + L] if i % 2 else rc(T[x:x + L]) for i, x in enumerate(at)}); x, f = g.fill("--minMapq", 0); self.assertEqual(x[4], want, x)
             self.assertEqual(f, T[20500:23700])
+    def test_lost_units(self):
+        # 5 units of 12 kb, one kept on each side: every read over an inner border fits "the flanks meet", and 36 kb are lost. With 0.3% between the units the reads differ from the units written.
+        # Two units and nothing lost is the same picture, but there reads reach past both, or have the bases of these two units and of no other
+        r = random.Random(13)
+        for div, L, n, want in ((0, 20000, 5, "no"), (0.003, 20000, 5, "no"), (0, 34000, 2, "yes"), (0.01, 20000, 2, "yes")):
+            u = seq(r, 12000); U = [mutate(r, u, div) for _ in range(n)]; F1, F2 = seq(r, 20000), seq(r, 20000); T = F1 + "".join(U) + F2; at = range(20000, 20000 + 12000 * n - L + 1, 2500) if n > 2 else range(32000 - L + 7000 - (L < 30000) * 500, 32000 - 6000, 1000)
+            if L == 34000: at = (14000, 15000, 16000, 17000, 18000)
+            with tempfile.TemporaryDirectory() as d:
+                x, f = Gap(d, F1 + U[0], U[-1] + F2, {f"r{i}": T[a:a + L] if i % 2 else rc(T[a:a + L]) for i, a in enumerate(at)}).fill("--minMapq", 0); self.assertEqual((x[5], f), (want, ""), (div, n, x))
+    def test_reads_of_the_other_haplotype_only(self):
+        r = random.Random(14); T = seq(r, 82000); h2 = mutate(r, T[:41000], 0.002) + seq(r, 200) + mutate(r, T[41000:], 0.002)
+        with tempfile.TemporaryDirectory() as d: x, _ = Gap(d, T[:40000], T[42000:], {**reads_over(r, h2, 41100, 5, tag="o"), "h": T[26000:56000]}).fill(); self.assertEqual((x[4], x[5]), ("other_haplotype", "no"), x)
     def test_array_stays_open(self):
         # the same reads and flanks: closed at one haplotype's depth, left open where a flank reads as many copies (issue 57)
         r = random.Random(5); T = seq(r, 90000)
