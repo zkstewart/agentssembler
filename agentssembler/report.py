@@ -158,9 +158,28 @@ def join_rdna_lines(w):
     out = [f"Joins inside ribosomal DNA ({f}): {len(R)}, {len(own)} of them not in the graph." + (f" With unique reads across: {say(ok)}." if ok else "")]
     return out, [f"{len(bad)} join{'s' if len(bad) > 1 else ''} inside ribosomal DNA that the graph does not have and no unique read supports ({f}): {say(bad)}. Stage 04 made it from an alignment, which fits any copy of the array on any "
                  f"chromosome with one, so the two sides may be two chromosomes. Unless something else joins them, break it at D03 (edits/join_breaks.txt). {RDNA_SEES}."] if bad else []
-def low_cross(r, j):
-    """D04: a join that is not in the graph, that no unique read crosses and that Hi-C does not cross either, though both sides have it: r of chain_breaks.tsv, j of joins.verify.tsv"""
-    return len(j) > 9 and j[9] == "no" and int(j[6]) < 3 and min(int(r[8]), int(r[9])) >= 200 and float(r[6]) >= 20 and int(r[5]) < 0.1 * float(r[6])
+def own_joins(w, V, J):
+    """D04: joins of 08_final_chains that the graph does not have and under 3 unique reads cross, against Hi-C. V: rows of chain_breaks.tsv; J: joins.verify.tsv by its two unitigs.
+    A tenth of under 10 pairs is less than one pair, so there no crossing says nothing. Returns lines and alarms."""
+    F = list(rows(f"{w}/08_final_chains/chains.joins.tsv")) or list({id(r): r for r in J.values()}.values()); T = {(r[3], r[4]): r for r in V}
+    if any(len(J.get((r[2], r[3]), ())) == 9 for r in F):
+        return ["Joins that only stage 04 made: NOT TESTED. 07_chains2/joins.verify.tsv has no graph_link column: older code wrote it. Run scripts/verify_joins.py again as stages/04_chains.sh does (with --links and --inferred), then `agentssembler reset WORK 05_hic_chains` and run it; the Hi-C mapping is kept."], []
+    O = [(r, J[r[2], r[3]]) for r in F if (r[2], r[3]) in J and J[r[2], r[3]][9] == "no" and int(J[r[2], r[3]][6]) < 3]; low, cross, un = [], [], []
+    for r, j in O:
+        h = T.get((r[2], r[3])); line = f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads {j[5]}, at MAPQ>=20 {j[6]}, overlap {int(j[4]):,}"
+        if not h: un.append(line + "; a side is too short"); continue
+        line += f"; partner_cos {h[7]}, partner_excess {h[10] if len(h) > 10 else '.'}, trans {h[8]}/{h[9]}, pairs across {h[5]} for {h[6]} usual"
+        if min(int(h[8]), int(h[9])) < 200: un.append(line + f"; too little Hi-C on a side ({h[8]} and {h[9]} trans pairs, 200 needed)")
+        elif float(h[6]) < 10: un.append(line + f"; too little Hi-C along the chain ({h[6]} pairs usual, 10 needed)")
+        elif int(h[5]) < 0.1 * float(h[6]): low.append((h, line))
+        else: cross.append(line)
+    cut = lambda v: v[:20] + ([f"- ... and {len(v) - 20} more"] if len(v) > 20 else [])
+    out = [f"Joins that only stage 04 made, not the graph, with under 3 reads at MAPQ>=20: {len(O)} of {len(F)} joins. By Hi-C: not crossed {len(low)} (under a tenth of the chain's usual pairs), crossed {len(cross)}, not tested {len(un)}."] + cut([x for _, x in low])
+    if cross: out += ["Crossed:"] + cut(cross)
+    if un: out += ["Not tested, so nothing here speaks for them but stage 04's alignment (D04):"] + cut(un)
+    if not low: return out, []
+    return out, [f"{len(low)} join{'s' if len(low) > 1 else ''} that only stage 04 made, and that neither unique reads nor Hi-C cross: " + ", ".join(f"{h[1]} at {int(h[2]):,} (partner_excess {h[10] if len(h) > 10 else '.'})" for h, _ in low[:12]) + (" ..." if len(low) > 12 else "")
+                 + ". Suspects, not proven: where nothing maps uniquely, true joins lack both too. partner_cos can stay high at two chromosomes. partner_excess is near 0 there, but also at some good joins with weak Hi-C; well above 0 means one chromosome: a change of haplotype, or a true join. Look at each (D04)."]
 def route_lines(w):
     """Stage 05: joins that passed a longer overlap by (10_groups/join_routes.d04.tsv). Returns lines and alarms."""
     f = "10_groups/join_routes.d04.tsv"; R = list(rows(f"{w}/{f}"))
@@ -233,12 +252,8 @@ def r_hic(w, c, s):
     out = [f"Candidate positions in {p}: {len(V)}. A break needs two signals: different Hi-C partners each side and weak reads across the join."]
     out += [f"Both signals (trans >= 200 on both sides, partner_cos < 0.8, under 10 reads at MAPQ>=20): {len(both)}."] + both
     out += [f"Different partners alone (partner_cos < 0.6, enough trans), usually overruled by reads: {len(hic)}."] + hic
-    low = [r for r in V if (r[3], r[4]) in J and low_cross(r, J[r[3], r[4]])]
-    out += [f"Not in the graph, under 3 reads at MAPQ>=20, and crossed by under a tenth of the chain's usual pairs (trans >= 200 on both sides, usual pairs >= 20): {len(low)}."] + [f"{cand(r)}, pairs across {r[5]} for {r[6]}" for r in low]
+    o, al = own_joins(w, V, J); out += o
     out.append("This table only lists. Weak reads with little Hi-C on one side are mostly near-identical sequence, not chimeras.")
-    al = []
-    if low: al.append(f"{len(low)} join{'s' if len(low) > 1 else ''} that only stage 04 made, and that neither unique reads nor Hi-C cross: " + ", ".join(f"{r[1]} at {int(r[2]):,} (partner_excess {r[10] if len(r) > 10 else '.'})" for r in low[:12]) + (" ..." if len(low) > 12 else "")
-                      + ". partner_cos can stay high there. partner_excess near 0: two chromosomes. Well above 0: more likely a change of haplotype. Check each and break it unless something else holds it (D04).")
     H = list(rows(f"{w}/10_groups/hub_cores.d04.tsv")); yes = [r for r in H if r[-1] == "yes"]
     if yes: al.append(f"{len(yes)} breakable collapsed hubs (10_groups/hub_cores.d04.tsv): " + ", ".join(f"{r[0]} at {r[10]}/{r[11]}" + (f" ({r[12]})" if "inside" in r[12] else "") for r in yes[:12]) + (" ..." if len(yes) > 12 else "")
                       + ". A 2x core of unique reads inside a chain whose arms read 1x. Breaking now, with the chimera breaks, saves a `reset 06_evidence --remap` at D06. "

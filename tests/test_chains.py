@@ -41,14 +41,25 @@ class Chimera(Base):
         """a chain with no pair to any other chain"""
         agp = self.put("agp", ("x", 1, 200000, 1, "W", "u", 1, 200000, "+"), ("x", 200001, 400000, 2, "W", "v", 1, 200000, "+"))
         self.script("chain_breaks.py", self.put("p.gz", ("x", 5, "x", 9)), agp, f"{self.w}/o"); self.assertEqual([r[7:] for r in self.table(f"{self.w}/o")], [["0.000", "0", "0", "0.000"]])
+    def report_(self, **k):
+        v = dict(dict(cross=0, med=24, lt=2106, rt=3100, q20=0, link="no", row=True, broken=False), **k); f = f"{self.w}/10_groups/chain_breaks.tsv"
+        self.put("07_chains2/joins.verify.tsv", "#h", ("c", 9, "u-", "v+", 24273, 17, v["q20"], 47.7, 12.7, *([v["link"]] if v["link"] else [])), ("c", 99, "v+", "w+", 9, 50, 40, 1, 1, *(["yes"] if v["link"] else [])))
+        self.put("08_final_chains/chains.joins.tsv", "#h", *([] if v["broken"] else [("c", 9, "u-", "v+", 24273)]), ("c", 99, "v+", "w+", 9))
+        self.put("10_groups/chain_breaks.tsv", "#h", *([(0, "c", 9, "u-", "v+", v["cross"], v["med"], 0.953, v["lt"], v["rt"], -0.033)] if v["row"] else [])); return report.r_hic(self.w, {"ploidy": 2}, {})
     def test_report(self):
-        """raised on the three signs together, each needed; never from a table of before graph_link"""
-        base = dict(cross=0, med=24, lt=2106, rt=3100, q20=0, link="no")
-        def alarms(**k):
-            v = dict(base, **k); self.put("07_chains2/joins.verify.tsv", "#h", ("c", 9, "u-", "v+", 24273, 17, v["q20"], 47.7, 12.7, *([v["link"]] if v["link"] else [])))
-            self.put("10_groups/chain_breaks.tsv", "#h", (0, "c", 9, "u-", "v+", v["cross"], v["med"], 0.953, v["lt"], v["rt"], -0.033)); return report.r_hic(self.w, {"ploidy": 2}, {})[1]
-        a, = alarms(); self.assertIn("1 join that only stage 04 made", a); self.assertIn("c at 9 (partner_excess -0.033)", a); self.assertEqual(len(alarms(cross=2)), 1)
-        for k in (dict(cross=3), dict(med=19), dict(lt=199), dict(q20=3), dict(link="yes"), dict(link="")): self.assertEqual(alarms(**k), [], k)
+        """raised on the three signs together, each needed; a tenth of under 10 pairs is less than one, so there Hi-C says nothing"""
+        o, (a,) = self.report_(); self.assertIn("1 join that only stage 04 made", a); self.assertIn("c at 9 (partner_excess -0.033)", a); self.assertEqual(len(self.report_(cross=2)[1]), 1); self.assertEqual(len(self.report_(med=10)[1]), 1)
+        self.assertIn("weak Hi-C", a); self.assertNotIn("unless something else holds it", a)
+        for k in (dict(cross=3), dict(med=9), dict(lt=199), dict(q20=3), dict(link="yes"), dict(link="")): self.assertEqual(self.report_(**k)[1], [], k)
+    def test_untested_named(self):
+        """a join with neither graph nor unique reads behind it is named with the reason when Hi-C could not test it, and counted when it did"""
+        said = lambda **k: "\n".join(self.report_(**k)[0])
+        for k, why in ((dict(med=9), "9 pairs usual"), (dict(lt=199), "199 and 3100"), (dict(row=False), "too short")):
+            s = said(**k); self.assertIn("1 of 2 joins", s, k); self.assertIn("not tested 1", s, k); self.assertRegex(s, r"- c at 9: u- to v\+.*" + why)
+        self.assertIn("crossed 1", said(cross=3)); self.assertIn("not tested 0", said()); self.assertNotIn("not tested 1", said(row=False, broken=True)); self.assertIn("0 of 2 joins", said(q20=3))
+    def test_old_table(self):
+        """a stage 04 table of before graph_link: not tested, never 0"""
+        s = "\n".join(self.report_(link="")[0]); self.assertIn("no graph_link column", s); self.assertNotIn("crossed", s)
 class RdnaJoins(Base):
     def test_joins(self):
         n = "ACCTTGAC" * 100; arr = (G18 + "ACGTAC" * 5) * 4; s = n + arr + arr + n + n; k = len(n + arr); self.put("c.fa", ">c", s); self.put("c.fa.fai", ("c", len(s), 3, len(s), len(s) + 1))

@@ -11,9 +11,16 @@
 
 1. the assembly graph has no link there (`graph_link` no in `07_chains2/joins.verify.tsv`): stage 04 made the join from its own alignment;
 2. under 3 reads at MAPQ >= 20 cross it;
-3. Hi-C crosses it less than a tenth as often as the rest of the chain, where the chain usually has 20 pairs or more and both sides have 200 or more to other chains.
+3. Hi-C crosses it less than a tenth as often as the rest of the chain, where the chain usually has 10 pairs or more (a tenth of fewer is less than one pair) and both sides have 200 or more to other chains.
 
-Over 14 builds this names 18 joins. Both known joins of two chromosomes are among them. On human_v2 all 9 of its 11 that the trio can judge change haplotype. Three on citrus are unexplained. Then read `partner_excess`: what the two sides share above what the size of each partner predicts. It was -0.03 at both joins of two chromosomes, and 0.2 to 0.9 where the haplotype changes. It is also low where Hi-C is weak, so it describes a candidate and never makes one. Break these unless something else holds them.
+Over 14 builds this names 20 joins. Both known joins of two chromosomes are among them, and two broken by hand as changes of haplotype. On human_v2 all 9 of its 11 that the trio can judge change haplotype. Three on citrus are unexplained, and two are probably true: the graph's own joins beside them are not crossed either.
+
+**It is a suspicion, not a proof, and it misses many.**
+
+- Signs 2 and 3 often have one cause: sequence where nothing maps uniquely. Of the joins that the graph does have, that read `phased` and that have no unique reads, Hi-C fails to cross 32 of 41 as well. So only the first sign speaks against such a join. Ask what else does: other partners on each side, another depth, a second chain that fits the end better. `phased` does not clear it: one known join of two chromosomes reads so.
+- Chains of two chromosomes joined on purpose, both over 2 Mb, are raised in 95-99% where Hi-C is dense, but in 38-49% on the three builds where it is thinnest. **So 0 raised is no all-clear.** The report also names every join of this kind that Hi-C could not test, and why: 54 of 66 over 12 citrus builds. Nothing but stage 04's alignment speaks for those. Look at them before the long chains they sit in are grouped.
+
+Then read `partner_excess`: what the two sides share above what the size of each partner predicts. It was -0.03 at both known joins of two chromosomes. Where it is well above 0 the sides are one chromosome: a change of haplotype or a true join, which it cannot tell apart (medians 0.67 and 0.75 on human_v2). Where Hi-C is thin it is near 0 at good joins too (26 of 423 and 17 of 226 on two builds), and reaches 0.2 at joins of two chromosomes made on purpose.
 
 **Do not act on `cross_ratio` alone.** It is 0 at many satellite positions, whose flanks have no mappable Hi-C. It is also 0 where a tail of unique-looking sequence is near-identical to a sibling, so that Hi-C reads there get MAPQ 0. Read the `trans` counts on both sides first.
 
