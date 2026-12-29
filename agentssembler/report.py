@@ -1329,14 +1329,16 @@ def r_fill(w, c, s):
                      "`maxTrim=N` row in edits/fill_retry.tsv can close it (D11, 'A flank the reads leave early').")
     sm = c["sample"]; al += homolog_lengths(f"{w}/15_final/{sm}.final.fasta.fai", f"{w}/15_final/{sm}.final.agp") + tail_alarms(f"{w}/14_readfill/gap_tails.tsv")
     return out, al
-def overlap_join_reads(f, name, reads):
+def overlap_join_reads(f, name, reads, raw=None):
     """Joins made by an overlap:N row (D10), checked with reads (validate/join_reads.py --overlaps). Corrected reads end where the chains end,
-    so only raw reads can turn away at an edge; with corrected reads the counts through the overlap are what there is."""
+    so only raw reads can turn away at an edge; with corrected reads the counts through the overlap are what there is. raw: stage 13's table, whose counts stage 15 gives beside its own."""
     OJ = list(rows(f)); out = []; al = []
     if not OJ: return out, al
-    ok = [r for r in OJ if r[-1] != "not_found"]
-    out.append(f"Joins made by an overlap:N row, with {reads} reads ({name}): " + "; ".join(f"{r[3]}|{r[4]} {int(r[5]) / 1e3:.0f} kb: {r[6]} through" + (f", {r[8]} and {r[9]} pass its edges, {r[10]} and {r[11]} turn away" if reads == "raw" else "") for r in ok) + "."
-               + (" No read reaches across " + ", ".join(f"{r[3]}|{r[4]}" for r in ok if r[-1] == "unspanned") + ": for those, the other haplotype and the edges are the evidence (D10)." if any(r[-1] == "unspanned" for r in ok) else ""))
+    ok = [r for r in OJ if r[-1] != "not_found"]; RT = {(r[0], r[3], r[4]): r[6] for r in rows(raw) if r[-1] != "not_found"} if raw else {}; rawN = lambda r: RT.get((r[0], r[3], r[4]))
+    none = [r for r in ok if r[-1] == "unspanned"]; crossed = [r for r in none if int(rawN(r) or 0)]; none = [r for r in none if r not in crossed]; who = "No read reaches" if reads == "raw" else "No corrected read reaches"
+    out.append(f"Joins made by an overlap:N row, with {reads} reads ({name}): " + "; ".join(f"{r[3]}|{r[4]} {int(r[5]) / 1e3:.0f} kb: {r[6]} through" + (f" ({rawN(r)} raw)" if rawN(r) else "") + (f", {r[8]} and {r[9]} pass its edges, {r[10]} and {r[11]} turn away" if reads == "raw" else "") for r in ok) + "."
+               + (f" {who} across " + ", ".join(f"{r[3]}|{r[4]}" for r in crossed) + f", but raw reads do ({raw[raw.index('17_raw_reads'):]})." if crossed else "")
+               + (f" {who} across " + ", ".join(f"{r[3]}|{r[4]}" for r in none) + (", and no raw read" if RT and all(rawN(r) for r in none) else "") + ": for those, the other haplotype and the edges are the evidence (D10)." if none else ""))
     bad = [r for r in OJ if r[-1] == "turns"]; lost = [r for r in OJ if r[-1] == "not_found"]
     if bad: al.append(f"Reads turn away at an edge of a joined overlap ({name}): " + "; ".join(f"{r[3]}|{r[4]} on {r[0]}, {r[10]} at {r[1]} and {r[11]} at {r[2]} (reads passing: {r[8]}, {r[9]})" for r in bad)
                       + ". Each chain may hold a copy of its own there, and the join has then deleted one: look at those reads, and take the row out of edits/order_links.tsv if they agree with each other (D10).")
@@ -1450,14 +1452,15 @@ def weak_join_lines(w):
     even 2 kb on each side finds under 3 and no audit of the raw reads (stage 13) passed the join; the others are named in a line."""
     f = "16_validate/join_reads.tsv"; R = [r for r in rows(f"{w}/{f}")]; W = sorted((r for r in R if r[-1] == "weak"), key=lambda r: (int(r[4]), int(r[6])))
     if not W: return [], []
+    RJ = {(r[0], r[2], r[3]): (r[4], r[6]) for r in rows(f"{w}/17_raw_reads/overlap_joins.merged.tsv")}   # raw reads at the same joins, on builds where stage 13 counted them
     C = {}; last = {}; A = [r for r in rows(f"{w}/17_raw_reads/audit.tsv") if len(r) > 10 and r[4].isdigit()]
     for r in rows(f"{w}/12_shared/chains.agp"):
         if len(r) > 5 and r[4] == "W":
             if r[0] in last: C.setdefault(frozenset((last[r[0]], r[5])), re.sub(r"\.g\d+$", "", r[0]))
             last[r[0]] = r[5]
     def name(r):
-        ch = C.get(frozenset((r[2][:-1], r[3][:-1]))); q = audited(r)
-        return f"{r[0]}:{r[1]} {r[2]}|{r[3]}{f' inside {ch}' if ch else ''} {r[4]}, {r[6]}" + (f" (raw reads: {q[10]} clean, {q[-1]})" if q else "")
+        ch = C.get(frozenset((r[2][:-1], r[3][:-1]))); q = audited(r); n = None if q else RJ.get((r[0], r[2], r[3]))
+        return f"{r[0]}:{r[1]} {r[2]}|{r[3]}{f' inside {ch}' if ch else ''} {r[4]}, {r[6]}" + (f" (raw reads: {q[10]} clean, {q[-1]})" if q else f" (raw reads: {n[0]}, {n[1]})" if n else "")
     audited = lambda r: next((x for x in A if x[3] == r[0] and int(x[4]) - 100 <= int(r[1]) <= int(x[4]) + int(x[5]) + 100), None)   # joins made by read filling
     bad = [r for r in W if int(r[4]) < 3 and (audited(r) or "?")[-1] != "pass"]; rest = [r for r in W if r not in bad]; out = []; al = []; key = "reads with 2 kb and with 10 kb each side"
     if len(rest) > 0.1 * len(R): out.append(f"Merged joins flagged weak, under 3 corrected reads with 10 kb on each side, but crossed by 3 or more with 2 kb ({f}): {len(rest)} of {len(R)}. So many mean that the reads are too short for the 10 kb count.")
@@ -1511,7 +1514,7 @@ def r_validate(w, c, s):
         sm = [l.rstrip("\n").split("\t") for l in open(f"{V}/sv/inv/small.tsv")] if os.path.exists(f"{V}/sv/inv/small.tsv") else []
         if sm: out.append(f"Smaller inverted blocks, 100 to 400 kb aligned, listed but not tested (sv/inv/small.tsv): {len(sm)}: " + ", ".join(f"{r[0]} ({r[2].split()[1]} kb)" for r in sm[:12]) + (" ..." if len(sm) > 12 else "")
                           + ". Hi-C says little about the direction of blocks this small. Grade one only after its own test (D12).")
-    o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected"); out += o_; al += a_
+    o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected", f"{w}/17_raw_reads/overlap_join_reads.tsv"); out += o_; al += a_
     o_, a_ = weak_join_lines(w); out += o_; al += a_
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
     al += placed_copies_report(w, c, "16_validate/placed_copies.tsv", final=True)[1]

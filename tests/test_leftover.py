@@ -42,4 +42,23 @@ class AuditBreaks(Base):
         self.assertEqual((r["through"], r["through_q20"], r["through_q20_clean"], r["breaks"], r["suggest"]), ("1", "1", "1", "1", "under_2_clean_q20_reads"))
 
 
+class RawBeside(Base):
+    """stage 15: raw reads of stage 13 beside the corrected ones"""
+    H = "#scaffold\tfirst\tlast\tend_a\tend_b\toverlap\tt2\tt10\tp1\tp2\tx1\tx2\tflag"
+    def lines(self, raw):
+        self.put("16_validate/o.tsv", self.H, ("c_h1", 1, 9, "A+", "B-", 15000, 0, 0, 9, 9, 0, 0, "unspanned"), ("c_h2", 1, 9, "C+", "D-", 90000, 0, 0, 9, 9, 0, 0, "unspanned"))
+        f = self.put("17_raw_reads/o.tsv", self.H, *raw); return report.overlap_join_reads(f"{self.w}/16_validate/o.tsv", "n", "corrected", f)[0][0]
+    def test_overlap_joins(self):
+        x = self.lines([("c_h1", 1, 9, "A+", "B-", 15000, 24, 9, 9, 9, 0, 0, "ok"), ("c_h2", 1, 9, "C+", "D-", 90000, 0, 0, 9, 9, 0, 0, "unspanned")])
+        self.assertIn("A+|B- 15 kb: 0 through (24 raw)", x); self.assertIn("No corrected read reaches across A+|B-, but raw reads do", x); self.assertIn("No corrected read reaches across C+|D-, and no raw read: for those", x); self.assertNotIn("No read reaches", x)
+    def test_without_raw_reads(self):
+        x = self.lines([]); self.assertIn("No corrected read reaches across A+|B-, C+|D-: for those", x); self.assertNotIn("raw", x)
+    def test_stage_13_keeps_its_words(self):
+        self.lines([]); self.assertIn(" No read reaches across A+|B-, C+|D-", report.overlap_join_reads(f"{self.w}/16_validate/o.tsv", "n", "raw")[0][0])
+    def test_weak_merged_join(self):
+        self.put("16_validate/join_reads.tsv", ("c_h1", 500, "u1+", "u2-", 0, 0, 0, 0, 9, 9, "weak"), ("c_h1", 900, "u3+", "u4-", 1, 0, 0, 0, 9, 9, "weak"), *(("c_h1", 1000 + i, "v+", "w+", 20, 9, 9, 9, 9, 9, "ok") for i in range(30)))
+        self.put("17_raw_reads/overlap_joins.merged.tsv", ("c_h1", 480, "u1+", "u2-", 37, 9, 4, 0, 9, 9, "ok")); a = report.weak_join_lines(self.w)[1][0]
+        self.assertIn("u1+|u2- 0, 0 (raw reads: 37, 4)", a); self.assertIn("u3+|u4- 1, 0.", a)
+
+
 if __name__ == "__main__": unittest.main()
