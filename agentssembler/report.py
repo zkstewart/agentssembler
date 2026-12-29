@@ -601,11 +601,12 @@ def group_cases(w):
 
 def one_base_line(w):
     """Hi-C reads that are one base repeated and pile up on the genome's runs of it (hic_pairs.py)"""
-    f = f"{w}/09_hic_map/pairs.log"; m = re.search(r"kept=(\d+).* one_base=(\d+).*one_base_top=(\S+):(\d+):(\d+)", open(f).read()) if os.path.exists(f) else None
+    f = f"{w}/09_hic_map/pairs.log"; m = re.search(r"kept=(\d+).* one_base=(\d+) one_base_G=(\d+).*one_base_top=(\S+):(\d+):(\d+):(\w)", open(f).read()) if os.path.exists(f) else None
     if not m: return []
-    k, n, c, p, t = int(m[1]), int(m[2]), m[3], int(m[4]), int(m[5])
-    return [f"Hi-C pairs with an end that is one base repeated, mostly reads without signal called as G: {n:,} of {k:,} ({100 * n / k:.2f}%), {t:,} of them within 1 kb of {c}:{p:,}. They join that place to every chain and mean nothing: "
-            f"look past it in a contact map, and distrust a chimera row or a contact of {c} that rests on it (D04)."]
+    k, n, g, c, p, t, b = int(m[1]), int(m[2]), int(m[3]), m[4], int(m[5]), int(m[6]), m[7]
+    return [f"Hi-C pairs with an end that is one base repeated: {n:,} of {k:,} ({100 * n / k:.2f}%), {g:,} of them read as G. Most on one base in one place: {t:,} within 1 kb of {c}:{p:,}, "
+            + (f"read as G. Those are mostly reads without signal: they join that place to every chain and mean nothing, so look past it in a contact map, and distrust a chimera row or a contact of {c} that rests on it (D04)."
+               if b == "G" else f"on a run of {b}. Such reads can be real, but which of the genome's runs they come from is uncertain (D04).")]
 def foreign_alarm(w):
     """chains that look like another organism's (review/foreign_chains.py): what they are, where they stand now"""
     R = list(rows(f"{w}/10_groups/foreign.tsv"))

@@ -77,12 +77,20 @@ class Foreign(Base):
 
 
 class PileUp(Base):
-    def test_one_base_reads_are_counted(self):
-        sam = lambda i, r, c, p, cig, q, c2, p2: "\t".join(map(str, (f"r{i}", 65 if r == 1 else 129, c, p, 5, cig, c2, p2, 0, q, "*", "NM:i:0"))) + "\n"; s = ("ACGTTGCA" * 13)[:101]; g = "G" * 101; t = s[:63] + "G" * 38; u = "C" * 60 + s[:41]
-        P = [("38M63S", g), ("101M", s), ("63M38S", t), ("60S41M", u), ("63S38M", t)]   # all G; ordinary; an ordinary read with a tail of G, clipped; one clipped before; one laid down by its tail alone
-        o = self.script("hic_pairs.py", stdin="".join(sam(i, 1, "a", 5040031, c, q, "b", 7 + i) + sam(i, 2, "b", 7 + i, "101M", s, "a", 5040031) for i, (c, q) in enumerate(P)))
-        self.assertEqual(len(o.stdout.splitlines()), 5); self.assertIn("kept=5", o.stderr); self.assertIn("one_base=2 ", o.stderr); self.assertIn("one_base_top=a:5040000:2", o.stderr)
-        self.put("09_hic_map/pairs.log", o.stderr); self.assertIn("2 of 5 (40.00%), 2 of them within 1 kb of a:5,040,000", report.one_base_line(self.w)[0]); os.remove(f"{self.w}/09_hic_map/pairs.log"); self.assertEqual(report.one_base_line(self.w), [])
+    """pairs with an end that is one base repeated: counted by the base the machine called, never dropped"""
+    def sam(self, i, r, c, p, cig, q, c2, p2, rev=0): return "\t".join(map(str, (f"r{i}", (65 if r == 1 else 129) + rev, c, p, 5, cig, c2, p2, 0, q, "*", "NM:i:0"))) + "\n"
+    def pairs(self, P): s = ("ACGTTGCA" * 13)[:101]; return self.script("hic_pairs.py", stdin="".join(self.sam(i, 1, "a", 5040031, c, q, "b", 7 + i, v) + self.sam(i, 2, "b", 7 + i, "101M", s, "a", 5040031) for i, (c, q, v) in enumerate(P)))
+    def said(self, o): self.put("09_hic_map/pairs.log", o.stderr); return " ".join(report.one_base_line(self.w))
+    def test_reads_without_signal(self):
+        s = ("ACGTTGCA" * 13)[:101]; g = "G" * 101; t = s[:63] + "G" * 38; u = "C" * 60 + s[:41]
+        # all G; the same on the other strand; ordinary; an ordinary read with a tail of G, clipped; one clipped before; one laid down by its tail alone
+        o = self.pairs([("38M63S", g, 0), ("38M63S", "C" * 101, 16), ("101M", s, 0), ("63M38S", t, 0), ("60S41M", u, 0), ("63S38M", t, 0)])
+        self.assertEqual(len(o.stdout.splitlines()), 6); self.assertIn("one_base=3 one_base_G=3 ", o.stderr); self.assertIn("one_base_top=a:5040000:3:G", o.stderr)
+        t = self.said(o); self.assertIn("3 of 6 (50.00%)", t); self.assertIn("read as G", t); self.assertIn("3 within 1 kb of a:5,040,000", t); self.assertIn("mean nothing", t)
+        os.remove(f"{self.w}/09_hic_map/pairs.log"); self.assertEqual(report.one_base_line(self.w), [])
+    def test_a_true_run_of_another_base(self):
+        o = self.pairs([("101M", "A" * 101, 0)] * 5 + [("101M", "C" * 101, 0)]); self.assertIn("one_base=6 one_base_G=0 ", o.stderr); self.assertIn("one_base_top=a:5040000:5:A", o.stderr)
+        t = self.said(o); self.assertIn("6 of 6", t); self.assertNotIn("mean nothing", t); self.assertIn("run of A", t)
 
 
 if __name__ == "__main__": unittest.main()
