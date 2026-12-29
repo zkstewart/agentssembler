@@ -272,6 +272,7 @@ def r_hic(w, c, s):
     out += break_hole_lines(w, ".d04"); al += hub_edge_alarms(w, ".d04") + hub_share_check([r for r in H if r[-1] == "share"], [r for r in H if r[-1] == "check"], lambda r: r[0], ".d04")
     no = sum(r[-1] == "no" for r in H)
     if no: out.append(f"Hub cores not breakable here: {no} (the freed piece would read 2x in under 75% of its windows, even cut inside unitigs); stage 06 lists them again for D06 and D14.")
+    out += one_base_line(w)
     rs = f"{w}/09_hic_map/rescue_signal.txt"
     if os.path.exists(rs):
         L_ = open(rs).read().splitlines(); out += ["Hi-C allele rescue signal (09_hic_map/rescue_signal.txt, D04):"] + [x for x in L_ if not x.startswith("ALARM")]
@@ -658,10 +659,40 @@ def group_cases(w):
     return out, alarms
 
 
+def one_base_line(w):
+    """Hi-C reads that are one base repeated and pile up on the genome's runs of it (hic_pairs.py)"""
+    f = f"{w}/09_hic_map/pairs.log"; m = re.search(r"kept=(\d+).* one_base=(\d+) one_base_G=(\d+).*one_base_top=(\S+):(\d+):(\d+):(\w)", open(f).read()) if os.path.exists(f) else None
+    if not m: return []
+    k, n, g, c, p, t, b = int(m[1]), int(m[2]), int(m[3]), m[4], int(m[5]), int(m[6]), m[7]
+    return [f"Hi-C pairs with an end that is one base repeated: {n:,} of {k:,} ({100 * n / k:.2f}%), {g:,} of them read as G. Most on one base in one place: {t:,} within 1 kb of {c}:{p:,}, "
+            + (f"read as G. Those are mostly reads without signal: they join that place to every chain and mean nothing, so look past it in a contact map, and distrust a chimera row or a contact of {c} that rests on it (D04)."
+               if b == "G" else f"on a run of {b}. Such reads can be real, but which of the genome's runs they come from is uncertain (D04).")]
+def foreign_alarm(w):
+    """chains that look like another organism's (review/foreign_chains.py): what they are, where they stand now"""
+    R = list(rows(f"{w}/10_groups/foreign.tsv"))
+    if not R: return []
+    t = open(f"{w}/10_groups/foreign.txt").read().strip() if os.path.exists(f"{w}/10_groups/foreign.txt") else ""; G = {r[0]: r[2] for r in rows(f"{w}/10_groups/groups.tsv")}
+    F = [r for r in R if r[4] == "foreign"]; u = len(R) - len(F); V = F or R; placed = [r for r in V if G.get(r[0], "unassigned") != "unassigned"]
+    now = (f" {len(placed)} of them, {Mb(sum(int(r[1]) for r in placed))}, are in a group now ({', '.join(f'{r[0]} {G[r[0]]}' for r in placed[:8])}{' ...' if len(placed) > 8 else ''})." if placed else " None is in a group now.")
+    head = f"{len(V)} chains, {Mb(sum(int(r[1]) for r in V))}, "
+    if F:
+        return [head + "are probably another organism's (10_groups/foreign.tsv, verdict foreign)" + (f"; {u} more read as low, but their GC is nearer to this genome's" if u else "") + ". " + t + now + " Nothing was left out of the groups for it."
+                + (" If you agree, take those out with `unassigned` rows (D06)," if placed else " If you agree, leave them") + " and out of the final files. Pieces under 20 kb are not listed. A sequence database would name the organism (D05)."]
+    return [head + "read under half of one copy's depth and are tied to nothing else, but their GC does not set them apart, or they are too few to judge (10_groups/foreign.tsv): another organism, or a chromosome that only part of the cells hold. " + t + now + " D05 says how to tell them apart."]
+def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
+    """calls of the Hi-C allele rescue that no evidence of their own carries (rescue_groups.py, chrom_by)"""
+    R = sorted((r for r in rows(f"{w}/{t}") if len(r) > 10 and r[3] != "unassigned"), key=lambda r: -int(r[1])); al = []
+    def one(r): return f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}, {r[9]} of {r[5]} pairs with its own alleles{', graph links to ' + r[10] if set(r[10].split(',')) - {'.', '?', r[2]} else ''})"
+    for k, a, b, c in (("hic_against", " is where its allele is, while its other Hi-C pairs name another chromosome", "s are where their alleles are, while their other Hi-C pairs name another chromosome", "One of the two is wrong"),
+                       ("allele_follows", " placed by the Hi-C allele rescue only follows its allele", "s placed by the Hi-C allele rescue only follow their alleles", "The other pairs lead to no chromosome clearly, so such a chain is right if its allele is"),
+                       ("few", " placed by the Hi-C allele rescue rests on so few pairs that counting error could turn the chromosome", "s placed by the Hi-C allele rescue rest on so few pairs that counting error could turn the chromosome", "Unsettled, not wrong")):
+        v = [r for r in R if r[8] == k]
+        if v: al.append(f"{len(v)} chain{a if len(v) == 1 else b}, {Mb(sum(int(r[1]) for r in v))} ({t}, chrom_by {k}): " + ", ".join(map(one, v[:10])) + (" ..." if len(v) > 10 else "") + f". {c}: check the chain and its allele by graph links and genes (D06).")
+    return al
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
-    gs = sorted(k for k in G if re.match(r"g\d+$", k)); al = []
+    gs = sorted(k for k in G if re.match(r"g\d+$", k)); al = foreign_alarm(w)
     # where both haplotypes of a chromosome are collapsed, its groups hold copies of shared chains only (joint grouping): groups all the same
     ch = dict(r[:2] for r in rows(f"{w}/10_groups/groups.chroms.tsv")); on = {r[2] for r in rows(f"{w}/10_groups/groups.shared.tsv")}; bare = sorted(g for g, k in ch.items() if g not in G and k in on)
     if len(gs) + len(bare) != want: al.append(f"{len(gs) + len(bare)} groups, {want} expected. See D05. Do not force the count.")
@@ -736,6 +767,7 @@ def r_group(w, c, s):
                          + ". Even cut at the run's edges (inside the unitigs where needed), the freed piece would read 2x in under 75% of its windows: the run is patchy or short. "
                          "Each chain's core is missing from one haplotype as placed. The choice is D14's: leave it on one haplotype, or mark the chain shared and duplicate its 1x arms; weigh the genes on each.")
     RS = [r for r in rows(f"{w}/10_groups/groups.rescued.tsv") if r[4] in ("collapsed", "redundant")]
+    al += rescue_alarms(w)
     if RS:
         k = collections.defaultdict(list)
         for r in RS: k[r[4]].append(r[0])

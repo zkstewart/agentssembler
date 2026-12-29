@@ -22,6 +22,12 @@ if collapsed; then
   # settings.found_sets: a graph component with no seed and no Hi-C to any set becomes a chromosome set (D05)
   [ "${AS_FOUND_SETS:-true}" = "true" ] && ARGS+=(--foundSets)
 fi
+# Chains that are probably another organism's (D05): a report, which changes no group
+if [ ! -f 10_groups/foreign.tsv ] && [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ]; then
+  FA=(12_broken/chains.fasta 11_ont_chains/chain_class.tsv 10_groups/chain_repeat.tsv 10_groups/alleles.pairs.tsv 10_groups/foreign.tsv --hap "$AS_HAP" --ploidy "$AS_PLOIDY" $CL)
+  [ -s 10_groups/end_links.tsv ] && FA+=(--endLinks 10_groups/end_links.tsv); [ -s 10_groups/alleles.dovetails.tsv ] && FA+=(--dovetails 10_groups/alleles.dovetails.tsv)
+  python3 "$S/review/foreign_chains.py" "${FA[@]}" > 10_groups/foreign.txt || { rm -f 10_groups/foreign.tsv; exit 1; }
+fi
 # settings.group_method: joint runs group_joint.py in its place, with the same outputs; the settings above are hic_group.py's. Above ploidy 2
 # it takes the depth too, for the dosage of shared chains, and has been run on made-up genomes and one real build only: its log says so
 IN=(12_broken/links.tsv 10_groups/alleles.pairs.tsv 12_broken/chains.fasta.fai 10_groups/groups)
