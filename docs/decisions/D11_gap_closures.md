@@ -22,6 +22,8 @@
 
 **Stage 12 often cannot see an array.** Correction loses most reads there: both arrays that raw reads showed at 370x and 990x read under one haplotype's depth with corrected reads. So `array_depth` acts mostly at stage 13, and D18's audit still has to pass every closure of stage 12.
 
+**A sequence put in by hand.** Where a gap matters (genes in it, or raw reads that agree although no closure was made), `scripts/gap_consensus.py` makes the sequence from the crossing reads, with its evidence and a row for `edits/manual_fills.tsv`. See [D18](D18_raw_read_joins.md#a-fill-made-by-hand); without raw reads it works the same from corrected ones.
+
 **Do not loosen `--minIdentity` or `--maxTrim` globally.** Loosening gained 1 gap and lost 2 on WatsonsChoice.
 
 **A flank the reads leave early.** `local_realign_failed` with many unique spanning reads means the reads cross the gap but stop matching a flank more than `--maxTrim` (2 kb) from its end. The note gives how far. Find out why before trimming more:

@@ -174,9 +174,13 @@ def input_link(w, p, base, ext, old):
     new = base + ext[fmt] + (".gz" if gz else "") if fmt in ext else old
     if not os.path.lexists(f"{w}/00_inputs/{new}") and os.path.lexists(f"{w}/00_inputs/{old}"): new = old
     return "00_inputs/" + new
+def has_rows(p):
+    """True when an edit file holds more than comments (stages/lib.sh has the same test)"""
+    return os.path.exists(p) and any(l[0] != "#" for l in open(p))
 def active(w, cond):
     if cond is None: return True
     if cond == "raw": return bool(raw_reads(cfg(w)))
+    if cond == "joins": return active(w, "raw") or any(has_rows(f"{w}/edits/{f}") for f in ("join_decisions.tsv", "manual_fills.tsv"))
     if cond == "collapsed": return str(settings(w).get("collapsed")).lower() == "true"
     raise ValueError(cond)
 def stage_env(w):
@@ -311,6 +315,8 @@ def cmd_run(a):
         if gst and not a.only:
             print(f"\nSTOP: decision needed: {', '.join(miss)}\nReport: {w}/reports/{gst.id}.md"); [print(f"Guide:  {REPO}/docs/decisions/{GUIDES[m]}") for m in miss]
             print(f"Record: agentssembler decide {w} {miss[0]} --by NAME --reason '...'"); return
+        if st.id == "14_apply_joins" and done(w, "15_validate") and not a.only:   # without raw reads, the first row in an edit file makes this stage part of the run
+            sys.exit(f"edits/ has joins or fills for {st.id} that 15_validate has not seen: agentssembler reset {w} {st.id}, then run")
         if not logged: log_version(w, "run", prov); logged = True
         if st.id == "04_chains":   # the first point hap_depth is known: say now if most of the genome is collapsed (an inbred sample at ploidy 2)
             for x in report.homozygosity_alarms(w, cfg(w), settings(w))[1]: print(f"WARNING: {x}", flush=True)

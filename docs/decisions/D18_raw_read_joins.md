@@ -23,7 +23,7 @@
   - **Read the raw figure beside the corrected one.** At one gap of 14Q044 raw reads usually match at 0.06 where corrected reads match at 0.99, the only one of 1,108 sites that far apart. Raw reads as a group fit badly there, so a best read above that says nothing.
   - **A read that matches as its neighbours do, inside a repeat, shows that the read lies in the repeat.** It does not show which copy, so it is not evidence that the two chains meet. `audit.tsv` tests the joins themselves, by alignment.
   - `raw_span` is every read. Rows with `ctl` are control sites every 500 kb, not junctions; those are in `13_scaffold/S.graph.junctions.tsv`.
-- A raw-read fill keeps about 1% error, with no polishing here. Say so for each.
+- A raw-read fill of stage 13 is one read's sequence, and keeps some error. Say so for each, or make it again with `gap_consensus.py` (below).
 - Low-quality raw reads can look like disagreement: at chr7_h1:11467902 two reads at 80% identity looked like an 83% conflict, and the fill was correct.
 - Do not read pooled depth ratios: use medians per flank. Two arrays inflated the pooled figure from about 50% to 17-23% in my first report. Pooled spanner counts mislead too: on Busk, every q20 raw spanner at a gap (37) was at one array.
 - **A join whose note says `trim removed N whole component(s)`** took out an overlap longer than the unitig at the gap edge. Reads across it cannot tell one overlap written twice from two copies of a repeat, so the fill asks the read depth, and takes the unitigs out only where the two sides hold up to 1.5 copies' reads (the note gives the figure). On soy123 five such joins read 0.81 to 1.19 and hold up. A sixth, chr20 36.36 Mb, reads 1.98: a trial without the check closed it, and raw reads then lay over it at 220x against 94 to 120x at the other five. Between about 1.3 and 1.5, look at the depth over the join yourself.
@@ -33,3 +33,31 @@
 **Correction behaviour to expect:** it loses and shortens reads near gaps, and it does not move reads between haplotypes. See "Read correction" in [RECORD](../RECORD.md).
 
 **Edit:** `edits/join_decisions.tsv`: `scaffold, left_unitig, right_unitig, reason`, with unitig names without orientation, for every join to reverse or reject. It works on corrected joins as well as raw ones, and brings back what the join took out: whole unitigs, or an excised run with its gaps. Give the two unitigs that meet in the candidate. Then `run`.
+
+## A fill made by hand
+
+Stages 12 and 13 close gaps by rule. A manual fill is a hand edit: you propose it with its evidence, it is listed in the reports of stages 14 and 15, and you name it to the user at [D13](D13_user_decisions.md).
+
+**When:** reads of this haplotype cross the gap and agree, and the rules left it open: too few of them agreed on one read's sequence (raw reads), or raw reads show that the two flanks meet or overlap.
+
+**Never:**
+- a gap in an array (`array_depth`), or where the reads fit several spacings (`ambiguous_repeat`);
+- where the reads differ in length: that is two haplotypes the flanks do not tell apart, or an array;
+- from one read.
+
+**How:**
+
+```bash
+python3 scripts/gap_consensus.py WORK chr5_h1 utg000549l utg000094la --out WORK/edits/fill_chr5 --reads corrected   # or raw, or both
+cat WORK/edits/fill_chr5.txt                                       # the evidence and the verdict
+cat WORK/edits/fill_chr5.fasta >> WORK/edits/manual_fills.fasta    # not there when the verdict is `none`
+cat WORK/edits/fill_chr5.row.tsv >> WORK/edits/manual_fills.tsv    # then put your reason in front of the last column
+```
+
+Then `run`, or `reset 14_apply_joins` if stage 14 has run. A plain rerun keeps the fill.
+
+- **`refused` is a result.** Leave the gap. Do not lower `--minReads` or `--minIdentity` to get past it.
+- **Corrected reads first.** Use raw reads where fewer than 3 corrected ones agree. On 87 places cut out of five finished citrus builds and made again from real raw reads, a consensus kept 0.7 errors per kb with 3 or 4 reads that agree, 0.2 with 5 to 7 and 0.1 to 0.2 with more, against 1.6 in the one read a fill used to be made of; most are runs of one letter one base short. So raw reads need 5 that agree.
+- **Read the lines on columns under 80% and on length.** One weak column in a run of one letter is ordinary. Several beside each other mean two versions.
+- **`none`:** the flanks meet, or overlap by the `trimRight` in the row. Stage 14 checks that the stretch it cuts stands on the other flank too.
+- Stage 14 refuses the whole file if a row does not fit exactly: another sequence, or flanks that changed since the row was made. Make the row again; do not edit its md5.

@@ -7,7 +7,7 @@
 3. **Go back when evidence says to.** `agentssembler reset WORK STAGE` undoes that stage and everything after it, keeping what it replaces in `WORK/archive/<timestamp>/`. Do not copy a directory to a `_v2` name instead ([LAYOUT.md](LAYOUT.md), "Re-running"). It is often cheaper than it looks: mappings stay unless `--remap`. Busk went back from validation to fork breaks at stage 06, and that took h1's missing genes from 19 to 7.
 4. **Hand over at D13.** Give the user the final AGP and FASTA, unplaced sequence, Juicebox files, SV table, curation targets, every open choice with your recommendation, and the limits of the result. Propose here anything outside the process that might help this assembly, with its evidence; the user decides whether to trial it. Stop there: adoption and risk are theirs.
 
-**Finished means:** `15_final_raw/` (or `15_final/` without raw reads) holds the assembly, `16_validate/` its evidence, `decisions/` and `edits/` every judgement with its reason, D13 records the user's answer in their words, and `README.md` in the work directory is filled in.
+**Finished means:** `15_final_raw/` (or `15_final/` where there is none) holds the assembly, `16_validate/` its evidence, `decisions/` and `edits/` every judgement with its reason, D13 records the user's answer in their words, and `README.md` in the work directory is filled in.
 
 **Reusing mappings from an earlier build.** Link them into the new work directory before `run`, since a step skips when its output exists, and the costly stages then take minutes. `tests/specs/*.yaml` list the files.
 
@@ -131,7 +131,9 @@ Streams raw reads into minimap2 against the same targets as the corrected reads.
 
 ## 14_apply_joins
 
-Writes `15_final_raw/`, leaving `15_final/` as it was.
+Takes stage 13's candidate, reopens the joins in `edits/join_decisions.tsv`, then puts the sequences of `edits/manual_fills.tsv` into their gaps ([D18](decisions/D18_raw_read_joins.md)). Writes `15_final_raw/`, leaving `15_final/` as it was. Without raw reads it starts from `15_final/`, and runs only when one of the two files has rows. A row added after stage 14 or 15 has run needs `reset 14_apply_joins`.
+
+**Check:** the report lists each manual fill. A row that does not fit exactly stops the stage.
 
 ## 15_validate, then D12, D13 (about 1.5 h)
 

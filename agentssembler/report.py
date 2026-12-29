@@ -1084,8 +1084,13 @@ def r_raw(w, c, s):
         al += [f"{r[0]}:{r[1]}: {r[-1]}, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (D15)." for r in ph if r[-1] == "conflict"]
     o_, a_ = overlap_join_reads(f"{w}/17_raw_reads/overlap_join_reads.tsv", "17_raw_reads/overlap_join_reads.tsv", "raw"); out += o_; al += a_
     return out, al
+def manual_fills(w):
+    """Fills put in by hand (edits/manual_fills.tsv), as stage 14 applied them: hand edits, so D13 lists them for the user"""
+    R = list(rows(f"{w}/15_final_raw/manual_fills.applied.tsv"))
+    return [f"Gaps closed by hand (edits/manual_fills.tsv), {len(R)}; name each to the user with its evidence (D13): "
+            + "; ".join(f"{r[0]}:{r[1]}-{r[2]} {r[3]}|{r[4]}, " + (f"{r[6]} bp put in" if r[5] != "none" else "nothing put in") + (f", {r[7]} and {r[8]} bp of the flanks trimmed" if r[7] != "0" or r[8] != "0" else "") + f": {r[10]}" for r in R)] if R else []
 def r_apply(w, c, s):
-    f = f"{w}/15_final_raw/stats.txt"; return [open(f).read().strip()] if os.path.exists(f) else ["Final files unchanged."], []
+    f = f"{w}/15_final_raw/stats.txt"; return ([open(f).read().strip()] if os.path.exists(f) else ["Final files unchanged."]) + manual_fills(w), []
 def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
     """Low gene completeness on the placed scaffolds, and gene copies that unplaced sequence could add: a placement problem, not a sequence one."""
     al = []; bus = c.get("compleasm") or {}; lo = float(bus.get("min_complete", minComplete))
@@ -1109,6 +1114,7 @@ def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
 def r_validate(w, c, s):
     V = f"{w}/16_validate"; out = []; al = []
     if os.path.exists(f"{V}/stats.txt"): out.append(open(f"{V}/stats.txt").read().strip())
+    out += manual_fills(w)
     T = list(rows(f"{V}/telomeres.final.tsv", "#")); T = [r for r in T if len(r) >= 5 and r[0] != "seq"]
     out.append(f"Telomeric ends {sum(r[4].count('T') for r in T)} of {2 * len(T)}; telomere to telomere {sum(r[4] == 'TT' for r in T)} of {len(T)}.")
     for x in sorted(glob.glob(f"{V}/compleasm/*/summary.txt")):
