@@ -96,6 +96,7 @@ compleasm's own output on the unitigs (`summary.txt`, `LINEAGE/full_table_busco_
 ## `02_ont_map/`, `03_unitig_align/` (stage 02)
 
 - `02_ont_map/ont_vs_unitigs.paf.gz`: corrected reads to all unitigs.
+- `02_ont_map/raw.windows.tsv`, `raw.unitigs.tsv` **[raw, setting raw_depth_early]**: depth of the raw reads on them (stage 03; kept by `reset`).
 - `03_unitig_align/unitigs_self.paf.gz`: unitigs against themselves.
 - `03_unitig_align/unitigs_vs_ref.paf.gz` **[ref]**.
 
@@ -127,6 +128,7 @@ Only `pairs.tsv.gz` and `pairs.rescued.tsv.gz` are read later, by any stage or r
 | `chain_breaks.tsv`; `join_routes.d04.tsv` (joins that passed a longer overlap by, leading through a dropped unitig to another chain, and where Hi-C leans); `hub_cores.d04.tsv` **[C]** (collapsed hubs on the chains D04 breaks, from stage 04's mapping, which also gets `07_chains2/depth.*`) | 05, read at D04 |
 | `phase_breaks.d04.tsv` (from ploidy 2: every join stage 04 left open, broken and grouped on a scratch layout, with a call), `phase_breaks.d04.txt` (its `break` rows, ready for `edits/chain_breaks.txt`), `phase_breaks.d04.log` (the trial grouping's log), `chain_repeat.d04.tsv` (repeat fraction of `08_final_chains`) | 05, read at [D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype) |
 | `alleles.pairs.tsv`, `alleles.blocks.tsv`, `alleles.dovetails.tsv` (identical end overlaps: graph links, not alleles), `alleles.clipped.tsv` (alignments that end in a trimmed overlap, which the other three leave out unless `allele_clip` is on; only `group_copies.tsv` uses it), `unlinked_overlaps.tsv` (chain ends that are the same sequence with no graph link, and whether one haplotype or both hold it), `chain_stats.tsv`, `chain_repeat.tsv`, `end_links.tsv`, `shared.candidates.txt` | 06 |
+| `hub_edges.d04.tsv`, `hub_edges.tsv` **[C]** (each proposed hub break: is there satellite beyond, and do two copies go on by raw reads), `chain_repeat.d04.windows.tsv`, `chain_repeat.windows.tsv` (repeat share per 10 kb) | 05 and 06, read at [D04](decisions/D04_chimeric_chains.md#also-at-d04-collapsed-hubs) |
 | `hub_cores.tsv` **[C]**: chains classed single-copy, or shared by their core alone, with a 2x core of unique reads, the unitig-boundary breaks that free it, and whether it is breakable | 06, read at D06 |
 | `groups.tsv`, `groups.chroms.tsv`, `groups.shared.tsv` **[C]**, `groups.dosage.tsv` **[C]** (above ploidy 2, and only if a shared chain is in fewer haplotypes than its chromosome has; with `group_method: joint` its `hic_ratio` column is a score), `groups.hemizygous.tsv` (every seed's Hi-C depth per Mb against the median, allelic share and read depth, and whether it was scored as hemizygous-like), `groups.margins.tsv` **[set: group_method joint]** (what each chain would lose in its next best set and on the other haplotype), `hic_group.log`, `shared.txt` **[C]**, `eval_groups.txt` **[ref]**, `chain_forks.txt` **[C]**; `groups.rescued.tsv` and `groups.hic.tsv` (grouping before the rescue) **[set: hic_allele_rescue]**, or `rescue_preview/` and `rescue_preview.txt` (what it would place) when off; `genes_placed.txt`, `genes_placed.tsv` **[opt: compleasm]** | 07, read at D05 |
 | `groups.decisions.tsv`, `groups.review.tsv`, `groups.queue.tsv` | 07, joint grouping before rescue and edits. Per-chain status, complete evidence by case (including within-chain `phase_switch` leads when the AGP and positional pairs are available) and a prioritized index of cases for [D05](decisions/D05_group_count.md) |
@@ -145,7 +147,7 @@ Groups are `g01`, `g02`, ... and chromosomes `c1`, `c2`, ..., both numbered by s
 
 - `12_broken/`: chains after D04 breaks, with restored arms and connectors. `breaks.txt`, `chains.agp`, `chains.fasta`, `chains.fasta.fai`, `pairs.tsv.gz` and `links.tsv` (Hi-C lifted to these chains, no remapping), `pairs.rescued.tsv.gz` (the same for allele-ambiguous pairs), `connectors.tsv` and `connector_chains.tsv` (unless `restore_connectors: false`), `restored_chains.tsv` **[C]**.
 - `12_broken/` when D04 has inside breaks (a cut inside a unitig, [D04](decisions/D04_chimeric_chains.md)): `unitig_cuts.tsv` (one row per piece: unitig, piece, start and end on the unitig, and the chain position of the cut on its right), `chains.split.agp` and `breaks.split.txt` (08_final_chains with the pieces in place of each cut unitig, and the breaks, all at junctions now), `cut_links.tsv` (chain ends that meet at a cut), `split_unitigs.log`, and `unitigs/`: the unitig-level files with the pieces in place of each cut unitig (`unitigs.fasta`, `unitigs.gfa`, `unitigs_self.paf.gz`, `unitigs_vs_ref.paf.gz`, `copy_number.tsv`, `depth.unitigs.tsv`, `genes.tsv`). Every stage from 06 on reads those in place of `00_inputs/`, `03_unitig_align/`, `04_copynumber/` and the compleasm table (`unitig_files` in `stages/lib.sh`), since the AGPs from here on name the pieces.
-- `11_ont_chains/`: `ont_vs_chains.paf.gz` (reads to `12_broken/chains.fasta`), `depth.windows.tsv`, `depth.unitigs.tsv`, `chain_class.tsv`.
+- `11_ont_chains/`: `ont_vs_chains.paf.gz` (reads to `12_broken/chains.fasta`), `depth.windows.tsv`, `depth.unitigs.tsv`, `chain_class.tsv`; `raw_depth.tsv`, `raw_depth.windows.tsv` **[raw, setting raw_depth_early]** (copies of each chain by raw reads, D14).
 
 **From here on, "chains" means `12_broken/chains.*`.**
 
@@ -211,7 +213,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - `fill/in.fasta`, `fill/in.fasta.fai`, `fill/candidate.agp`, `fill/candidate.fasta`, `fill/candidate.fasta.fai`, `fill/fills.fasta`.
 - **[N]** `fill/raw.paf.gz`, `fill/fill.*` (the six files), `fill/fill.log`, `fill/audit.paf.gz`.
 - **[C]** `fill/target.masked.tsv`, `fill/raw.hK.paf.gz`, `fill/hK/` (as in `14_readfill/hK/`, with `raw.paf.gz` and `fill.*`), `fill/audit.masked.tsv`, `fill/audit.hK.paf.gz`.
-- `audit.tsv` (read at D18), `end_joins.tsv` (scaffold ends, gap edges and unplaced chains that raw reads join, D18), `gap_tails.tsv`, `phase_reads.tsv` **[C]**.
+- `audit.tsv` (read at D18), `end_joins.tsv` (scaffold ends, gap edges and unplaced chains that raw reads join, D18), `raw_depth.tsv` and `raw_depth.windows.tsv` (copies of each chain by raw reads, and how many haplotypes hold it, D14), `gap_tails.tsv`, `phase_reads.tsv` **[C]**.
 
 `15_final_raw/`: the same six files as `15_final/`. **This is the assembly when there are raw reads.** `15_final/` stays as it was.
 

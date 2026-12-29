@@ -2,7 +2,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """Chains that hold both haplotypes, and where such a stretch ends, on made-up tables. Run: python3 tests/test_hubs.py"""
-import gzip, os, subprocess, sys, tempfile, unittest
+import gzip, os, random, shutil, subprocess, sys, tempfile, unittest
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts"]
 from agentssembler import report
 class Base(unittest.TestCase):
@@ -63,4 +63,51 @@ class Arms(Base):
     def test_edit(self):
         self.assertEqual(self.choose(40, ("x+", "y-", "b+", "why")), ("b+", "edit")); self.assertEqual(self.choose(40, ("utg:uy-", "utg:ux+", "utg:ub-")), ("b+", "edit"))
         self.args[-1] = self.put("ed", ("x+", "y-", "c+")); self.assertIn("a+ b+", self.script("assign_arms2.py", *self.args, fails=True))
+class Satellite(Base):
+    def test_repeat_windows(self):
+        """chain_repeat.py --windows: 20 kb of unique sequence, then 20 kb of a 500 bp array"""
+        random.seed(2); q = lambda n: "".join(random.choices("ACGT", k=n)); fa = self.put("fa", ">c", q(20000) + q(500) * 40, ">d", q(100))
+        self.script("chain_repeat.py", fa, f"{self.w}/o", 1, "--windows", f"{self.w}/win"); self.assertEqual([r[1:] for r in self.table(f"{self.w}/win") if r[0] == "c"], [["0", "10000", "0.00"], ["10000", "20000", "0.00"], ["20000", "30000", "1.00"], ["30000", "40000", "1.00"]])
+        self.assertAlmostEqual(float(self.table(f"{self.w}/o")[0][2]), .487, 2)
+    def edges(self, *raw):
+        """a hub of 300 to 500 kb in a 900 kb chain c = unitig p (0 to 600 kb) and q reversed; satellite from 500 to 800 kb"""
+        hubs = self.put("hc", ("c", 900000, "specific", 80, 300000, 500000, 200, 160, 160, .9, 300000, 500000, "inside/inside", "1.00", "yes"))
+        rep = self.put("rw", *(("c", x, x + 10000, .9 if 500000 <= x < 800000 else .1) for x in range(0, 900000, 10000)))
+        self.script("review/hub_edges.py", hubs, rep, f"{self.w}/o", *raw); return {r[1]: r[5:] for r in self.table(f"{self.w}/o")}
+    def test_edges(self):
+        self.assertEqual(self.edges(), dict(left=["0.10", ".", ".", "ends"], right=["0.90", "800000", ".", "satellite"]))
+        agp = self.put("agp", ("c", 1, 600000, 1, "W", "p", 1, 600000, "+"), ("c", 600001, 900000, 2, "W", "q2", 1, 300000, "-")); cuts = self.put("cuts", ("q", "q1", 0, 100000, 0), ("q", "q2", 100000, 400000, 0))
+        for beyond, call in ((180, "goes_on"), (90, "ends"), (125, "unsure")):   # q2 is the piece of q from 100 kb, reversed: the chain's 600 to 610 kb are q's 390 to 400
+            w = self.windows("raw", p=[(0, 300, 90, 90), (300, 500, 180, 180), (500, 600, beyond, 5)], q=[(0, 400, 10, 10)])
+            E = self.edges("--raw", w, "--agp", agp, "--cuts", cuts); self.assertEqual((E["left"][3], E["right"][3]), ("ends", call))
+        os.makedirs(f"{self.w}/10_groups"); shutil.copy(f"{self.w}/o", f"{self.w}/10_groups/hub_edges.d04.tsv")
+        a, = report.hub_edge_alarms(self.w, ".d04"); self.assertIn("c at 500000 (satellite on to 800,000; raw reads beyond the edge at 0.69 of the depth inside it: unsure)", a); self.assertNotIn("300000", a)
+        self.edges(); shutil.copy(f"{self.w}/o", f"{self.w}/10_groups/hub_edges.d04.tsv"); self.assertIn("20 of 24", report.hub_edge_alarms(self.w, ".d04")[0]); self.assertEqual(report.hub_edge_alarms(self.w), [])
+    def test_raw_copies(self):
+        """u: unique, one copy; s: satellite that corrected reads show at one copy and raw reads at two; o: four one-copy satellites; t: on both haplotypes"""
+        L = dict(u=600, s=500, o1=500, o2=500, o3=500, o4=500, t=200); K = dict(u=100, s=160, o1=80, o2=80, o3=80, o4=82, t=200)
+        agp = self.put("agp", *((c, 1, n * 1000, 1, "W", "u" + c, 1, n * 1000, "+") for c, n in L.items()))
+        cls = self.put("cls", *((c, n * 1000, 80, 0, 1, ".90" if c[0] in "so" else ".01", "shared" if c == "t" else "specific", n, 40 if c == "s" else 160 if c == "t" else 80) for c, n in L.items()))
+        cor = self.windows("cor", **{c: [(0, n, 40 if c == "s" else 80, 40)] for c, n in L.items()})
+        sca = self.put("sca", ("x_h1", 1, 600000, 1, "W", "uu", 1, 600000, "+"), ("x_h1", 600001, 1100000, 2, "W", "us", 1, 500000, "-"), ("x_h1", 1100001, 1300000, 3, "W", "ut", 1, 200000, "+"), ("x_h2", 1, 200000, 1, "W", "ut", 1, 200000, "+"))
+        r = lambda t, n, x, y, d: [("r", 9, 0, 9, "+", t, n, x, y, 9, 9, 30, "tp:A:P")] * d
+        h1 = self.put("h1.gz", *(r("x_h1", 1300000, 0, 600000, 100) + r("x_h1", 1300000, 600000, 1100000, 160) + r("x_h1", 1300000, 1100000, 1300000, 200) + [z for k in range(1, 5) for z in r(f"unplaced_o{k}", 500000, 0, 500000, K[f"o{k}"])])); h2 = self.put("h2.gz", *r("x_h2", 200000, 0, 200000, 200))
+        os.makedirs(f"{self.w}/17"); A = [agp, cls, cor, f"{self.w}/17/raw"]; self.assertIn("0.80 of that in satellite", self.script("rawreads/raw_depth.py", *A, h1, h2, "--hap", 80, "--scaffolds", sca)); T = {r[0]: r[4:] for r in self.table(f"{self.w}/17/raw.tsv")}
+        self.assertEqual((T["u"], T["s"], T["t"], T["o1"]), (["1.00", "1.00", "1", "fits"], ["1.60", "2.00", "1", "few"], ["2.00", "2.00", "2", "fits"], ["0.80", "1.00", "0", "fits"]))
+        o, al = report.raw_copy_lines(self.w, "17/raw.tsv"); self.assertEqual(o, []); self.assertIn("s (0.50 Mb, repeat .90, raw 2.00, corrected 0.50)", al[0])
+        # the same from raw reads on the unitigs (settings.raw_depth_early), s being a piece of the unitig z that D04 cut
+        w = self.windows("rw", **{"u" + c: [(0, n, K[c], 0)] for c, n in L.items() if c != "s"}, z=[(0, 100, 5, 0), (100, 600, 160, 0)]); cuts = self.put("cuts", ("z", "us", 100000, 600000, 0))
+        self.script("rawreads/raw_depth.py", *A[:3], f"{self.w}/17/e", w, "--hap", 80, "--cuts", cuts); T = {r[0]: r[5:] for r in self.table(f"{self.w}/17/e.tsv")}; self.assertEqual((T["s"], T["o1"], T["t"]), (["2.00", ".", "two"], ["1.00", ".", "one"], ["2.00", ".", "two"]))
+        os.makedirs(f"{self.w}/11_ont_chains"); shutil.copy(cls, f"{self.w}/11_ont_chains/chain_class.tsv"); o, al = report.raw_copy_lines(self.w, "17/e.tsv"); self.assertEqual((o, len(al)), ([], 1)); self.assertIn("1 chains", al[0])
+    @unittest.skipUnless(os.environ.get("MINIMAP2") or shutil.which("minimap2"), "needs minimap2")
+    def test_early_mapping(self):
+        """stage 03 with raw_depth_early maps the raw reads to the unitigs, keeps their depth and not the mapping; off, it does nothing"""
+        random.seed(4); d = self.w; s = "".join(random.choices("ACGT", k=40000)); [os.makedirs(f"{d}/{x}") for x in ("00_inputs", "02_ont_map", "03_unitig_align", "b")]
+        self.put("00_inputs/unitigs.fasta", ">u", s); self.put("00_inputs/unitigs.fasta.fai", ("u", 40000, 3, 40000, 40001)); self.put("02_ont_map/ont_vs_unitigs.paf.gz", ("r", 40000, 0, 40000, "+", "u", 40000, 0, 40000, 9, 9, 60, "tp:A:P")); self.put("03_unitig_align/unitigs_self.paf.gz")
+        self.put("raw.fastq", *(z for k in range(6) for z in (f"@r{k}", s[k * 4000:k * 4000 + 20000], "+", "I" * 20000)))
+        sk = f"{d}/b/seqkit"; open(sk, "w").write("#!/bin/bash\ncase $1 in seq) cat \"${@: -1}\";; fx2tab) awk 'NR%4==1{n=substr($1,2)} NR%4==2{print n\"\\t\"$0\"\\t30\"}';; esac\n"); os.chmod(sk, 0o755); open(f"{d}/b/sleep", "w").write("#!/bin/bash\nexec /bin/sleep 0.1\n"); os.chmod(f"{d}/b/sleep", 0o755)   # map_stream looks every 30 s
+        e = dict(os.environ, AS_WORK=d, AS_REPO=R, AS_MINIMAP2=os.environ.get("MINIMAP2") or shutil.which("minimap2"), AS_SAMTOOLS="samtools", AS_SEQKIT=sk, AS_GUARD_PATH=d, AS_MIN_FREE_GB="0", AS_THREADS="1", AS_RAW_PRESET="map-ont", AS_RAW_READS=f"{d}/raw.fastq")
+        for on in ("false", "true"):
+            r = subprocess.run(["bash", f"{R}/stages/03_depth.sh"], env=dict(e, AS_RAW_DEPTH_EARLY=on), capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr[-800:]); self.assertEqual(os.path.exists(f"{d}/02_ont_map/raw.windows.tsv"), on == "true")
+        self.assertEqual([round(float(r[3])) for r in self.table(f"{d}/02_ont_map/raw.windows.tsv")], [2, 4, 4, 2]); self.assertFalse([f for f in os.listdir(f"{d}/02_ont_map") if f.startswith("raw_vs")])
 if __name__ == "__main__": unittest.main()

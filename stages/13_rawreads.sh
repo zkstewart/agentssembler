@@ -30,6 +30,10 @@ fi
 # Scaffold ends, gap edges and unplaced chains that raw reads join (D18): read filling looks across one gap only, and Hi-C is too thin in satellite
 if collapsed; then EP=($A/raw.h*.paf.gz); else EP=($A/raw_vs_target.paf.gz); fi
 step $A/end_joins.tsv python3 "$S/rawreads/end_joins.py" $AGP $A/end_joins.tsv "${EP[@]}" --chains 12_shared/chains.agp --names $T/names.tsv
+# Copies of each chain by raw reads against the copies in the build (D14, D18): corrected reads cannot count them in satellite. No mapping of its own
+if [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ] && [ ! -s $A/raw_depth.tsv ]; then
+  python3 "$S/rawreads/raw_depth.py" 12_broken/chains.agp 11_ont_chains/chain_class.tsv 11_ont_chains/depth.windows.tsv $A/raw_depth "${EP[@]}" --hap "$AS_HAP" --scaffolds $AGP > $A/raw_depth.log || { rm -f $A/raw_depth.tsv; echo "raw_depth.py failed; only a table, so continuing"; }
+fi
 [ -s $A/cmp.by_length.tsv ] || python3 "$S/rawreads/compare_reads.py" $A/cmp $A/reads.tsv.gz $A/corrected.lens.tsv.gz "${SETS[@]}" > $A/compare.log 2>&1
 # reads near gaps only, in a small FASTA
 if [ ! -s $A/neargap.fasta ]; then

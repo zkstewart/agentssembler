@@ -68,6 +68,13 @@ def homozygosity_alarms(w, c, s):
         return [], [f"{t}: long runs of homozygosity, as in a partly inbred sample. Chains there will be shared, and ordering and arm phase lose the "
                     f"haplotype-specific evidence they need ({INB}). After stage 06, check how many grouping seeds are shared (the 06 report) before going on."]
     return [f"Collapsed at this hap_depth: {t} (an alarm above {100 * COLLAPSE_CAUTION:.0f}%)."], []
+def raw_unitig_lines(w, h, hi, L, M, minLen=200000):
+    """stage 03, settings.raw_depth_early: unitigs that hold two copies by raw reads, though corrected reads give less than 1.54 x the peak h"""
+    D = {r[0]: float(r[2]) for r in rows(f"{w}/02_ont_map/raw.unitigs.tsv")}; one = [D[u] for u in D if L.get(u, 0) >= 1000000 and u in M and .85 * h < M[u][0] < 1.15 * h]
+    if not one: return []
+    b = st.median(one); two = sorted(((L[u], u) for u, d in D.items() if L.get(u, 0) >= minLen and u in M and M[u][0] < 1.54 * h and 1.54 * b <= d <= hi / h * b), reverse=True)
+    return [f"Raw reads (02_ont_map/raw.unitigs.tsv): {b:.0f}x where long unitigs read one copy in corrected reads. At two copies by them, though under 1.54x in corrected reads, as satellite can be: {len(two)} unitigs of {minLen // 1000} kb or more, {Mb(sum(n for n, _ in two))}"
+            + (": " + ", ".join(f"{u} ({Mb(n)}, raw {D[u]:.0f}x, corrected {M[u][0]:.0f}x)" for n, u in two[:8]) + (", ..." if len(two) > 8 else "") if two else "") + ". One copy of satellite reads 0.6 to 1.2 of this, so look at how the satellite unitigs lie before counting (D01)."]
 def r_depth(w, c, s):
     L = fai(f"{w}/00_inputs/unitigs.fasta.fai")
     X = [(r[0], int(r[1]), float(r[2]), float(r[6])) for r in rows(f"{w}/04_copynumber/class_depth.tsv")]; C = [(u, p, k) for u, _, p, k in X]
@@ -125,6 +132,7 @@ def r_depth(w, c, s):
         if hid:
             out.append(f"- {span} only outside the graph overlaps, where the reads are not split with a neighbour; the median of the whole unitig hides it: {len(hid)} more unitigs, {Mb(sum(x[0] for x in hid))}. Candidates as well:")
             out += [f"  - {u} {Mb(n)} at {M[u][0]:.0f}x, {p:.0f}x in the {10 * nw} kb outside the overlaps, degree {deg[(u, '+')]},{deg[(u, '-')]}{gn(u)}" for n, u, p, _k, nw in hid[:8]]
+        out += raw_unitig_lines(w, h, hi, L, M)
     if h and int(c["ploidy"]) >= 2:
         out.append(f"If the sample is inbred, the main peak may be all {c['ploidy']} copies together, with no 1x sequence in long unitigs: enter ploidy 1 then ({INB}). "
                    "Once hap_depth is set, the 04 report says how much of the genome sits at twice it or more.")
@@ -261,7 +269,7 @@ def r_hic(w, c, s):
                       "check each edge there by the unitig at the break (08_final_chains/chains.agp), then mark the core shared at D14. "
                       "An edge of kind inside falls inside a unitig: write it with the word inside as the third field (`chain position inside`), "
                       "and stage 06 cuts that unitig into pieces there (12_broken/unitig_cuts.tsv) and joins each arm back to its core across the cut.")
-    al += hub_share_check([r for r in H if r[-1] == "share"], [r for r in H if r[-1] == "check"], lambda r: r[0], ".d04")
+    al += hub_edge_alarms(w, ".d04") + hub_share_check([r for r in H if r[-1] == "share"], [r for r in H if r[-1] == "check"], lambda r: r[0], ".d04")
     no = sum(r[-1] == "no" for r in H)
     if no: out.append(f"Hub cores not breakable here: {no} (the freed piece would read 2x in under 75% of its windows, even cut inside unitigs); stage 06 lists them again for D06 and D14.")
     rs = f"{w}/09_hic_map/rescue_signal.txt"
@@ -317,7 +325,7 @@ def r_evidence(w, c, s):
                      + (f"Only one haplotype holds it for {len(one)}, so those two are neighbours or one is spare: " + ", ".join(f"{r[0]} {r[1]} {int(r[2]) / 1e3:.0f} kb" for r in one[:8]) + (", ..." if len(one) > 8 else "") + ". " if one else "") + "Look a pair up before joining or parting it (D06, D10); stage 09 lists those the order makes neighbours.")
     CL = [r for r in rows(f"{w}/10_groups/alleles.clipped.tsv")]
     if CL: out.append(f"Alignments between chains that the allele table leaves out because they end in a trimmed overlap: {len(CL)} (10_groups/alleles.clipped.tsv). Grouping does not see them; the check for a chain held twice in one group does (group_copies.tsv).")
-    out += unitig_cut_lines(w); al += new_hub_alarms(w)
+    out += unitig_cut_lines(w); al += new_hub_alarms(w) + hub_edge_alarms(w)
     return out, al
 def core_class_line(w, s):
     """stage 06: chains shared by the depth between their graph overlaps, where the median of all their windows says one copy (chain_class.py)"""
@@ -327,6 +335,30 @@ def core_class_line(w, s):
     return [f"Shared by the core alone (11_ont_chains/chain_class.tsv): {len(C)} chains, {Mb(sum(int(r[1]) for r in C))}. Their ends read near 1x because neighbours overlap them; between the overlaps they read 2x: "
             + ", ".join(f"{r[0]} ({int(r[1]) / 1e3:.0f} kb, {r[7]} kb at {float(r[8]):.0f}x)" for r in C[:12]) + (", ..." if len(C) > 12 else "") + ". "
             + ("Shared candidates like the rest (D14)." if str(s.get("collapsed", "false")).lower() == "true" else "Not used, since collapsed is false: each goes on one haplotype at most (D01).")]
+def hub_edge_alarms(w, part=""):
+    """stages 05 and 06: proposed hub breaks with satellite beyond the edge, where corrected reads cannot show that two copies end (hub_edges.py)"""
+    E = [r for r in rows(f"{w}/10_groups/hub_edges{part}.tsv") if r[4] == "yes" and r[8] != "ends"]; raw = [r for r in E if r[7] != "."]; f = f"10_groups/hub_edges{part}.tsv"
+    if not E: return []
+    def say(r):
+        sat = f"satellite {'back' if r[1] == 'left' else 'on'} to {int(r[6]):,}" if r[6] != "." else "no satellite beyond"
+        return f"{r[0]} at {r[2]} ({sat}" + (f"; raw reads beyond the edge at {r[7]} of the depth inside it: {'the two copies go on' if r[8] == 'goes_on' else 'unsure'})" if r[7] != "." else ")")
+    return [f"{len(E)} edge{'s' if len(E) != 1 else ''} of the breakable hubs may be no end of the two copies ({f}): " + "; ".join(map(say, E[:12])) + (" ..." if len(E) > 12 else "") + ". "
+            + ("" if len(raw) == len(E) else "Correction loses reads in satellite, so two copies can fall there to the depth of one, or wave: beyond 20 of 24 such edges on ten builds raw reads still showed two. ")
+            + "The choices are no break on that side (share the satellite with the core), a break where the satellite ends, or the edge as given. Do not take the edge from corrected depth alone (D04, \"Edges in satellite\")."]
+def raw_copy_lines(w, f, minLen=300000):
+    """raw_depth.py's table: chains whose copies by raw reads differ from those in the build (stage 13), or that hold two (stage 07, settings.raw_depth_early)"""
+    T = list(rows(f"{w}/{f}")); say = lambda v: ", ".join(f"{r[0]} ({int(r[1]) / 1e6:.2f} Mb, repeat {r[2]}, raw {r[5]}, corrected {r[3]})" for r in v[:12]) + (", ..." if len(v) > 12 else "")
+    if not T: return [], []
+    if T[0][6] == ".":
+        cls = {r[0]: r[6] for r in rows(f"{w}/11_ont_chains/chain_class.tsv")}
+        two = [r for r in T if r[7] == "two" and int(r[1]) >= minLen and cls.get(r[0]) == "specific"]; one = [r for r in T if r[7] == "one" and int(r[1]) >= minLen and cls.get(r[0]) == "shared"]
+        return ([f"Classed shared, but one copy by raw reads ({f}): {say(one)}."] if one else []), ([f"{len(two)} chains of {minLen // 1000} kb or more hold two copies by raw reads, though corrected reads class them single-copy ({f}, copies): {say(two)}. In satellite the raw reads are the ones to go by: mark them shared if Hi-C is tied between the homologs (D14)."] if two else [])
+    few = [r for r in T if r[7] == "few" and int(r[1]) >= minLen]; one = [r for r in few if r[6] == "1"]; none = [r for r in few if r[6] == "0"]; many = [r for r in T if r[7] == "many"]
+    out = []
+    if none: out.append(f"Two copies by raw reads, and in no scaffold ({f}): {len(none)} chains of {minLen // 1000} kb or more, {Mb(sum(int(r[1]) for r in none))}: {say(none)}.")
+    if many: out.append(f"One copy by raw reads, but on both haplotypes ({f}): {len(many)}, {Mb(sum(int(r[1]) for r in many))}: {say(many)}. Mostly arms used for both haplotypes for want of another (D15).")
+    return out, ([f"{len(one)} chains of {minLen // 1000} kb or more, {Mb(sum(int(r[1]) for r in one))}, hold two copies by raw reads, and one haplotype has them ({f}, copies): {say(one)}. The other haplotype lacks that sequence. "
+                  "Where Hi-C is tied between the homologs, mark the chain shared (D14) and `reset 08_bridges`."] if one else [])
 def new_hub_alarms(w):
     """stage 06: hub cores a D04 break can free, on the chains as broken, told apart from those the D04 table already offered. Stage 06 has no
     stop and stage 07 repeats them, when D05 and D06 are being answered; a break then goes back here"""
@@ -620,6 +652,7 @@ def r_group(w, c, s):
     out += notes
     al += alarms
     o2, a2 = shared_unassigned(w); out += o2; al += a2
+    o2, a2 = raw_copy_lines(w, "11_ont_chains/raw_depth.tsv"); out += o2; al += a2
     o2, a2 = ungrouped_link_lines(w); out += o2; al += a2
     lg = f"{w}/10_groups/hic_group.log"; fl = re.search(r"# flatness index (\S+) .*?; (.*)", open(lg).read()) if os.path.exists(lg) else None
     if fl: out.append(f"Hi-C flatness index {fl.group(1)} (1.40 on a build whose Hi-C barely separated chromosomes; 1.98-3.41 on four others): {fl.group(2)}.")
@@ -1326,6 +1359,7 @@ def r_raw(w, c, s):
                          + "; ".join(f"{g['t']}:{int(g['gs']) + 1} {g['raw_spanq20']} reads, {float(g['raw_spanq20_match']):.2f} ({float(g['raw_match_med']):.2f})" for g in G)
                          + ". A read far under what is usual there is not evidence for the join (D18).")
     al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv"); o_, a_ = end_join_lines(w); out += o_; al += a_
+    o_, a_ = raw_copy_lines(w, "17_raw_reads/raw_depth.tsv"); out += o_; al += a_
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))
     if ph:
         K = collections.Counter(r[-1] for r in ph); out.append(f"Arbitrary arms, by raw reads (phase_reads.tsv): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + "."); out += unfit_arms(ph)

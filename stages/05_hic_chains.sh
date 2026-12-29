@@ -41,6 +41,10 @@ python3 "$S/rescue/rescue_signal.py" 09_hic_map/pairs.tsv.gz 09_hic_map/pairs.re
 if hubs_on; then
   step 07_chains2/depth.windows.tsv python3 "$S/unitig_depth.py" 07_chains2/ont_vs_chains.paf.gz 07_chains2/chains.fasta.fai 07_chains2/depth
   step 10_groups/hub_cores.d04.tsv python3 "$S/review/hub_cores.py" 07_chains2/depth.windows.tsv 07_chains2/chains.agp - 10_groups/hub_cores.d04.tsv --sharedLo "$AS_SHARED_LO" --liftAgp 08_final_chains/chains.agp --sharedHi "$AS_SHARED_HI" --gfa 00_inputs/unitigs.gfa $NOINSIDE
+  # Edges with satellite beyond, where a fall of corrected reads is no end of the two copies; the raw reads of settings.raw_depth_early decide if they are there
+  step 10_groups/chain_repeat.d04.windows.tsv python3 "$S/chain_repeat.py" 08_final_chains/chains.fasta 10_groups/chain_repeat.d04.tsv 20000 --windows 10_groups/chain_repeat.d04.windows.tsv
+  HE=(); [ -s 02_ont_map/raw.windows.tsv ] && HE=(--raw 02_ont_map/raw.windows.tsv --agp 08_final_chains/chains.agp)
+  step 10_groups/hub_edges.d04.tsv python3 "$S/review/hub_edges.py" 10_groups/hub_cores.d04.tsv 10_groups/chain_repeat.d04.windows.tsv 10_groups/hub_edges.d04.tsv "${HE[@]}"
 fi
 # Joins that change haplotype, for D04: every join the overlap and the reads left open is broken on a scratch layout and the pieces are
 # grouped. Breaks taken from here go in with the chimera breaks and cost no remap; found at D06 they cost one.

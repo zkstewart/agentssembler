@@ -4296,8 +4296,8 @@ class JoinPhase(unittest.TestCase):
         import random; random.seed(5); q = lambda n: "".join(random.choice("ACGT") for _ in range(n)); x = q(700); y = q(90)
         with tempfile.TemporaryDirectory() as d:
             open(f"{d}/f", "w").write("".join(f">s{i}\n{z}\n" for i, z in enumerate((x, y * 9 + x, x + y + x + y[:60] + y, x + "N" + x, "ACGT" * 40, x[:31], "A" * 32, y + x[:200] + y + x[200:233] + y))))
-            sys.path.insert(0, f"{R}/scripts"); self.script("chain_repeat.py", f"{d}/f", f"{d}/o", 1); src = open(f"{R}/scripts/chain_repeat.py").read(); self.assertIn("rep, tot, top, share = arrays(s)", src)
-            open(f"{d}/slow.py", "w").write(src.replace("rep, tot, top, share = arrays(s)", "rep, tot, top, share = loop(s)")); r = subprocess.run([sys.executable, f"{d}/slow.py", f"{d}/f", f"{d}/p", "1"], capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr)
+            sys.path.insert(0, f"{R}/scripts"); self.script("chain_repeat.py", f"{d}/f", f"{d}/o", 1); src = open(f"{R}/scripts/chain_repeat.py").read(); self.assertIn("rep, tot, top, share, at = arrays(s)", src)
+            open(f"{d}/slow.py", "w").write(src.replace("rep, tot, top, share, at = arrays(s)", "rep, tot, top, share, at = loop(s)")); r = subprocess.run([sys.executable, f"{d}/slow.py", f"{d}/f", f"{d}/p", "1"], capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(open(f"{d}/o").read(), open(f"{d}/p").read()); self.assertEqual(len(self.lines(f"{d}/o")), 8)
 
 
