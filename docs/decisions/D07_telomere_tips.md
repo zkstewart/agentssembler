@@ -6,19 +6,19 @@
 
 **Leave unplaced when** the link is weak or conflicting, or when competing tips remain unresolved.
 
-**Ask the user when** every read at the junction is MAPQ 0, because the tip is near-identical to another placed copy. The placement then rests on the graph alone and may be mosaic ([D13](D13_user_decisions.md)). On 13Q010 the user chose, in two builds, to place one such path (chain0135 and chain0182 at chr5_h2, 1.29 Mb with a connector): it carries 19 genes otherwise short of three copies and gives the scaffold its second telomere.
+**Ask the user when** every read at the junction is MAPQ 0, because the tip is near-identical to another placed copy. The placement then rests on the graph alone and may be mosaic ([D13](D13_user_decisions.md)). On one genome the user chose, in two builds, to place one such path (two chains, 1.29 Mb with a connector): it carries 19 genes otherwise short of three copies and gives the scaffold its second telomere.
 
 **Examples:**
 
-- **Accepted.** 13Q010 chain0221 to g16 via chain0139+.
-- **Left unplaced.** 13Q010 chain0255, the competing tip on chain0139+: it lies inside chain0221 at 0.19% divergence, and their depths sum to one haplotype (9.4 and 16.7x), so it is one tip assembled twice. chain0266 links an end that already carries a telomere (surplus).
+- **Accepted.** One telomeric tip on an end of a group that lacked a telomere there.
+- **Left unplaced.** The competing tip on the same end: it lies inside the accepted one at 0.19% divergence, and their depths sum to one haplotype (9.4 and 16.7x), so it is one tip assembled twice. A third tip links an end that already carries a telomere (surplus).
 - **Competing tips with Hi-C.** On the first WatsonsChoice build, chain0530 and chain0539 both linked to chain0305 with a telomere at the far end. Each went to a haplotype on 7 pairs. Report how thin that is. The 0.3.10 rebuild found no telomeric tip path at all (25 tips, none with a telomere call).
 - **Surplus.** A WatsonsChoice chain would be a third telomeric end in g14, so it was unplaced: chain0563 on the first build, chain0561 (50 kb, repeat 0.77, no links) on the 0.3.10 rebuild, where the D06 group edit unassigned it.
 
 **Edit:**
 
-1. `edits/group_edits.tsv`: `chain0221<TAB>group<TAB>with:chain0139<TAB>reason`. `with:` names the group by a chain in it; a bare `g16` shifts when groups are renumbered (T19).
-2. `edits/order_links.tsv`: `chain0139+<TAB>chain0221-<TAB>telomere_tip<TAB>reason`
+1. `edits/group_edits.tsv`: `<tip><TAB>group<TAB>with:<chain><TAB>reason`. `with:` names the group by a chain in it; a bare `g16` shifts when groups are renumbered (T19).
+2. `edits/order_links.tsv`: `<chain>+<TAB><tip>-<TAB>telomere_tip<TAB>reason`
 
 Then `agentssembler reset WORK 08_bridges --keepDecision`, because group edits are applied in that stage.
 

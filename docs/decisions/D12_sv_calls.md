@@ -1,6 +1,6 @@
 # D12. Is an SV candidate real?
 
-**A claim about biology must survive a direct test before it is written down.** I made two false inversion claims on 13Q010, and one reached a curation file.
+**A claim about biology must survive a direct test before it is written down.** I made two false inversion claims on one genome, and one reached a curation file.
 
 **Candidates:** `16_validate/sv_candidates.tsv` (reference), `16_validate/sv/inv/merged.tsv` (homologs). They are a list to test, not findings. In the reference table, `note` marks rows that look like a repeat in the reference rather than a rearrangement, and lists them last. `ref_repeat` means the row takes several times its reference span. `ref_hotspot` means rows from three or more chromosomes hit the same reference window. On 14Q046, 7 of 10 rows came from six chromosomes onto one 260 kb satellite window of the reference's chr4. Grade a marked row too, usually as a satellite and not an SV, but test it if its scaffold side is not satellite.
 

@@ -29,4 +29,11 @@ class Names(Base):
             doc = {id(n.body[0].value) for n in ast.walk(t) if isinstance(n, (ast.Module, ast.FunctionDef)) and n.body and isinstance(n.body[0], ast.Expr)}
             for n in ast.walk(t):
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in doc: self.assertIsNone(re.search(GENOMES, n.value), f"{f}:{n.lineno}")
+class Guides(unittest.TestCase):
+    def test_no_answers(self):
+        """no guide an agent must read places a chain, a unitig or a coordinate in a genome of the trial"""
+        for f in glob.glob(f"{R}/docs/decisions/*.md"):
+            for i, l in enumerate(open(f), 1):
+                l = re.sub(r"\]\([^)]*\)", "]", l)                                             # link targets keep RECORD's headings
+                self.assertIsNone(re.search(r"14Q044|IrPhSD_3252|minneola|IP21|13Q010", l), f"{f}:{i}")
 if __name__ == "__main__": unittest.main()
