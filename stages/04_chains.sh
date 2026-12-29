@@ -20,6 +20,8 @@ step 07_chains2/chains.agp python3 "$S/build_chains.py" --keep 07_chains2/kept2.
 [ -s 07_chains2/chains.fasta.fai ] || "$AS_SAMTOOLS" faidx 07_chains2/chains.fasta
 map_paf 07_chains2/ont_vs_chains.paf.gz -x "$AS_READ_PRESET" -c -t "$AS_THREADS" --secondary=no 07_chains2/chains.fasta "$R"
 step 07_chains2/joins.verify.tsv python3 "$S/verify_joins.py" 07_chains2/ont_vs_chains.paf.gz 07_chains2/chains.joins.tsv 07_chains2/joins.verify.tsv --links 07_chains2/links.gfa --inferred 07_chains2/dovetails.gfa
+# Joins inside ribosomal DNA: an alignment there fits any copy, so a join the graph does not have rests on nothing (D03)
+[ -e 07_chains2/joins.rdna.tsv ] || { python3 "$S/review/rdna_edges.py" 07_chains2/joins.verify.tsv 07_chains2/chains.fasta --window 100000 > 07_chains2/joins.rdna.tsv.part && mv 07_chains2/joins.rdna.tsv.part 07_chains2/joins.rdna.tsv; } || echo "rdna_edges.py failed"
 if collapsed; then step 07_chains2/restored_arms.tsv python3 "$S/restore_arms.py" 04_copynumber/copy_number.tsv 07_chains2/kept2.txt 07_chains2/repeat_chains.txt "$G" 07_chains2/restored_arms.tsv --lo "$AS_RESTORE_LO" --hi "$AS_RESTORE_HI"; fi
 # Does each join keep to one haplotype? Where the overlap is the same in both, reads that reach past it decide if there are any; the rest go to
 # stage 05's trial grouping and D04. The reads are read once: about 1 min for 54 GB of FASTA, 26 min for 114 GB of FASTQ.gz.

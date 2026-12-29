@@ -143,6 +143,14 @@ def join_phase_lines(w):
         out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" + (f"; mostly the same reads as at {r[15].replace(',', ' and ')}, so one finding, not two" if len(r) > 15 and r[15] != "." else "") for r in R if r[5] == "reads_switch"]
     return out
 
+def join_rdna_lines(w):
+    """Stage 04: joins inside ribosomal DNA that the graph does not have (07_chains2/joins.rdna.tsv). Returns lines and alarms."""
+    f = "07_chains2/joins.rdna.tsv"; R = list(rows(f"{w}/{f}")); own = [r for r in R if r[4] == "own"]; bad = [r for r in own if int(r[9]) < 3]; ok = [r for r in own if r not in bad]
+    say = lambda v: ", ".join(f"{r[0]} at {int(r[1]):,} ({r[2]} to {r[3]}, gene copies {r[5]} and {r[6]}, reads {r[8]}, at MAPQ>=20 {r[9]})" for r in v)
+    if not R: return [], []
+    out = [f"Joins inside ribosomal DNA ({f}): {len(R)}, {len(own)} of them not in the graph." + (f" With unique reads across: {say(ok)}." if ok else "")]
+    return out, [f"{len(bad)} join{'s' if len(bad) > 1 else ''} inside ribosomal DNA that the graph does not have and no unique read supports ({f}): {say(bad)}. Stage 04 made it from an alignment, which fits any copy of the array on any "
+                 f"chromosome with one, so the two sides may be two chromosomes. Unless something else joins them, break it at D03 (edits/join_breaks.txt). {RDNA_SEES}."] if bad else []
 def low_cross(r, j):
     """D04: a join that is not in the graph, that no unique read crosses and that Hi-C does not cross either, though both sides have it: r of chain_breaks.tsv, j of joins.verify.tsv"""
     return len(j) > 9 and j[9] == "no" and int(j[6]) < 3 and min(int(r[8]), int(r[9])) >= 200 and float(r[6]) >= 20 and int(r[5]) < 0.1 * float(r[6])
@@ -170,7 +178,7 @@ def r_chains(w, c, s):
     if a and b and abs(a - b) > 0.05 * max(a, b): al.append(f"07_chains2 ({Mb(a)}) and 08_final_chains ({Mb(b)}) should hold nearly the same sequence: join verification may have run on incomplete chains.")
     V = list(rows(f"{w}/07_chains2/joins.verify.tsv")); low = [r for r in V if int(r[5]) < 10]; br = [r for r in V if int(r[5]) < 3]
     out.append(f"Joins {len(V)}; under 3 reads {len(br)} (broken by rule); under 10 reads {len(low)} (review in joins.verify.tsv).")
-    out += join_phase_lines(w)
+    out += join_phase_lines(w); o2, a2 = join_rdna_lines(w); out += o2; al += a2
     if os.path.exists(f"{w}/07_chains2/restored_arms.tsv"): out.append(f"Restored arms: {sum(1 for _ in rows(f'{w}/07_chains2/restored_arms.tsv'))}.")
     pin = s.get("length_scale") if isinstance(s, dict) else None; f = f"{w}/state/length_scale.json"
     if pin not in (None, "auto"): out.append(f"Length scale {float(pin):g}, set in config.yaml. Seeds for grouping are chains of {Mb(1e6 * float(pin))} or more.")

@@ -6,6 +6,7 @@ import gzip, os, random, subprocess, sys, tempfile, unittest
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts"]
 from agentssembler import report
 from chainlib import graph_ends, join_ends
+G18 = "GTAGTCATATGCTTGTCTC"
 class Base(unittest.TestCase):
     def setUp(self): self.t = tempfile.TemporaryDirectory(); self.w = self.t.name
     def tearDown(self): self.t.cleanup()
@@ -48,6 +49,16 @@ class Chimera(Base):
             self.put("10_groups/chain_breaks.tsv", "#h", (0, "c", 9, "u-", "v+", v["cross"], v["med"], 0.953, v["lt"], v["rt"], -0.033)); return report.r_hic(self.w, {"ploidy": 2}, {})[1]
         a, = alarms(); self.assertIn("1 join that only stage 04 made", a); self.assertIn("c at 9 (partner_excess -0.033)", a); self.assertEqual(len(alarms(cross=2)), 1)
         for k in (dict(cross=3), dict(med=19), dict(lt=199), dict(q20=3), dict(link="yes"), dict(link="")): self.assertEqual(alarms(**k), [], k)
+class RdnaJoins(Base):
+    def test_joins(self):
+        n = "ACCTTGAC" * 100; arr = (G18 + "ACGTAC" * 5) * 4; s = n + arr + arr + n + n; k = len(n + arr); self.put("c.fa", ">c", s); self.put("c.fa.fai", ("c", len(s), 3, len(s), len(s) + 1))
+        j = self.put("j", "#chain\tpos\tleft\tright\toverlap\tspan_any\tspan_q20\tdepth_left\tdepth_right\tgraph_link", ("c", k, "u+", "v+", 9, 17, 0, 1, 1, "no"), ("c", len(s) - 700, "v+", "x-", 9, 17, 0, 1, 1, "no"), ("c", k, "u+", "w+", 9, 17, 5, 1, 1, "yes"))
+        o = self.script("review/rdna_edges.py", j, f"{self.w}/c.fa", "--window", 400).splitlines()
+        self.assertEqual([l.split("\t") for l in o[1:]], [["c", str(k), "u+", a, s, "4/0", "0/4", "one", "17", q] for a, s, q in (("v+", "own", "0"), ("w+", "graph", "5"))])
+    def test_report(self):
+        self.assertEqual(report.join_rdna_lines(self.w), ([], [])); r = lambda state, q: ("c", 1000, "u-", "v+", state, "8/0", "0/10", "one", 17, q)
+        self.put("07_chains2/joins.rdna.tsv", "#h", r("graph", 0), r("own", 9)); L, a = report.join_rdna_lines(self.w); self.assertEqual(a, []); self.assertIn("2, 1 of them not in the graph", L[0]); self.assertIn("c at 1,000", L[0])
+        self.put("07_chains2/joins.rdna.tsv", "#h", r("own", 0)); L, (a,) = report.join_rdna_lines(self.w); self.assertIn("c at 1,000 (u- to v+, gene copies 8/0 and 0/10", a)
 class Stages(Base):
     def test_wired(self):
         a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa"))

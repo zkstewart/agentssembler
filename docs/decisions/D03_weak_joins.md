@@ -19,4 +19,6 @@ A broken join is not lost: the graph link between the two ends stays, and the la
 
 **Long overlaps are barely tested by reads.** A read must cover the join to count, but where two chains overlap by more than read length (median 66 kb on Busk, 28 of 288 over 100 kb), reads confirm the sequence inside the overlap, not that the chains connect. Look at dovetail joins over about 30 kb: do any reads run from unique sequence on one side into unique sequence on the other, and do flanks have sensible depth? `07_chains2/chains.contained.tsv` lists unitigs wholly inside such an overlap.
 
+**Joins inside ribosomal DNA.** `07_chains2/joins.rdna.tsv` lists the joins with 45S genes on both sides within 100 kb. `own` means the assembly graph does not have the link: stage 04 made it from an alignment, and an alignment there fits any copy of the array, on any chromosome with one. The report raises an alarm where no unique read crosses either. That named 3 joins over 15 builds: one joined two chromosomes, and the other two could not be tested, for want of Hi-C on one side. Break such a join unless something outside the array holds it: the ends stay free, and D09 names them as one array's ends if they are. The gene motifs are those of plants.
+
 **Edit:** add lines to `edits/join_breaks.txt`, in the form `<unitig>+ <unitig>-<TAB>reason`, then `reset 04_chains`.
