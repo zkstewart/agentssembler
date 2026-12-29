@@ -10,7 +10,17 @@
    - *Much sequence in both directions* (under 80% of it reversed) is not a writing direction. Of four such cases, two had a chain in the wrong place, and a flip would have hidden it; one was a real 19 Mb inversion; one was a true direction with a 4 Mb inversion inside. Look at the order first (D09).
    - *A row in `edits/flip.txt` outlives a reset.* If the new order writes the scaffold forward, the row turns it backwards. The reports of stages 10 and 11 raise that too: take the row out.
 2. **Dosage:** `16_validate/dosage.txt`. Do translocation partners balance to the ploidy?
-3. **Homologs:** align the region to all scaffolds **except its own** (`scripts/validate/summarise_regions.py`). A self-hit otherwise hides everything else. A real inversion is `+ / - / +` against both homologs. Colinear with even one means it is not specific to this haplotype.
+3. **Homologs:** align the region to all scaffolds **except its own** (`scripts/validate/summarise_regions.py`). A self-hit otherwise hides everything else. A real inversion is `+ / - / +` against both homologs. Colinear with even one means it is not specific to this haplotype. No stage does this. For each region, with 100 kb or more on both sides (all eight regions of 0.4 to 1 Mb tried on one build found both homologs, at up to 20% difference):
+
+   ```bash
+   R=chr05_h1:12000000-13000000; FA=15_final_raw/SAMPLE.final.fasta; mkdir -p regions     # 15_final/ without raw reads
+   samtools faidx $FA $R > regions/r.fa
+   samtools faidx $FA $(cut -f1 $FA.fai | grep -vx "${R%%:*}") > regions/others.fa
+   minimap2 -c -x asm20 -N 20 -p 0.1 -t 8 regions/others.fa regions/r.fa | gzip > regions/r1.paf.gz
+   python3 scripts/validate/summarise_regions.py regions/*.paf.gz
+   ```
+
+   Keep `-N 20 -p 0.1`: without them a second homolog can go unlisted. The table counts alignments of 10 kb or more.
 4. **Reads at the exact transition:** `sv/bp_reads.tsv`, or `scripts/validate/transitions.py`. Take the boundary from step 3, not the reference block's edge.
 5. **Hi-C flanks:** `scripts/sv_flanks.py` with `16_validate/identity.agp` and `16_validate/pairs.scaffold.tsv.gz` (with the final AGP it returns zeros), at the breakpoints and every 2 Mb for background. A ratio `cross / sqrt(L_self x R_self)` far below background, with well-covered flanks, is a warning. **A flank with under 500 self pairs says nothing**: it is satellite, not a chimera.
 6. **Orientation:** `sv/inversion_test.txt`. Near-end contacts should beat far-end. Hi-C is uninformative for blocks under about 1 Mb at a 500 kb window. Where a block's end has low-Hi-C arms, near/far misleads, so read `scripts/validate/block_profile.py`.

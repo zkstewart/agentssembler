@@ -65,4 +65,4 @@ with open(pre + ".tsv", "w") as o, open(pre + ".orders.tsv", "w") as so:
 with open(pre + ".groups.tsv", "w") as o:
     for l in open(groups):
         if l[0] == "#" or (l.strip() and l.rstrip("\n").split("\t")[2] in keep): o.write(l)
-print(f"{len(ch)} groups changed by the order edits, {len(keep)} with the same chains", file=sys.stderr)
+print(f"{len(ch)} groups ordered differently in {fin} than in {raw}, {len(keep)} of them with the same chains", file=sys.stderr)   # stage 09 also compares the cross-check with this

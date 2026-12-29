@@ -1,6 +1,6 @@
 # D09. Is an odd order real or a search artefact?
 
-**Read:** `12_shared/order_flags.tsv`, `12_shared/order_decisions.tsv`, `12_shared/unhonoured.txt` (no reference needed), `12_shared/order.tsv` (`position_llr`, `orientation_llr`), `12_shared/order_proposals.tsv`, `12_shared/eval_order.txt` (alarm), and `scripts/review/order_review.py`.
+**Read,** with either method: `12_shared/unhonoured.txt` (no reference needed), `12_shared/order.tsv` (`position_llr`, `orientation_llr`), `12_shared/order_proposals.tsv`, `12_shared/eval_order.txt` (alarm), and `scripts/review/order_review.py`. Only `count` writes `12_shared/order_flags.tsv` and `12_shared/order_decisions.tsv`: read these first when they are there.
 
 **Signals:** a same-group graph link not honoured, an unused bridge, a telomere facing inward, low collinearity in one group, or a small `position_llr`.
 
