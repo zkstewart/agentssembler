@@ -19,7 +19,7 @@
 
 - GFA lists each link in both directions, so naive degree counts double.
 - Arms overlap flanks by much of their length, so median arm depth is depressed. Do not read arm depth without excluding overlaps.
-- Satellite arrays can sit at about 0.6 x haplotype depth. A collapsed satellite would read as 1x, so depth alone cannot find collapse there.
+- Corrected reads cannot count copies in satellite: one copy reads anything from 0.1 to 0.9 x haplotype depth, and a collapsed satellite 0.2 to 1.4 x. Raw reads can, mostly. `settings.raw_depth_early` maps them to the unitigs at stage 03 (about 1.5 h on 292), and the report then lists the long unitigs that only they show at two copies. If those are all the collapse there is, they count for `collapsed: true` like any other. Without them, name the large satellites as open.
 - A reference hit does not give copy number. On WatsonsChoice 20 unitigs of GC-rich satellite all hit one repeat window at 82% identity, and it looked like 4 copies of chr2. Check span against unitig length.
 
 **Examples:**

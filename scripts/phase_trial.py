@@ -25,12 +25,12 @@ of its chain left out; and the call:
   between    an unplaced piece lies between two that differ, and another join there is the likelier one
 out.txt has the breaks alone, as lines for edits/chain_breaks.txt.
 Usage: phase_trial.py joins.phase.tsv chains.agp pairs.tsv.gz unitigs_self.paf.gz unitigs.fasta unitigs.gfa out --chroms N --ploidy P
-       [--repeat chain_repeat.tsv] [--depth depth.unitigs.tsv --sharedLo A --sharedHi B] [--minMargin 3] [--minSide 100000]
-unitigs.fasta needs only its .fai. --repeat is chain_repeat.py on the same chains. --depth, for collapsed samples, takes pieces whose
-median unitig depth is in [A, B) as shared by both haplotypes, so they are placed in neither.
+       [--repeat chain_repeat.tsv] [--depth depth.windows.tsv --sharedLo A --sharedHi B] [--minMargin 3] [--minSide 100000]
+unitigs.fasta needs only its .fai. --repeat is chain_repeat.py on the same chains. --depth (stage 03's windows on the unitigs), for
+collapsed samples, takes pieces whose median depth clear of the graph overlaps is in [A, B) as shared by both haplotypes, so they are placed in neither.
 '''
 import argparse, collections, os, subprocess, sys, tempfile
-from chainlib import gfa_overlap
+from chainlib import end_overlaps, gfa_overlap
 from phase_breaks import boundaries, flip, rows
 from phase_switch import strength
 
@@ -75,11 +75,19 @@ def end_links(gfa, agp, withheld):
     return links
 
 
-def shared_pieces(agp, depth, lo, hi):
-    '''Pieces whose length-weighted median unitig depth is that of two haplotypes'''
-    d = {r[0]: float(r[2]) for r in rows(depth)}; by = collections.defaultdict(list)
+def shared_pieces(agp, depth, lo, hi, gfa):
+    '''Pieces with the depth of two haplotypes: the median of their 10 kb windows clear of the graph overlaps at their unitigs' ends, where reads are
+    split with the neighbour. A piece without such a window goes by all its windows.'''
+    ov = end_overlaps(gfa); size = collections.Counter(); W = collections.defaultdict(list); by = collections.defaultdict(list); every = collections.defaultdict(list)
+    for r in rows(depth): W[r[0]].append((int(r[1]), int(r[2]), float(r[3]))); size[r[0]] = max(size[r[0]], int(r[2]))
     for r in rows(agp):
-        if r[4] == "W" and r[5] in d: by[r[0]].append((d[r[5]], int(r[7]) - int(r[6]) + 1))
+        if r[4] != "W": continue
+        for s, e, x in W.get(r[5], ()):
+            n = min(e, int(r[7])) - max(s, int(r[6]) - 1)
+            if n <= 0: continue
+            every[r[0]].append((x, n))
+            if s >= ov[(r[5], "-")] and e <= size[r[5]] - ov[(r[5], "+")]: by[r[0]].append((x, n))
+    for c in every: by[c] = by.get(c) or every[c]
     for c, v in by.items():
         half, n = sum(x for _, x in v) / 2, 0
         for x, bp in sorted(v):
@@ -152,7 +160,7 @@ def main():
                     for c, _, *x in rows(a.repeat): f.writelines("\t".join((q, str(size[q]), *x)) + "\n" for q in pieces.get(c, [c]) if q in size)
                 args += ["--repeat", f"{L}/repeat.tsv"]
             if a.depth:
-                shared = sorted(shared_pieces(f"{L}/chains.agp", a.depth, a.sharedLo, a.sharedHi))
+                shared = sorted(shared_pieces(f"{L}/chains.agp", a.depth, a.sharedLo, a.sharedHi, a.gfa))
                 with open(f"{L}/shared.txt", "w") as f: f.writelines(c + "\n" for c in shared)
                 if shared: args += ["--shared", f"{L}/shared.txt"]
             with open(a.out + ".log", "w") as log: run("group_joint.py", *args, log=log)

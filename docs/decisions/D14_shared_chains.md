@@ -2,7 +2,7 @@
 
 **Only for `collapsed: true`.** A shared chain is collapsed sequence that belongs in more than one haplotype of its chromosome: in both at ploidy 2, and in 2 to `ploidy` of them above that ("Dosage" below). `make_shared_copies.py` writes a copy `<chain>.<group>` for each haplotype that carries it.
 
-**Read:** `11_ont_chains/chain_class.tsv`, `10_groups/shared.candidates.txt`, `10_groups/groups.shared.tsv`, and `scripts/review/hub_depth.py`, `scripts/review/reused_depth.py`.
+**Read:** `11_ont_chains/chain_class.tsv` (`core_kb` and `core_depth`: the sequence clear of the graph overlaps at both ends, and its median depth), `10_groups/shared.candidates.txt`, `10_groups/groups.shared.tsv`, and `scripts/review/hub_depth.py`, `scripts/review/reused_depth.py`.
 
 **Yes when** interior depth (outside graph overlaps) is near 2x and Hi-C is tied between homologs.
 
@@ -10,11 +10,31 @@
 
 **Shared chains with no chromosome** reach no scaffold unless placed here. Since 0.3.28 grouping tries the unitig graph before Hi-C: a shared chain takes a chromosome when every grouped chain within 3 graph hops (through short chains in no group) is on that one chromosome, unless Hi-C passes the ratio for another (`--graphHops`; `# shared by graph only` in `10_groups/hic_group.log` lists those calls). The 07 report raises an alarm when over 5 Mb and over 20% of shared bp is still unassigned. On IrPhSD_4153, whose Hi-C barely separates chromosomes (same-chromosome pairs of chains 1.3 x others, against 2.3-4.8 on other citrus), Hi-C placed none of 68 shared chains (121 Mb). The graph walk placed 30 (67.1 Mb), all on the chromosome the reference gives, and left 54.1 Mb: 27.7 Mb on a chromosome that had no seed at grouping, and 20.7 Mb on one with a small set. On 17Q015, 292 and WatsonsChoice nothing placed before was lost or moved, and WatsonsChoice gained 2.0 Mb; 5 hops instead of 3 made a wrong call on 292. Check each graph-only call against the alleles and the pairwise Hi-C. Since 0.3.29, on a flat library or when an unseeded component was found (D05), shared chains still unassigned take their component's chromosome when every grouped or called chain in it is of one set, or the set its Hi-C names when it holds none. A component that joins two sets (a translocation, or a false graph join) is listed in `hic_group.log` for you. On IrPhSD_4153 this placed 115.3 of 117.4 Mb, none wrong.
 
+**In satellite, count with raw reads.** Corrected reads cannot count there: over 226 satellite chains of 500 kb or more on ten builds, one copy read 0.13 to 0.92 of the haplotype depth and two copies 0.16 to 1.39. Comparing a satellite with a one-copy satellite does not help, for the same reason. Raw reads give 0.6 to 1.2 for one copy, much the same for all satellites of a genome, and twice that for two.
+
+- `17_raw_reads/raw_depth.tsv` (stage 13, from its own mapping) has the copies of every chain beside the haplotypes that hold it. `few` means more copies than haplotypes that hold it, `many` fewer. For a collapsed sample the report raises `few` chains of 300 kb or more. On ten diploid builds that is 28 chains, and Hi-C was as strong to the homolog as to their own group for 20 of the 22 it could test, against 14% of other chains. With `collapsed: false`, or at ploidy 1, nothing can be shared, so the report only lists them: on one such build Hi-C favoured their own haplotype for all three. Above ploidy 2 it has seen one build, with no such chain.
+- `11_ont_chains/raw_depth.tsv` has the same before grouping, with `settings.raw_depth_early`.
+- Without raw reads, leave a satellite's copy number open and say so at D13. Hi-C tied between the homologs is then the only sign of two copies.
+
+A chain found at D18 is shared by the same edit, and `reset 08_bridges`.
+
 **The score ratio alone is too strict.** Hub chains at 2x with a ratio of 1.5 were left unassigned or forced into one haplotype on WatsonsChoice. Read the call with depth and graph position. 11 chains were promoted by hand on the first build. On the 0.3.10 rebuild, `hub_depth.py` promoted 15 with interior of 15 kb or more at 50-68x. 13 of them were rescue `fork` calls, which the rescue had rightly left unassigned. For example:
 
 `chain0175  shared  with:<a chain of that chromosome>  Interior depth 64.6x; Hi-C to chr3 5.23x next chromosome (32,356 pairs), no separation between g17 and g18; 13 complete genes; graph-linked hub of the chr3 gap`
 
-On Busk five short hubs (190-335 kb) had medians of 64-88x, depth class `specific`, with long overlaps at each end and interiors of 27-119 kb at 125-156x (`hub_depth.py`). The auto-candidates missed them, because class comes from the median. The report lists such chains from the middle third of their windows, **which only nominates them**.
+**Short hubs: read their core.** Reads in a graph overlap are split with the neighbour, so over a short hub the median of all windows reads near 1x, and the class is `specific`: on Busk five of 190-335 kb had medians of 64-88x and interiors of 27-119 kb at 125-156x. `10_groups/shared.core.tsv` lists every `specific` chain whose core, the sequence clear of the overlaps, reads 2x over 15 kb or more. The 06 report names them, and the 07 report says which grouping left in no group and which it put on one haplotype. On ten diploid builds that is 143 chains (32 Mb). Raw reads, which had no part in the rule, put 140 of them at 1.4 copies or more. 43 had been made shared by hand, 31 were on one haplotype and 69 on none. So most belong on both haplotypes: go through the list, and mark a chain shared unless something speaks against it:
+
+- **A core of one or two windows** (`core_windows`) is little to go by. 38 of 40 such chains agreed with raw reads, but one at 2.4x by a single window read one copy. `hub_depth.py` gives the depth over the core to the base.
+- **A 1x stretch inside the core** (`core_under_2x_kb`; `10_groups/hub_cores.tsv` has a row for a chain with a long 1x arm, `yes`, `check` or `no`). Shared whole, the arm goes on both haplotypes. Break it off (D04) where the row says `yes`; otherwise weigh its length against the core's. The droop at a contig's end also reads so.
+- **Hi-C clearly for one homolog.**
+
+They are no candidates by default, because sharing them all before grouping did harm on some builds, against the old class on the same inputs. With `group_method: cluster` the groups stayed as they were on ten citrus builds, 100 of 132 chains went to the chromosome the reference gives and none to a wrong one, and genes short of two copies fell (223 to 164, 324 to 276 and 116 to 97 on three builds). But on one build a shared chain of 0.72 Mb that was placed before lost its chromosome. With `joint`, 21 Mb changed haplotype set and genes short rose from 241 to 283 on one build, and five chains (10.4 Mb) went to the haplotype that Hi-C speaks against on another. To share them all, and compare the 07 reports (group sizes, D05 and D06 warnings, chains that were shared before):
+
+```bash
+cat 10_groups/shared.candidates.txt <(grep -v '^#' 10_groups/shared.core.tsv | cut -f1) >> edits/shared.txt   # then: agentssembler reset WORK 07_group
+```
+
+Under 15 kb between the overlaps a chain is not listed. The 07 report nominates unassigned ones from the middle third of their windows.
 
 **Rescue `fork` chains at 1.2x or more.** A `fork` (stage 07, `10_groups/groups.rescued.tsv`) is a chain whose graph links reach every group of its chromosome: it sits where the haplotypes meet. The report lists those whose median 10 kb window depth is at least 1.2x haplotype depth as shared candidates. On WatsonsChoice (2026-12), 11 of 46 forks read that high and 9 of those ended shared; most of the rest were later placed as bridge connectors. The list only nominates, like the middle-third list: `hub_depth.py` decides.
 
@@ -43,7 +63,7 @@ At ploidy 2 a shared chain is in both haplotypes and there is nothing to choose.
 
 **Check before accepting:**
 
-- **The dosage itself.** It comes from the median, which long overlaps pull down (the Busk hubs above). Run `scripts/review/hub_depth.py` on chains whose `median_depth` sits between two whole multiples.
+- **The dosage itself.** It comes from the median of all windows, which long overlaps pull down (compare `core_depth` in `chain_class.tsv`). Run `scripts/review/hub_depth.py` on chains whose `median_depth` sits between two whole multiples.
 - **Every `arbitrary` row.** Either find evidence and name the haplotypes, or unassign the chain. An unassigned chain can still serve as a bridge arm, at up to its depth's worth of haplotypes.
 - **Warnings in `12_shared/copies.log`** after stage 08: a graph link from a group's member into a shared chain that has no copy in that group contradicts the call, and the graph outranks Hi-C.
 
