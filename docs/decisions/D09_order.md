@@ -8,7 +8,7 @@
 
 **How to decide, either method:**
 
-1. **Was a path missed?** `hops: 12` is the default. 3 hops missed a 4 Mb hub path on WatsonsChoice and reversed a block; 8 missed a Busk allele path once connectors were in the graph (see `SETTINGS.md`).
+1. **Was a path missed?** `hops: 12` is the default. 3 hops missed a 4 Mb hub path on WatsonsChoice and reversed a block; 8 missed a Busk allele path once connectors were in the graph (see `SETTINGS.md`). If the 08 report names a pair of ends in one group that only a longer path joins, try `hops: 16` (D07): of 6 such pairs on finished builds, 4 were neighbours by Hi-C already.
 2. **Check the orientation of hub chains with gene evidence.** Run compleasm on the unplaced sequence later (`15_validate`): genes missing from both haplotypes but in unplaced sequence mean something is wrong with order or placement. That is how the WatsonsChoice chr3 error was found.
 3. **Test explicit alternatives** with the scorer of the method that made the order, over the same chains: `order_count.py ... --scoreOrders orders.tsv`, or `scripts/score_orders.py` for `search`. With `count`, `gap:4000000` between two chains of a row scores them with 4 Mb missing between: is it only missing sequence that costs a join its score?
 
