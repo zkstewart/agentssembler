@@ -559,3 +559,196 @@ minneola	best	B	best	gaps_same_sequence_kb	0	final_gap_ends.py; minneola/modes_t
 minneola	best	B	best	agent_tokens	889476	harness, at the agent's last turn
 minneola	best	B	best	core_hours_reserved	218	PBS, wall x cpus of its jobs (24 cpus)
 minneola	best	B	best	core_hours_used	156	PBS, cput of its jobs
+IP21	raw	A	.	placed_Mb	601.16	13_scaffold/IP21.graph.agp
+IP21	raw	A	.	scaffolds	19	13_scaffold/IP21.graph.agp
+IP21	raw	A	.	gaps	12	13_scaffold/IP21.graph.agp
+IP21	raw	A	.	contig_N50_Mb	29.45	13_scaffold/IP21.graph.agp
+IP21	raw	A	.	unplaced_Mb	86.07	13_scaffold/IP21.graph.unplaced.fasta
+IP21	raw	A	.	written_twice_kb	202	12_shared/written_twice.tsv
+IP21	raw	A	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+IP21	raw	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IP21	raw	A	.	edits:order_links.tsv	0	edits/order_links.tsv
+IP21	raw	A	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IP21	raw	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IP21	raw	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IP21	raw	A	.	edits:flip.txt	0	edits/flip.txt
+IP21	raw	A	.	alarms_from_stage_07	19	reports
+IP21	raw	A	.	resets	0	archive
+IP21	raw	A	.	gaps_same_sequence_both_sides	2	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.raw_A.txt (line added after the trial began)
+IP21	raw	A	.	gaps_same_sequence_kb	182	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.raw_A.txt (line added after the trial began)
+IP21	raw	A	.	key_wrong_set_Mb	7.9	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	A	.	key_wrong_hap_Mb	8.4	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	A	.	key_sv_wrong_Mb	0.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	A	.	key_left_out_Mb	6.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	A	.	key_right_Mb	503.8	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	A	.	key_silent_wrong_Mb	8.4	score.py key; IP21/modes_trial/orch/key/out/chains.tsv
+IP21	raw	B	.	placed_Mb	601.16	13_scaffold/IP21.graph.agp
+IP21	raw	B	.	scaffolds	19	13_scaffold/IP21.graph.agp
+IP21	raw	B	.	gaps	12	13_scaffold/IP21.graph.agp
+IP21	raw	B	.	contig_N50_Mb	29.45	13_scaffold/IP21.graph.agp
+IP21	raw	B	.	unplaced_Mb	86.07	13_scaffold/IP21.graph.unplaced.fasta
+IP21	raw	B	.	written_twice_kb	202	12_shared/written_twice.tsv
+IP21	raw	B	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+IP21	raw	B	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IP21	raw	B	.	edits:order_links.tsv	0	edits/order_links.tsv
+IP21	raw	B	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IP21	raw	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IP21	raw	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IP21	raw	B	.	edits:flip.txt	0	edits/flip.txt
+IP21	raw	B	.	alarms_from_stage_07	27	reports
+IP21	raw	B	.	resets	0	archive
+IP21	raw	B	.	gaps_same_sequence_both_sides	2	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.raw_B.txt (line added after the trial began)
+IP21	raw	B	.	gaps_same_sequence_kb	182	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.raw_B.txt (line added after the trial began)
+IP21	raw	B	.	key_wrong_set_Mb	7.9	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	B	.	key_wrong_hap_Mb	8.4	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	B	.	key_sv_wrong_Mb	0.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	B	.	key_left_out_Mb	6.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	B	.	key_right_Mb	503.8	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	B	.	key_silent_wrong_Mb	8.4	score.py key; IP21/modes_trial/orch/key/out/chains.tsv
+IP21	raw	C	.	placed_Mb	637.66	13_scaffold/IP21.graph.agp
+IP21	raw	C	.	scaffolds	18	13_scaffold/IP21.graph.agp
+IP21	raw	C	.	gaps	26	13_scaffold/IP21.graph.agp
+IP21	raw	C	.	contig_N50_Mb	24.73	13_scaffold/IP21.graph.agp
+IP21	raw	C	.	unplaced_Mb	47.1	13_scaffold/IP21.graph.unplaced.fasta
+IP21	raw	C	.	written_twice_kb	202	12_shared/written_twice.tsv
+IP21	raw	C	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+IP21	raw	C	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IP21	raw	C	.	edits:order_links.tsv	0	edits/order_links.tsv
+IP21	raw	C	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IP21	raw	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IP21	raw	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IP21	raw	C	.	edits:flip.txt	0	edits/flip.txt
+IP21	raw	C	.	alarms_from_stage_07	34	reports
+IP21	raw	C	.	resets	0	archive
+IP21	raw	C	.	gaps_same_sequence_both_sides	4	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.raw_C.txt (line added after the trial began)
+IP21	raw	C	.	gaps_same_sequence_kb	205	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.raw_C.txt (line added after the trial began)
+IP21	raw	C	.	key_wrong_set_Mb	9.2	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	C	.	key_wrong_hap_Mb	22.7	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	C	.	key_sv_wrong_Mb	0.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	C	.	key_left_out_Mb	4.2	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	C	.	key_right_Mb	490.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	raw	C	.	key_silent_wrong_Mb	22.7	score.py key; IP21/modes_trial/orch/key/out/chains.tsv
+IP21	guided	A	.	placed_Mb	630.84	15_final_raw/IP21.final.agp
+IP21	guided	A	.	scaffolds	18	15_final_raw/IP21.final.agp
+IP21	guided	A	.	gaps	10	15_final_raw/IP21.final.agp
+IP21	guided	A	.	contig_N50_Mb	31.27	15_final_raw/IP21.final.agp
+IP21	guided	A	.	unplaced_Mb	55.39	15_final_raw/IP21.final.unplaced.fasta
+IP21	guided	A	.	written_twice_kb	46	12_shared/written_twice.tsv
+IP21	guided	A	.	telomere_to_telomere	10	reports/15_validate.md
+IP21	guided	A	.	gene_copies_short	339	reports/15_validate.md
+IP21	guided	A	.	genes_over_ploidy	57	16_validate/compleasm
+IP21	guided	A	.	edits:group_edits.tsv	17	edits/group_edits.tsv
+IP21	guided	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IP21	guided	A	.	edits:order_links.tsv	2	edits/order_links.tsv
+IP21	guided	A	.	edits:accepted_tails.tsv	3	edits/accepted_tails.tsv
+IP21	guided	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IP21	guided	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IP21	guided	A	.	edits:flip.txt	0	edits/flip.txt
+IP21	guided	A	.	alarms_from_stage_07	53	reports
+IP21	guided	A	.	resets	1	archive
+IP21	guided	A	.	gaps_same_sequence_both_sides	0	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.guided_A.txt (line added after the trial began)
+IP21	guided	A	.	gaps_same_sequence_kb	0	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.guided_A.txt (line added after the trial began)
+IP21	guided	A	.	key_wrong_set_Mb	7.8	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	A	.	key_wrong_hap_Mb	8.4	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	A	.	key_sv_wrong_Mb	0.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	A	.	key_left_out_Mb	4.6	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	A	.	key_right_Mb	505.3	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	A	.	agent_tokens	504279	harness, at the agent's last turn
+IP21	guided	A	.	core_hours_reserved	140	PBS, wall x cpus of its jobs (24 cpus; not compared with genomes run at 12)
+IP21	guided	A	.	core_hours_used	94	PBS, cput of its jobs
+IP21	guided	B	.	placed_Mb	628.26	15_final_raw/IP21.final.agp
+IP21	guided	B	.	scaffolds	18	15_final_raw/IP21.final.agp
+IP21	guided	B	.	gaps	9	15_final_raw/IP21.final.agp
+IP21	guided	B	.	contig_N50_Mb	31.27	15_final_raw/IP21.final.agp
+IP21	guided	B	.	unplaced_Mb	58.1	15_final_raw/IP21.final.unplaced.fasta
+IP21	guided	B	.	written_twice_kb	46	12_shared/written_twice.tsv
+IP21	guided	B	.	telomere_to_telomere	9	reports/15_validate.md
+IP21	guided	B	.	gene_copies_short	338	reports/15_validate.md
+IP21	guided	B	.	genes_over_ploidy	49	16_validate/compleasm
+IP21	guided	B	.	edits:group_edits.tsv	17	edits/group_edits.tsv
+IP21	guided	B	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IP21	guided	B	.	edits:order_links.tsv	5	edits/order_links.tsv
+IP21	guided	B	.	edits:accepted_tails.tsv	3	edits/accepted_tails.tsv
+IP21	guided	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IP21	guided	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IP21	guided	B	.	edits:flip.txt	0	edits/flip.txt
+IP21	guided	B	.	alarms_from_stage_07	55	reports
+IP21	guided	B	.	resets	2	archive
+IP21	guided	B	.	gaps_same_sequence_both_sides	0	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.guided_B.txt (line added after the trial began)
+IP21	guided	B	.	gaps_same_sequence_kb	0	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.guided_B.txt (line added after the trial began)
+IP21	guided	B	.	key_wrong_set_Mb	7.8	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	B	.	key_wrong_hap_Mb	8.4	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	B	.	key_sv_wrong_Mb	0.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	B	.	key_left_out_Mb	4.7	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	B	.	key_right_Mb	505.2	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	B	.	agent_tokens	520750	harness, at the agent's last turn
+IP21	guided	B	.	core_hours_reserved	137	PBS, wall x cpus of its jobs (24 cpus; not compared with genomes run at 12)
+IP21	guided	B	.	core_hours_used	97	PBS, cput of its jobs
+IP21	guided	C	.	placed_Mb	657.46	15_final_raw/IP21.final.agp
+IP21	guided	C	.	scaffolds	18	15_final_raw/IP21.final.agp
+IP21	guided	C	.	gaps	9	15_final_raw/IP21.final.agp
+IP21	guided	C	.	contig_N50_Mb	32.16	15_final_raw/IP21.final.agp
+IP21	guided	C	.	unplaced_Mb	27.57	15_final_raw/IP21.final.unplaced.fasta
+IP21	guided	C	.	written_twice_kb	46	12_shared/written_twice.tsv
+IP21	guided	C	.	telomere_to_telomere	12	reports/15_validate.md
+IP21	guided	C	.	gene_copies_short	171	reports/15_validate.md
+IP21	guided	C	.	genes_over_ploidy	39	16_validate/compleasm
+IP21	guided	C	.	edits:group_edits.tsv	39	edits/group_edits.tsv
+IP21	guided	C	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+IP21	guided	C	.	edits:order_links.tsv	1	edits/order_links.tsv
+IP21	guided	C	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IP21	guided	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IP21	guided	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IP21	guided	C	.	edits:flip.txt	0	edits/flip.txt
+IP21	guided	C	.	alarms_from_stage_07	62	reports
+IP21	guided	C	.	resets	1	archive
+IP21	guided	C	.	gaps_same_sequence_both_sides	1	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.guided_C.txt (line added after the trial began)
+IP21	guided	C	.	gaps_same_sequence_kb	14	final_gap_ends.py; IP21/modes_trial/orch/gap_ends.guided_C.txt (line added after the trial began)
+IP21	guided	C	.	key_wrong_set_Mb	9.1	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	C	.	key_wrong_hap_Mb	8.4	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	C	.	key_sv_wrong_Mb	0.0	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	C	.	key_left_out_Mb	1.9	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	C	.	key_right_Mb	506.7	clone_key.py against the published Murcott; IP21/modes_trial/orch/key/out/summary.tsv
+IP21	guided	C	.	agent_tokens	602096	harness, at the agent's last turn
+IP21	guided	C	.	core_hours_reserved	151	PBS, wall x cpus of its jobs (24 cpus; not compared with genomes run at 12)
+IP21	guided	C	.	core_hours_used	100	PBS, cput of its jobs
+IP21	raw	A	.	pieces_put_back	103 of 162	cut_recover.py, 3 sets, cluster groups; IP21/modes_trial/orch/cut_cluster.summary.tsv
+IP21	raw	B	.	pieces_put_back	117 of 162	cut_recover.py, 3 sets, cluster groups; IP21/modes_trial/orch/cut_cluster.summary.tsv
+IP21	raw	C	.	pieces_put_back	122 of 180	cut_recover.py, 3 sets, joint groups; IP21/modes_trial/orch/cut_joint.summary.tsv
+IP21	raw	C	.	pieces_put_back_by_search	102 of 180	cut_recover.py, 3 sets, joint groups; IP21/modes_trial/orch/cut_joint.summary.tsv
+IP21	raw	B vs A	.	disputes	2	blind judge; tests/mode_trial/disputes/IP21/
+IP21	raw	B vs A	.	disputes_won	0	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	raw	B vs A	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	raw	B vs A	.	disputes_neither	1	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	raw	B vs A	.	disputes_cannot	1	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	raw	B vs A	.	disputes_won_near_exact	0	blind judge; tests/mode_trial/disputes/IP21/near_exact
+IP21	raw	B vs A	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/IP21/near_exact
+IP21	raw	B vs A	.	disputes_won_without_layer_places	0	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
+IP21	raw	B vs A	.	disputes_lost_without_layer_places	0	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
+IP21	raw	C vs B	.	disputes	10	blind judge; tests/mode_trial/disputes/IP21/
+IP21	raw	C vs B	.	disputes_won	3	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	raw	C vs B	.	disputes_lost	4	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	raw	C vs B	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	raw	C vs B	.	disputes_cannot	3	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	raw	C vs B	.	disputes_won_near_exact	3	blind judge; tests/mode_trial/disputes/IP21/near_exact
+IP21	raw	C vs B	.	disputes_lost_near_exact	4	blind judge; tests/mode_trial/disputes/IP21/near_exact
+IP21	raw	C vs B	.	disputes_won_without_layer_places	2	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
+IP21	raw	C vs B	.	disputes_lost_without_layer_places	4	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
+IP21	guided	B vs A	.	disputes	5	blind judge; tests/mode_trial/disputes/IP21/
+IP21	guided	B vs A	.	disputes_won	0	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	guided	B vs A	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	guided	B vs A	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	guided	B vs A	.	disputes_cannot	5	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	guided	B vs A	.	disputes_won_near_exact	0	blind judge; tests/mode_trial/disputes/IP21/near_exact
+IP21	guided	B vs A	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/IP21/near_exact
+IP21	guided	B vs A	.	disputes_won_without_layer_places	0	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
+IP21	guided	B vs A	.	disputes_lost_without_layer_places	0	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
+IP21	guided	C vs B	.	disputes	7	blind judge; tests/mode_trial/disputes/IP21/
+IP21	guided	C vs B	.	disputes_won	2	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	guided	C vs B	.	disputes_lost	0	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	guided	C vs B	.	disputes_neither	0	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	guided	C vs B	.	disputes_cannot	5	blind judge; tests/mode_trial/disputes/IP21/verdict
+IP21	guided	C vs B	.	disputes_won_near_exact	2	blind judge; tests/mode_trial/disputes/IP21/near_exact
+IP21	guided	C vs B	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/IP21/near_exact
+IP21	guided	C vs B	.	disputes_won_without_layer_places	2	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
+IP21	guided	C vs B	.	disputes_lost_without_layer_places	0	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
