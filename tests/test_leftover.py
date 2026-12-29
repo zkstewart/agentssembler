@@ -61,4 +61,13 @@ class RawBeside(Base):
         self.assertIn("u1+|u2- 0, 0 (raw reads: 37, 4)", a); self.assertIn("u3+|u4- 1, 0.", a)
 
 
+class OnlyGroup(Base):
+    def test_call_has_a_name(self):
+        """x's Hi-C goes to chromosome A, which has one group"""
+        self.put("g.tsv", "#chain\tlength\tgroup", ("a", 10**6, "g01"), ("b", 10**6, "g02"), ("b2", 10**6, "g03"), ("x", 10**5, "unassigned")); self.put("g.chroms.tsv", ("g01", "A"), ("g02", "B"), ("g03", "B"))
+        self.put("r.gz", *[("x", 1, "a", 1, "ua")] * 40); self.put("u.gz"); self.put("al.tsv", "#"); self.put("rep.tsv", *((c, 1, 0) for c in ("a", "b", "b2", "x")))
+        o = self.script("rescue/rescue_groups.py", f"{self.w}/g", *(f"{self.w}/{f}" for f in ("r.gz", "u.gz", "al.tsv", "rep.tsv")))
+        self.assertEqual(self.rows("g.rescued.tsv")[0][:5], ["x", "100000", "A", "g01", "only_group"]); self.assertNotIn("None", o)
+
+
 if __name__ == "__main__": unittest.main()

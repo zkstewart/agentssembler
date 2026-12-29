@@ -136,6 +136,7 @@ Read `09_hic_map/rescue_signal.txt`. Its Hi-C-blind chains have an allele partne
   - `cut_unit`: a shared core with no chromosome takes its unit's (the log line `shared core ... takes chromosome`; written to `10_groups/groups.shared.tsv`, the Hi-C call kept in `groups.shared.hic.tsv`).
   - `cut_unit_graph`: the same, when nothing in the unit has a chromosome and its unplaced graph component touches exactly one.
   - `cut_arm_arbitrary`: a 1x piece that takes the unit's chromosome with no haplotype evidence. It follows a placed piece of the unit into that group, as hifiasm's path went; with none placed, the group with less placed. A coin flip for the haplotype, never for the chromosome. High-repeat pieces are placed only this way.
+  - `only_group`: the chromosome has one group, so there was no haplotype to choose. Not evidence for phase, and only as good as the chromosome call.
   - `graph_of_arbitrary`: a `graph` call whose only link is to a chain placed on a coin flip (`arbitrary`, `allele_of_arbitrary`, `cut_arm_arbitrary`). Its haplotype is a coin flip too: treat it as one at D13.
   Chains that the D14 edits make shared are left to those edits.
 - Turned on later, it costs `reset 07_group` (from D05) or more.
