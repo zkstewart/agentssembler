@@ -3,7 +3,8 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''What does a break at a hub's edge leave out? The core goes to both haplotypes and the arm to one. The other haplotype goes on with its own unitig, and where that
 one begins some way beyond the break, the stretch between them is missing from it. For each break: the nearest kept unitig of another chain that aligns to the arm
-(--minLen bp or more, at --minId), or that aligns to the core up to the break and runs on; how far from the core's end (the break, less the overlap that a break
+(--minLen bp or more, at --minId without the gaps, half or more of the stretch matching: alleles differ by long insertions, so matches over the whole block
+are under 0.9 in half of the long alignments between unitigs), or that aligns to the core up to the break and runs on; how far from the core's end (the break, less the overlap that a break
 gives back to the core's unitig) it begins, and the genes in between (compleasm on the unitigs).
 state: covered (it reaches the break), dropped (only a unitig that stage 04 dropped does: stage 06 may bring it back as a connector, or it is a copy of this same arm),
 hole (it begins --minHole bp or more beyond), or none (nothing within --reach: the arm has no equal among the unitigs, or both haplotypes go on in this chain).
@@ -26,10 +27,11 @@ if a.breaks:
 else: Q = [(r[0], int(r[k]), d) for r in H if r[-1] == "yes" for k, d in ((10, -1), (11, 1)) if r[k] != "."]
 want = {c for c, _, _ in Q}; size = {}; A = collections.defaultdict(list)          # chain -> [(start, end, unitig, bp of it left over beyond start, beyond end, kept)] of unitigs in no part of it
 for l in gzip.open(a.paf, "rt"):
-    s = l.split("\t", 11); size[s[0]] = int(s[1]); size[s[5]] = int(s[6])
-    if int(s[10]) < a.minLen or int(s[9]) < a.minId * int(s[10]): continue
+    s = l.rstrip("\n").split("\t"); size[s[0]] = int(s[1]); size[s[5]] = int(s[6])
+    if int(s[10]) < a.minLen or next((1 - float(x[5:]) for x in s[12:] if x[:5] == "de:f:"), int(s[9]) / int(s[10])) < a.minId: continue
     q, t = (int(s[2]), int(s[3]), s[0], int(s[1])), (int(s[7]), int(s[8]), s[5], int(s[6]))
     for (x, y, u, _), (vx, vy, v, vl) in ((q, t), (t, q)):
+        if 2 * int(s[9]) < y - x: continue
         there = {c for c, *_ in P.get(v, ())}; lo, hi = (vx, vl - vy) if s[4] == "+" else (vl - vy, vx)
         for c, cs, i, j, o in P.get(u, ()):
             x0, y0 = max(x, i), min(y, j)

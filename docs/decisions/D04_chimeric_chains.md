@@ -105,13 +105,13 @@ A citrus build has 5 to 22 such joins, mostly `few`. Many are ordinary: at the e
 
 With raw reads, `settings.raw_depth_early` decides most of them here: `call` is then `goes_on`, `ends` or `unsure` by the raw depth outside over that inside. It costs a raw mapping at stage 03 (then `reset 03_depth`). Otherwise stage 13 counts the copies at the end of the run (`17_raw_reads/raw_depth.tsv`), and a chain can still be shared then.
 
-**A break can leave a hole.** The core goes to both haplotypes, the arm to one. If the other haplotype's own unitig begins some way beyond the break, no unitig gives it the stretch between. `10_groups/break_holes.d04.tsv` gives the bases and genes for the proposed breaks (14 holes for 97 on nine builds). When you move a break, check it again before recording D04:
+**A break can leave a hole.** The core goes to both haplotypes, the arm to one. If the other haplotype's own unitig begins some way beyond the break, no unitig gives it the stretch between. `10_groups/break_holes.d04.tsv` gives the bases and genes for the proposed breaks (11 holes for 97 on nine builds). When you move a break, check it again before recording D04:
 
 ```bash
 python3 scripts/review/break_holes.py 10_groups/hub_cores.d04.tsv 08_final_chains/chains.agp 03_unitig_align/unitigs_self.paf.gz /dev/stdout --breaks edits/chain_breaks.txt
 ```
 
-Moving a break into the core to take out the arm's allele can cost genes: on one build 20 kb nearer the core left 10.9 kb without a unitig. At half of the 14 holes raw reads showed two copies, so the sequence was missing there; at the others the haplotype may not have it.
+Moving a break into the core to take out the arm's allele can cost genes: on one build 20 kb nearer the core left 10.9 kb without a unitig. In 6 of the 11 holes raw reads showed two copies, so the sequence was missing there; in 2 they showed one, which that haplotype may lack, and in 3 they did not decide.
 
 ## Also at D04: the Hi-C allele rescue
 

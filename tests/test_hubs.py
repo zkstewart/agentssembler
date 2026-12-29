@@ -102,6 +102,12 @@ class Satellite(Base):
         self.script("review/break_holes.py", hubs, agp, paf, o, "--genes", genes); self.assertEqual([r[3] for r in self.table(o)], ["covered", "covered"]); self.assertEqual(report.break_hole_lines(self.w), [])
         self.script("review/break_holes.py", hubs, agp, paf, o, "--genes", genes, "--breaks", self.put("br", "# x", "c 150000 inside D04 hub", "c 390000 D04 phase")); self.assertEqual(self.table(o), [["c", "150000", "right", "hole", "v", "11000", "g1"]])
         self.assertIn("c at 150000, 11.0 kb to the right, where v begins, genes g1", report.break_hole_lines(self.w)[0])
+    def test_holes_across_indels(self):
+        """the other haplotype's unitig v runs across the break with a third of its block in gaps (0.65 of it matches, 0.985 without the gaps): no hole, though its next alignment, at 0.95, begins 80 kb on. One with 0.3 of the stretch matching is no equal of it"""
+        agp = self.put("agp", ("c", 1, 400000, 1, "W", "u", 1, 400000, "+"), ("e", 1, 400000, 1, "W", "v", 1, 400000, "+")); hubs = self.put("hc", ("c", 400000, "specific", 80, 0, 170000, 170, 160, 160, .9, ".", 170000, "end/inside", "1.00", "yes"))
+        for m, state in ((97000, "covered"), (39000, "hole")):
+            paf = self.put("p.gz", ("u", 400000, 120000, 250000, "+", "v", 400000, 0, 117000, m, 150000, 60, "tp:A:P", "de:f:0.015"), ("u", 400000, 250000, 350000, "+", "v", 400000, 200000, 300000, 95000, 100000, 60, "tp:A:P", "de:f:0.01"))
+            self.script("review/break_holes.py", hubs, agp, paf, f"{self.w}/o"); self.assertEqual([r[3] for r in self.table(f"{self.w}/o")], [state])
     def test_raw_copies(self):
         """u: unique, one copy; s: satellite that corrected reads show at one copy and raw reads at two; o: four one-copy satellites; t: on both haplotypes"""
         L = dict(u=600, s=500, o1=500, o2=500, o3=500, o4=500, t=200); K = dict(u=100, s=160, o1=80, o2=80, o3=80, o4=82, t=200)
