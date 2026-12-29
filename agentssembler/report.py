@@ -918,10 +918,11 @@ RDNA_SEES = "Found by exact motifs of plant 45S genes (18S, 5.8S, 25S): other or
 def rdna_alarms(w):
     """stage 09: ribosomal DNA on both sides of a junction, or at two ends of a group that face something else (review/rdna_edges.py)"""
     R = list(rows(f"{w}/12_shared/order_rdna.tsv")); say = lambda v: ", ".join(f"{r[0]} {r[1]} with {r[2]} (gene copies {r[4]} and {r[5]})" for r in v[:8]) + (" ..." if len(v) > 8 else "")
-    J = [r for r in R if r[3] == "joined" and r[6] == "one"]; T = [r for r in R if r[3] == "joined" and r[6] == "turned"]; A = [r for r in R if r[3] == "apart"]
+    J = [r for r in R if r[3] == "joined" and r[6] == "one"]; T = [r for r in R if r[3] == "joined" and r[6] == "turned"]; A = [r for r in R if r[3] == "apart"]; K = [r for r in R if r[3] == "linked"]
     if not R: return []
     return ["Ribosomal DNA at chain ends (12_shared/order_rdna.tsv; copies reading towards the end/away from it): "
             + "; ".join(([f"on both sides of a junction, in one direction as in one array: {say(J)}"] if J else []) + ([f"on both sides of a junction, but turned against each other, so a chain there may lie the wrong way round: {say(T)}"] if T else [])
+                        + ([f"on both sides of a junction joined by a link, which proves nothing if it is of reads alone (graph_overlap -1 in 12_shared/end_links.tsv): {say(K)}"] if K else [])
                         + ([f"at two ends of a group that are not joined, though they could be the two sides of one array: {say(A)}"] if A else []))
             + ". Megabases can be missing between such ends, so few Hi-C pairs across them is what a true join shows, and `count` scores it too low; a read there fits any copy and proves nothing. "
               f"Decide by the graph, the homologs and the telomeres (D09). {RDNA_SEES}."]

@@ -35,6 +35,7 @@ There is no cross-check, calibration or stage 3 run, and no run-flip alarm, sinc
 **Ribosomal DNA at chain ends.** An assembly breaks off on both sides of a 45S array, and megabases between can be missing. True neighbours across it share few Hi-C pairs. `count` charges them for the pairs they lack: one true join lost to another order by 86 to 114 that way. Reads prove nothing there, since one fits any copy. `12_shared/order_rdna.tsv` (`review/rdna_edges.py`), raised in the report, gives:
 - `joined`, direction `one`: a junction inside one array. Do not undo it for its few pairs.
 - `joined`, `turned`: the genes on the two sides run against each other. A chain there may lie the wrong way round.
+- `linked`: a link joins the two sides. If it has no graph overlap (`graph_overlap` -1 in `12_shared/end_links.tsv`), it rests on reads, and they prove nothing here: check the junction as if it had no link. Stage 11 leaves a gap there. One of 13 finished plant builds had one, on 11 reads.
 - `apart`: two ends of a group that could be the two sides of one array, with something else between them. In 34 citrus builds this came up in 6, each time where other builds of the same genome join the two. Compare the order that joins them (`--scoreOrders`), and decide by the graph, the homologs and the telomeres.
 
 The search looks for three exact gene motifs of plants. It finds nothing in human, whose genes differ there, nor where the array was left out whole, nor 5S arrays. No row is not proof of no rDNA.

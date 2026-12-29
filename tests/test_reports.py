@@ -168,10 +168,13 @@ class Rdna(Base):
         self.assertEqual(self.look(o("b-", "a-"), fa), [["g1", "b-", "a+", "joined", "0/4", "4/0", "one"]])
         self.assertEqual([r[3::3] for r in self.look(o("a+", "d+"), fa)], [["joined", "turned"]])
         self.assertEqual([r[1:4] for r in self.look(o("a+", "c+", "b+"), fa)], [["a+", "b-", "apart"]]); self.assertEqual(self.look(o("a+", "c+"), fa), [])
+        linked = self.put("o.tsv", ("g1", 1, "a", "+", 9, 9, 1, 1, "."), ("g1", 2, "b", "+", 9, 9, 1, 1, "yes"), ("g1", 3, "c", "+", 9, 9, 1, 1, "yes"))
+        self.assertEqual(self.look(linked, fa), [["g1", "a+", "b-", "linked", "4/0", "0/4", "one"]])                       # and b's left end is not free
         ag = self.put("s.agp", ("s", 1, len(n + arr), 1, "W", "u", 1, 9, "+"), ("s", len(n + arr) + 1, len(n + arr) + 100, 2, "N", 100, "scaffold", "yes", "x"), ("s", len(n + arr) + 101, 2 * len(n + arr) + 100, 3, "W", "v", 1, 9, "+"))
         self.assertEqual([r[1:] for r in self.look(ag, self.fasta("s.fa", s=n + arr + "N" * 100 + arr + n))], [[f"s:{len(n + arr)}", f"s:{len(n + arr) + 101}", "joined", "4/0", "0/4", "one"]])
     def test_report(self):
         self.assertEqual(report.rdna_alarms(self.w), []); self.put("12_shared/order_rdna.tsv", "#", ("g1", "a+", "b-", "joined", "7/0", "0/9", "one"), ("g2", "c+", "d-", "apart", "7/0", "0/9", "one"))
-        a, = report.rdna_alarms(self.w); self.assertIn("g1 a+ with b-", a.split("not joined")[0]); self.assertIn("g2 c+ with d-", a.split("not joined")[1]); self.assertIn("plant", a)
+        a, = report.rdna_alarms(self.w); self.assertIn("g1 a+ with b-", a.split("not joined")[0]); self.assertIn("g2 c+ with d-", a.split("not joined")[1]); self.assertIn("plant", a); self.assertNotIn("a link", a)
+        self.put("12_shared/order_rdna.tsv", "#", ("g3", "e+", "f-", "linked", "7/0", "0/9", "one")); a, = report.rdna_alarms(self.w); self.assertIn("joined by a link", a); self.assertIn("g3 e+ with f-", a)
         self.put("13_scaffold/rdna_gaps.tsv", "#", ("s", "s:10", "s:111", "joined", "7/0", "0/9", "one"), ("s", "s:1", "s:90", "apart", "7/0", "0/9", "one")); g, = report.rdna_gaps(self.w); self.assertIn("(13_scaffold/rdna_gaps.tsv): s:10.", g)
 if __name__ == "__main__": unittest.main()

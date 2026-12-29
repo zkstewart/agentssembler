@@ -9,10 +9,12 @@ rDNA with --minGenes copies or more of one of them in one direction. THE MOTIFS 
 nothing, as can an array the assembly left out whole, and 5S arrays are not looked for.
 Rows: group, end_a, end_b, state, genes_a, genes_b (copies reading towards the gap / away from it), direction.
   joined  the two sides of one gap, both rDNA
+  linked  the two sides of a junction that a link joins, both rDNA (order.tsv only). A link of reads alone (graph_overlap -1 in end_links.tsv) proves
+          nothing there; stage 11 leaves a gap at such a link, and lists it as joined
   apart   two rDNA ends of one group that face something else, or nothing, and whose genes run in one direction if joined: could be the two sides of
           one array, with the order between them wrong
 direction: one = the genes run the same way through the gap, as in one array; turned = they face each other, or away from each other.
-With order.tsv the gaps are the junctions with no link (end_link not yes); with an AGP, its gaps. FASTA needs its .fai.
+With order.tsv the gaps are the junctions with no link (end_link not yes), and those with one are linked; with an AGP, its gaps. FASTA needs its .fai.
 Usage: rdna_edges.py order.tsv|scaffolds.agp chains.fasta|scaffolds.fasta [--window 300000 --minGenes 2]'''
 import argparse, collections, itertools
 MOTIF = {"18S": "GTAGTCATATGCTTGTCTC", "5.8S": "GAAGAACGTAGCGAAATGCGATAC", "25S": "GCATATCAATAAGCGGAGGA"}
@@ -27,7 +29,7 @@ def genes(c, x, y, right):
     """copies in c:x-y reading towards its right end if right, else its left, and away from it: the most of the three genes"""
     s = seq(c, x, y); f = max(s.count(m) for m in MOTIF.values()); r = max(s.count(rc(m)) for m in MOTIF.values()); return (f, r) if right else (r, f)
 # pieces of each scaffold between gaps: (name of the left end, name of the right end, genes at the left end, genes at the right end)
-G = collections.OrderedDict(); W = a.window
+G = collections.OrderedDict(); K = collections.defaultdict(list); W = a.window
 rows = [l.rstrip("\n").split("\t") for l in open(a.layout) if l[0] != "#" and l.strip()]
 if rows and len(rows[0]) > 6 and rows[0][4] in "WNUADFGOP":
     for s, R in itertools.groupby(rows, key=lambda r: r[0]):
@@ -40,15 +42,15 @@ else:
         if r[1] == ".": continue
         c = r[2].split(".g")[0]; n = fai[c][0]; o = r[3]; e = {"-": genes(c, 0, min(W, n), False), "+": genes(c, max(0, n - W), n, True)}
         v = G.setdefault(r[0], []); one = (r[2] + FL[o], r[2] + o, e[FL[o]], e[o])
-        if v and len(r) > 8 and r[8] == "yes": v[-1] = (v[-1][0], one[1], v[-1][2], one[3])
+        if v and len(r) > 8 and r[8] == "yes": K[r[0]].append((v[-1], one)); v[-1] = (v[-1][0], one[1], v[-1][2], one[3])
         else: v.append(one)
 rdna = lambda g: max(g) >= a.minGenes; way = lambda g: g[0] >= g[1]            # way: reading towards the gap
 show = lambda g: f"{g[0]}/{g[1]}"; put = lambda *x: print(*x, sep="\t")
 put("#group", "end_a", "end_b", "state", "genes_a", "genes_b", "direction")
 for g, v in G.items():
     met = set()
-    for x, y in zip(v, v[1:]):
-        if rdna(x[3]) and rdna(y[2]): met |= {x[1], y[0]}; put(g, x[1], y[0], "joined", show(x[3]), show(y[2]), "one" if way(x[3]) != way(y[2]) else "turned")
+    for x, y, s in [*((x, y, "joined") for x, y in zip(v, v[1:])), *((x, y, "linked") for x, y in K[g])]:
+        if rdna(x[3]) and rdna(y[2]): met |= {x[1], y[0]}; put(g, x[1], y[0], s, show(x[3]), show(y[2]), "one" if way(x[3]) != way(y[2]) else "turned")
     free = [(e, c, k) for k, x in enumerate(v) for e, c in ((x[0], x[2]), (x[1], x[3])) if rdna(c) and e not in met]
     for (e, c, i), (f, d, j) in itertools.combinations(free, 2):
         if i != j and way(c) != way(d): put(g, e, f, "apart", show(c), show(d), "one")
