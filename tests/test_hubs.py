@@ -35,11 +35,12 @@ class Class(Base):
         agp = self.put("agp", *((c, 1, n * 1000, 1, "W", "u" + c, 1, n * 1000, "+") for c, n in L.items())); fai = self.put("fai", *((c, n * 1000) for c, n in L.items())); rep = self.put("rep")
         ov = dict(h=(80, 80), n=(100, 90), s=(80, 80), a=(60, 60)); gfa = self.put("gfa", *(r for c, (x, y) in ov.items() for r in (("S", "u" + c, "*", f"LN:i:{L[c]}000"), ("L", "l" + c, "+", "u" + c, "+", f"{x}000M"), ("L", "u" + c, "+", "r" + c, "+", f"{y}000M"))))
         A = [w, fai, rep, f"{self.w}/o", "--oneLo", 51, "--sharedLo", 123, "--sharedHi", 214, "--sharedOut", f"{self.w}/sh"]
-        self.script("chain_class.py", *A); self.assertEqual({r[6] for r in self.table(f"{self.w}/o")}, {"specific"})
-        self.script("chain_class.py", *A, "--agp", agp, "--gfa", gfa); T = {r[0]: r[6:] for r in self.table(f"{self.w}/o")}
-        self.assertEqual(T, dict(h=["shared", "40", "160.0"], n=["specific", "10", "160.0"], s=["specific", "40", "80.0"], a=["shared", "180", "160.0"])); self.assertEqual([r[0] for r in self.table(f"{self.w}/sh")], ["h", "a"])
-        # hub_cores.py: h is settled, a still has an arm to take off
-        self.script("review/hub_cores.py", w, agp, f"{self.w}/o", f"{self.w}/hc", "--sharedLo", 123); self.assertEqual({r[0]: r[-1] for r in self.table(f"{self.w}/hc")}, {"a": "yes"})
+        os.makedirs(f"{self.w}/10_groups"); C = f"{self.w}/10_groups/shared.core.tsv"; self.script("chain_class.py", *A, "--agp", agp, "--gfa", gfa, "--coreOut", C); T = {r[0]: r[6:] for r in self.table(f"{self.w}/o")}
+        self.assertEqual(T, dict(h=["specific", "40", "160.0"], n=["specific", "10", "160.0"], s=["specific", "40", "80.0"], a=["specific", "180", "160.0"])); self.assertEqual(open(f"{self.w}/sh").read(), "\n")   # the class does not follow the core
+        self.assertEqual(self.table(C), [["a", "300000", "80.0", "180", "160.0", "18", "70"], ["h", "200000", "80.0", "40", "160.0", "4", "0"]])
+        hc = f"{self.w}/10_groups/hub_cores.tsv"; self.script("review/hub_cores.py", w, agp, f"{self.w}/o", hc, "--sharedLo", 123, "--gfa", gfa); self.assertEqual({r[0]: r[-1] for r in self.table(hc)}, {"a": "check"})
+        a, = report.core_class_lines(self.w, dict(collapsed="true")); self.assertIn("a (300 kb, core 180 kb at 160x, 70 kb of it under 2x, hub table: check), h (200 kb, core 40 kb at 160x). Classed specific", a)
+        self.put("10_groups/groups.tsv", ("a", 300000, "g01"), ("h", 200000, "unassigned")); o = report.core_class_lines(self.w, {}, True); self.assertIn("In no group, so missing from both haplotypes: 1, 0.2 Mb: h", o[0]); self.assertIn("On one haplotype, so missing from the other: 1, 0.3 Mb: a", o[1])
     def test_trial_pieces(self):
         """phase_trial.py: a piece of two hub unitigs, each at 2x only between its overlaps, is shared; one of 1x unitigs is not"""
         from phase_trial import shared_pieces

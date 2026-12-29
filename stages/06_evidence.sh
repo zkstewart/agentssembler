@@ -50,7 +50,7 @@ step 10_groups/end_links.tsv python3 "$S/chain_end_links.py" 12_broken/chains.ag
 if [ -n "${AS_HAP:-}" ] && [ ! -s 10_groups/unlinked_overlaps.tsv ]; then
   python3 "$S/review/unlinked_overlaps.py" 12_broken/chains.fasta 10_groups/end_links.tsv 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > 10_groups/unlinked_overlaps.tsv.tmp && mv 10_groups/unlinked_overlaps.tsv.tmp 10_groups/unlinked_overlaps.tsv || echo "unlinked_overlaps.py failed; only a list, so continuing"
 fi
-step 11_ont_chains/chain_class.tsv python3 "$S/chain_class.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.fasta.fai 10_groups/chain_repeat.tsv 11_ont_chains/chain_class.tsv --oneLo "$AS_ONE_LO" --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI" --sharedOut 10_groups/shared.candidates.txt --agp 12_broken/chains.agp --gfa "$UGFA"
+step 11_ont_chains/chain_class.tsv python3 "$S/chain_class.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.fasta.fai 10_groups/chain_repeat.tsv 11_ont_chains/chain_class.tsv --oneLo "$AS_ONE_LO" --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI" --sharedOut 10_groups/shared.candidates.txt --agp 12_broken/chains.agp --gfa "$UGFA" --coreOut 10_groups/shared.core.tsv
 # Collapsed hubs by unique-read depth, independent of groups (D06): a 2x core inside a chain whose median reads 1x
 hubs_on && step 10_groups/hub_cores.tsv python3 "$S/review/hub_cores.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.agp 11_ont_chains/chain_class.tsv 10_groups/hub_cores.tsv --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI" --gfa "$UGFA" $NOINSIDE
 RW=02_ont_map/raw.windows.tsv; HE=(); [ -s $RW ] && HE=(--raw $RW --agp 12_broken/chains.agp --cuts 12_broken/unitig_cuts.tsv)
@@ -64,4 +64,7 @@ if [ -s $RW ] && [ -n "${AS_HAP:-}" ] && [ ! -s 11_ont_chains/raw_depth.tsv ]; t
   python3 "$S/rawreads/raw_depth.py" 12_broken/chains.agp 11_ont_chains/chain_class.tsv 11_ont_chains/depth.windows.tsv 11_ont_chains/raw_depth $RW --hap "$AS_HAP" --cuts 12_broken/unitig_cuts.tsv > 11_ont_chains/raw_depth.log || { rm -f 11_ont_chains/raw_depth.tsv; echo "raw_depth.py failed; only a table, so continuing"; }
 fi
 # Connectors are candidates for bridges only. Their depth can look shared, and they have no Hi-C.
-if [ -s 12_broken/connector_chains.tsv ]; then { grep -vwFf <(cut -f1 12_broken/connector_chains.tsv) 10_groups/shared.candidates.txt || true; } > 10_groups/shared.candidates.txt.tmp; mv 10_groups/shared.candidates.txt.tmp 10_groups/shared.candidates.txt; fi
+if [ -s 12_broken/connector_chains.tsv ]; then for f in shared.candidates.txt shared.core.tsv; do
+  [ -e 10_groups/$f ] || continue
+  { grep -vwFf <(cut -f1 12_broken/connector_chains.tsv) 10_groups/$f || true; } > 10_groups/$f.tmp; mv 10_groups/$f.tmp 10_groups/$f
+done; fi

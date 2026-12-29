@@ -22,9 +22,19 @@ A chain found at D18 is shared by the same edit, and `reset 08_bridges`.
 
 `chain0175  shared  with:<a chain of that chromosome>  Interior depth 64.6x; Hi-C to chr3 5.23x next chromosome (32,356 pairs), no separation between g17 and g18; 13 complete genes; graph-linked hub of the chr3 gap`
 
-**Short hubs are candidates by their core.** Reads in a graph overlap are split with the neighbour, so over a short hub the median of all windows reads near 1x: on Busk five of 190-335 kb had medians of 64-88x and interiors of 27-119 kb at 125-156x. The candidates now hold every chain whose core reads 2x, if the overlaps leave 15 kb or more between them; the 06 report names those that only the core shows. On ten diploid builds that adds 143 chains (32 Mb). Raw reads, which had no part in the rule, put 140 of them at 1.4 copies or more. 43 had been made shared by hand, 31 were on one haplotype and 69 on none. A chain with a 1x arm goes on both haplotypes with its arm: `10_groups/hub_cores.tsv` still lists it as breakable, and a D04 break keeps the arm on one.
+**Short hubs: read their core.** Reads in a graph overlap are split with the neighbour, so over a short hub the median of all windows reads near 1x, and the class is `specific`: on Busk five of 190-335 kb had medians of 64-88x and interiors of 27-119 kb at 125-156x. `10_groups/shared.core.tsv` lists every `specific` chain whose core, the sequence clear of the overlaps, reads 2x over 15 kb or more. The 06 report names them, and the 07 report says which grouping left in no group and which it put on one haplotype. On ten diploid builds that is 143 chains (32 Mb). Raw reads, which had no part in the rule, put 140 of them at 1.4 copies or more. 43 had been made shared by hand, 31 were on one haplotype and 69 on none. So most belong on both haplotypes: go through the list, and mark a chain shared unless something speaks against it:
 
-What the core leaves open is under 15 kb between the overlaps: such a chain stays `specific`. The 07 report nominates unassigned ones from the middle third of their windows.
+- **A core of one or two windows** (`core_windows`) is little to go by. 38 of 40 such chains agreed with raw reads, but one at 2.4x by a single window read one copy. `hub_depth.py` gives the depth over the core to the base.
+- **A 1x stretch inside the core** (`core_under_2x_kb`; `10_groups/hub_cores.tsv` has a row for a chain with a long 1x arm, `yes`, `check` or `no`). Shared whole, the arm goes on both haplotypes. Break it off (D04) where the row says `yes`; otherwise weigh its length against the core's. The droop at a contig's end also reads so.
+- **Hi-C clearly for one homolog.**
+
+They are no candidates by default, because sharing them all before grouping did harm on some builds, against the old class on the same inputs. With `group_method: cluster` the groups stayed as they were on ten citrus builds, 100 of 132 chains went to the chromosome the reference gives and none to a wrong one, and genes short of two copies fell (223 to 164, 324 to 276 and 116 to 97 on three builds). But on one build a shared chain of 0.72 Mb that was placed before lost its chromosome. With `joint`, 21 Mb changed haplotype set and genes short rose from 241 to 283 on one build, and five chains (10.4 Mb) went to the haplotype that Hi-C speaks against on another. To share them all, and compare the 07 reports (group sizes, D05 and D06 warnings, chains that were shared before):
+
+```bash
+cat 10_groups/shared.candidates.txt <(grep -v '^#' 10_groups/shared.core.tsv | cut -f1) >> edits/shared.txt   # then: agentssembler reset WORK 07_group
+```
+
+Under 15 kb between the overlaps a chain is not listed. The 07 report nominates unassigned ones from the middle third of their windows.
 
 **Rescue `fork` chains at 1.2x or more.** A `fork` (stage 07, `10_groups/groups.rescued.tsv`) is a chain whose graph links reach every group of its chromosome: it sits where the haplotypes meet. The report lists those whose median 10 kb window depth is at least 1.2x haplotype depth as shared candidates. On WatsonsChoice (2026-12), 11 of 46 forks read that high and 9 of those ended shared; most of the rest were later placed as bridge connectors. The list only nominates, like the middle-third list: `hub_depth.py` decides.
 
