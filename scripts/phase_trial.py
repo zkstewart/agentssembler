@@ -84,8 +84,9 @@ def shared_pieces(agp, depth, lo, hi, gfa):
         if r[4] != "W": continue
         for s, e, x in W.get(r[5], ()):
             n = min(e, int(r[7])) - max(s, int(r[6]) - 1)
-            if n > 0: every[r[0]].append((x, n))
-            if s >= ov[(r[5], "-")] and e <= size[r[5]] - ov[(r[5], "+")]: by[r[0]].append((x, e - s))
+            if n <= 0: continue
+            every[r[0]].append((x, n))
+            if s >= ov[(r[5], "-")] and e <= size[r[5]] - ov[(r[5], "+")]: by[r[0]].append((x, n))
     for c in every: by[c] = by.get(c) or every[c]
     for c, v in by.items():
         half, n = sum(x for _, x in v) / 2, 0

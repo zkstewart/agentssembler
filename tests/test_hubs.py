@@ -48,6 +48,8 @@ class Class(Base):
         agp = self.put("agp", ("p", 1, 150000, 1, "W", "a", 1, 150000, "+"), ("q", 1, 150000, 1, "W", "b", 1, 150000, "+"), ("r", 1, 50000, 1, "W", "c", 1, 50000, "-"))
         gfa = self.put("gfa", ("L", "x", "+", "a", "+", "60000M"), ("L", "a", "+", "y", "+", "60000M"), ("L", "x", "+", "c", "+", "50000M"))   # c: nothing clear of its overlap, so all of it speaks
         self.assertEqual(sorted(shared_pieces(agp, w, 123, 214, gfa)), ["p", "r"])
+        # one unitig in two pieces: each goes by its own part of it
+        w = self.windows("w2", d=[(0, 200, 160, 0), (200, 300, 80, 0)]); agp = self.put("agp2", ("p", 1, 200000, 1, "W", "d", 1, 200000, "+"), ("q", 1, 100000, 1, "W", "d", 200001, 300000, "+")); self.assertEqual(sorted(shared_pieces(agp, w, 123, 214, self.put("gfa2"))), ["p"])
 class Tails(Base):
     def test_repeat_guard(self):
         """make_tails.py reads the class by its column: chain h, class high, is under --maxDepth and still no tail; as specific it is one"""
