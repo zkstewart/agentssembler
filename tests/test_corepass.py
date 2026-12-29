@@ -96,6 +96,18 @@ class Place(Tables):
         a, b = report.core_class_lines(self.w, {}, True)
         self.assertIn("Made shared after grouping, on both haplotypes now (10_groups/groups.cores.tsv): 2, 0.4 Mb: gr", a); self.assertIn("leans to another chromosome: gr to c1.", a); self.assertIn("on both haplotypes too now: hi.", a); self.assertIn("In no group, so missing from both haplotypes: 1, 0.2 Mb: no", b)
         os.remove(self.p + ".cores.tsv"); self.assertFalse(any("Made shared" in l for l in report.core_class_lines(self.w, {}, True)))
+    def test_report_other_ploidy(self):
+        """above ploidy 2 the pass does not run, and the 06 report does not promise it"""
+        self.build(["gr"]); s = dict(collapsed="true", place_cores="true"); self.assertIn("(place_cores)", report.core_class_lines(self.w, s, ploidy=2)[0]); self.assertNotIn("place_cores", report.core_class_lines(self.w, s, ploidy=4)[0])
+    def test_report_single_group(self):
+        """a chromosome with one group: the placed hub has one copy, and the report says so"""
+        self.build(["hi"], [("a", "hi", 30)]); self.put("10_groups/groups.chroms.tsv", ("g01", "c0"), ("g02", "c2"), ("g03", "c1"), ("g04", "c1")); l, = report.core_class_lines(self.w, {}, True)
+        self.assertNotIn("on both haplotypes now", l); self.assertIn("Still one copy, since the chromosome has a single group (D05): hi to c0.", l)
+    def test_report_unassigned_alarm(self):
+        """the joint log's alarm on long unassigned chains is written before the pass: it goes when every such chain was placed, and names those placed when some were"""
+        self.build(["gr"], ends=[("gr+", "s-", 9, 0, 30000)], extra=dict(gr=("unassigned", 600000))); self.put("10_groups/shared.core.tsv", "#", ("gr", 600000, "80.0", 40, "160.0", 4, 0)); self.put("10_groups/groups.tsv", self.before["tsv"].rstrip("\n")); self.script("place_cores.py", *self.args[:3], f"{self.w}/10_groups/shared.core.tsv", self.args[4])
+        def al(n): self.put("10_groups/hic_group.log", f"# WARNING (D05): {n} chains of 500 kb or more unassigned, 0.6 Mb; 1 of them have a set but no clear haplotype (OUT.margins.tsv, leans_to): gr 0.6 Mb"); return [x for x in report.grouping_log_alarms(self.w, 4) if "500 kb or more" in x]
+        self.assertEqual(al(1), []); self.assertIn("1 of them made shared since: gr (10_groups/hic_group.log, D05)", al(2)[0]); os.remove(self.p + ".cores.tsv"); self.assertEqual(len(al(1)), 1)
     def test_genes(self):
         """genes_placed.py counts a placed hub on both haplotypes, whatever the groups before the rescue say"""
         self.build(["hi"], links=[("a", "hi", 30)]); self.put("10_groups/groups.hic.tsv", self.before["tsv"].rstrip("\n")); g = self.put("genes", *((f"G{i}", "Duplicated" if i else "Single", "u" + c, x, x + 1000, "+", 1, 1) for i, (c, x) in enumerate((("hi", 5000), ("a", 5000), ("b", 5000)))))
