@@ -91,12 +91,19 @@ class Edits(Tables):
 
 class Final(Tables):
     def test_two_x_windows(self):
-        """chain c at 2x over its last 100 kb, the end of shared chain s; m over 100 kb of satellite; n over 100 kb of neither. Scaffold sc writes c reversed"""
-        W = [("sc", 0, "c"), ("sc", 50000, "c"), ("sc", 100000, "c"), ("m1", 0, "m"), ("m1", 50000, "m"), ("n1", 0, "n"), ("n1", 50000, "n")]
-        t = self.put("16_validate/depth.2x_chains.tsv", "#", *((s, a, 160, 2, c) for s, a, c in W)); A = [t, self.put("agp", ("sc", 1, 400000, 1, "W", "uc", 1, 400000, "-"), ("m1", 1, 300000, 1, "W", "um", 1, 300000, "+"), ("n1", 1, 300000, 1, "W", "un", 1, 300000, "+")),
-             self.put("cagp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in (("c", 400000), ("m", 300000), ("n", 300000)))), self.put("el", "#", ov("s-", "c+", 100000), ov("n-", "c-", 90000)), self.put("sh", "#", ("s", 1, "c0")), self.put("rw", "#", ("m", 0, 100000, .9), ("n", 0, 100000, .1))]
+        """chain c at 2x over its last 100 kb, the end of shared chain s; m over 100 kb of satellite; n over 100 kb of neither. Scaffold k_h1 writes c reversed; s is on k_h2 too"""
+        W = [("k_h1", 0, "c"), ("k_h1", 50000, "c"), ("k_h1", 100000, "c"), ("m1", 0, "m"), ("m1", 50000, "m"), ("n1", 0, "n"), ("n1", 50000, "n")]
+        t = self.put("16_validate/depth.2x_chains.tsv", "#", *((s, a, 160, 2, c) for s, a, c in W)); A = [t, self.put("agp", *(("k_h" + h, 400001, 500000, 2, "W", "us", 1, 100000, "+") for h in "12"), ("k_h1", 1, 400000, 1, "W", "uc", 1, 400000, "-"), ("m1", 1, 300000, 1, "W", "um", 1, 300000, "+"), ("n1", 1, 300000, 1, "W", "un", 1, 300000, "+")),
+             self.put("cagp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in (("c", 400000), ("s", 100000), ("m", 300000), ("n", 300000)))), self.put("el", "#", ov("s-", "c+", 100000), ov("n-", "c-", 90000)), self.put("sh", "#", ("s", 1, "c0")), self.put("rw", "#", ("m", 0, 100000, .9), ("n", 0, 100000, .1))]
         self.script("validate/two_x_notes.py", *A); self.script("validate/two_x_notes.py", *A); self.assertEqual([r[5] for r in self.table(t)], ["overlap:s"] * 2 + ["."] + ["satellite"] * 2 + ["."] * 2)
         out, al = report.r_validate(self.w, dict(ploidy=2, sample="S"), {}); al = next(x for x in al if "about 2x" in x); self.assertTrue(al.startswith("2 chains")); self.assertIn("m on m1 (100 kb, satellite)", al); self.assertIn("n on n1 (100 kb)", al); self.assertIn("c with s (100 kb)", " ".join(out)); self.assertIn("Single windows (1)", al)
+    def test_two_x_where_the_shared_chain_is_on_one_haplotype(self):
+        """the shared chain is written beside c only: the other haplotype has no copy, so c's 2x end is a collapse. A translocated tip may have its other copy under another chromosome's name"""
+        A = [f"{self.w}/16_validate/depth.2x_chains.tsv"] + [self.put("cagp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in (("c", 300000), ("s", 100000)))) if x == "cagp" else self.put("el", "#", ov("s-", "c+", 100000)) if x == "el" else self.put("sh", "#", ("s", 1, "unassigned")) if x == "sh" else f"{self.w}/agp" for x in ("agp", "cagp", "el", "sh")]
+        s = lambda sc: (sc, 300001, 400000, 2, "W", "us", 1, 100000, "+")
+        for more, note in (([], "."), ([s("k05_h2")], "overlap:s"), ([s("k07_h2")], "overlap:s")):
+            self.put("16_validate/depth.2x_chains.tsv", "#", ("k05_h1", 200000, 160, 2, "c")); self.put("agp", ("k05_h1", 1, 300000, 1, "W", "uc", 1, 300000, "+"), s("k05_h1"), *more)
+            self.script("validate/two_x_notes.py", *A); self.assertEqual(self.table(A[0])[0][5], note)
     def test_lengths_answered_at_D11(self):
         fai = lambda d, h2: self.put(f"{d}/S.final.fasta.fai", ("c1_h1", 40000000), ("c1_h2", 30000000), ("c2_h1", 40000000), ("c2_h2", h2)); fai("15_final", 39900000); fai("15_final_raw", 35000000); self.put("15_final_raw/S.final.agp")
         out, al = report.r_validate(self.w, dict(ploidy=2, sample="S"), {}); al = [x for x in al if "shorter than" in x]; self.assertEqual(len(al), 1); self.assertTrue(al[0].startswith("c2_h2 is 5.0 Mb")); self.assertIn("answered at D11, 1: c1_h2 by 10.0 Mb", " ".join(out))
