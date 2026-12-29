@@ -11,6 +11,7 @@
 **Joins that change haplotype.** From ploidy 2, `07_chains2/joins.phase.tsv` says for every join whether it keeps to one haplotype. The question is separate from read support: a join from one haplotype to the other is made of real sequence, so reads span it well. `verdict`:
 
 - `phased`: the overlap differs from the other haplotype at 3 or more sites at least 1 kb apart, so the graph could only join the right two. None of the 597 such joins with trio truth on human_v2 was wrong, nor any of the 584 that Hi-C can judge on 11 citrus builds.
+- `same_reads_at`: other `reads_switch` joins of the chain where most of the same reads switch. The rows are then one finding: the reads run over both joins, and the change lies somewhere between their outer sites.
 - `reads_keep`, `reads_switch`: the overlap is the same in both haplotypes, and 3 or more single reads reach a differing site on both sides of it. They show whether the chain stays on its haplotype. **`reads_switch` breaks the join by rule**, listed in the stage report. On human_v2 all 31 with trio truth were real changes, and none of the 16 `reads_keep` was. Above ploidy 2 the rule has not met real reads yet: look at each one there.
 - `unphased`, `weak` (1 or 2 sites), `no_allele` (no other haplotype to compare): open. On human_v2, 109 of the 184 joins whose overlap has no site were wrong. Do nothing here: stage 05 tests them for [D04](D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype).
 

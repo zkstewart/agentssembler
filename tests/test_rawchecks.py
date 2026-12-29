@@ -158,4 +158,16 @@ class WeakJoins(unittest.TestCase):
             put(f"{d}/16_validate/join_reads.tsv", self.H + "".join(self.row(i * 1000, "x+", "y+", 60, 1) for i in range(40))); out, al = report.weak_join_lines(d)
             self.assertEqual(al, []); self.assertIn("40 of 40. So many mean that the reads are too short", out[0])
 
+class SameReads(unittest.TestCase):
+    """stage 04: two reads_switch rows of one chain that rest on the same reads"""
+    def test_positions(self):
+        sys.path.insert(0, S); import join_phase as jp
+        J = [("c1", 100, "a+", "b+", 9), ("c1", 900, "b+", "d+", 9), ("c1", 5000, "d+", "e+", 9), ("c2", 100, "x+", "y+", 9)]; votes = {0: (1, None, {"r1", "r2", "r3", "r4"}), 1: (1, None, {"r1", "r2", "r3", "r4"}), 2: (1, None, {"r4", "r5", "r6"}), 3: (1, None, {"r1", "r2", "r3", "r4"})}
+        self.assertEqual(jp.same_reads(J, votes, [0, 1, 2, 3]), {0: [900], 1: [100], 2: [], 3: []}); self.assertEqual(jp.same_reads(J, votes, [0, 2]), {0: [], 2: []})
+    def test_report(self):
+        with tempfile.TemporaryDirectory() as d:
+            row = lambda pos, also: f"c1\t{pos}\ta+\tb+\t9000\treads_switch\t0\t0\t1.00\tu\t2\t30000\t4\t0\t4{also}\n"
+            put(f"{d}/07_chains2/joins.phase.tsv", "#h\n" + row(100, "\t900") + row(900, "\t100") + row(5000, "\t.") + row(6000, "")); L = report.join_phase_lines(d)
+            self.assertTrue(L[2].endswith("overlap 9,000; mostly the same reads as at 900, so one finding, not two")); self.assertTrue(L[4].endswith("overlap 9,000")); self.assertTrue(L[5].endswith("overlap 9,000"))
+
 if __name__ == "__main__": unittest.main()

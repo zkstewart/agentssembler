@@ -128,7 +128,7 @@ def join_phase_lines(w):
            f"({K['unphased']} unphased, {K['weak']} weak, {K['no_allele']} with no allele to compare), which stage 05 tests by a trial grouping for D04."]
     if K["reads_switch"]:
         out.append(f"Joins where reads change haplotype, broken by rule (D03): {K['reads_switch']}.")
-        out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" for r in R if r[5] == "reads_switch"]
+        out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" + (f"; mostly the same reads as at {r[15].replace(',', ' and ')}, so one finding, not two" if len(r) > 15 and r[15] != "." else "") for r in R if r[5] == "reads_switch"]
     return out
 
 def phase_trial_lines(w):

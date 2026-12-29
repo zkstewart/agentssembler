@@ -20,7 +20,8 @@ the join when both sides carry this chain's allele and switches when only one do
 both sides keeps it too.
 
 Columns: sites, snvs, cover and allele describe the closest unitig: spaced sites, all SNVs, the share of the overlap aligned, its name.
-alleles is how many were compared, reach the bp a read must cover, reads those typed on both sides, keep and switch their votes. verdict:
+alleles is how many were compared, reach the bp a read must cover, reads those typed on both sides, keep and switch their votes. same_reads_at: for reads_switch,
+other joins of the chain where half or more of the same reads switch: one change of haplotype seen twice, not two findings. verdict:
   phased         at least --minSites sites in the overlap against every other haplotype
   reads_keep     fewer, but --minReads reads or more keep the join, and four times as many as switch
   reads_switch   the reverse: the chain changes haplotype here
@@ -211,12 +212,12 @@ def fetch(reads, names, seqkit):
 
 
 def read_votes(J, flanks, agp, mapped, reads, ploidy, words, seqkit):
-    '''index of the join -> (reach, Counter of votes), for the joins with a site on both sides'''
+    '''index of the join -> (reach, Counter of votes, names of the reads that switch), for the joins with a site on both sides'''
     P, _ = read_agp(agp); spans = collections.defaultdict(list); result = {}
     for i, (left, right) in flanks.items():
         if not left or not right: continue
         c, p, _, _, o = J[i]; lo, hi = p - o - left[0].distance, p + right[0].distance
-        result[i] = hi - lo, collections.Counter(); spans[c].append((lo - HALF, hi + HALF, i))
+        result[i] = hi - lo, collections.Counter(), set(); spans[c].append((lo - HALF, hi + HALF, i))
         (d, x), (e, y) = lift(P, left[0].unitig, left[0].at), lift(P, right[0].unitig, right[0].at)
         if d and d == e and abs(x - y) <= 2 * (hi - lo): spans[d].append((min(x, y) - HALF, max(x, y) + HALF, i))
     names = covering(mapped, spans); joins = collections.defaultdict(list)
@@ -229,6 +230,7 @@ def read_votes(J, flanks, agp, mapped, reads, ploidy, words, seqkit):
         for i in joins[n]:
             left, right = flanks[i]; v = vote(seq, left[:words], right[:words], ploidy)
             if v: result[i][1][v] += 1
+            if v == "switch": result[i][2].add(n)
     if len(seen) < len(joins): print(f"WARNING: {len(joins) - len(seen)} of {len(joins)} reads named in {mapped} are not in {reads}")
     return result
 
@@ -237,6 +239,11 @@ def settle(v, votes, minimum):
     '''The verdict after the reads: four to one, and at least the minimum'''
     k, s = votes["keep"], votes["switch"]
     return "reads_keep" if k >= minimum and k >= 4 * s else "reads_switch" if s >= minimum and s >= 4 * k else v
+
+
+def same_reads(J, votes, switched):
+    '''index of the join -> positions of the other switching joins of its chain that rest on the same reads: half or more of its own switch there too'''
+    return {i: [J[k][1] for k in switched if k != i and J[k][0] == J[i][0] and 2 * len(votes[i][2] & votes[k][2]) >= len(votes[i][2])] for i in switched}
 
 
 def main():
@@ -262,13 +269,14 @@ def main():
             alike = {x[3] for x in r if x[0] < a.minSites}
             flanks[i] = [flank_sites(j, s, hits, alike, fa, a.reach) for s in (0, 1)]
     votes = read_votes(J, flanks, a.agp, a.mapped, a.reads, a.ploidy, a.words, a.seqkit) if flanks else {}
-    tally = collections.Counter()
+    tally = collections.Counter(); verdicts = [settle(V[i], votes[i][1], a.minReads) if i in votes else V[i] for i in range(len(J))]
+    also = same_reads(J, votes, [i for i, v in enumerate(verdicts) if v == "reads_switch"])
     with open(a.out + ".part", "w") as o:
-        o.write("#chain\tpos\tleft\tright\toverlap\tverdict\tsites\tsnvs\tcover\tallele\talleles\treach\treads\tkeep\tswitch\n")
+        o.write("#chain\tpos\tleft\tright\toverlap\tverdict\tsites\tsnvs\tcover\tallele\talleles\treach\treads\tkeep\tswitch\tsame_reads_at\n")
         for i, (j, r) in enumerate(zip(J, tested)):
-            reach, n = votes.get(i, (".", None)); v = settle(V[i], n, a.minReads) if n is not None else V[i]; tally[v] += 1
+            reach, n, _ = votes.get(i, (".", None, None)); v = verdicts[i]; tally[v] += 1
             s, d, c, u = r[0] if r else (".", ".", 0, ".")
-            print(*j, v, s, d, f"{-c:.2f}", u, len(r), reach, *((sum(n.values()), n["keep"], n["switch"]) if n is not None else "..."), sep="\t", file=o)
+            print(*j, v, s, d, f"{-c:.2f}", u, len(r), reach, *((sum(n.values()), n["keep"], n["switch"]) if n is not None else "..."), ",".join(map(str, also.get(i, ()))) or ".", sep="\t", file=o)
     os.replace(a.out + ".part", a.out)
     print(f"{len(J)} joins: " + ", ".join(f"{n} {k}" for k, n in tally.most_common()))
 
