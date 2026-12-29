@@ -245,6 +245,9 @@ def r_evidence(w, c, s):
         out.append(f"Chains below min_within: {len(lo)}, {Mb(sum(n for n, _ in lo))}; of 1 Mb or more: {sum(n >= 1e6 for n, _ in lo)}. Mostly satellite arrays: they do not seed grouping, and are ordered after the rest.")
     if int(c.get("ploidy", 1)) >= 2:
         o2, a2 = shared_seed_alarms(w, c, mw, s); out += o2; al += a2
+    U = list(rows(f"{w}/10_groups/unlinked_overlaps.tsv")); one = [r for r in U if r[9] == "one_haplotype"]
+    if U: out.append(f"Chain ends that are the same sequence with no graph link between them (10_groups/unlinked_overlaps.tsv): {len(U)} pairs. For {sum(r[9] == 'both' for r in U)} both haplotypes hold the stretch, so the overlap does not say which chain follows which. "
+                     + (f"Only one haplotype holds it for {len(one)}, so those two are neighbours or one is spare: " + ", ".join(f"{r[0]} {r[1]} {int(r[2]) / 1e3:.0f} kb" for r in one[:8]) + (", ..." if len(one) > 8 else "") + ". " if one else "") + "Look a pair up before joining or parting it (D06, D10); stage 09 lists those the order makes neighbours.")
     out += unitig_cut_lines(w)
     return out, al
 def unitig_cut_lines(w):

@@ -100,4 +100,5 @@ else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv $D/o
 has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp "$UREF" > $D/eval_order.txt || true
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv $CL > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"
 WT=(); rm -f $D/overlap_joins.edits.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
+[ -s 10_groups/unlinked_overlaps.tsv ] && WT+=(--unlinked 10_groups/unlinked_overlaps.tsv --proposals $D/overlap_joins.edits.tsv)
 python3 "$S/review/written_twice.py" $D/order.tsv $D/order_links.tsv $D/end_links.tsv $D/chains.fasta.fai "${WT[@]}" > $D/written_twice.tsv || echo "written_twice.py failed"

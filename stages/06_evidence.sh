@@ -46,6 +46,10 @@ step 10_groups/chain_stats.tsv python3 "$S/chain_stats.py" 12_broken/pairs.tsv.g
 step 10_groups/chain_repeat.tsv python3 "$S/chain_repeat.py" 12_broken/chains.fasta 10_groups/chain_repeat.tsv 20000
 [ -s 16_validate/telomeres.chains.tsv ] || python3 "$S/telomeres.py" 12_broken/chains.fasta --motif "$AS_MOTIF" --window "${AS_TEL_WINDOW:-20000}" --minCopies "${AS_TEL_MIN:-50}" > 16_validate/telomeres.chains.tsv
 step 10_groups/end_links.tsv python3 "$S/chain_end_links.py" 12_broken/chains.agp "$UGFA" 11_ont_chains/ont_vs_chains.paf.gz 12_broken/chains.fasta.fai 10_groups/end_links.tsv
+# Chain ends that are the same sequence with no graph link between them: listed for D06, D09 and D10; stage 09 reads it for neighbours written twice
+if [ -n "${AS_HAP:-}" ] && [ ! -s 10_groups/unlinked_overlaps.tsv ]; then
+  python3 "$S/review/unlinked_overlaps.py" 12_broken/chains.fasta 10_groups/end_links.tsv 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > 10_groups/unlinked_overlaps.tsv.tmp && mv 10_groups/unlinked_overlaps.tsv.tmp 10_groups/unlinked_overlaps.tsv || echo "unlinked_overlaps.py failed; only a list, so continuing"
+fi
 step 11_ont_chains/chain_class.tsv python3 "$S/chain_class.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.fasta.fai 10_groups/chain_repeat.tsv 11_ont_chains/chain_class.tsv --oneLo "$AS_ONE_LO" --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI" --sharedOut 10_groups/shared.candidates.txt
 # Collapsed hubs by unique-read depth, independent of groups (D06): a 2x core inside a chain whose median reads 1x
 hubs_on && step 10_groups/hub_cores.tsv python3 "$S/review/hub_cores.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.agp 11_ont_chains/chain_class.tsv 10_groups/hub_cores.tsv --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI" --gfa "$UGFA" $NOINSIDE

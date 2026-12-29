@@ -60,4 +60,17 @@ class T(unittest.TestCase):
             self.assertIn("1, 8 kb", out[0]); self.assertIn("2 stretches stand twice", al[0]); self.assertIn("s1:1,000-9,000 and 9,100-17,100 (8 kb, same, reads 0.50 + 0.50; c1 | c2)", al[0]); self.assertNotIn("s3", al[0])
             put(f"{d}/p", "s1\t900\t9000\t9100\t17000\t+\t8000\t0\t1\t1\t1\t1\tgap\tone_copy\tc1\tc2\n"); self.assertIn("1 stretch stands", rep(d, {"ploidy": 1}, "g", "D16", "p")[1][0]); self.assertIn("2 stretches", rep(d, {"ploidy": 2}, "g", "D16", "p")[1][0])
             put(f"{d}/g", "#h\n"); self.assertEqual(rep(d, {"ploidy": 2}, "g", "D16"), ([], [])); self.assertEqual(rep(d, {"ploidy": 2}, "none", "D16"), ([], []))
+    def test_unlinked_overlaps(self):
+        # a+ runs into b- over 20 kb at half a haplotype each: one haplotype's. c+ and d+ (d reversed) share 20 kb that e holds inside: both have it.
+        # f+ and g- share 20 kb and have a graph link: not listed. h and i start alike (parallel, as alleles do): not tip to tip.
+        r = random.Random(3); u = lambda n: seq(n, r); s, t, v, w = u(20000), u(20000), u(20000), u(20000)
+        S = dict(a=u(30000) + s, b=s + u(30000), c=u(30000) + t, d=u(30000) + rc(t), e=u(300000) + t + u(300000), f=u(30000) + v, g=v + u(30000), h=w + u(30000), i=w + u(30000)); depth = dict(a=25, b=25, c=33, d=33, e=34)
+        with tempfile.TemporaryDirectory() as d:
+            fasta(f"{d}/c.fa", S); put(f"{d}/l", "#h\nf+\tg-\t0\tNA\t20000\na+\tb-\t1\t5\t0\n"); put(f"{d}/w", "#h\n" + "".join(f"{c}\t{x}\t{x + 10000}\t{depth.get(c, 50)}\t0\t0\n" for c in S for x in range(0, len(S[c]), 10000)))
+            got = [(x[0], x[1], x[2], x[5], x[8], x[9]) for x in table(self.ok(run("review/unlinked_overlaps.py", f"{d}/c.fa", f"{d}/l", f"{d}/w", "--hap", 50)))]
+            self.assertEqual(sorted(got), [("a+", "b-", "20000", "2", "1.00", "one_haplotype"), ("c+", "d+", "20000", "3", "2.00", "both")])
+            # stage 09: neighbours in the order are listed as written twice, with the row that joins them; with a chain between them they are not
+            put(f"{d}/u", "a+\tb-\t20000\t1.00\t0.00\t2\t.5\t.5\t1\tone_haplotype\t50000\t50000\n"); put(f"{d}/n", "#h\n")
+            def wt(o): put(f"{d}/o", "".join(f"g1\t{i + 1}\t{c}\t{z}\t1\n" for i, (c, z) in enumerate(o))); return table(self.ok(run("review/written_twice.py", f"{d}/o", f"{d}/n", f"{d}/n", f"{d}/c.fa.fai", "--unlinked", f"{d}/u", "--proposals", f"{d}/pr")))
+            self.assertEqual(wt(["a+", "b+"]), [["g1", "a+", "b+", "20000", "0", "0", "sequence"]]); self.assertEqual(table(get(f"{d}/pr"))[0][:3], ["a+", "b-", "overlap:20000"]); self.assertEqual(wt(["a+", "c+", "b+"]), []); self.assertEqual(wt(["b+", "a+"]), [])
 if __name__ == "__main__": unittest.main()
