@@ -23,8 +23,8 @@ p.add_argument("layout"); p.add_argument("fasta"); p.add_argument("--window", ty
 FL = {"+": "-", "-": "+"}; rc = lambda s: s[::-1].translate(str.maketrans("ACGT", "TGCA"))
 fai = {l.split("\t")[0]: tuple(map(int, l.split("\t")[1:5])) for l in open(a.fasta + ".fai")}; F = open(a.fasta, "rb")
 def seq(c, x, y):
-    n, off, lb, lw = fai[c]; x = max(0, x); y = min(n, y); k = x // lb; F.seek(off + k * lw)
-    return F.read((y - k * lb) // lb * lw + lw).replace(b"\n", b"")[x - k * lb:y - k * lb].decode().upper()
+    n, off, lb, lw = fai[c]; x = max(0, x); y = min(n, y); at = lambda i: off + i // lb * lw + i % lb; F.seek(at(x))
+    return F.read(at(y) - at(x)).replace(b"\n", b"").decode().upper()
 def genes(c, x, y, right):
     """copies in c:x-y reading towards its right end if right, else its left, and away from it: the most of the three genes"""
     s = seq(c, x, y); f = max(s.count(m) for m in MOTIF.values()); r = max(s.count(rc(m)) for m in MOTIF.values()); return (f, r) if right else (r, f)

@@ -172,6 +172,12 @@ class Rdna(Base):
         self.assertEqual(self.look(linked, fa), [["g1", "a+", "b-", "linked", "4/0", "0/4", "one"]])                       # and b's left end is not free
         ag = self.put("s.agp", ("s", 1, len(n + arr), 1, "W", "u", 1, 9, "+"), ("s", len(n + arr) + 1, len(n + arr) + 100, 2, "N", 100, "scaffold", "yes", "x"), ("s", len(n + arr) + 101, 2 * len(n + arr) + 100, 3, "W", "v", 1, 9, "+"))
         self.assertEqual([r[1:] for r in self.look(ag, self.fasta("s.fa", s=n + arr + "N" * 100 + arr + n))], [[f"s:{len(n + arr)}", f"s:{len(n + arr) + 101}", "joined", "4/0", "0/4", "one"]])
+    def test_reads_the_edges_only(self):
+        """stage 11 writes a chromosome on one line: only the windows may be read (a sparse file of 3 GB, under 1 GB of memory)"""
+        n = 3 * 10**9; arr = (G18 + "ACGTAC" * 5) * 4; h = n // 2; self.put("s.fa.fai", ("s", n, 3, n, n + 1)); ag = self.put("s.agp", ("s", 1, h, 1, "W", "u", 1, h, "+"), ("s", h + 1, h + 100, 2, "N", 100, "scaffold", "yes", "x"), ("s", h + 101, n, 3, "W", "v", 1, 9, "+"))
+        with open(f"{self.w}/s.fa", "wb") as o: o.write(b">s\n"); o.seek(3 + h - len(arr)); o.write((arr + "N" * 100 + arr).encode()); o.truncate(n + 4)
+        r = subprocess.run(["bash", "-c", 'ulimit -v 1000000; exec "$@"', "x", sys.executable, f"{R}/scripts/review/rdna_edges.py", ag, f"{self.w}/s.fa"], capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr[-300:])
+        self.assertEqual(r.stdout.splitlines()[1:], [f"s\ts:{h}\ts:{h + 101}\tjoined\t4/0\t0/4\tone"])
     def test_report(self):
         self.assertEqual(report.rdna_alarms(self.w), []); self.put("12_shared/order_rdna.tsv", "#", ("g1", "a+", "b-", "joined", "7/0", "0/9", "one"), ("g2", "c+", "d-", "apart", "7/0", "0/9", "one"))
         a, = report.rdna_alarms(self.w); self.assertIn("g1 a+ with b-", a.split("not joined")[0]); self.assertIn("g2 c+ with d-", a.split("not joined")[1]); self.assertIn("plant", a); self.assertNotIn("a link", a)
