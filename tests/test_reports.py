@@ -45,4 +45,12 @@ class Depth(Base):
         self.put("00_inputs/unitigs.gfa", "L\tu1\t+\tu2\t+\t60000M", "L\tu2\t+\tu3\t+\t60000M", "L\tu2\t-\tu1\t-\t60000M", "L\tu3\t-\tu2\t-\t60000M")
         o = "\n".join(report.r_depth(self.w, C2, {})[0]); a, b = o.split("only outside the graph overlaps")
         self.assertIn("- u4 0.2 Mb at 100x", a); self.assertNotIn("- u2", a); self.assertRegex(b, r"u2 0\.2 Mb at 50x, 100x in the 80 kb"); self.assertNotIn("- u3", b); self.assertNotIn("- u4", b); self.assertIn("1 more unitigs", b)
+class Hubs(Base):
+    def test_stage06_names_hubs(self):
+        row = lambda c, y: (c, 900000, "specific", 60, 100000, 200000, 100, 120, 120, 0.9, 100000, 200000, "unitig/unitig", "1.00", y)
+        self.put("10_groups/hub_cores.d04.tsv", row("chain0001", "yes"), row("chain0003", "no")); self.put("10_groups/hub_cores.tsv", row("chain0001b", "yes"), row("chain0002", "yes"), row("chain0003", "yes"), row("chain0004", "no"))
+        a, = report.new_hub_alarms(self.w); new, left = a.split("on chains D04 was already asked about")
+        self.assertIn("3 breakable", a); self.assertIn("chain0002 at 100000/200000", new); self.assertIn("chain0003", new); self.assertNotIn("chain0001b", new); self.assertIn("chain0001b", left); self.assertNotIn("chain0004", a)
+        self.assertIn(a, report.r_evidence(self.w, C2, {})[1])
+        self.put("10_groups/hub_cores.tsv", row("chain0004", "no")); self.assertEqual(report.new_hub_alarms(self.w), [])
 if __name__ == "__main__": unittest.main()

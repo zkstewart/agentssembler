@@ -257,8 +257,20 @@ def r_evidence(w, c, s):
         out.append(f"Chains below min_within: {len(lo)}, {Mb(sum(n for n, _ in lo))}; of 1 Mb or more: {sum(n >= 1e6 for n, _ in lo)}. Mostly satellite arrays: they do not seed grouping, and are ordered after the rest.")
     if int(c.get("ploidy", 1)) >= 2:
         o2, a2 = shared_seed_alarms(w, c, mw, s); out += o2; al += a2
-    out += unitig_cut_lines(w)
+    out += unitig_cut_lines(w); al += new_hub_alarms(w)
     return out, al
+def new_hub_alarms(w):
+    """stage 06: hub cores a D04 break can free, on the chains as broken, told apart from those the D04 table already offered. Stage 06 has no
+    stop and stage 07 repeats them, when D05 and D06 are being answered; a break then goes back here"""
+    Y = [r for r in rows(f"{w}/10_groups/hub_cores.tsv") if r[-1] == "yes"]
+    if not Y: return []
+    root = lambda c: re.sub(r"(?<=\d)[a-z]$", "", c); old = {root(r[0]) for r in rows(f"{w}/10_groups/hub_cores.d04.tsv") if r[-1] == "yes"}
+    say = lambda v: ", ".join(f"{r[0]} at {r[10]}/{r[11]} ({r[6]} kb, {r[12]})" for r in v[:12]) + (" ..." if len(v) > 12 else "")
+    new = [r for r in Y if root(r[0]) not in old]; left = [r for r in Y if root(r[0]) in old]
+    return [f"{len(Y)} breakable collapsed hub{'s' if len(Y) != 1 else ''} on the chains as they stand now (10_groups/hub_cores.tsv, positions on 12_broken): "
+            + "; ".join(([f"not offered at D04: {say(new)}"] if new else []) + ([f"on chains D04 was already asked about: {say(left)}"] if left else []))
+            + ". The run goes on to stage 07 without a stop. If one should be broken, do it before grouping is judged: add it to edits/chain_breaks.txt, with the position on the chain before any break, "
+              "and `reset 06_evidence --remap` (D04, D14)."]
 def unitig_cut_lines(w):
     """stage 06: the unitigs D04's inside breaks cut (split_unitigs.py), their pieces, and the arm-core links across the cuts"""
     P = collections.defaultdict(list)
