@@ -61,6 +61,11 @@ class Place(Tables):
         def run(ends, *x): self.script("make_shared_copies.py", self.p, agp, fai, self.put("p.gz", ("a", 1, "b", 1)), ends, self.put("st"), self.put("tel"), f"{self.w}/o", *x); return {r[0]: r[2] for r in self.table(f"{self.w}/o/groups.tsv")}
         new = run(self.args[2], "--cores", self.p + ".cores.tsv"); self.assertEqual((new["gr.g03"], new["gr.g04"], new["t"]), ("g03", "g04", "unassigned")); self.assertIn("t.g03", run(self.args[2]))
         self.assertIn("t.g03", run(self.put("ends2", ("t+", "d-", 9, 0, 30000)), "--cores", self.p + ".cores.tsv"))
+    def test_default(self):
+        from agentssembler import cli
+        self.assertIs(cli.DEFAULTS["place_cores"], True); os.makedirs(f"{self.w}/00_inputs"); inp = {k: self.put(k, ">x", "A") for k in ("unitigs_fasta", "unitigs_gfa", "corrected_reads", "hic_r1", "hic_r2")}
+        def env(s): self.put("config.yaml", "sample: s", "chromosomes: 2", "ploidy: 2", "inputs:", *(f"  {k}: {v}" for k, v in inp.items()), "settings: {hap_depth: 80" + s + "}"); return cli.stage_env(self.w)["AS_PLACE_CORES"]
+        self.assertEqual((env(""), env(", place_cores: false")), ("true", "false"))
     def test_report(self):
         self.build(["gr", "hi", "no"], links=[("a", "hi", 30), ("a", "gr", 20), ("d", "gr", 15)], ends=[("gr+", "s-", 9, 0, 30000)]); self.put("10_groups/hub_cores.tsv", ("hi", *"." * 13, "check"))
         a, b = report.core_class_lines(self.w, {}, True)
