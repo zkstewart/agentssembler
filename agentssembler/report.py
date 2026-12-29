@@ -927,7 +927,7 @@ def r_arms(w, c, s):
                       + ", ".join(f"{r[0]} {r[4]}{' via LOST from ' + r[5] if r[5] != '.' else ''}" for r in UG[:8]) + ". The cost of leaving them out, for the D16 tangle check; most stay unlocalized sequence (stage 15).")
     PH = list(rows(f"{w}/12_shared/phase_reads.pre.tsv", "scaffold"))
     if PH:
-        K = collections.Counter(r[-1] for r in PH); out.append("Arbitrary arms in the pre-build, by raw reads (12_shared/phase_reads.pre.tsv, settings.raw_phase_early): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + ".")
+        K = collections.Counter(r[-1] for r in PH); out.append("Arbitrary arms in the pre-build, by raw reads (12_shared/phase_reads.pre.tsv, settings.raw_phase_early): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + "."); out += unfit_arms(PH)
     A = list(rows(f"{w}/12_shared/arm_report.tsv"))
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
     al = direction_alarms(w, "12_shared/homolog_direction.tsv")
@@ -1105,6 +1105,10 @@ def trim_kept_note(r):
     if len(r) < 22 or "trim_has_no_copy" not in r[-1]: return ""
     h = sorted({t for x in r[20].split(";") for t in x.partition(":")[2].split(",") if t != r[3] and t.rpartition("_h")[0] == r[3].rpartition("_h")[0] != ""})
     return f". {' and '.join(h)} holds the trimmed bases whole: near a unitig cut inside (D04) they can be that haplotype's arm. Compare them with both before rejecting (D18)" if h else ""
+def unfit_arms(P):
+    """phase_reads.tsv: a line for arms with more trans_unfit reads than chance gives (0 to 15 an arm on 20 saved builds); the class leaves those reads out, yet a switch can hide there"""
+    v = [f"{r[0]}:{r[1]} {r[12]} unfit, {r[11]} trans ({r[-1]})" for r in P if len(r) > 14 and int(r[12]) >= 20]
+    return ["Arms with 20 or more reads that go on in specific sequence of the homolog, but not where the homologous arm was put (trans_unfit): " + "; ".join(v) + ". The place can be wrong and the switch real: see where those reads go (D15)."] if v else []
 def r_raw(w, c, s):
     a = f"{w}/17_raw_reads/audit.tsv"; V = list(rows(a)); al = []; ok = [r for r in V if r[-1] == "pass"]; out = [f"Joins audited: {len(V)}; suggested pass {len(ok)}. Table: 17_raw_reads/audit.tsv."]
     for r in V:
@@ -1129,7 +1133,7 @@ def r_raw(w, c, s):
     al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv"); o_, a_ = end_join_lines(w); out += o_; al += a_
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))
     if ph:
-        K = collections.Counter(r[-1] for r in ph); out.append(f"Arbitrary arms, by raw reads (phase_reads.tsv): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + ".")
+        K = collections.Counter(r[-1] for r in ph); out.append(f"Arbitrary arms, by raw reads (phase_reads.tsv): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + "."); out += unfit_arms(ph)
         al += [f"{r[0]}:{r[1]}: {r[-1]}, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (D15)." for r in ph if r[-1] == "conflict"]
     o_, a_ = overlap_join_reads(f"{w}/17_raw_reads/overlap_join_reads.tsv", "17_raw_reads/overlap_join_reads.tsv", "raw"); out += o_; al += a_
     return out, al

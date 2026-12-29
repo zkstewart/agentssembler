@@ -4,10 +4,11 @@
 '''Do raw reads phase arms labelled arbitrary? No new mapping. For each such junction, finds the arm on the scaffold and the nearest haplotype-specific chain on each side, then counts reads linking them.
 cis: one alignment (MAPQ >= 20) overlaps the arm and runs at least minAnchor into specific sequence of this scaffold. trans: the read leaves the arm here and
 goes on in specific sequence of a homolog, as one molecule can: the two alignments cover different parts of the read, and the second lies beyond the matching edge
-of the homologous arm, on the right strand and within the read's length. That arm is found from the nearest unitig both scaffolds hold (homolog_arm; within --maxRef).
+of the homologous arm, on the right strand and within the read's length. That arm is found from the nearest unitig both scaffolds hold, beside the arm or in it (homolog_arm; within --maxRef).
 Where there is none, no place can be asked for (homolog_arm is .), and trans is, on each side of the arm, the largest set of reads whose two alignments meet (within 5 kb) and that agree on one place within 10 kb.
-trans_unfit: reads with an alignment in specific sequence of a homolog that fits no molecule (chimeric reads, repeats). They do not
-enter the class: counted as trans, they made all 67 conflicts of 13 saved builds.
+trans_unfit: reads with an alignment in specific sequence of a homolog that fits no molecule there. They do not enter the class: counted as trans, they made all
+67 conflicts of 13 saved builds. 0 to 15 an arm is usual (chimeric reads, repeats). Many more can be a real switch with homolog_arm in the wrong place: the haplotypes
+differ in length between the arm and the unitig it was found from. Look at where those reads go.
 confirmed: cis >= 2 and at least 5 x trans. conflict: trans >= 2 and over cis. mixed: other cases with at least 2 of either. thin or no_reads: reads cannot say. Most arms can lie too far from specific sequence for reads to reach.
 Hi-C cannot do this (see the D15 guide). A conflict is a prompt, and no arm has been swapped on this evidence.
 Usage: phase_reads.py graph.agp chains.agp junctions.tsv groups.tsv out.tsv --paf a.paf.gz [b.paf.gz] [--suffix _h1 _h2]'''
@@ -73,7 +74,7 @@ def homolog(j, t2, right):
             if len(y) != 1 or len(at[x[2]][j["s"]]) != 1: continue
             if x[0] >= j["arm1"] - 1000: k = 0     # use the unitig's edge that faces the arm
             elif x[1] <= j["arm0"] + 1000: k = 1
-            else: continue
+            else: k = 1 if right else 0            # it lies in the arm: the edge nearest e
             d = abs(x[k] - e)
             if d <= a.maxRef and (best is None or d < best[2]):
                 r = 1 if x[4] == y[0][4] else -1; best = (y[0][k if r == 1 else 1 - k] + r * (e - x[k]), r, d)

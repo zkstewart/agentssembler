@@ -53,9 +53,30 @@ class PhaseReads(unittest.TestCase):
                 if not flank and what in ("far away", "before the arm"): continue   # with no common unitig, reads that agree on a place count: nothing says where the arm is
                 with self.subTest(what, flank=flank):
                     r = self.call([x for i in range(3) for x in (arm(i), (f"x{i}", 40000, *other))], flank); self.assertEqual((r["trans"], r["trans_unfit"], r["class"]), ("0", "3", "no_reads"))
+    def test_common_unitig_inside_unequal_arms(self):
+        """The arms (120 and 200 kb) differ in length on both sides of a unitig M that both hold; the only other one, F, is 60 kb off on c_h1 and 200 kb off on c_h2."""
+        with tempfile.TemporaryDirectory() as d:
+            arm = lambda h, m, n: [("F", 1, 50000, "+"), (f"A{h}", 1, 60000 if h == "1" else 200000, "+"), (f"a{h}", 1, m, "+"), ("M", 1, 20000, "+"), (f"b{h}", 1, n, "+"), (f"B{h}", 1, 400000, "+")]
+            put(f"{d}/s.agp", agp(("c_h1", arm("1", 50000, 50000)), ("c_h2", arm("2", 90000, 90000))))   # arms at 110-230 kb and at 250-450 kb
+            U = ("A1", "A2", "F", "a1", "a2", "b1", "b2", "M", "B1", "B2"); G = dict(A1="g1", B1="g1", A2="g2", B2="g2", F="shared", M="shared")
+            put(f"{d}/ch.agp", agp(*[(f"chain{u}", [(u, 1, 20000, "+")]) for u in U])); put(f"{d}/g.tsv", "".join(f"chain{u}\t1\t{G.get(u, 'unassigned')}\n" for u in U))
+            put(f"{d}/j.tsv", "c_h1\t110000\tchainA1+\tchainB1+\tbridge\t.\t.\tchaina1+,chainM+,chainb1+\t1\t1\tarbitrary:chaina2+\n")
+            for side, one, two in (("right", ("c_h1", 630000, 210000, 230000), ("c_h2", 850000, 450000, 470000)), ("left", ("c_h1", 630000, 110000, 130000), ("c_h2", 850000, 230000, 250000))):
+                with self.subTest(side):
+                    q = ((0, 20000), (20000, 40000)) if side == "right" else ((20000, 40000), (0, 20000))
+                    put(f"{d}/r.paf.gz", paf(*[x for i in range(3) for x in ((f"s{i}", 40000, *q[0], "+", *one), (f"s{i}", 40000, *q[1], "+", *two))]))
+                    run(f"{S}/review/phase_reads.py", f"{d}/s.agp", f"{d}/ch.agp", f"{d}/j.tsv", f"{d}/g.tsv", f"{d}/o.tsv", "--paf", f"{d}/r.paf.gz", "--suffix", "_h1"); r = table(f"{d}/o.tsv")[0]
+                    self.assertEqual((r["trans"], r["trans_unfit"], r["class"]), ("3", "0", "conflict"))
     def test_scattered_reads_with_no_common_unitig(self):
         r = self.call([x for i in range(4) for x in ((f"x{i}", 40000, 0, 20000, "+", "c_h1", 600000, 180000, 200000), (f"x{i}", 40000, 20000, 40000, "+", "c_h2", 600000, 220000 + 50000 * i, 240000 + 50000 * i))], flank=False)
         self.assertEqual((r["trans"], r["trans_unfit"], r["class"]), ("1", "3", "thin"))
+
+    def test_report_names_arms_with_many_unfit_reads(self):
+        for n, says in ((15, False), (20, True)):
+            with self.subTest(n), tempfile.TemporaryDirectory() as d:
+                put(f"{d}/17_raw_reads/phase_reads.tsv", "scaffold\n" + "\t".join(map(str, ("c_h1", 150000, 150000, 200000, 50000, 0, 0, 900, 0, 0, 0, 0, n, "c_h2:1-2", "no_reads"))) + "\n")
+                out, al = report.r_raw(d, {"sample": "s"}, {}); self.assertEqual((any("c_h1:150000 20 unfit, 0 trans (no_reads)" in x for x in out), al), (says, []))
+                self.assertEqual(report.unfit_arms([["c_h1", "1", *"0123456789", "conflict"]]), [])   # a table of 0.3.42, without the column
 
 class OverlapJoins(unittest.TestCase):
     """chain S is on both haplotypes; the join S|B was made on h2 only, and the unitig of the overlap is S's"""
