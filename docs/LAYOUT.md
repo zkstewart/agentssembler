@@ -231,7 +231,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - `tail_joins.tsv`, `tail_joins.log` **[edit: accepted_tails]**.
 - `maps/specific/` and `maps/scaffold/`, each with `crosstalk.tsv` and `chrN.png`; `maps/specific.log`, `maps/scaffold.log` **[opt: plot_python]**.
 - `reads/`: **[N]** `ont.paf.gz`; **[C]** `target.masked.tsv`, `mask.log`, `all.hK.paf.gz`, `ont.hK.paf.gz`.
-- `depth_flat.txt` **[N]**; `depth.windows.tsv`, `depth_classes.log`, `depth.2x_chains.tsv` (haplotype-specific windows above 1.5x, with their chain) **[C]**.
+- `depth_flat.txt` **[N]**; `depth.windows.tsv`, `depth_classes.log`, `depth.2x_chains.tsv` (haplotype-specific windows above 1.5x, with their chain; `note` says where a shared chain's end or a satellite explains one) **[C]**.
 - `sv/final_vs_ref.paf` **[ref, setting reference_dotplot]**, `sv/inv/<scaffold>_vs_<scaffold>.paf` (each haplotype against the first), `sv/inv/merged.tsv` and `sv/inv/small.tsv` (inverted blocks of 400 kb and up, and of 100 to 400 kb), `sv/inversion_test.txt` and `sv/bp_reads.tsv` (when there are inverted blocks), `sv/final_vs_ref.paf` **[ref]**.
 - `sv/sv_calls.tsv`, `curation_targets.tsv`: **yours to fill.**
 - `juicebox/`: `out_JBAT.hic`, `out_JBAT.assembly`, `out_JBAT.sizes`, `out_JBAT.components.tsv`, `juicer_tools.log`, `done.ok` **[opt: juicer_tools]**.

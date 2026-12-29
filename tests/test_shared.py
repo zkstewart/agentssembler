@@ -89,4 +89,16 @@ class Edits(Tables):
         self.put("12_shared/order_links.tsv", ("a+", "b-", "bridge"), ("b+", "d+", "bridge"), ("d-", "e-", "bridge")); self.put("12_shared/graph.bridges.tsv", ("a+", "b-", "yes", "t+", 1, 1), ("d+", "b+", "yes", "c+,t-", 1, 1), ("b+", "d+", "yes", "c+", 1, 1), ("d-", "e-", "yes", "c+", 1, 1))
         out, al = report.unassigned_paths(self.w); self.assertIn("1 pair of neighbours is joined only through a chain that the group edits left unassigned: g01 a+ to b- through t.", al[0]); self.assertIn("g01 b+ to d+ through t (1 of 2 paths)", out[0]); self.assertNotIn("e-", out[0] + al[0])
 
+class Final(Tables):
+    def test_two_x_windows(self):
+        """chain c at 2x over its last 100 kb, the end of shared chain s; m over 100 kb of satellite; n over 100 kb of neither. Scaffold sc writes c reversed"""
+        W = [("sc", 0, "c"), ("sc", 50000, "c"), ("sc", 100000, "c"), ("m1", 0, "m"), ("m1", 50000, "m"), ("n1", 0, "n"), ("n1", 50000, "n")]
+        t = self.put("16_validate/depth.2x_chains.tsv", "#", *((s, a, 160, 2, c) for s, a, c in W)); A = [t, self.put("agp", ("sc", 1, 400000, 1, "W", "uc", 1, 400000, "-"), ("m1", 1, 300000, 1, "W", "um", 1, 300000, "+"), ("n1", 1, 300000, 1, "W", "un", 1, 300000, "+")),
+             self.put("cagp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in (("c", 400000), ("m", 300000), ("n", 300000)))), self.put("el", "#", ov("s-", "c+", 100000), ov("n-", "c-", 90000)), self.put("sh", "#", ("s", 1, "c0")), self.put("rw", "#", ("m", 0, 100000, .9), ("n", 0, 100000, .1))]
+        self.script("validate/two_x_notes.py", *A); self.script("validate/two_x_notes.py", *A); self.assertEqual([r[5] for r in self.table(t)], ["overlap:s"] * 2 + ["."] + ["satellite"] * 2 + ["."] * 2)
+        out, al = report.r_validate(self.w, dict(ploidy=2, sample="S"), {}); al = next(x for x in al if "about 2x" in x); self.assertTrue(al.startswith("2 chains")); self.assertIn("m on m1 (100 kb, satellite)", al); self.assertIn("n on n1 (100 kb)", al); self.assertIn("c with s (100 kb)", " ".join(out)); self.assertIn("Single windows (1)", al)
+    def test_lengths_answered_at_D11(self):
+        fai = lambda d, h2: self.put(f"{d}/S.final.fasta.fai", ("c1_h1", 40000000), ("c1_h2", 30000000), ("c2_h1", 40000000), ("c2_h2", h2)); fai("15_final", 39900000); fai("15_final_raw", 35000000); self.put("15_final_raw/S.final.agp")
+        out, al = report.r_validate(self.w, dict(ploidy=2, sample="S"), {}); al = [x for x in al if "shorter than" in x]; self.assertEqual(len(al), 1); self.assertTrue(al[0].startswith("c2_h2 is 5.0 Mb")); self.assertIn("answered at D11, 1: c1_h2 by 10.0 Mb", " ".join(out))
+
 if __name__ == "__main__": unittest.main()

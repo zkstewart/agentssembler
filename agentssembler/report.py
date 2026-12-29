@@ -1361,6 +1361,9 @@ def homolog_lengths(fa_fai, agp, minBp=1000000, minFrac=0.05):
         for n, L in sorted(v.items()):
             if top - L >= minBp and (top - L) / top >= minFrac: out.append(f"{n} is {Mb(top - L)} ({100 * (top - L) / top:.0f}%) shorter than its longest homolog, " + (f"with {gaps[n]} gap{'s' if gaps[n] > 1 else ''}: look behind, or say why not (D11)." if gaps[n] else "with no gaps: check its telomeres before calling the difference real (D11)."))
     return out
+def homolog_short(x):
+    """scaffold and shortfall, to 0.1 Mb, of a homolog_lengths alarm"""
+    s = x.split(); return s[0], f"{s[2]} {s[3]}"
 def tail_alarms(p):
     """Gap edges where at least 2 reads, and at least half of them, continue into one unplaced sequence. Tails entering a scaffold are mostly homologs at divergent ends, or repeats: counted, not listed."""
     out = []; other = set(); dup = []
@@ -1590,13 +1593,17 @@ def r_validate(w, c, s):
                 if q[4] == "+": fw += int(q[10])
                 else: rv += int(q[10])
         if rv > fw: al.append(f"{os.path.basename(f)}: more inverted ({Mb(rv)}) than forward ({Mb(fw)}): check direction before calling anything an inversion; edits/flip.txt fixes direction (D12).")
-    K = collections.defaultdict(list)
-    for r in rows(f"{V}/depth.2x_chains.tsv"): K[(r[4], r[0])].append(float(r[3]))
+    K = collections.defaultdict(list); lap = collections.Counter(); sat = collections.Counter()   # two_x_notes.py: windows that a shared chain's end explains are no collapse
+    for r in rows(f"{V}/depth.2x_chains.tsv"):
+        n = r[5] if len(r) > 5 else "."
+        if n.startswith("overlap:"): lap[f"{r[4]} with {n[8:]}"] += 1
+        else: K[(r[4], r[0])].append(float(r[3])); sat[(r[4], r[0])] += n == "satellite"
+    if lap: out.append(f"Windows of 50 kb at 2x that are the end of a shared chain, held by the chain beside it, so no collapse (16_validate/depth.2x_chains.tsv, note overlap), {sum(lap.values())}: " + ", ".join(f"{x} ({50 * n} kb)" for x, n in lap.most_common(8)) + (" ..." if len(lap) > 8 else "") + ".")
     HC = {r[0] for r in rows(f"{w}/10_groups/hub_cores.tsv")}
     k2 = sorted(((c, sc, v) for (c, sc), v in K.items() if len(v) >= 2), key=lambda t: -len(t[2]))
     if k2: al.append(f"{len(k2)} chains placed as haplotype-specific read about 2x over 100 kb or more (16_validate/depth.2x_chains.tsv): "
-                     + ", ".join(f"{c} on {sc} ({50 * len(v)} kb{', hub core' if c in HC else ''})" for c, sc, v in k2[:15]) + (" ..." if len(k2) > 15 else "")
-                     + ". Each holds both haplotypes collapsed: a hub to break and share (10_groups/hub_cores.tsv, D06, D14), or a shared chain placed once (D14). "
+                     + ", ".join(f"{c} on {sc} ({50 * len(v)} kb{', hub core' if c in HC else ''}{', satellite' if 2 * sat[c, sc] >= len(v) else ''})" for c, sc, v in k2[:15]) + (" ..." if len(k2) > 15 else "")
+                     + ". Each holds both haplotypes collapsed: a hub to break and share (10_groups/hub_cores.tsv, D06, D14), or a shared chain placed once (D14). " + ("In satellite this depth counts no copies: use raw reads (17_raw_reads/raw_depth.tsv, D14). " if any(2 * sat[c, sc] >= len(v) for c, sc, v in k2[:15]) else "") +
                      f"Single windows ({sum(1 for v in K.values() if len(v) == 1)}) are counted, not listed.")
     m = f"{V}/sv/inv/merged.tsv"
     if os.path.exists(m) and not glob.glob(f"{V}/sv/inv/*_vs_*.paf"): out.append("Inverted homolog blocks: not tested, as no chromosome has two haplotypes to align.")
@@ -1611,7 +1618,10 @@ def r_validate(w, c, s):
     al += placed_copies_report(w, c, "16_validate/placed_copies.tsv", final=True)[1]
     o_, a_ = gap_copies_report(w, c, "16_validate/gap_copies.tsv", "D13: tell the user, or join and rebuild", "16_validate/placed_copies.tsv"); out += o_; al += a_
     F = "15_final_raw" if os.path.exists(f"{w}/15_final_raw/{c['sample']}.final.agp") else "15_final"
-    al += homolog_lengths(f"{w}/{F}/{c['sample']}.final.fasta.fai", f"{w}/{F}/{c['sample']}.final.agp") + component_alarms(f"{V}/unplaced_components.txt")
+    ln = homolog_lengths(f"{w}/{F}/{c['sample']}.final.fasta.fai", f"{w}/{F}/{c['sample']}.final.agp"); d11 = {homolog_short(x) for x in homolog_lengths(f"{w}/15_final/{c['sample']}.final.fasta.fai", "")}
+    old = [x for x in ln if homolog_short(x) in d11]; al += [x for x in ln if x not in old]   # stage 12 raised these, and D11 answered them
+    if old: out.append(f"Scaffolds much shorter than their longest homolog, as at stage 12 and answered at D11, {len(old)}: " + ", ".join(f"{a} by {b}" for a, b in map(homolog_short, old)) + ". For the hand-over (D13).")
+    al += component_alarms(f"{V}/unplaced_components.txt")
     # Hand tables set aside by a reset. Coordinates and haplotype numbers can change in a re-run, so these are lists to re-check, never rows to copy back.
     old = [os.path.relpath(f, w) for pat in ("16_validate/sv/sv_calls.tsv", "16_validate/curation_targets.tsv") for f in sorted(glob.glob(f"{w}/archive/*/{pat}")) if any(True for _ in rows(f))]
     if old: al.append("Hand tables from before a reset: " + ", ".join(old) + ". Re-test each row against this build and write the result in the new tables. Do not copy rows across: scaffold names and coordinates may have changed (D12, D13).")
