@@ -25,6 +25,8 @@ The evidence comes from one genome, GammaCitrus (diploid, 9 chromosomes). Its nu
 - that chain is about 1x and at least 50 kb long;
 - the chain itself reads 2x over the hub (`hub_total`), when its depth is known. A row that reads under 2x there is an allele bubble, flagged `BUBBLE` instead.
 
+**First see whether anything is lost.** `on_scaffolds` gives the share of the lost chain that each scaffold of the pre-build already holds at 99.8% identity or better, `on_chains` the placed chains that hold it, and `identity` the mean. Where every haplotype holds 80% or more, the arm is identical in both and a break gains no sequence: leave the row. Where one scaffold holds it, or none, the other haplotype's arm can still be missing. On ten builds with such rows, every haplotype held 21 of the 29 lost chains, and none held 4. On one build, two agents chose to break for two chains that both haplotypes held.
+
 Rows are sorted by the length of that chain. `break_at` is the D04 break that separates the hub from the chain's arm on the fork side.
 
 **Act on a row when the lost chain is worth having:**

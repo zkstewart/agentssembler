@@ -70,4 +70,27 @@ class OnlyGroup(Base):
         self.assertEqual(self.rows("g.rescued.tsv")[0][:5], ["x", "100000", "A", "g01", "only_group"]); self.assertNotIn("None", o)
 
 
+class LostSame(Base):
+    """chain X = a + h (a 2x hub); its other exit leads through d to Y (unitigs t, 100 kb, and s, 50 kb), unplaced. Unitig p is written into both haplotypes."""
+    def forks(self, *self_rows, pre=(("c_h1", "p"), ("c_h2", "p"))):
+        self.put("c.agp", ("X", 1, 1000, 1, "W", "a", 1, 1000, "+"), ("X", 1001, 2000, 2, "W", "h", 1, 1000, "+"), ("Y", 1, 100000, 1, "W", "t", 1, 100000, "+"), ("Y", 100001, 150000, 2, "W", "s", 1, 50000, "-"), ("P", 1, 200000, 1, "W", "p", 1, 200000, "+"))
+        self.put("g.gfa", "L\ta\t+\th\t+\t0M", "L\td\t+\th\t+\t0M", "L\ts\t-\td\t+\t0M"); self.put("cn.tsv", "#", *((u, n, 30, 0, 0, k) for u, n, k in (("h", 1000, 60), ("a", 1000, 30), ("d", 1000, 30), ("t", 100000, 30), ("s", 50000, 30))))
+        self.put("gr.tsv", "#", ("X", 2000, "unassigned"), ("Y", 150000, "unassigned"), ("P", 200000, "unassigned")); self.put("ch.tsv", ("g01", "c1"))
+        self.put("pl.tsv", "#", ("X", 2000, "unassigned", "c_h1", "placed:bridge"), ("Y", 150000, "unassigned", ".", "unplaced:no_group"), ("P", 200000, "unassigned", "c_h2", "placed:bridge")); self.put("cls.tsv", "#", ("X", 2000, 45), ("Y", 150000, 30))
+        self.put("pre.agp", *((sc, 1, 200000, 1, "W", u, 1, 200000, "+") for sc, u in pre)); self.put("s.paf.gz", *self_rows)
+        o = self.script("review/chain_forks.py", *(f"{self.w}/{f}" for f in ("c.agp", "g.gfa", "cn.tsv", "gr.tsv", "ch.tsv")), "--hap", 30, "--placement", f"{self.w}/pl.tsv", "--chainClass", f"{self.w}/cls.tsv", "--oneLo", 19, "--oneHi", 46, "--scaffolds", f"{self.w}/pre.agp", "--self", f"{self.w}/s.paf.gz")
+        self.put("12_shared/chain_forks.tsv", o.rstrip("\n")); r = [l.split("\t") for l in o.splitlines()]; self.assertEqual((r[1][0], r[1][9]), ("LOST", "Y")); return r[1][17:]
+    hit = staticmethod(lambda u, n, de=0.0, at=0: (u, n, 0, n, "+", "p", 200000, at, at + n, n, n, 0, "tp:A:P", f"de:f:{de}", f"cg:Z:{n}="))
+    def alarm(self): return " ".join(report.r_arms(self.w, dict(sample="s", ploidy=2), {})[1])
+    def test_both_haplotypes_hold_it(self):
+        self.assertEqual(self.forks(self.hit("t", 100000), self.hit("s", 50000, at=120000)), ["c_h1:1.00,c_h2:1.00", "P:1.00", "1.0000"]); self.assertIn("X->Y (150 kb, every haplotype holds the same sequence already)", self.alarm()); self.assertIn("a break gains none", self.alarm())
+    def test_one_haplotype(self):
+        self.assertEqual(self.forks(self.hit("t", 100000, 0.001), self.hit("s", 50000, at=120000), pre=[("c_h2", "p")])[::2], ["c_h2:1.00", "0.9993"]); self.assertIn("the same sequence is in c_h2 only", self.alarm()); self.assertNotIn("gains none", self.alarm())
+    def test_part_of_it_and_a_diverged_copy(self):
+        self.assertEqual(self.forks(self.hit("t", 100000, 0.01), self.hit("s", 50000))[0], "c_h1:0.33"); self.assertIn("only partly in the build", self.alarm())
+        self.assertEqual(self.forks(self.hit("t", 100000, 0.01)), [".", ".", "."]); self.assertIn("no copy placed", self.alarm())
+    def test_old_table(self):
+        self.put("12_shared/chain_forks.tsv", ("LOST", "X", ".", 1, 2, "h", 60, 60, "d", "Y", ".", "ungrouped", 1, 150000, 30, 60, 60)); self.assertIn("X->Y (150 kb).", self.alarm())
+
+
 if __name__ == "__main__": unittest.main()

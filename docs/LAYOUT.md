@@ -167,7 +167,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 | `choices.tsv`, `arm_report.tsv` `arm_depth.tsv` `arm_usage.tsv` **[C]**, `build_args.txt` | 10 |
 | `pre/S.agp`, `pre/S.fasta`, `pre/S.junctions.tsv`, `pre/S.placement.tsv`, `pre/S.unplaced.fasta`, `pre/target.fasta` | 10, a trial build to find tails |
 | `tails.tsv`, `tail_report.tsv`, `tail_checks.tsv` (when there are candidates), `phase_reads.pre.tsv` **[C, setting raw_phase_early]**, `tail_genes.tsv` and `tail_genes.txt`, `unplaced_genes.tsv` and `unplaced_genes.txt` (genes on chains left unplaced) **[opt: compleasm]** | 10, read at D16 |
-| `chain_forks.tsv` **[C]**: forks with `LOST` rows first, for D16's tangle check | 10 |
+| `chain_forks.tsv` **[C]**: forks with `LOST` rows first, for D16's tangle check. For those, `on_scaffolds`, `on_chains` and `identity` say how much of the lost chain the pre-build holds already | 10 |
 | `rescue_swaps.tsv`: Hi-C gaps of the pre-build that swapping two chains between homologs would close; a swap is a group edit and `reset 08_bridges` | 10, read at D16 |
 | `placed_copies.tsv` (ploidy 1): sequence written twice in one scaffold, with the reads on each side; `one_copy` is one copy's reads (D09). Stage 15 repeats it as `16_validate/placed_copies.tsv` | 10, read at D16 |
 | `gap_copies.tsv`: sequence one scaffold holds twice, both times at a gap, at any ploidy. Stages 11 and 15 repeat it as `13_scaffold/gap_copies.tsv` and `16_validate/gap_copies.tsv` | 10, read at D16 |

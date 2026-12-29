@@ -1213,9 +1213,18 @@ def r_arms(w, c, s):
     F = [r for r in rows(f"{w}/12_shared/chain_forks.tsv") if r[0] == "LOST"]
     if F:
         pairs = sorted({(r[1], r[9], int(r[13])) for r in F}, key=lambda x: -x[2])
-        al.append(f"{len(pairs)} lost-route forks in 12_shared/chain_forks.tsv (LOST): a placed or tail chain runs through a 2x hub whose other exit reaches an unplaced 1x chain: "
-                  + ", ".join(f"{c}->{t} ({n // 1000} kb)" for c, t, n in pairs[:12]) + ". Do the tangle check in D16 (docs/TANGLES.md) before choosing tails: a break at break_at needs `reset 06_evidence --remap`.")
+        on = {r[9]: r[17] for r in F if len(r) > 19}; P = int(c.get("ploidy", 2)); al.append(f"{len(pairs)} lost-route forks in 12_shared/chain_forks.tsv (LOST): a placed or tail chain runs through a 2x hub whose other exit reaches an unplaced 1x chain: "
+                  + ", ".join(f"{x}->{t} ({n // 1000} kb{lost_same(on.get(t), P)})" for x, t, n in pairs[:12]) + (". Where every haplotype holds the same sequence, a break gains none (on_scaffolds, identity)" if any("every" in lost_same(on.get(t), P) for _, t, _ in pairs) else "") + ". Do the tangle check in D16 (docs/TANGLES.md) before choosing tails: a break at break_at needs `reset 06_evidence --remap`.")
     return out, al
+def lost_same(on, ploidy, whole=0.8):
+    """chain_forks.tsv, on_scaffolds: what the lost chain's sequence adds, for the alarm on LOST rows"""
+    if on is None: return ""
+    H = collections.defaultdict(list)
+    for x in on.split(",") if on != "." else ():
+        n, v = x.rsplit(":", 1)
+        if float(v) >= whole: H[n.rpartition("_h")[0]].append(n)
+    v = max(H.values(), key=len, default=[])
+    return ", no copy placed" if on == "." else ", only partly in the build" if not v else ", every haplotype holds the same sequence already" if len(v) >= ploidy else f", the same sequence is in {', '.join(sorted(v))} only"
 def r_build(w, c, s):
     p = f"{w}/13_scaffold/{c['sample']}.graph"; L = fai(p + ".fasta.fai"); J = collections.Counter(r[4] for r in rows(p + ".junctions.tsv") if len(r) > 4)
     al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); co, ca = cut_link_alarms(w, p + ".junctions.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
