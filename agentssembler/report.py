@@ -893,6 +893,7 @@ def count_report(w):
     say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
                hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
                telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
+    say.update(below_zero="A group's best order scores under 0")
     say.update(uncertain="Competing orders have similar scores", uncertain_turn="Run orientation is uncertain",
                link_left_out="Review competing end links", pile_up="Check duplicated sequence or a misjoin")
     decisions = list(rows(f"{w}/12_shared/order_decisions.tsv"))

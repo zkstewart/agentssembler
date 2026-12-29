@@ -148,7 +148,7 @@ class Wide:
 
 class Grid:
     """The score tables. A table row holds, for two unit sides, the score at knots of their separation: seen pairs by log rate, minus expected
-    pairs, both less their value with the units very far apart (so 0 means no evidence that they are near)."""
+    pairs, both less their value at the background rate (so 0 means no evidence that they are near)."""
     def __init__(self, decay, span):
         self.octaves = max(1, int(math.log2(span + OFF)) - 16 + 1); self.kn = self.octaves * (NB + 2)
         sep = np.concatenate([2.0 ** (16 + o) * (1 + np.arange(NB + 2) / NB) - OFF for o in range(self.octaves)])
@@ -157,7 +157,7 @@ class Grid:
         self.edge = np.array(e); self.mid = (self.edge[1:] + self.edge[:-1]) / 2; self.C = len(self.mid)                  # exposure cells, by distance from a unit's side
         d = [0.0]
         while d[-1] < 2 * span + 1e5: d.append(d[-1] + max(5000.0, 0.06 * d[-1]))
-        self.d = np.array(d); self.D = len(d); r = decay.rate(self.d[:, None] + sep[None]); far = decay.rate(self.d + 4.0 * span + 1e8)[:, None]
+        self.d = np.array(d); self.D = len(d); r = decay.rate(self.d[:, None] + sep[None]); far = decay.bg         # the same for every table, so that totals compare
         self.logr = np.log(r) - np.log(far); self.rate = (r - far)
         t = self.mid[:, None] + self.mid[None]; k, f = self.slot(t); z = np.arange(self.C)[None] * self.D
         self.key = np.concatenate([(z + k).ravel(), (z + k + 1).ravel()]); self.wt = np.concatenate([(1 - f).ravel(), f.ravel()])
@@ -586,6 +586,8 @@ def main():
         if tried >= 4 and back * 4 < tried: flags.append(("hard_search", f"only {back} of {tried} climbs from disturbed orders came back to the best one: other orders score nearly as well, or are hard to leave"))
         facing = lambda q: int(tb[2 * q[0][0] + q[1][0]] > 0) + int(tb[2 * q[0][-1] + 1 - q[1][-1]] > 0)
         outw = facing(order); T = int((tb > 0).sum()); ties = [x for x in ties if facing(S.apply(order, x[1])) >= outw]   # a proposal never turns a telomere in
+        net = (cur - BIG * outw) / M.phi
+        if n > 1 and net < -0.5: flags.append(("below_zero", f"the best order found scores {net:.0f}, under 0, which its runs would have if none were near another: sequence is missing between them, or a run belongs to another group"))
         if T > outw: flags.append(("telomeres", f"{T} free telomeric ends, {outw} facing out: a chain from another group, an interstitial telomere repeat, or two chromosomes"))
         worst = float(min(hj[1:n].min() if n > 1 else 0, 0))
         if n > 1 and (tb > 0).any():
@@ -595,7 +597,7 @@ def main():
             m = len(runs); runs = runs + [[(c, "+")] for c in faint]; S, mass = build(g, runs); tb = np.concatenate([tb, np.zeros(2 * len(faint))])
             order, (jl, hu, ul, ties) = put_faint(S, tb, order, sorted(range(m, len(runs)), key=lambda q: (-mass[q], q)), (jl, hu, ul, ties))
         return dict(order=[(int(u), int(o)) for u, o in zip(*order)], runs=runs, rest=rest, jl=jl / M.phi, hu=hu / M.phi, ul=ul / M.phi, cnt={c: int(cnt[ix[c]]) for c in cs}, flags=flags, chosen=chosen, out=out, ties=[(x / M.phi, m) for x, m in ties], left={e: (x, y / M.phi, z) for e, (x, y, z) in left.items()},
-                    piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h}, stat=f"{len(use) + len(faint)} chains in {len(runs)} runs, {len(faint)} of them Hi-C hardly sees and put in last ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; {time.time() - t1:.1f} s")
+                    piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h}, stat=f"{len(use) + len(faint)} chains in {len(runs)} runs, {len(faint)} of them Hi-C hardly sees and put in last ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; score {net:.0f}; {time.time() - t1:.1f} s")
     todo = sorted(gs, key=lambda g: -len(gr[g])); res = {}
     if a.threads > 1 and len(todo) > 1:
         global _solve; _solve = solve
@@ -754,7 +756,7 @@ def decisions(g, R, flat, junc, hom, alternative, tie):
     A run turn only affects its outside edges. A proposed order only
     challenges edges it would remove. Search failures affect the whole group.
     """
-    global_flags = {k for k, _ in R["flags"] if k not in {"link_against_hic", "few_pairs", "homolog_against", "pile_up"}}
+    global_flags = {k for k, _ in R["flags"] if k not in {"link_against_hic", "few_pairs", "homolog_against", "pile_up", "below_zero"}}
     rivals = {x for e in R["out"] if competing(R, e, tie) for x in e}
     def edge(x, y):
         return frozenset((x, (y[0], FL[y[1]])))
