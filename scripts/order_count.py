@@ -712,8 +712,8 @@ def main():
             v = flat(g)
             for x, y in zip(v, v[1:]):
                 s = hom.support(g, x, y, R)
-                if s[1]: j = junc(g, x, y); R["flags"].append(("homolog_against", f"{x[0]}{x[1]}|{y[0]}{y[1]}: {s[1]} homolog(s) against, {s[0]} for; Hi-C {j['seen']:.0f} pairs of {j['exp']:.0f} expected ("
-                                                          + ("sees the junction: an SV candidate, D12" if j["for_"] else "cannot see it" if j["blind"] else "weak") + ")" + ("" if not j["link"] else "; a linked junction")))
+                if s[1]: j = junc(g, x, y); either = not j["link"] and min(R["ul"][q][0] for q, (u, _) in enumerate(R["order"]) if {x[0], y[0]} & {c for c, _ in R["runs"][u]}) < 2 * a.tie; R["flags"].append(("homolog_against", f"{x[0]}{x[1]}|{y[0]}{y[1]}: {s[1]} homolog(s) against, {s[0]} for; Hi-C {j['seen']:.0f} pairs of {j['exp']:.0f} expected ("
+                                                          + ("sees the junction, but a run beside it fits nearly as well turned round: an order error comes before an SV" if j["for_"] and either else "sees the junction: an SV candidate, D12" if j["for_"] else "cannot see it" if j["blind"] else "weak") + ")" + ("" if not j["link"] else "; a linked junction")))
     write(a, gs, res, flat, junc, hom, prop, L, M, gr); nf = sum(l[0] != "#" for l in open(a.flagsOut)) if a.flagsOut and os.path.exists(a.flagsOut) else sum(len(res[g]['flags']) for g in gs)   # the rows of the flags file: it also lists uncertain turns, links left out and junctions under --tie
     log(f"# done in {time.time() - t0:.0f} s; {nf} flags, {len(prop)} homolog proposals")
 

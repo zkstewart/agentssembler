@@ -80,4 +80,18 @@ class Rdna(Base):
         self.assertEqual(self.script("review/rdna_edges.py", "--ends", f"{self.w}/g", f"{self.w}/c.fa", "--window", 400).splitlines()[1:], ["c1+\t3\t0"])
 
 
+class Search(Base):
+    def test_turned_block(self):
+        """hic_order.py: a junction a homolog contradicts is not confirmed by pairs that the run turned round has as well"""
+        L = {"A": 3_000_000, "B": 1_500_000, "C": 3_000_000, "Z": 9_000_000}; r = np.random.default_rng(1); D = self.w
+        near = lambda c, end, n: [int(x) if end == "-" else L[c] - int(x) for x in r.integers(1000, 400_000, n)]
+        self.put("g", "#", *((c, n, "g02" if c == "Z" else "g01") for c, n in L.items())); self.put("fai", *L.items()); self.put("t", "#"); self.put("l", "#"); self.put("ord", "#", *(("g01", i + 1, c, "+", L[c], 0, 9, 9, "no") for i, c in enumerate("ABC")), ("g02", 1, "Z", "+", L["Z"], 0, 9, 9, "."))
+        self.put("cal", ("ratio_q10", .2), ("ratio_q50", .5), ("ratio_q90", .9), ("bg", 0)); self.put("bl", "#", ("A", 0, 3_000_000, "Z", 0, 3_000_000, 0, "+"), ("B", 0, 1_500_000, "Z", 3_000_000, 4_500_000, 0, "-"), ("C", 0, 3_000_000, "Z", 4_500_000, 7_500_000, 0, "+"))
+        for other, want in ((30, "no"), (6, "yes")):
+            P = [(c, x, c, y) for c, e in ("A+", "B-", "B+", "C-") for x, y in zip(near(c, e, 100), near(c, e, 100))] + [("A", x, "B", y) for x, y in zip(near("A", "+", 28), near("B", "-", 28))] + [("A", x, "B", y) for x, y in zip(near("A", "+", other), near("B", "+", other))]
+            P += [("Z", int(x), "Z", int(min(x + d, L["Z"]))) for x, d in zip(r.integers(1, L["Z"], 3000), 10 ** r.uniform(3, 6.8, 3000))]; self.put("p.gz", *P)
+            log = subprocess.run([sys.executable, f"{R}/scripts/hic_order.py", f"{D}/g", f"{D}/p.gz", f"{D}/fai", f"{D}/o", "--orderIn", f"{D}/ord", "--endLinks", f"{D}/l", "--telomeres", f"{D}/t", "--alleleBlocks", f"{D}/bl", "--calibration", f"{D}/cal", "--junctionsOut", f"{D}/j"], capture_output=True, text=True)
+            self.assertEqual(log.returncode, 0, log.stderr[-900:]); j, = [x for x in self.rows("j") if x[2:4] == ["A+", "B-"]]; self.assertEqual((j[7], j[11]), ("28", want)); self.assertIn("either way round" if want == "no" else "Hi-C confirms", [l for l in log.stderr.splitlines() if "CONTRADICTED g01: A|B" in l][0])
+
+
 if __name__ == "__main__": unittest.main()

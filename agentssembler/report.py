@@ -982,6 +982,9 @@ def stage3_report(w):
     resolved = [c.split(": ")[0] + ": " + c.split(": ")[1] for c in con if not still(c)]; con = [c for c in con if still(c)]
     if resolved: out.append("Contradicted junctions an accepted order edit removed: " + ", ".join(resolved) + ".")
     blind = [c for c in con if "(blind)" in c or "(Hi-C weak)" in c]; seen = [c for c in con if "(Hi-C confirms)" in c]
+    turn = [c for c in con if "(Hi-C fits either way round)" in c]
+    if turn: al.append("Junctions a homolog's graph joins contradict, with as many Hi-C pairs, or nearly, if a run beside them is turned round (12_shared/order_stage3.txt): " + "; ".join(turn)
+                       + ". The pairs show that the two are near each other and not which way the run lies, so look for an order error before calling an SV (D09).")
     if blind: al.append("Junctions Hi-C cannot see that a homolog's graph joins contradict (12_shared/order_stage3.txt): " + "; ".join(blind)
                         + ". Each is a guess the homolog disputes: covered by a proposal above, or to be judged at D09.")
     if seen: out.append("Junctions Hi-C confirms that a homolog contradicts (SV candidates for D12, no order change): " + "; ".join(seen) + ".")
