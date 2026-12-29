@@ -536,3 +536,26 @@ minneola	guided	C vs B	.	disputes_won_first_verdict	0	blind judge; tests/mode_tr
 minneola	guided	C vs B	.	disputes_lost_first_verdict	12	blind judge; tests/mode_trial/disputes/minneola/verdict
 minneola	guided	C vs B	.	disputes_won_near_exact	0	blind judge; tests/mode_trial/disputes/minneola/near_exact
 minneola	guided	C vs B	.	disputes_lost_near_exact	12	blind judge; tests/mode_trial/disputes/minneola/near_exact
+minneola	best	B	best	placed_Mb	629.2	15_final_raw/minneola.final.agp
+minneola	best	B	best	scaffolds	18	15_final_raw/minneola.final.agp
+minneola	best	B	best	gaps	10	15_final_raw/minneola.final.agp
+minneola	best	B	best	contig_N50_Mb	30.43	15_final_raw/minneola.final.agp
+minneola	best	B	best	unplaced_Mb	80.73	15_final_raw/minneola.final.unplaced.fasta
+minneola	best	B	best	written_twice_kb	0	12_shared/written_twice.tsv
+minneola	best	B	best	telomere_to_telomere	7	reports/15_validate.md
+minneola	best	B	best	gene_copies_short	16	reports/15_validate.md
+minneola	best	B	best	genes_over_ploidy	24	16_validate/compleasm
+minneola	best	B	best	edits:group_edits.tsv	32	edits/group_edits.tsv
+minneola	best	B	best	edits:order_edits.tsv	0	edits/order_edits.tsv
+minneola	best	B	best	edits:order_links.tsv	10	edits/order_links.tsv
+minneola	best	B	best	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+minneola	best	B	best	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+minneola	best	B	best	edits:join_decisions.tsv	1	edits/join_decisions.tsv
+minneola	best	B	best	edits:flip.txt	0	edits/flip.txt
+minneola	best	B	best	alarms_from_stage_07	58	reports
+minneola	best	B	best	resets	7	archive
+minneola	best	B	best	gaps_same_sequence_both_sides	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.best.txt (line added after the trial began)
+minneola	best	B	best	gaps_same_sequence_kb	0	final_gap_ends.py; minneola/modes_trial/orch/gap_ends.best.txt (line added after the trial began)
+minneola	best	B	best	agent_tokens	889476	harness, at the agent's last turn
+minneola	best	B	best	core_hours_reserved	218	PBS, wall x cpus of its jobs (24 cpus)
+minneola	best	B	best	core_hours_used	156	PBS, cput of its jobs
