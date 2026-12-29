@@ -102,7 +102,7 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
-p.add_argument("--breaks"); p.add_argument("--unitLinks", type=int, default=1); p.add_argument("--coreEnd", type=int, default=20000, help="--breaks with --hubCores: a `yes` core within this many bp of its piece's end reaches that end")
+p.add_argument("--setAside", help="foreign_chains.py's table: chains with the verdict foreign are no candidates"); p.add_argument("--breaks"); p.add_argument("--unitLinks", type=int, default=1); p.add_argument("--coreEnd", type=int, default=20000, help="--breaks with --hubCores: a `yes` core within this many bp of its piece's end reaches that end")
 p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
@@ -152,6 +152,9 @@ if a.breaks and os.path.exists(a.breaks):
     UNIT = core_units(L, broken, cores, CUT)
 REPCUT = {c for c in UNIT if grp[c] == "unassigned" and rep.get(c, 0) > a.maxRepeat}   # placed only by the unit pass below
 cand |= REPCUT
+if a.setAside:
+    for l in open(a.setAside):
+        if l.rstrip("\n").endswith("\tforeign"): cand.discard(l.split("\t")[0])
 if a.groupEdits and os.path.exists(a.groupEdits):   # chains the D14 edits make shared: placed by those edits, not here
     for l in open(a.groupEdits):
         s = l.rstrip("\n").split("\t")

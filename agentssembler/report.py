@@ -598,6 +598,17 @@ def group_cases(w):
     return out, alarms
 
 
+def foreign_alarm(w, joint):
+    """chains that look like another organism's (review/foreign_chains.py): what they are, where they stand now"""
+    R = list(rows(f"{w}/10_groups/foreign.tsv"))
+    if not R: return []
+    t = open(f"{w}/10_groups/foreign.txt").read().strip() if os.path.exists(f"{w}/10_groups/foreign.txt") else ""; G = {r[0]: r[2] for r in rows(f"{w}/10_groups/groups.tsv")}
+    placed = [r for r in R if G.get(r[0], "unassigned") != "unassigned"]; head = f"{len(R)} chains, {Mb(sum(int(r[1]) for r in R))}, "
+    now = (f" {len(placed)} of them, {Mb(sum(int(r[1]) for r in placed))}, are in a group now ({', '.join(f'{r[0]} {G[r[0]]}' for r in placed[:8])}{' ...' if len(placed) > 8 else ''})." if placed else " None is in a group now.")
+    if R[0][4] == "foreign":
+        return [head + "are probably another organism's (10_groups/foreign.tsv), not a chromosome without a homolog: every cell holds its own sequence at one haplotype's depth or more. " + t + now + (" Joint grouping and the rescue left them out." if joint else " The rescue left them out; cluster grouping does not know of them.")
+                + " Take any that is in a group out, and leave them out of the final files; a sequence database would name the organism (D05)."]
+    return [head + "read under half a haplotype's depth and are tied to nothing else, but their GC is this genome's (10_groups/foreign.tsv): another organism of like GC, or a chromosome that only part of the cells hold. " + t + now + " Nothing was set aside. D05 says how to tell them apart."]
 def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
     """calls of the Hi-C allele rescue that no evidence of their own carries (rescue_groups.py, chrom_by)"""
     R = [r for r in rows(f"{w}/{t}") if len(r) > 9 and r[3] != "unassigned"]; al = []
@@ -612,7 +623,7 @@ def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
-    gs = sorted(k for k in G if re.match(r"g\d+$", k)); al = []
+    gs = sorted(k for k in G if re.match(r"g\d+$", k)); al = foreign_alarm(w, isinstance(s, dict) and s.get("group_method") == "joint")
     # where both haplotypes of a chromosome are collapsed, its groups hold copies of shared chains only (joint grouping): groups all the same
     ch = dict(r[:2] for r in rows(f"{w}/10_groups/groups.chroms.tsv")); on = {r[2] for r in rows(f"{w}/10_groups/groups.shared.tsv")}; bare = sorted(g for g, k in ch.items() if g not in G and k in on)
     if len(gs) + len(bare) != want: al.append(f"{len(gs) + len(bare)} groups, {want} expected. See D05. Do not force the count.")

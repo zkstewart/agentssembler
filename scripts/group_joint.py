@@ -786,7 +786,7 @@ class Many(Grouping):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for x in "links alleles fai out".split(): p.add_argument(x)
-    p.add_argument("--chroms", type=int, required=True); p.add_argument("--ploidy", type=int, required=True); p.add_argument("--shared"); p.add_argument("--endLinks"); p.add_argument("--repeat"); p.add_argument("--connectors", help="connector_chains.tsv: chains restored as bridge paths, which are never put in a group: one can serve both haplotypes")
+    p.add_argument("--chroms", type=int, required=True); p.add_argument("--ploidy", type=int, required=True); p.add_argument("--shared"); p.add_argument("--endLinks"); p.add_argument("--repeat"); p.add_argument("--setAside", help="foreign_chains.py's table: chains with the verdict foreign are left out, as if they were not there"); p.add_argument("--connectors", help="connector_chains.tsv: chains restored as bridge paths, which are never put in a group: one can serve both haplotypes")
     p.add_argument("--maxRepeat", type=float, default=0.5); p.add_argument("--maxUnique", type=float, default=5e6, help="a chain over --maxRepeat is still no satellite if it has this much that is not repeated, as a whole human Y has"); p.add_argument("--minOverlap", type=int, default=5000, help="graph links with a shorter overlap and under 3 reads are ignored, as in make_order_links.py")
     p.add_argument("--minAllele", type=int, default=20000, help="bp under which an alignment between two chains says nothing")
     p.add_argument("--alleleOdds", type=float, default=12.0, help="log-odds that two chains aligned over 40%% or more of the shorter are alleles; in proportion below that, and half as much again for each doubling of the aligned length over 1 Mb")
@@ -829,6 +829,12 @@ def main():
     if a.connectors:
         for l in open(a.connectors):
             if l.strip() and l[0] != "#" and l.split()[0] in ix: conn[ix[l.split()[0]]] = True
+    aside = np.zeros(N, bool)
+    if a.setAside:
+        for l in open(a.setAside):
+            s = l.rstrip("\n").split("\t")
+            if l[0] != "#" and s[-1] == "foreign" and s[0] in ix: aside[ix[s[0]]] = conn[ix[s[0]]] = True
+        if aside.any(): print(f"# set aside: {int(aside.sum())} chains, {ln[aside].sum() / 1e6:.1f} Mb, probably another organism (foreign_chains.py)")
     from chainlib import read_cut_links
     from count_decisions import phase_links
     # The two sides of a unitig cut (--cutLinks) are a link whatever their overlap and reads, and are never a doubtful one: they were one unitig.
@@ -859,7 +865,7 @@ def main():
     q = max(0.05, 0.5 * (1 - 1.0 / a.chroms)); th = float(np.quantile(r, q)); sparse = th * float(np.median(e)) < 3
     if sparse: th = empty_level(e, r == 0, 1 - 1.0 / a.chroms)
     k = r <= th; phi = 0.01 if sparse else float(np.clip(np.mean((r[k] / th - 1) ** 2 - 1 / (e[k] * th)), 1e-3, 1.0)); b *= math.sqrt(th); E *= th; nb = NB(phi); top = r / th
-    print(f"# {N} chains, {ln.sum() / 1e6:.1f} Mb; {C} in the core, {ln[core].sum() / 1e6:.1f} Mb ({int(shared[core].sum())} shared, {ln[core][shared[core]].sum() / 1e6:.1f} Mb); {len(al)} allele pairs (median divergence {md:.4f}), {len(links)} links" + (f" ({len(cuts)} across unitig cuts)" if cuts else "") + (f"; {int(conn.sum())} connectors left for the bridges" if conn.any() else ""))
+    print(f"# {N} chains, {ln.sum() / 1e6:.1f} Mb; {C} in the core, {ln[core].sum() / 1e6:.1f} Mb ({int(shared[core].sum())} shared, {ln[core][shared[core]].sum() / 1e6:.1f} Mb); {len(al)} allele pairs (median divergence {md:.4f}), {len(links)} links" + (f" ({len(cuts)} across unitig cuts)" if cuts else "") + (f"; {int((conn & ~aside).sum())} connectors left for the bridges" if (conn & ~aside).any() else ""))
     print(f"# Hi-C background: {th:.3f} of balanced expectation{' (from the pairs of chains with no Hi-C: few have enough to show it)' if sparse else ''}, spread beyond counting {math.sqrt(phi):.3f} (as a fraction); the top 5% of chain pairs at {np.quantile(top, 0.95):.2f} x background")
     sh = shared[core]; mix = sh[:, None] | sh[None]; A = np.zeros((C, C)); AB = np.zeros((C, C)); G = np.zeros((C, C))
     can = mix & (dosN[core][:, None] + dosN[core][None] <= P)   # a shared chain and its allele: together they stand for no more haplotypes than there are (never at ploidy 2)
@@ -1267,7 +1273,7 @@ def main():
     with open(a.out + ".margins.tsv", "w") as o:
         o.write("#chain\tlength\tgroup\tleans_to\tset_margin\thaplotype_margin\tplaced\tturn_margin\n"); f1 = lambda v: "." if not math.isfinite(v) else f"{v:.1f}"
         for u in range(N):
-            if u not in row: o.write(f"{names[u]}\t{int(ln[u])}\tunassigned\t.\t.\t.\t{'connector' if conn[u] else 'no Hi-C'}\t.\n"); continue
+            if u not in row: o.write(f"{names[u]}\t{int(ln[u])}\tunassigned\t.\t.\t.\t{'set_aside' if aside[u] else 'connector' if conn[u] else 'no Hi-C'}\t.\n"); continue
             k, y, s, t = row[u]; lean = cid.get(k, "small_set") + ("" if shared[u] else f":{gid.get((k, y), '.')}"); o.write(f"{names[u]}\t{int(ln[u])}\t{('shared' if shared[u] else gid[(k, y)]) if u in assigned else 'unassigned'}\t{lean}\t{f1(s)}\t{f1(t)}\t{'own_allele' if u in twice else 'identical' if u in swapped else 'by_shared' if u in by_shared else 'core' if pos[u] >= 0 else 'after'}\t{f1(sw[pos[u]]) if pos[u] >= 0 else '.'}\n")
     # The placement tables are proposals. Only the decisions table marks a
     # proposal accepted. This audit cannot change the fit or remove evidence.
