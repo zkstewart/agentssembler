@@ -68,6 +68,7 @@ Everything else is written by a stage, and **must not be edited by hand**.
 | `edits/fill_retry.tsv` | D11 | |
 | `edits/flip.txt` | D11, D12 | |
 | `edits/join_decisions.tsv` | D18 | |
+| `edits/manual_fills.tsv` | D11, D18 | Sequences for single gaps, one row each, made by `scripts/gap_consensus.py`. The sequences themselves go in `edits/manual_fills.fasta`, names beginning `rf_manual_` |
 | `16_validate/sv/sv_calls.tsv` | D12 | Stage 15 puts the header there |
 | `16_validate/curation_targets.tsv` | D13, D17 | Stage 15 puts the header there |
 | `README.md` | D13 | |
@@ -203,7 +204,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - `retry_<scaffold>/` **[edit: fill_retry]**, with `in.agp`, `fill.*`, `fill.log`.
 - `merged.agp`, `fills.fasta`, `gap_tails.tsv`.
 
-`15_final/`: `S.final.agp`, `S.final.fasta`, `S.final.fasta.fai`, `S.final.unplaced.fasta`, `S.final.unplaced.fasta.fai`, `stats.txt`. **This is the assembly when there are no raw reads.**
+`15_final/`: `S.final.agp`, `S.final.fasta`, `S.final.fasta.fai`, `S.final.unplaced.fasta`, `S.final.unplaced.fasta.fai`, `stats.txt`. **This is the assembly when there is no `15_final_raw/`.**
 
 ## `17_raw_reads/`, `15_final_raw/` (stages 13 and 14) **[raw]**
 
@@ -218,7 +219,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - **[C]** `fill/target.masked.tsv`, `fill/raw.hK.paf.gz`, `fill/hK/` (as in `14_readfill/hK/`, with `raw.paf.gz` and `fill.*`), `fill/audit.masked.tsv`, `fill/audit.hK.paf.gz`.
 - `audit.tsv` (read at D18), `end_joins.tsv` (scaffold ends, gap edges and unplaced chains that raw reads join, D18), `raw_depth.tsv` and `raw_depth.windows.tsv` (copies of each chain by raw reads, and how many haplotypes hold it, D14), `gap_tails.tsv`, `phase_reads.tsv` **[C]**.
 
-`15_final_raw/`: the same six files as `15_final/`. **This is the assembly when there are raw reads.** `15_final/` stays as it was.
+`15_final_raw/`: the same six files as `15_final/`. It appears whole, once the stage has succeeded. **This is the assembly when there are raw reads**, and also without them once `edits/join_decisions.tsv` or `edits/manual_fills.tsv` has rows. `15_final/` stays as it was. `manual_fills.applied.tsv` **[edit: manual_fills]**: each fill with its place in the final coordinates.
 
 ## `16_validate/` (stage 15, and one file from stage 06)
 

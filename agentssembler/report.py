@@ -1346,6 +1346,10 @@ def fill_rows(w, c):
     for f in fill_reports(w, c) + sorted(glob.glob(f"{w}/14_readfill/retry_*/fill.report.tsv")):
         for r in rows(f): g[r[0]] = r
     return list(g.values())
+def two_haplotypes(F, d):
+    """closures between flanks of two haplotypes, as the note of readfill.py says"""
+    x = [f"{r[0]} {r[1][:-1]}|{r[2][:-1]}" for r in F if r[5] == "yes" and "two_haplotypes:" in r[16]]
+    return [f"Closed between flanks that no read fits both of ({d}, note column): {', '.join(x)}. The length holds; the phase may change there, unless one flank is sequence both haplotypes share (D11, D17)."] if x else []
 def r_fill(w, c, s):
     K = collections.Counter(); F = fill_rows(w, c)
     for r in F: K[(r[4], r[5])] += 1
@@ -1353,9 +1357,14 @@ def r_fill(w, c, s):
     st_ = f"{w}/15_final/stats.txt"
     if os.path.exists(st_): out.append(open(st_).read().strip())
     al = []
+    for k, why in (("array_depth", "a flank lies in an array, whose length the reads do not show"), ("ambiguous_repeat", "a repeat whose length the reads do not show"),
+                   ("other_haplotype", "the reads across it are not of the haplotype written in the flanks")):
+        x = [f"{r[0]} ({r[6]} unique, {r[7]} low-MAPQ reads)" for r in F if r[4] == k]
+        if x: out.append(f"Left open as {k}, {why}: {', '.join(x)}. Do not retry or fill these (D11).")
+    out += two_haplotypes(F, "14_readfill")
     lm = []
     for r in F:
-        if r[5] == "no" and int(r[7]) >= 10 and int(r[6]) < 2: lm.append(r[0])
+        if r[5] == "no" and int(r[7]) >= 10 and int(r[6]) < 2 and r[4] != "array_depth": lm.append(r[0])
     if lm: al.append(f"Many low-MAPQ spanning reads at {lm}: consider edits/fill_retry.tsv (D11).")
     lt = [f"{r[0]} ({r[6]} unique)" for r in F if r[4] == "local_realign_failed" and r[5] == "no" and int(r[6]) >= 5]
     if lt: al.append(f"Unique reads span {', '.join(lt)} but leave a flank more than --maxTrim from its end (note column). Find out why before trimming: "
@@ -1451,6 +1460,7 @@ def r_raw(w, c, s):
         if G: out.append("Gaps with a raw q20 spanning read, and how well its best one matches (matching bases per aligned base; usual for reads there in brackets): "
                          + "; ".join(f"{g['t']}:{int(g['gs']) + 1} {g['raw_spanq20']} reads, {float(g['raw_spanq20_match']):.2f} ({float(g['raw_match_med']):.2f})" for g in G)
                          + ". A read far under what is usual there is not evidence for the join (D18).")
+    out += two_haplotypes([r for f in sorted(glob.glob(f"{w}/17_raw_reads/fill/fill.report.tsv") + glob.glob(f"{w}/17_raw_reads/fill/h*/fill.report.tsv")) for r in rows(f)], "17_raw_reads/fill")
     al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv"); o_, a_ = end_join_lines(w); out += o_; al += a_
     o_, a_ = raw_copy_lines(w, "17_raw_reads/raw_depth.tsv", c, s); out += o_; al += a_
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))
@@ -1459,8 +1469,13 @@ def r_raw(w, c, s):
         al += [f"{r[0]}:{r[1]}: {r[-1]}, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (D15)." for r in ph if r[-1] == "conflict"]
     o_, a_ = overlap_join_reads(f"{w}/17_raw_reads/overlap_join_reads.tsv", "17_raw_reads/overlap_join_reads.tsv", "raw"); out += o_; al += a_
     return out, al
+def manual_fills(w):
+    """Fills put in by hand (edits/manual_fills.tsv), as stage 14 applied them: hand edits, so D13 lists them for the user"""
+    R = list(rows(f"{w}/15_final_raw/manual_fills.applied.tsv"))
+    return [f"Gaps closed by hand (edits/manual_fills.tsv), {len(R)}; name each to the user with its evidence (D13): "
+            + "; ".join(f"{r[0]}:{r[1]}-{r[2]} {r[3]}|{r[4]}, " + (f"{r[6]} bp put in" if r[5] != "none" else "nothing put in") + (f", {r[7]} and {r[8]} bp of the flanks trimmed" if r[7] != "0" or r[8] != "0" else "") + f": {r[10]}" for r in R)] if R else []
 def r_apply(w, c, s):
-    f = f"{w}/15_final_raw/stats.txt"; return [open(f).read().strip()] if os.path.exists(f) else ["Final files unchanged."], []
+    f = f"{w}/15_final_raw/stats.txt"; return ([open(f).read().strip()] if os.path.exists(f) else ["Final files unchanged."]) + manual_fills(w), []
 def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
     """Low gene completeness on the placed scaffolds, and gene copies that unplaced sequence could add: a placement problem, not a sequence one."""
     al = []; bus = c.get("compleasm") or {}; lo = float(bus.get("min_complete", minComplete))
@@ -1505,6 +1520,7 @@ def weak_join_lines(w):
 def r_validate(w, c, s):
     V = f"{w}/16_validate"; out = []; al = []
     if os.path.exists(f"{V}/stats.txt"): out.append(open(f"{V}/stats.txt").read().strip())
+    out += manual_fills(w)
     T = list(rows(f"{V}/telomeres.final.tsv", "#")); T = [r for r in T if len(r) >= 5 and r[0] != "seq"]
     out.append(f"Telomeric ends {sum(r[4].count('T') for r in T)} of {2 * len(T)}; telomere to telomere {sum(r[4] == 'TT' for r in T)} of {len(T)}.")
     for x in sorted(glob.glob(f"{V}/compleasm/*/summary.txt")):

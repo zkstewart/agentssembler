@@ -8,12 +8,24 @@
 | `reads_overlap` | Flanks overlap; one trimmed | Accepted; audited in D18. **Can be wrong in tandem arrays** |
 | `no_span` | No spanning read | Leave. On three builds most gaps were this |
 | `too_few_reads` | One read | Leave |
-| `inconsistent` | Reads disagree | Leave |
+| `inconsistent` | Under 75% of the reads across the gap agree on its length and sequence. A read that finds no place counts as disagreeing; reads of the other haplotype are left out first | Leave |
+| `ambiguous_repeat` | A repeat whose length the reads do not show: they fit the two flanks at more than one spacing, or the join would lie in a tandem repeat that they neither reach past nor tell the units of apart, so units may be missing | Leave |
+| `other_haplotype` | Under 2 of the reads have the bases written in either flank, at many places on both: they are reads of another haplotype | Leave. Look where this haplotype's own reads went |
+| `array_depth` | A flank reads over `repeat_depth` beside the gap: an array, and no read shows how many copies are missing | Leave. No retry, no manual fill |
+| `overlap_differs` | The reads overlap the flanks, but the two stretches are under 98% alike, so they are not one stretch written twice | Leave |
 | `local_realign_failed` | Reads leave a flank more than `--maxTrim` from its end | Leave |
 | `read_conflict` | Reads continue elsewhere | Report as a misjoin candidate. On one build they fitted repeat anchoring |
 | `trim_too_long` | The overlap is longer than the unitig at the gap edge, and taking whole unitigs out is not safe: the note says how many copies' reads lie on the two sides (over 1.5: a repeat), or the trim would reach another gap or join | Leave. One copy's reads (up to 1.5) close by themselves as `reads_overlap`, and the note names the unitigs removed |
 
 **Action available:** with a shared flank on a collapsed sample, a read can get MAPQ 0 in spite of masking. If a gap reports many low-MAPQ spanning reads, list its scaffold in `edits/fill_retry.tsv` (`chr6_h2<TAB>1<TAB>reason`; the second column is the MAPQ, optionally followed by `maxTrim=N`, below) and `reset 12_fill --keepDecision`. It closed one gap on WatsonsChoice with 28 of 28 reads.
+
+**Reads by haplotype.** The note says how many crossing reads were left out as the other haplotype's, from differences in the flanks alone, never from the gap. With no difference in the flanks nothing is sorted, and a gap whose reads are all another haplotype's is then filled with that haplotype's sequence.
+
+**`two_haplotypes` in the note:** each read fits one flank and differs from the other. The gap is closed if the reads agree, since the length holds. Two causes look the same here: a join of two haplotypes ([D17](D17_phase_switches.md)), or a flank that both haplotypes share and that is written with the bases of one, where the join is right. Look at the two unitigs: is one of them on both homologs? On one build the only such closure was of the second kind.
+
+**Stage 12 often cannot see an array.** Correction loses most reads there: both arrays that raw reads showed at 370x and 990x read under one haplotype's depth with corrected reads. So `array_depth` acts mostly at stage 13. It refuses any gap there, also a short array that a few reads cross from unique sequence to unique sequence; on made-up arrays of 36 kb that cost 7 right closures, and on three real builds none. D18's audit still has to pass every closure of stage 12.
+
+**A sequence put in by hand.** Where a gap matters (genes in it, or raw reads that agree although no closure was made), `scripts/gap_consensus.py` makes the sequence from the crossing reads, with its evidence and a row for `edits/manual_fills.tsv`. See [D18](D18_raw_read_joins.md#a-fill-made-by-hand); without raw reads it works the same from corrected ones.
 
 **Do not loosen `--minIdentity` or `--maxTrim` globally.** Loosening gained 1 gap and lost 2 on WatsonsChoice.
 

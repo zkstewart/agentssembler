@@ -8,7 +8,7 @@ Everything goes in the config (`config/sample.example.yaml`), except the values 
 |---|---|
 | `chromosomes`, `ploidy` | Known biology, but see "What to enter for a polyploid or an inbred sample" below. Ask the user if unsure |
 | `hap_depth` | Main histogram peak ([D01](decisions/D01_haplotype_depth.md), which lists the values used so far) |
-| `repeat_depth` | Above anything the haplotypes can share: the larger of 4.4 and `ploidy` + 1.4, times `hap_depth` (D01). That is 4.4 x up to ploidy 3 and 5.4 x at ploidy 4 |
+| `repeat_depth` | Above anything the haplotypes can share: the larger of 4.4 and `ploidy` + 1.4, times `hap_depth` (D01). That is 4.4 x up to ploidy 3 and 5.4 x at ploidy 4. A gap beside a flank deeper than this is an array's and stays open (`array_depth`, D11) |
 | `collapsed` | Long unitigs near 2x, with or without a visible peak (D01) |
 | `hap_first` | Defaults to true at ploidy 2, and false above it. Can be set true at any ploidy ([D05](decisions/D05_group_count.md)), but only ploidy 2 has been run |
 | `length_scale` | Left out, it is measured after stage 04 (below). Set a number to fix it: `1` gives the windows the citrus genomes were built with |
