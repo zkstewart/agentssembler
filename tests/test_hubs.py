@@ -113,11 +113,28 @@ class Satellite(Base):
         h1 = self.put("h1.gz", *(r("x_h1", 1300000, 0, 600000, 100) + r("x_h1", 1300000, 600000, 1100000, 160) + r("x_h1", 1300000, 1100000, 1300000, 200) + [z for k in range(1, 5) for z in r(f"unplaced_o{k}", 500000, 0, 500000, K[f"o{k}"])])); h2 = self.put("h2.gz", *r("x_h2", 200000, 0, 200000, 200))
         os.makedirs(f"{self.w}/17"); A = [agp, cls, cor, f"{self.w}/17/raw"]; self.assertIn("0.80 of that in satellite", self.script("rawreads/raw_depth.py", *A, h1, h2, "--hap", 80, "--scaffolds", sca)); T = {r[0]: r[4:] for r in self.table(f"{self.w}/17/raw.tsv")}
         self.assertEqual((T["u"], T["s"], T["t"], T["o1"]), (["1.00", "1.00", "1", "fits"], ["1.60", "2.00", "1", "few"], ["2.00", "2.00", "2", "fits"], ["0.80", "1.00", "0", "fits"]))
-        o, al = report.raw_copy_lines(self.w, "17/raw.tsv"); self.assertEqual(o, []); self.assertIn("s (0.50 Mb, repeat .90, raw 2.00, corrected 0.50)", al[0])
+        Y = dict(collapsed="true"); o, al = report.raw_copy_lines(self.w, "17/raw.tsv", dict(ploidy=2), Y); self.assertEqual(o, []); self.assertIn("s (0.50 Mb, repeat .90, raw 2.00, corrected 0.50)", al[0])
         # the same from raw reads on the unitigs (settings.raw_depth_early), s being a piece of the unitig z that D04 cut
         w = self.windows("rw", **{"u" + c: [(0, n, K[c], 0)] for c, n in L.items() if c != "s"}, z=[(0, 100, 5, 0), (100, 600, 160, 0)]); cuts = self.put("cuts", ("z", "us", 100000, 600000, 0))
         self.script("rawreads/raw_depth.py", *A[:3], f"{self.w}/17/e", w, "--hap", 80, "--cuts", cuts); T = {r[0]: r[5:] for r in self.table(f"{self.w}/17/e.tsv")}; self.assertEqual((T["s"], T["o1"], T["t"]), (["2.00", ".", "two"], ["1.00", ".", "one"], ["2.00", ".", "two"]))
-        os.makedirs(f"{self.w}/11_ont_chains"); shutil.copy(cls, f"{self.w}/11_ont_chains/chain_class.tsv"); o, al = report.raw_copy_lines(self.w, "17/e.tsv"); self.assertEqual((o, len(al)), ([], 1)); self.assertIn("1 chains", al[0])
+        os.makedirs(f"{self.w}/11_ont_chains"); shutil.copy(cls, f"{self.w}/11_ont_chains/chain_class.tsv"); o, al = report.raw_copy_lines(self.w, "17/e.tsv", dict(ploidy=2), Y); self.assertEqual((o, len(al)), ([], 1)); self.assertIn("1 chains", al[0])
+    def test_raw_copies_one_mapping(self):
+        """collapsed false: one mapping holds all haplotypes, so the reads of a chain on both are split and its places add up. Ploidy 3: three copies on two haplotypes are one too few"""
+        agp = self.put("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in (("u", 600000), ("t", 400000)))); cor = self.windows("cor", u=[(0, 600, 80, 40)], t=[(0, 400, 80, 40)])
+        cls = self.put("cls", ("u", 600000, 80, 0, 1, ".01", "specific", 600, 80), ("t", 400000, 160, 0, 0, ".01", "shared", 400, 160)); f = "17_raw_reads/raw_depth"; os.makedirs(f"{self.w}/17_raw_reads")
+        def run(depth, places, ploidy, split=False):
+            sca = self.put("sca", ("x_h1", 1, 600000, 1, "W", "uu", 1, 600000, "+"), *((f"y_h{h}", 1, 400000, 1, "W", "ut", 1, 400000, "+") for h in places)); r = lambda t, n, d: [("r", 9, 0, 9, "+", t, n, 0, n, 9, 9, 30, "tp:A:P")] * d
+            one = [r("x_h1", 600000, 100)] + [r(f"y_h{h}", 400000, depth) for h in places]; M = [self.put(f"m{i}.gz", *z) for i, z in enumerate(one if split else [sum(one, [])])]
+            self.script("rawreads/raw_depth.py", agp, cls, cor, f"{self.w}/{f}", *M, "--hap", 80, "--ploidy", ploidy, "--scaffolds", sca); return {r[0]: r[5:] for r in self.table(f"{self.w}/{f}.tsv")}["t"]
+        self.assertEqual(run(100, (1, 2), 2), ["2.00", "2", "fits"]); self.assertEqual(run(50, (1, 2), 2), ["1.00", "2", "many"]); self.assertEqual(run(200, (1, 2), 2, True), ["2.00", "2", "fits"])
+        # y_h2 holds the last 120 of 400 kb only: most of t is there once, and has all the reads there
+        sca = self.put("sca", ("x_h1", 1, 600000, 1, "W", "uu", 1, 600000, "+"), ("y_h1", 1, 400000, 1, "W", "ut", 1, 400000, "+"), ("y_h2", 1, 120000, 1, "W", "ut", 280001, 400000, "+")); r = lambda t, n, x, y, d: [("r", 9, 0, 9, "+", t, n, x, y, 9, 9, 30, "tp:A:P")] * d
+        self.script("rawreads/raw_depth.py", agp, cls, cor, f"{self.w}/{f}", self.put("m.gz", *(r("x_h1", 600000, 0, 600000, 100) + r("y_h1", 400000, 0, 280000, 100) + r("y_h1", 400000, 280000, 400000, 50) + r("y_h2", 120000, 0, 120000, 50))), "--hap", 80, "--scaffolds", sca)
+        self.assertEqual({r[0]: r[5:] for r in self.table(f"{self.w}/{f}.tsv")}["t"], ["1.00", "1", "fits"])
+        self.assertEqual(run(200, (1,), 2), ["2.00", "1", "few"]); L = lambda p, **s: report.raw_copy_lines(self.w, f + ".tsv", dict(ploidy=p), s)
+        o, al = L(2, collapsed="true"); self.assertEqual(o, []); self.assertIn("mark the chain shared (D14)", al[0])
+        for p, t in ((2, "With collapsed false no chain can be shared"), (1, "there is no haplotype to share it with")): o, al = L(p, collapsed="false"); self.assertEqual(al, []); self.assertIn(t, o[0]); self.assertNotIn("mark the chain", o[0])
+        self.assertEqual(run(300, (1, 2), 3, True), ["3.00", "2", "few"]); self.assertIn("shared_in", L(3, collapsed="true")[1][0]); self.assertEqual(run(300, (1, 2, 3), 3, True), ["3.00", "3", "fits"]); self.assertEqual(run(200, (1, 2), 3, True)[2], "fits")
     @unittest.skipUnless(os.environ.get("MINIMAP2") or shutil.which("minimap2"), "needs minimap2")
     def test_early_mapping(self):
         """stage 03 with raw_depth_early maps the raw reads to the unitigs, keeps their depth and not the mapping; off, it does nothing"""

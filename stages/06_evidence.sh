@@ -61,7 +61,7 @@ if hubs_on && [ -s 12_broken/breaks.txt ] && [ -s 10_groups/hub_cores.d04.tsv ];
 fi
 # Copies of each chain by raw reads, for D14 (settings.raw_depth_early)
 if [ -s $RW ] && [ -n "${AS_HAP:-}" ] && [ ! -s 11_ont_chains/raw_depth.tsv ]; then
-  python3 "$S/rawreads/raw_depth.py" 12_broken/chains.agp 11_ont_chains/chain_class.tsv 11_ont_chains/depth.windows.tsv 11_ont_chains/raw_depth $RW --hap "$AS_HAP" --cuts 12_broken/unitig_cuts.tsv > 11_ont_chains/raw_depth.log || { rm -f 11_ont_chains/raw_depth.tsv; echo "raw_depth.py failed; only a table, so continuing"; }
+  python3 "$S/rawreads/raw_depth.py" 12_broken/chains.agp 11_ont_chains/chain_class.tsv 11_ont_chains/depth.windows.tsv 11_ont_chains/raw_depth $RW --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --cuts 12_broken/unitig_cuts.tsv > 11_ont_chains/raw_depth.log || { rm -f 11_ont_chains/raw_depth.tsv; echo "raw_depth.py failed; only a table, so continuing"; }
 fi
 # Connectors are candidates for bridges only. Their depth can look shared, and they have no Hi-C.
 if [ -s 12_broken/connector_chains.tsv ]; then for f in shared.candidates.txt shared.core.tsv; do

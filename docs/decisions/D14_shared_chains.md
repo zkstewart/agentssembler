@@ -12,7 +12,7 @@
 
 **In satellite, count with raw reads.** Corrected reads cannot count there: over 226 satellite chains of 500 kb or more on ten builds, one copy read 0.13 to 0.92 of the haplotype depth and two copies 0.16 to 1.39. Comparing a satellite with a one-copy satellite does not help, for the same reason. Raw reads give 0.6 to 1.2 for one copy, much the same for all satellites of a genome, and twice that for two.
 
-- `17_raw_reads/raw_depth.tsv` (stage 13, from its own mapping) has the copies of every chain beside the haplotypes that hold it. The report raises chains of 300 kb or more with two copies on one haplotype (`few`). On eleven builds that is 31 chains, and Hi-C was as strong to the homolog as to their own group for 20 of the 25 it could test, against 14% of other chains.
+- `17_raw_reads/raw_depth.tsv` (stage 13, from its own mapping) has the copies of every chain beside the haplotypes that hold it. `few` means more copies than haplotypes that hold it, `many` fewer. For a collapsed sample the report raises `few` chains of 300 kb or more. On ten diploid builds that is 28 chains, and Hi-C was as strong to the homolog as to their own group for 20 of the 22 it could test, against 14% of other chains. With `collapsed: false`, or at ploidy 1, nothing can be shared, so the report only lists them: on one such build Hi-C favoured their own haplotype for all three. Above ploidy 2 it has seen one build, with no such chain.
 - `11_ont_chains/raw_depth.tsv` has the same before grouping, with `settings.raw_depth_early`.
 - Without raw reads, leave a satellite's copy number open and say so at D13. Hi-C tied between the homologs is then the only sign of two copies.
 

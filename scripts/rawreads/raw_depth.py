@@ -4,19 +4,19 @@
 '''How many copies of each chain the raw reads show, against the copies in the build. Uses a mapping that is there already.
 Correction loses reads in satellite, and not evenly: one copy reads 0.13 to 0.92 of the haplotype depth there, two copies 0.16 to 1.39, so corrected
 reads cannot count them (D14). Raw reads mostly can.
-With stage 13's mapping (--scaffolds) each window of a chain is found on the scaffolds by its unitigs, or as unplaced_CHAIN. Give each haplotype's
-mapping without the other's scaffolds (raw.hN.paf.gz): a chain both haplotypes hold then has all its reads at each copy, and the mean over its copies is
-its depth. Without --scaffolds the last argument is unitig_depth.py's window table of the raw reads on the unitigs (settings.raw_depth_early, stage 03).
+With stage 13's mapping (--scaffolds) each window of a chain is found on the scaffolds by its unitigs, or as unplaced_CHAIN. Places in one mapping share
+the chain's reads, so their depths are added; for a collapsed sample each haplotype has its own mapping (raw.hN.paf.gz, without the other's scaffolds),
+with all the reads at each copy, so the mean is taken over the mappings. Without --scaffolds the last argument is unitig_depth.py's window table of the raw reads on the unitigs (settings.raw_depth_early, stage 03).
 OUT.windows.tsv: the table of unitig_depth.py; a window under half of which is on a target is left out.
 OUT.tsv: per chain of --minLen or more its repeat fraction, corrected (core depth over --hap), raw (median over the raw depth of one copy), copies (raw, for a chain
-over half repeat divided by what one copy of satellite reads), placed (haplotypes that hold it, with --scaffolds) and call:
-  few     two copies or more by raw reads (1.54), and fewer haplotypes hold it
-  many    under 1.3 copies, and two haplotypes or more hold it
-  high    over the number of haplotypes + 0.68: a repeat
+over half repeat divided by what one copy of satellite reads), placed (haplotypes that hold it, with --scaffolds: the median over the same windows) and call:
+  few     more copies by raw reads than haplotypes that hold it, by 0.54 or more (at least 1.54 copies), and not every haplotype of --ploidy holds it
+  many    fewer copies than the haplotypes that hold it, by over 0.7 (under 1.3 copies for two)
+  high    over --ploidy (at least 2) + 0.68: a repeat
   fits    none of these. Without --scaffolds: two or one, by the same bounds, or between
 One copy reads what the long unique chains read where corrected reads show one copy; one copy of satellite, the lower quartile of the satellite chains of 500 kb or
 more (at least four of them; else as unique sequence). Raw satellite reads 0.6 to 1.2 of unique sequence, differently in every genome.
-Usage: raw_depth.py 12_broken/chains.agp chain_class.tsv depth.windows.tsv OUT reads.paf.gz [more.paf.gz ...] --hap H --scaffolds scaffolds.agp
+Usage: raw_depth.py 12_broken/chains.agp chain_class.tsv depth.windows.tsv OUT reads.paf.gz [more.paf.gz ...] --hap H --scaffolds scaffolds.agp [--ploidy 2]
        raw_depth.py 12_broken/chains.agp chain_class.tsv depth.windows.tsv OUT raw.windows.tsv --hap H [--cuts unitig_cuts.tsv]
        [--window 10000] [--minLen 100000]'''
 import argparse, collections, gzip, re, statistics
@@ -50,7 +50,7 @@ def spread(windows):
     return C
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    [p.add_argument(x) for x in ("chains", "cls", "corrected", "out")]; p.add_argument("paf", nargs="+"); p.add_argument("--hap", type=float, required=True); p.add_argument("--scaffolds"); p.add_argument("--cuts", default=""); p.add_argument("--window", type=int, default=10000); p.add_argument("--minLen", type=int, default=100000); a = p.parse_args()
+    [p.add_argument(x) for x in ("chains", "cls", "corrected", "out")]; p.add_argument("paf", nargs="+"); p.add_argument("--hap", type=float, required=True); p.add_argument("--scaffolds"); p.add_argument("--ploidy", type=int, default=2); p.add_argument("--cuts", default=""); p.add_argument("--window", type=int, default=10000); p.add_argument("--minLen", type=int, default=100000); a = p.parse_args()
     def agp(f):
         for l in open(f):
             s = l.rstrip("\n").split("\t")
@@ -62,32 +62,33 @@ def main():
         rows[c].append((c, x, y, u, i, j, o))
     if a.scaffolds:
         for t, x, y, u, i, j, o in agp(a.scaffolds): at[u].append((t, x, y, i, j, o))
-    M = [bins(f) if a.scaffolds else spread(f) for f in a.paf]; raw = collections.defaultdict(dict)
+    M = [bins(f) if a.scaffolds else spread(f) for f in a.paf]; raw = collections.defaultdict(dict); held = collections.defaultdict(list)
     if not a.scaffolds: at = {u: [(u, 0, c.shape[1] * BIN, 0, c.shape[1] * BIN, "+")] for m in M for u, c in m.items()}
+    def hap(t): h = re.search(r"_h(\d+)$", t); return h[1] if h else t
     def cover(t, x, y):
-        '''bp covered in [x, y) of target t, by the first mapping that has it'''
-        for m in M:
+        '''(the first mapping that has target t, bp covered in [x, y) of it)'''
+        for f, m in enumerate(M):
             if t in m:
                 i, j = x // BIN, (y - 1) // BIN; w = np.full(j - i + 1, float(BIN)); w[0] -= x - i * BIN; w[-1] -= (j + 1) * BIN - y
-                return m[t][:, i:j + 1] @ w / BIN
-        return np.zeros(2)
+                return f, m[t][:, i:j + 1] @ w / BIN
+        return None, np.zeros(2)
     with open(a.out + ".windows.tsv", "w") as o:
         o.write("#chain\tstart\tend\ttotal\tunique\tsecondary\n")
         for c, rs in rows.items():
             n = rs[-1][2]
             for x in range(0, n, a.window):
-                y = min(n, x + a.window); got = np.zeros(2); bp = 0
+                y = min(n, x + a.window); got = np.zeros(2); bp = 0; on = collections.Counter()
                 if y - x < a.window / 2 and x: continue
                 for _, r0, r1, u, i, j, st in rs:
                     p0, p1 = max(x, r0), min(y, r1)
                     if p0 >= p1: continue
-                    u0, u1 = (i + p0 - r0, i + p1 - r0) if st == "+" else (j - (p1 - r0), j - (p0 - r0)); v = []
+                    u0, u1 = (i + p0 - r0, i + p1 - r0) if st == "+" else (j - (p1 - r0), j - (p0 - r0)); v = collections.defaultdict(float); hs = set()
                     for t, s0, _, k, l, so in at.get(u, ()):
                         q0, q1 = max(u0, k), min(u1, l)
-                        if q1 - q0 > (u1 - u0) / 2: v.append(cover(t, *((s0 + q0 - k, s0 + q1 - k) if so == "+" else (s0 + l - q1, s0 + l - q0))) / (q1 - q0))
-                    if not v and "unplaced_" + c in M[0]: v = [cover("unplaced_" + c, p0, p1) / (p1 - p0)]
-                    if v: got += np.mean(v, axis=0) * (p1 - p0); bp += p1 - p0
-                if bp >= (y - x) / 2: raw[c][x] = got[0] / bp; o.write(f"{c}\t{x}\t{y}\t{got[0] / bp:.1f}\t{got[1] / bp:.1f}\t0\n")
+                        if q1 - q0 > (u1 - u0) / 2: f, d = cover(t, *((s0 + q0 - k, s0 + q1 - k) if so == "+" else (s0 + l - q1, s0 + l - q0))); v[f] += d / (q1 - q0); hs.add(hap(t))
+                    if not v and "unplaced_" + c in M[0]: v[0] = cover("unplaced_" + c, p0, p1)[1] / (p1 - p0)
+                    if v: got += np.mean(list(v.values()), axis=0) * (p1 - p0); bp += p1 - p0; on.update({h: p1 - p0 for h in hs})
+                if bp >= (y - x) / 2: raw[c][x] = got[0] / bp; held[c].append(sum(n >= bp / 2 for n in on.values())); o.write(f"{c}\t{x}\t{y}\t{got[0] / bp:.1f}\t{got[1] / bp:.1f}\t0\n")
     tab = lambda f: (l.rstrip("\n").split("\t") for l in open(f) if l[0] != "#")
     C = {s[0]: s for s in tab(a.cls)}; one = []
     for s in tab(a.corrected):
@@ -96,20 +97,13 @@ def main():
     if not one: raise SystemExit("raw_depth.py: no long unique chain at one copy to compare with: is --hap right?")
     one = statistics.median(one); depth = {c: statistics.median(v.values()) / one for c, v in raw.items() if v and c in C}
     sat = sorted(d for c, d in depth.items() if float(C[c][5]) >= .5 and int(C[c][1]) >= 500000); level = sat[len(sat) // 4] if len(sat) > 3 else 1.
-    haps = collections.defaultdict(set)
-    for u, v in at.items() if a.scaffolds else ():
-        for t, x, y, *_ in v:
-            h = re.search(r"_h(\d+)$", t); haps[u].add(h[1] if h else t)
-    top = max(2, len(set().union(*haps.values())) if haps else 2) + .68            # over this it is a repeat, as in chain_class.py
+    top = max(2, a.ploidy) + .68            # over this it is a repeat, as in chain_class.py
     with open(a.out + ".tsv", "w") as o:
         o.write("#chain\tlength\trepeat\tcorrected\traw\tcopies\tplaced\tcall\n")
         for c, d in sorted(depth.items(), key=lambda x: -int(C[x[0]][1])):
             if int(C[c][1]) < a.minLen: continue
-            n = d / level if float(C[c][5]) >= .5 else d; bp = collections.Counter()
-            for _, x, y, u, *_ in rows[c]:
-                for h in haps.get(u, ()): bp[h] += y - x
-            k = sum(v >= int(C[c][1]) / 2 for v in bp.values()); core = C[c][8] if len(C[c]) > 8 and C[c][8] != "." else C[c][2]
-            call = "high" if n > top else ("two" if n >= 1.54 else "one" if n < 1.3 else "between") if not a.scaffolds else "few" if n >= 1.54 and k < 2 else "many" if n < 1.3 and k > 1 else "fits"
+            n = d / level if float(C[c][5]) >= .5 else d; k = statistics.median_high(held[c]); core = C[c][8] if len(C[c]) > 8 and C[c][8] != "." else C[c][2]
+            call = "high" if n > top else ("two" if n >= 1.54 else "one" if n < 1.3 else "between") if not a.scaffolds else "few" if n >= max(k, 1) + .54 and k < max(2, a.ploidy) else "many" if k > 1 and n < k - .7 else "fits"
             o.write(f"{c}\t{C[c][1]}\t{C[c][5]}\t{float(core) / a.hap:.2f}\t{d:.2f}\t{n:.2f}\t{k if a.scaffolds else '.'}\t{call}\n")
     print(f"one copy: {one:.1f}x raw in unique sequence, {level:.2f} of that in satellite ({len(sat)} chains)")
 if __name__ == "__main__": main()
