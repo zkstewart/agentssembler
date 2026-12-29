@@ -13,9 +13,9 @@ ov = lambda x, y, n=30000: (x, y, 0, "NA", n)
 
 class Hubs(Tables):
     """chromosomes c0 (a, b) and c1 (d, e); hub h (shared, no chromosome) and hub k (a two-copy core in no group) with arms x, y between them and connector z"""
-    def build(self, links, ends, arm=600000, repeat=(), genes=(), ploidy=2, extra=()):
+    def build(self, links, ends, arm=600000, repeat=(), genes=(), ploidy=2, extra=(), chroms=()):
         self.put("10_groups/groups.tsv", *G2, ("h", 300000, "shared"), ("k", 200000, "unassigned"), ("x", arm, "unassigned"), ("y", arm, "unassigned"), ("z", 90000, "unassigned"), ("lone", 900000, "unassigned"), *extra)
-        self.put("10_groups/groups.chroms.tsv", *CH); self.put("10_groups/groups.shared.tsv", "#", ("h", 300000, "unassigned", 9, ".", 1.2))
+        self.put("10_groups/groups.chroms.tsv", *CH, *chroms); self.put("10_groups/groups.shared.tsv", "#", ("h", 300000, "unassigned", 9, ".", 1.2))
         A = [self.p, self.put("ends", "#", *ends), self.put("links", *((c, ".", 1000) for c in "abde"), *links), self.put("core", "#", ("k", 200000, 80, 60, 160, 6, 0)), self.put("rep", *repeat), "--ploidy", ploidy, "--connectors", self.put("con", ("z", 1))]
         if genes:
             L = dict(a=9000000, h=300000, x=arm, y=arm, z=90000); self.put("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in L.items()))
@@ -32,6 +32,23 @@ class Hubs(Tables):
         e = self.put("edits/group_edits.tsv", *((c, *v) for c, v in E.items())); self.script("apply_group_edits.py", self.p, e, f"{self.w}/final"); self.assertEqual({r[0]: r[2] for r in self.table(f"{self.w}/final.shared.tsv")}, dict(h="c0", k="c0"))
         out, al = report.unplaced_hub_lines(self.w); self.assertEqual(al, []); self.assertIn("all have a row in edits/group_edits.tsv", out[0]); os.remove(e)
         out, al = report.unplaced_hub_lines(self.w); self.assertEqual(out, []); self.assertIn("4 chains, 1.7 Mb, 5 of the 6 gene copies", al[0]); self.assertIn("ready rows for 2 of 2 hubs", al[0])
+    def test_same_table_whatever_the_hash_seed(self):
+        """three chromosomes with one graph link each: written by name"""
+        out = set()
+        for seed in "0123":
+            os.environ["PYTHONHASHSEED"] = seed
+            try: out.add(self.build([("h", "a", 60)], self.E + [ov("x+", "d-"), ov("y+", "f-")], extra=[("f", 9000000, "g05")], chroms=[("g05", "c2")])[0][0][9])
+            finally: del os.environ["PYTHONHASHSEED"]
+        self.assertEqual(out, {"c0:1,c1:1,c2:1"})
+    def test_rows_of_an_unclear_component(self):
+        """k has a row of its own in groups.cores.edits.tsv, while its component is unclear: the report says whose row it is and what it names"""
+        self.put("10_groups/groups.cores.edits.tsv", ("k", "shared", "with:a", "r")); T, E = self.build([("h", "d", 60), ("h", "a", 9)], self.E); self.assertEqual((T[0][10], E), ("disagree", {}))
+        t = report.unplaced_hub_lines(self.w)[0][0]; self.assertNotIn("ready rows", t); self.assertIn("no row from this table; groups.cores.edits.tsv puts k on c0, by that hub alone", t)
+        self.put("10_groups/groups.cores.edits.tsv", ("k", "shared_in", "with:a,with:b", "r")); self.assertIn("puts k on c0,", report.unplaced_hub_lines(self.w)[0][0])
+    def test_no_missing_copies_is_no_alarm(self):
+        self.build([("h", "a", 60)], self.E); r = self.table(self.p + ".unplaced_hubs.tsv")[0]
+        for cp, short, n in ((0, 0, 0), (0, 5, 0), (1, 5, 1)): r[2:4] = map(str, (cp, short)); self.put("10_groups/groups.unplaced_hubs.tsv", r); self.assertEqual(len(report.unplaced_hub_lines(self.w)[1]), n)
+        r[2:4] = "0", "0"; self.put("10_groups/groups.unplaced_hubs.tsv", r); self.assertNotIn("0 of the 0", report.unplaced_hub_lines(self.w)[0][0])
     def test_no_row_where_the_two_disagree(self):
         T, E = self.build([("h", "d", 60), ("h", "a", 9)], self.E); self.assertEqual((T[0][6], T[0][10], E), ("c1", "disagree", {}))
         T, E = self.build([("h", "d", 9)], self.E); self.assertEqual((T[0][6], T[0][10], E), (".", "graph_only", {}))

@@ -52,7 +52,9 @@ They do not take part in grouping itself, because sharing them all before it did
 
 - `both`: the graph and Hi-C agree. `10_groups/groups.unplaced_hubs.edits.tsv` has a row for each hub that has none in `groups.cores.edits.tsv`. On ten diploid builds, grouped four ways each, all 77 such components are on the reference's chromosome.
 - `thin`: they agree, but Hi-C's lead is within counting error. 20 of 23 are right. The rows are there, and say so.
-- `disagree`, `graph_only`, `hic_only`, `none`: no row. Follow the graph from the component's ends and look at its genes and alleles.
+- `disagree`, `graph_only`, `hic_only`, `none`: no row from this table. Follow the graph from the component's ends and look at its genes and alleles. A hub may still have its own row in `groups.cores.edits.tsv`, which looks at that hub alone; the report then names the chromosome in it. 7 of 9 such rows are right.
+
+In 26 `disagree` components the graph's best chromosome was the reference's in 15 and tied for best in 4; Hi-C's was in 4, and Hi-C was wrong with a lead beyond counting error as well. So neither is a rule. But look at how many links the graph has: on one build a component of 20 Mb was `disagree` through a single link to another chromosome, against 1,160 Hi-C links, and Hi-C was right. If its genes and alleles agree with Hi-C, write the `shared` rows yourself.
 
 Where a hub's own row in `groups.cores.edits.tsv` names another chromosome than its component, the row here says so: in 3 of 3 such cases the component was right. Raised are components of 5 Mb or more, or with 5% of the missing gene copies: none to four a build. Smaller ones are in a line of the report.
 

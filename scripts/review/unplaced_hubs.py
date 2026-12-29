@@ -64,7 +64,7 @@ for h in sorted(hubs, key=lambda c: (-L[c], c)):
     sure = len(r) < 2 or not r[1][1] or k and lead >= math.exp(1.645 * math.sqrt(1 / r[0][1] + 1 / r[1][1]))
     call = ("both" if sure else "thin") if k in gr else "disagree" if k and gr else "hic_only" if k else "graph_only" if gr else "none"
     T.append((bp, [str(len(M)), str(bp), str(cp) if a.genes else ".", str(sum(short.values())) if a.genes else ".", ",".join(H), str(sum(L[c] for c in H)), k or ".", str(r[0][1]) if r else "0", f"{lead:.2f}",
-                   ",".join(f"{q}:{v}" for q, v in gr.most_common()) or ".", call, ",".join(sorted(M - set(H), key=lambda c: (-L[c], c))) or "."]))
+                   ",".join(f"{q}:{v}" for q, v in sorted(gr.items(), key=lambda t: (-t[1], t[0]))) or ".", call, ",".join(sorted(M - set(H), key=lambda c: (-L[c], c))) or "."]))
     if call in ("both", "thin") and a.ploidy == 2:
         m = max((c for c in on if on[c] == k and grp[c] in chrom), key=lambda c: (L[c], c), default=None)
         E += [(c, "shared", "with:" + m if m else k, f"D14: two copies, in no group; hub of {len(M)} unplaced chains, {bp / 1e6:.1f} Mb" + (f", with {cp} gene copies the groups lack" if a.genes else "")

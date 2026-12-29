@@ -540,13 +540,15 @@ def shared_unassigned(w):
 def unplaced_hub_lines(w):
     """(lines, alarms) on unplaced components that hang on two-copy chains (10_groups/groups.unplaced_hubs.tsv, review/unplaced_hubs.py). One whose hubs all
     have a row in edits/group_edits.tsv is answered, and only named."""
-    f = "10_groups/groups.unplaced_hubs.tsv"; ed = {r[0] for r in rows(f"{w}/edits/group_edits.tsv")}; rdy = {r[0] for n in ("cores", "unplaced_hubs") for r in rows(f"{w}/10_groups/groups.{n}.edits.tsv")}
-    R = list(rows(f"{w}/{f}")); done = [r for r in R if set(r[4].split(",")) <= ed]; R = [r for r in R if r not in done]; big = lambda r: int(r[1]) >= SHARED_UNASSIGNED_MB * 1e6 or (r[2] != "." and int(r[2]) >= 0.05 * int(r[3]))
+    f = "10_groups/groups.unplaced_hubs.tsv"; ed = {r[0] for r in rows(f"{w}/edits/group_edits.tsv")}; own, new = ({r[0]: r[2] for r in rows(f"{w}/10_groups/groups.{n}.edits.tsv")} for n in ("cores", "unplaced_hubs"))
+    grp = {r[0]: r[2] for r in rows(f"{w}/10_groups/groups.tsv")}; chrom = dict(r[:2] for r in rows(f"{w}/10_groups/groups.chroms.tsv")); at = lambda v: chrom.get(grp.get(v[5:]), "?") if v[:5] == "with:" else chrom.get(v, v)   # one part of a row's value
+    R = list(rows(f"{w}/{f}")); done = [r for r in R if set(r[4].split(",")) <= ed]; R = [r for r in R if r not in done]; big = lambda r: int(r[1]) >= SHARED_UNASSIGNED_MB * 1e6 or (r[2] != "." and int(r[2]) >= max(0.05 * int(r[3]), 1))
     said = {"both": lambda r: f"on {r[6]} by the graph and Hi-C ({r[8]} over the next, {r[7]} links)", "thin": lambda r: f"on {r[6]} by the graph and, within counting error, by Hi-C ({r[8]} over the next, {r[7]} links)", "disagree": lambda r: f"chromosome unclear, as the graph leads to {r[9]} and Hi-C to {r[6]} ({r[8]} over the next, {r[7]} links)",
             "hic_only": lambda r: f"Hi-C leads to {r[6]} ({r[8]} over the next), and no graph link to a placed chain", "graph_only": lambda r: f"the graph leads to {r[9]}, and Hi-C is too thin", "none": lambda r: "neither the graph nor Hi-C names a chromosome"}
     def one(r):
-        H = r[4].split(","); n = sum(h in rdy for h in H)
-        return f"{r[0]} chains, {Mb(int(r[1]))}" + (f", {r[2]} of the {r[3]} gene copies the groups lack" if r[2] != "." else "") + f"; hubs {', '.join(H[:8])}{' ...' if len(H) > 8 else ''}; {said[r[10]](r)}" + (f"; ready rows for {n} of {len(H)} hubs" if n else "")
+        H = r[4].split(","); n = sum(h in own or h in new for h in H); mine = [h for h in H if h in own]
+        ready = "" if not n else f"; ready rows for {n} of {len(H)} hubs" if r[10] in ("both", "thin") else "; no row from this table; groups.cores.edits.tsv puts " + ", ".join(f"{h} on {at(own[h].split(",")[0])}" for h in mine[:8]) + (" ..." if len(mine) > 8 else "") + ", by that hub alone: check it against the rest of the component"
+        return f"{r[0]} chains, {Mb(int(r[1]))}" + (f", {r[2]} of the {r[3]} gene copies the groups lack" if r[2] != "." and int(r[3]) else "") + f"; hubs {', '.join(H[:8])}{' ...' if len(H) > 8 else ''}; {said[r[10]](r)}" + ready
     top = [r for r in R if big(r)]; rest = [r for r in R if not big(r)]; out = []
     if rest: out.append(f"Smaller unplaced components on two-copy chains ({f}, D14), {len(rest)}: " + ". ".join(map(one, rest[:6])) + (" ..." if len(rest) > 6 else "") + ".")
     if done: out.append(f"Unplaced components whose hubs all have a row in edits/group_edits.tsv ({f}): {len(done)}, {Mb(sum(int(r[1]) for r in done))}.")
