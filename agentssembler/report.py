@@ -1155,6 +1155,26 @@ def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
             al.append(f"{m.group(1)} gene copies ({m.group(3)}%) short on the scaffolds, in {m.group(4)} genes; {m.group(5)} of those genes are complete in unplaced sequence. "
                       "Find which unplaced chains carry them (compleasm/unplaced) and why they were not placed: Hi-C rescue, tails (D16), tangles, or unloc/.")
     return al
+def weak_join_lines(w):
+    """Stage 15: merged joins with too few corrected reads across (16_validate/join_reads.tsv, flag weak: under 3 with 10 kb on each side). An alarm where
+    even 2 kb on each side finds under 3 and no audit of the raw reads (stage 13) passed the join; the others are named in a line."""
+    f = "16_validate/join_reads.tsv"; R = [r for r in rows(f"{w}/{f}")]; W = sorted((r for r in R if r[-1] == "weak"), key=lambda r: (int(r[4]), int(r[6])))
+    if not W: return [], []
+    C = {}; last = {}; A = [r for r in rows(f"{w}/17_raw_reads/audit.tsv") if len(r) > 10 and r[4].isdigit()]
+    for r in rows(f"{w}/12_shared/chains.agp"):
+        if len(r) > 5 and r[4] == "W":
+            if r[0] in last: C.setdefault(frozenset((last[r[0]], r[5])), re.sub(r"\.g\d+$", "", r[0]))
+            last[r[0]] = r[5]
+    def name(r):
+        ch = C.get(frozenset((r[2][:-1], r[3][:-1]))); q = audited(r)
+        return f"{r[0]}:{r[1]} {r[2]}|{r[3]}{f' inside {ch}' if ch else ''} {r[4]}, {r[6]}" + (f" (raw reads: {q[10]} clean, {q[-1]})" if q else "")
+    audited = lambda r: next((x for x in A if x[3] == r[0] and int(x[4]) - 100 <= int(r[1]) <= int(x[4]) + int(x[5]) + 100), None)   # joins made by read filling
+    bad = [r for r in W if int(r[4]) < 3 and (audited(r) or "?")[-1] != "pass"]; rest = [r for r in W if r not in bad]; out = []; al = []; key = "reads with 2 kb and with 10 kb each side"
+    if len(rest) > 0.1 * len(R): out.append(f"Merged joins flagged weak, under 3 corrected reads with 10 kb on each side, but crossed by 3 or more with 2 kb ({f}): {len(rest)} of {len(R)}. So many mean that the reads are too short for the 10 kb count.")
+    elif rest: out.append(f"Merged joins flagged weak ({f}; {key}), {len(rest)} of {len(R)} that shorter reads or the raw-read audit do hold: " + "; ".join(map(name, rest[:40])) + (" ..." if len(rest) > 40 else "") + ".")
+    if bad: al.append(f"{len(bad)} of {len(R)} merged joins have under 3 corrected reads across, even with 2 kb on each side ({f}; {key}): " + "; ".join(map(name, bad[:20])) + (" ..." if len(bad) > 20 else "")
+                      + ". The build shows no gap there. Look at the graph overlap, raw reads and Hi-C across each; if nothing holds it, break it (`inside`, a chain's own join: D04; a filled one: D18) or name it to the user (D13).")
+    return out, al
 def r_validate(w, c, s):
     V = f"{w}/16_validate"; out = []; al = []
     if os.path.exists(f"{V}/stats.txt"): out.append(open(f"{V}/stats.txt").read().strip())
@@ -1198,6 +1218,7 @@ def r_validate(w, c, s):
     if os.path.exists(m) and not glob.glob(f"{V}/sv/inv/*_vs_*.paf"): out.append("Inverted homolog blocks: not tested, as no chromosome has two haplotypes to align.")
     elif os.path.exists(m): out.append(f"Inverted homolog blocks to test: {sum(1 for _ in open(m))} (sv/inv/merged.tsv, sv/bp_reads.tsv, sv/inversion_test.txt).")
     o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected"); out += o_; al += a_
+    o_, a_ = weak_join_lines(w); out += o_; al += a_
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
     al += placed_copies_report(w, c, "16_validate/placed_copies.tsv", final=True)[1]
     F = "15_final_raw" if os.path.exists(f"{w}/15_final_raw/{c['sample']}.final.agp") else "15_final"

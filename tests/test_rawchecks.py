@@ -140,4 +140,22 @@ class EndJoins(unittest.TestCase):
         with open(f"{R}/stages/13_rawreads.sh") as f: st = f.read()
         self.assertIn("rawreads/end_joins.py", st); self.assertLess(st.index("$A/raw.$h.paf.gz"), st.index("end_joins.py")); from agentssembler.stages import BY_ID; self.assertIn("17_raw_reads/end_joins.tsv", BY_ID["13_rawreads"].outputs)
 
+class WeakJoins(unittest.TestCase):
+    """r_validate names each merged join that join_reads.tsv flags weak, and raises an alarm where even 2 kb anchors find under 3 reads"""
+    H = "#scaffold\tpos\tleft\tright\treads_2000\tq20_2000\treads_10000\tq20_10000\tdepth_left\tdepth_right\tflag\n"
+    row = staticmethod(lambda pos, l, r, n2, n10, flag="weak": f"c_h1\t{pos}\t{l}\t{r}\t{n2}\t{n2}\t{n10}\t{n10}\t50\t50\t{flag}\n")
+    def test_named(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(report.weak_join_lines(d), ([], [])); ok = "".join(self.row(i * 1000, "x+", "y+", 60, 40, "ok") for i in range(40))
+            put(f"{d}/12_shared/chains.agp", agp(("chain7.g3", [("u1", 1, 5000, "+"), ("u2", 1, 5000, "-")]), ("chain8", [("u3", 1, 5000, "+")])))
+            put(f"{d}/17_raw_reads/audit.tsv", "#h\n" + "\t".join(["c_h1:9", "raw", "reads", "c_h1", "90000", "800", "0", "0", "12", "11", "10", "0", "1", "1", "1", "30", ".", ".", "pass"]) + "\n")
+            put(f"{d}/16_validate/join_reads.tsv", self.H + ok + self.row(50000, "u2+", "u1-", 0, 0) + self.row(60000, "u3+", "u4+", 14, 2) + self.row(90000, "u5+", "rf_1+", 1, 0) + self.row(90801, "rf_1+", "u6+", 1, 0) + self.row(95000, "u7+", "u8+", 50, 40, "no_q20"))
+            out, al = report.r_validate(d, {"sample": "s", "chromosomes": 1, "ploidy": 2}, {}); al = [x for x in al if "join_reads" in x]; out = [x for x in out if "join_reads" in x]
+            self.assertEqual((len(out), len(al)), (1, 1)); self.assertIn("1 of 45 merged joins", al[0]); self.assertIn("c_h1:50000 u2+|u1- inside chain7 0, 0.", al[0])
+            self.assertIn("c_h1:60000 u3+|u4+ 14, 2", out[0]); self.assertIn("c_h1:90000 u5+|rf_1+ 1, 0 (raw reads: 10 clean, pass); c_h1:90801 rf_1+|u6+ 1, 0 (raw reads: 10 clean, pass)", out[0]); self.assertNotIn("u7+", out[0])
+    def test_short_reads(self):
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/16_validate/join_reads.tsv", self.H + "".join(self.row(i * 1000, "x+", "y+", 60, 1) for i in range(40))); out, al = report.weak_join_lines(d)
+            self.assertEqual(al, []); self.assertIn("40 of 40. So many mean that the reads are too short", out[0])
+
 if __name__ == "__main__": unittest.main()
