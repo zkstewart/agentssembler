@@ -52,3 +52,9 @@ if [ -s 07_chains2/joins.phase.tsv ]; then
     03_unitig_align/unitigs_self.paf.gz 00_inputs/unitigs.fasta 00_inputs/unitigs.gfa 10_groups/phase_breaks.d04 "${PT[@]}"
 fi
 step 10_groups/chain_breaks.tsv python3 "$S/chain_breaks.py" 09_hic_map/pairs.tsv.gz 08_final_chains/chains.agp 10_groups/chain_breaks.tsv --dist "$AS_BREAK_DIST" --flank "$AS_BREAK_FLANK" --minSide "$AS_BREAK_MIN_SIDE"
+# Joins that passed a longer overlap by, because it leads through a dropped unitig, and which way Hi-C leans there (D04). At ploidy 1 the second
+# allele is dropped on purpose, and to pass it by means nothing.
+if [ "$AS_PLOIDY" -ge 2 ]; then
+  step 10_groups/join_routes.d04.tsv python3 "$S/join_routes.py" 08_final_chains/chains.agp 08_final_chains/chains.joins.tsv 07_chains2/links.gfa 09_hic_map/pairs.tsv.gz 10_groups/join_routes.d04.tsv \
+    --repeat 07_chains2/repeat_chains.txt --contained 08_final_chains/chains.contained.tsv --window "$AS_BREAK_DIST"
+fi

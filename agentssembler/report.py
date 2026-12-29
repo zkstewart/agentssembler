@@ -143,6 +143,59 @@ def join_phase_lines(w):
         out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" + (f"; mostly the same reads as at {r[15].replace(',', ' and ')}, so one finding, not two" if len(r) > 15 and r[15] != "." else "") for r in R if r[5] == "reads_switch"]
     return out
 
+def dropped_allele_line(w):
+    """Stage 04: joins with no kept allele, compared with the dropped unitigs instead (the dropped_ columns of joins.phase.tsv)"""
+    R = [r for r in rows(f"{w}/07_chains2/joins.phase.tsv") if len(r) > 20 and r[5] == "no_allele"]; K = collections.Counter(r[16] for r in R if r[16] != ".")
+    if not K: return []
+    bad = [r for r in R if r[16] == "reads_switch"]
+    return [f"Of the {len(R)} with no allele, a unitig dropped as redundant covers {sum(K.values())}: " + ", ".join(f"{n} {k}" for k, n in K.most_common()) + " against it (dropped_ columns; no verdict rests on them). It can be the other haplotype, or a copy of this one."
+            ] + [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads change haplotype against dropped {r[18]}: keep {r[19]}, switch {r[20]}. Not broken: look at it (D03)" for r in bad]
+def join_rdna_lines(w):
+    """Stage 04: joins inside ribosomal DNA that the graph does not have (07_chains2/joins.rdna.tsv). Returns lines and alarms."""
+    f = "07_chains2/joins.rdna.tsv"; R = list(rows(f"{w}/{f}")); own = [r for r in R if r[4] == "own"]; bad = [r for r in own if int(r[9]) < 3]; ok = [r for r in own if r not in bad]
+    say = lambda v: ", ".join(f"{r[0]} at {int(r[1]):,} ({r[2]} to {r[3]}, gene copies {r[5]} and {r[6]}, reads {r[8]}, at MAPQ>=20 {r[9]})" for r in v)
+    if not R: return [], []
+    out = [f"Joins inside ribosomal DNA ({f}): {len(R)}, {len(own)} of them not in the graph." + (f" With unique reads across: {say(ok)}." if ok else "")]
+    return out, [f"{len(bad)} join{'s' if len(bad) > 1 else ''} inside ribosomal DNA that the graph does not have and no unique read supports ({f}): {say(bad)}. Stage 04 made it from an alignment, which fits any copy of the array on any "
+                 f"chromosome with one, so the two sides may be two chromosomes. Unless something else joins them, break it at D03 (edits/join_breaks.txt). {RDNA_SEES}."] if bad else []
+def own_joins(w, V, J):
+    """D04: joins of 08_final_chains that the graph does not have and under 3 unique reads cross, against Hi-C. V: rows of chain_breaks.tsv; J: joins.verify.tsv by its two unitigs.
+    A tenth of under 10 pairs is less than one pair, so there no crossing says nothing. Returns lines and alarms."""
+    F = list(rows(f"{w}/08_final_chains/chains.joins.tsv")) or list({id(r): r for r in J.values()}.values()); T = {(r[3], r[4]): r for r in V}
+    if any(len(J.get((r[2], r[3]), ())) == 9 for r in F):
+        return ["Joins that only stage 04 made: NOT TESTED. 07_chains2/joins.verify.tsv has no graph_link column: older code wrote it. Run scripts/verify_joins.py again as stages/04_chains.sh does (with --links and --inferred), then `agentssembler reset WORK 05_hic_chains` and run it; the Hi-C mapping is kept."], []
+    O = [(r, J[r[2], r[3]]) for r in F if (r[2], r[3]) in J and J[r[2], r[3]][9] == "no" and int(J[r[2], r[3]][6]) < 3]; low, cross, un = [], [], []
+    for r, j in O:
+        h = T.get((r[2], r[3])); line = f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads {j[5]}, at MAPQ>=20 {j[6]}, overlap {int(j[4]):,}"
+        if not h: un.append(line + "; a side is too short"); continue
+        line += f"; partner_cos {h[7]}, partner_excess {h[10] if len(h) > 10 else '.'}, trans {h[8]}/{h[9]}, pairs across {h[5]} for {h[6]} usual"
+        if min(int(h[8]), int(h[9])) < 200: un.append(line + f"; too little Hi-C on a side ({h[8]} and {h[9]} trans pairs, 200 needed)")
+        elif float(h[6]) < 10: un.append(line + f"; too little Hi-C along the chain ({h[6]} pairs usual, 10 needed)")
+        elif int(h[5]) < 0.1 * float(h[6]): low.append((h, line))
+        else: cross.append(line)
+    cut = lambda v: v[:20] + ([f"- ... and {len(v) - 20} more"] if len(v) > 20 else [])
+    out = [f"Joins that only stage 04 made, not the graph, with under 3 reads at MAPQ>=20: {len(O)} of {len(F)} joins. By Hi-C: not crossed {len(low)} (under a tenth of the chain's usual pairs), crossed {len(cross)}, not tested {len(un)}."] + cut([x for _, x in low])
+    if cross: out += ["Crossed:"] + cut(cross)
+    if un: out += ["Not tested, so nothing here speaks for them but stage 04's alignment (D04):"] + cut(un)
+    if not low: return out, []
+    return out, [f"{len(low)} join{'s' if len(low) > 1 else ''} that only stage 04 made, and that neither unique reads nor Hi-C cross: " + ", ".join(f"{h[1]} at {int(h[2]):,} (partner_excess {h[10] if len(h) > 10 else '.'})" for h, _ in low[:12]) + (" ..." if len(low) > 12 else "")
+                 + ". Suspects, not proven: where nothing maps uniquely, true joins lack both too. partner_cos can stay high at two chromosomes. partner_excess is near 0 there, but also at some good joins with weak Hi-C; well above 0 means one chromosome: a change of haplotype, or a true join. Look at each (D04)."]
+def route_lines(w):
+    """Stage 05: joins that passed a longer overlap by (10_groups/join_routes.d04.tsv). Returns lines and alarms."""
+    f = "10_groups/join_routes.d04.tsv"; R = list(rows(f"{w}/{f}"))
+    if not R: return [], []
+    J = {}
+    for r in R: J.setdefault((r[0], int(r[1])), []).append(r)
+    K = collections.Counter(r[-1] for r in R); order = ["leaves", "even", "few", "stays"]
+    one = lambda r: f"{r[9]}{r[10]} by dropped {r[8]} (overlap {int(r[7]):,}; Hi-C there {r[13]}, along the chain {r[12]}: {r[14]})"
+    show = sorted((v for v in J.values() if any(r[-1] != "stays" for r in v)), key=lambda v: (min(order.index(r[-1]) for r in v), -max(int(r[7]) / max(int(r[4]), 1) for r in v)))
+    out = [f"Joins whose unitig overlaps a dropped unitig further, one that leads to another chain ({f}): {len(J)}; Hi-C " + ", ".join(f"{K[k]} {k}" for k in order if K[k]) + ". Many are ordinary: at the edge of shared sequence one of two real ways was dropped. Longest against the join's own overlap first:"]
+    for v in show[:10]: out.append(f"- {v[0][0]} at {int(v[0][1]):,}: {v[0][2]} to {v[0][3]} by {int(v[0][4]):,} bp, but {v[0][5]} unitig to " + "; ".join(one(r) for r in v[:3]))
+    if len(show) > 10: out.append(f"- ... and {len(show) - 10} more in the table")
+    bad = [v for v in show if any(r[-1] == "leaves" for r in v)]
+    return out, [f"{len(bad)} join{'s' if len(bad) > 1 else ''} where Hi-C follows the dropped way, not the chain ({f}, call leaves): " + ", ".join(f"{v[0][0]} at {int(v[0][1]):,}" for v in bad[:12]) + (" ..." if len(bad) > 12 else "")
+                 + ". The chain most likely changes haplotype there. Check them (D04, \"a way passed by\") and break them in edits/chain_breaks.txt."] if bad else []
+
 def phase_trial_lines(w):
     """Stage 05: joins that change haplotype by the trial grouping (10_groups/phase_breaks.d04.tsv). Returns lines and alarms."""
     f = "10_groups/phase_breaks.d04"; P = list(rows(f"{w}/{f}.tsv"))
@@ -166,7 +219,7 @@ def r_chains(w, c, s):
     if a and b and abs(a - b) > 0.05 * max(a, b): al.append(f"07_chains2 ({Mb(a)}) and 08_final_chains ({Mb(b)}) should hold nearly the same sequence: join verification may have run on incomplete chains.")
     V = list(rows(f"{w}/07_chains2/joins.verify.tsv")); low = [r for r in V if int(r[5]) < 10]; br = [r for r in V if int(r[5]) < 3]
     out.append(f"Joins {len(V)}; under 3 reads {len(br)} (broken by rule); under 10 reads {len(low)} (review in joins.verify.tsv).")
-    out += join_phase_lines(w)
+    out += join_phase_lines(w) + dropped_allele_line(w); o2, a2 = join_rdna_lines(w); out += o2; al += a2
     if os.path.exists(f"{w}/07_chains2/restored_arms.tsv"): out.append(f"Restored arms: {sum(1 for _ in rows(f'{w}/07_chains2/restored_arms.tsv'))}.")
     pin = s.get("length_scale") if isinstance(s, dict) else None; f = f"{w}/state/length_scale.json"
     if pin not in (None, "auto"): out.append(f"Length scale {float(pin):g}, set in config.yaml. Seeds for grouping are chains of {Mb(1e6 * float(pin))} or more.")
@@ -193,14 +246,15 @@ def r_hic(w, c, s):
     def cand(r):
         j = J.get((r[3], r[4]));
         if not j: return None
-        return f"- {r[1]} at {int(r[2]):,}: partner_cos {r[7]}, trans {r[8]}/{r[9]}, cross_ratio {r[0]}; reads {j[5]}, at MAPQ>=20 {j[6]}, overlap {int(j[4]):,}"
+        return f"- {r[1]} at {int(r[2]):,}: partner_cos {r[7]}" + (f", partner_excess {r[10]}" if len(r) > 10 else "") + f", trans {r[8]}/{r[9]}, cross_ratio {r[0]}; reads {j[5]}, at MAPQ>=20 {j[6]}, overlap {int(j[4]):,}"
     both = [x for r in V if min(int(r[8]), int(r[9])) >= 200 and float(r[7]) < 0.8 and J.get((r[3], r[4])) and int(J[(r[3], r[4])][6]) < 10 for x in [cand(r)]]
     hic = [x for r in V if min(int(r[8]), int(r[9])) >= 200 and float(r[7]) < 0.6 for x in [cand(r)] if x]
     out = [f"Candidate positions in {p}: {len(V)}. A break needs two signals: different Hi-C partners each side and weak reads across the join."]
     out += [f"Both signals (trans >= 200 on both sides, partner_cos < 0.8, under 10 reads at MAPQ>=20): {len(both)}."] + both
     out += [f"Different partners alone (partner_cos < 0.6, enough trans), usually overruled by reads: {len(hic)}."] + hic
+    o, al = own_joins(w, V, J); out += o
     out.append("This table only lists. Weak reads with little Hi-C on one side are mostly near-identical sequence, not chimeras.")
-    al = []; H = list(rows(f"{w}/10_groups/hub_cores.d04.tsv")); yes = [r for r in H if r[-1] == "yes"]
+    H = list(rows(f"{w}/10_groups/hub_cores.d04.tsv")); yes = [r for r in H if r[-1] == "yes"]
     if yes: al.append(f"{len(yes)} breakable collapsed hubs (10_groups/hub_cores.d04.tsv): " + ", ".join(f"{r[0]} at {r[10]}/{r[11]}" + (f" ({r[12]})" if "inside" in r[12] else "") for r in yes[:12]) + (" ..." if len(yes) > 12 else "")
                       + ". A 2x core of unique reads inside a chain whose arms read 1x. Breaking now, with the chimera breaks, saves a `reset 06_evidence --remap` at D06. "
                       "Positions are on 08_final_chains, the chains D04 breaks; 07_chains2/depth.windows.tsv holds the depth on stage 04's chains, before D03's breaks, so "
@@ -218,6 +272,7 @@ def r_hic(w, c, s):
             out.append(f"The rescue is for diploids only, so it stays off at ploidy {c['ploidy']} (D04); these chains are for D16 and D13.")
         else: al += [x[len("ALARM: "):] + f" The setting is now {'on' if on else 'off'}." for x in L_ if x.startswith("ALARM")]
     o, l = phase_trial_lines(w); out += o; al += l
+    o, l = route_lines(w); out += o; al += l
     return out, al
 def shared_seed_alarms(w, c, mw, s=None):
     """(lines, alarms) on grouping's seeds before stage 07: chains of at least the seed length above min_within, and how many are shared

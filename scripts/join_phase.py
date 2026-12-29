@@ -13,7 +13,9 @@ differing site on both sides can.
 Sequence: SNVs are counted over the overlap against every other unitig aligned over at least --minCover of it (03_unitig_align). Only those
 --spacing apart count as separate sites: a tandem array that aligns badly gives hundreds of differences in one place, and is one
 observation. Small indels are ignored, since read errors make them. Only the unitigs of --keep (07_chains2/kept2.txt) are compared:
-a redundant one is often a copy of this same haplotype, and would match it everywhere.
+a redundant one is often a copy of this same haplotype, and would match it everywhere. Where no kept one covers the overlap (no_allele), the
+others are compared after all, sequence and reads alike, since the other haplotype may have been dropped as redundant. What they say stands in
+the dropped_ columns and changes no verdict: a copy of this haplotype reads unphased there, which means nothing by itself.
 Reads (--mapped and --reads, only for joins the sequence leaves open): a read whose primary alignment covers the nearest site on both
 sides, on this chain or on the other haplotype's, is typed at up to --words sites a side by exact words of 31 bases. It keeps
 the join when both sides carry this chain's allele and switches when only one does. At ploidy 2 a read with the other allele on
@@ -21,7 +23,8 @@ both sides keeps it too.
 
 Columns: sites, snvs, cover and allele describe the closest unitig: spaced sites, all SNVs, the share of the overlap aligned, its name.
 alleles is how many were compared, reach the bp a read must cover, reads those typed on both sides, keep and switch their votes. same_reads_at: for reads_switch,
-other joins of the chain where half or more of the same reads switch: one change of haplotype seen twice, not two findings. verdict:
+other joins of the chain where half or more of the same reads switch: one change of haplotype seen twice, not two findings. dropped_verdict,
+dropped_sites, dropped_allele, dropped_keep, dropped_switch: the same test against the dropped unitigs, for no_allele only. verdict:
   phased         at least --minSites sites in the overlap against every other haplotype
   reads_keep     fewer, but --minReads reads or more keep the join, and four times as many as switch
   reads_switch   the reverse: the chain changes haplotype here
@@ -261,22 +264,27 @@ def main():
         for side, (u, lo, hi) in enumerate(zones(j, fa.length)):
             if hi > lo: wanted[u].append((lo - a.reach, hi + a.reach, (i, side)))
     keep = {l.strip() for l in open(a.keep)} if a.keep else None
-    found = alignments(a.paf, wanted, keep); tested, V, flanks = [], [], {}
+    found = alignments(a.paf, wanted); tested, V, flanks, dropped = [], [], {}, {}
     for i, j in enumerate(J):
-        hits = {s: found.get((i, s), ()) for s in (0, 1)}; r = compare(j, hits, fa, a.spacing, a.minCover)
-        tested.append(r); V.append(verdict(r, a.minSites))
-        if a.reads and V[i] in ("weak", "unphased"):
+        every = {s: found.get((i, s), ()) for s in (0, 1)}
+        hits = {s: [h for h in v if keep is None or (h[0].t if h[1] else h[0].q) in keep] for s, v in every.items()}; r = compare(j, hits, fa, a.spacing, a.minCover)
+        tested.append(r); V.append(verdict(r, a.minSites)); w = V[i]
+        if not r and keep is not None: hits = every; r = compare(j, hits, fa, a.spacing, a.minCover); w = verdict(r, a.minSites)
+        if r is not tested[i] and r: dropped[i] = w, r[0]
+        if a.reads and w in ("weak", "unphased"):
             alike = {x[3] for x in r if x[0] < a.minSites}
             flanks[i] = [flank_sites(j, s, hits, alike, fa, a.reach) for s in (0, 1)]
     votes = read_votes(J, flanks, a.agp, a.mapped, a.reads, a.ploidy, a.words, a.seqkit) if flanks else {}
-    tally = collections.Counter(); verdicts = [settle(V[i], votes[i][1], a.minReads) if i in votes else V[i] for i in range(len(J))]
+    tally = collections.Counter(); verdicts = [settle(V[i], votes[i][1], a.minReads) if i in votes and i not in dropped else V[i] for i in range(len(J))]
     also = same_reads(J, votes, [i for i, v in enumerate(verdicts) if v == "reads_switch"])
     with open(a.out + ".part", "w") as o:
-        o.write("#chain\tpos\tleft\tright\toverlap\tverdict\tsites\tsnvs\tcover\tallele\talleles\treach\treads\tkeep\tswitch\tsame_reads_at\n")
+        o.write("#chain\tpos\tleft\tright\toverlap\tverdict\tsites\tsnvs\tcover\tallele\talleles\treach\treads\tkeep\tswitch\tsame_reads_at\tdropped_verdict\tdropped_sites\tdropped_allele\tdropped_keep\tdropped_switch\n")
         for i, (j, r) in enumerate(zip(J, tested)):
-            reach, n, _ = votes.get(i, (".", None, None)); v = verdicts[i]; tally[v] += 1
+            reach, n, _ = votes.get(i, (".", None, None)); v = verdicts[i]; tally[v] += 1; other = ["."] * 5
+            if i in dropped:
+                w, q = dropped[i]; other = [settle(w, n, a.minReads) if n else w, q[0], q[3], *((n["keep"], n["switch"]) if n is not None else "..")]; reach, n = ".", None
             s, d, c, u = r[0] if r else (".", ".", 0, ".")
-            print(*j, v, s, d, f"{-c:.2f}", u, len(r), reach, *((sum(n.values()), n["keep"], n["switch"]) if n is not None else "..."), ",".join(map(str, also.get(i, ()))) or ".", sep="\t", file=o)
+            print(*j, v, s, d, f"{-c:.2f}", u, len(r), reach, *((sum(n.values()), n["keep"], n["switch"]) if n is not None else "..."), ",".join(map(str, also.get(i, ()))) or ".", *other, sep="\t", file=o)
     os.replace(a.out + ".part", a.out)
     print(f"{len(J)} joins: " + ", ".join(f"{n} {k}" for k, n in tally.most_common()))
 

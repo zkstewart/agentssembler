@@ -187,6 +187,18 @@ def gfa_overlap(cig):
     if cig in ("*", ""): return 0
     return sum(int(n) for n, op in re.findall(r"(\d+)([MIDNSHP=X])", cig) if op in "MIS=X")
 FLIP = {"+": "-", "-": "+"}
+def link_ends(gfa):
+    '''L lines of a GFA -> [frozenset of the two (unitig, end) that meet], in order; end "+" is the 3' end'''
+    out = []
+    for l in open(gfa):
+        if l[0] == "L": s = l.rstrip("\n").split("\t"); out.append(frozenset(((s[1], s[2]), (s[3], FLIP[s[4]]))))
+    return out
+def graph_ends(links, inferred):
+    '''The pairs of ends that the assembly graph links: stage 04's links.gfa is the graph's links followed by its own dovetails.gfa'''
+    a, n = link_ends(links), len(link_ends(inferred)); return set(a[:len(a) - n])
+def join_ends(left, right):
+    '''The two ends that meet where a chain goes from left to right, both named with their strand'''
+    return frozenset(((left[:-1], left[-1]), (right[:-1], FLIP[right[-1]])))
 def end_overlaps(gfa):
     '''(unitig, end) -> longest overlap of any GFA link at that end; end "+" is the 3' end, "-" the 5' end'''
     ov = collections.defaultdict(int)

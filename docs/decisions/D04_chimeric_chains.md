@@ -7,6 +7,21 @@
 1. Different Hi-C partners on each side (`partner_cos` well below 1), **and**
 2. Weak reads across the join: few at MAPQ >= 20, with low local depth.
 
+**`partner_cos` can stay high across two chromosomes.** Every chain meets the largest and busiest chains, so any two profiles look alike: 0.95 at one join of two chromosomes. Leaving out pile-ups of pairs, or the five busiest partners, still gave 0.87 to 0.92. So the report raises a second kind of join on three other signs together:
+
+1. the assembly graph has no link there (`graph_link` no in `07_chains2/joins.verify.tsv`): stage 04 made the join from its own alignment;
+2. under 3 reads at MAPQ >= 20 cross it;
+3. Hi-C crosses it less than a tenth as often as the rest of the chain, where the chain usually has 10 pairs or more (a tenth of fewer is less than one pair) and both sides have 200 or more to other chains.
+
+Over 14 builds this names 20 joins. Both known joins of two chromosomes are among them, and two broken by hand as changes of haplotype. On human_v2 all 9 of its 11 that the trio can judge change haplotype. Three on citrus are unexplained, and two are probably true: the graph's own joins beside them are not crossed either.
+
+**It is a suspicion, not a proof, and it misses many.**
+
+- Signs 2 and 3 often have one cause: sequence where nothing maps uniquely. Of the joins that the graph does have, that read `phased` and that have no unique reads, Hi-C fails to cross 32 of 41 as well. So only the first sign speaks against such a join. Ask what else does: other partners on each side, another depth, a second chain that fits the end better. `phased` does not clear it: one known join of two chromosomes reads so.
+- Chains of two chromosomes joined on purpose, both over 2 Mb, are raised in 95-99% where Hi-C is dense, but in 38-49% on the three builds where it is thinnest. **So 0 raised is no all-clear.** The report also names every join of this kind that Hi-C could not test, and why: 54 of 66 over 12 citrus builds. Nothing but stage 04's alignment speaks for those. Look at them before the long chains they sit in are grouped.
+
+Then read `partner_excess`: what the two sides share above what the size of each partner predicts. It was -0.03 at both known joins of two chromosomes. Where it is well above 0 the sides are one chromosome: a change of haplotype or a true join, which it cannot tell apart (medians 0.67 and 0.75 on human_v2). Where Hi-C is thin it is near 0 at good joins too (26 of 423 and 17 of 226 on two builds), and reaches 0.2 at joins of two chromosomes made on purpose.
+
 **Do not act on `cross_ratio` alone.** It is 0 at many satellite positions, whose flanks have no mappable Hi-C. It is also 0 where a tail of unique-looking sequence is near-identical to a sibling, so that Hi-C reads there get MAPQ 0. Read the `trans` counts on both sides first.
 
 **Examples:**
@@ -66,6 +81,17 @@ Now they cost nothing. At D06 the same breaks cost a `reset 06_evidence --remap`
 **On a chain that also has hub breaks,** add both kinds, inside breaks among them: every position is on the unbroken chain, and the pieces are named from left to right whatever each break is for. If the join lies at the edge of a freed core and the rescue is on, check the arm beyond it in `10_groups/groups.rescued.tsv`: `cut_arm_arbitrary` puts an arm with no evidence of its own on the haplotype hifiasm's path came from, which is what this break says is wrong. Correct it at D06.
 
 **It does not find every change.** On human_v2 it and the read rule found 97 of the 126 known; pieces under 100 kb and pieces Hi-C hardly sees are missed. With `group_method: joint`, `10_groups/groups.phase_breaks.tsv` still looks for the rest after grouping (above).
+
+## Also at D04: a way passed by
+
+Stage 04 joins kept unitigs only. Where a unitig end overlaps a dropped unitig much further than the one it was joined to, and the dropped one leads to the free end of another chain, the chain took the thinner of two ways. `10_groups/join_routes.d04.tsv` lists these joins; the report shows the first ten (from ploidy 2: at ploidy 1 second alleles are dropped on purpose), `leaves` first, then by how far the dropped overlap exceeds the join's own. `call` is what Hi-C says:
+
+- `leaves`: the near side meets the other chain, not its own continuation. **An alarm.** All 13 with trio truth on human_v2 change haplotype. On the citrus diploids it names two, both broken before on other evidence.
+- `even`: 4 of 5 with truth change haplotype.
+- `few`: Hi-C cannot tell, the usual answer. 12 of 22 with truth change haplotype, against 13% of all joins.
+- `stays`: 2 of 14 with truth change haplotype.
+
+A citrus build has 5 to 22 such joins, mostly `few`. Many are ordinary: at the edge of a stretch both haplotypes share, one of two real ways was dropped. Look first at those where the join's own overlap is small beside the dropped one, and where the piece beyond the join is short, low in depth, or a copy of sequence held elsewhere. Then compare the reads of the unitig's end with both ways. A break leaves both open: the dropped unitig comes back as a connector at stage 06.
 
 ## Also at D04: collapsed hubs
 
