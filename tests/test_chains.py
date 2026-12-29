@@ -92,8 +92,16 @@ class Dropped(Base):
             self.script("join_phase.py", *a, "--keep", f"{self.w}/k"); r, = self.table(f"{self.w}/o"); self.assertEqual((r[5], r[9], r[16:19], len(r)), ("no_allele", ".", want, 21))
             self.script("join_phase.py", *a); r, = self.table(f"{self.w}/o"); self.assertEqual((r[5], r[16:]), (want[0], ["."] * 5))
             os.makedirs(f"{self.w}/07_chains2", exist_ok=True); self.script("join_phase.py", *a[:3], f"{self.w}/07_chains2/joins.phase.tsv", "--keep", f"{self.w}/k"); self.assertIn(f"1 {want[0]} against it", report.dropped_allele_line(self.w)[0])
+class RestoredArms(Base):
+    def test_paths(self):
+        """n is collapsed. Its arm x comes back beside one kept path, not beside two; a link far shorter than the arm's own is no path"""
+        def back(*more, depth=100):
+            self.put("cn", *((u, 100000, d) for u, d in (("n", depth), ("m", 50), ("a", 40), ("b", 40), ("x", 10)))); self.put("k", *"nmab"); self.put("rep")
+            self.put("g", *(("L", "n", "+", u, "+", "40000M") for u in "ax"), *(("L", u, "+", "m", "+", "30000M") for u in "ax"), *more)
+            self.script("restore_arms.py", *(f"{self.w}/{f}" for f in ("cn", "k", "rep", "g", "o")), "--lo", 77, "--hi", 184, "--hap", 50); return [r[0] for r in self.table(f"{self.w}/o")]
+        b = lambda n: ("L", "n", "+", "b", "+", f"{n}M"); self.assertEqual(back(), ["x"]); self.assertEqual(back(b(20000)), []); self.assertEqual(back(b(19999)), ["x"]); self.assertEqual(back(b(20000), depth=150), ["x"]); self.assertEqual(back(depth=50), [])
 class Stages(Base):
     def test_wired(self):
-        a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa")); self.assertIn("join_routes.py", b)
+        a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa")); self.assertIn('--hap "$AS_HAP"; fi', a); self.assertIn("join_routes.py", b)
         for f in ("04_chains.sh", "05_hic_chains.sh"): self.assertEqual(subprocess.run(["bash", "-n", f"{R}/stages/{f}"]).returncode, 0)
 if __name__ == "__main__": unittest.main()

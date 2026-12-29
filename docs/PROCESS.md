@@ -55,7 +55,7 @@ Primary depth per unitig, and sequence-class depth adding near-identical copies.
 2. **First chains** along unambiguous graph links.
 3. **Round 2.** Drops contained and high-copy chains, and adds exact end-to-end overlaps as links. 13Q010: 568 chains to 274.
 4. **Join verification.** Reads across every join. Under 3 reads breaks it. From ploidy 2, `join_phase.py` also asks whether each join keeps to one haplotype: its overlap has to differ from the other haplotype, or single reads have to reach a differing site on both sides. Where 3 or more reads show a change of haplotype the join is broken by rule. The joins that stay open go to stage 05 ([D03](decisions/D03_weak_joins.md)).
-5. **Restored arms** if collapsed. Arms next to a collapsed node were dropped because reads land on the node, which loses an allele. They return in stage 06.
+5. **Restored arms** if collapsed. Arms next to a collapsed node were dropped because reads land on the node, which loses an allele. One is restored where the node has fewer kept paths at that end than haplotypes. They return in stage 06.
 6. **Length scale.** Mean chromosome length over 36 Mb, measured from the final chains and kept for the build. It multiplies the chromosome-scale windows of later stages ([SETTINGS](SETTINGS.md)). The report gives it, and an alarm when it is far from the citrus value of about 1.
 
 ## 05_hic_chains, then D04 (about 1.6 h)
