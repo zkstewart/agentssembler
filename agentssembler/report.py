@@ -298,7 +298,7 @@ def r_evidence(w, c, s):
     L = fai(f"{w}/12_broken/chains.fasta.fai"); K = collections.Counter(r[6] for r in rows(f"{w}/11_ont_chains/chain_class.tsv")); B = collections.Counter()
     for r in rows(f"{w}/11_ont_chains/chain_class.tsv"): B[r[6]] += int(r[1])
     T = sum(1 for r in rows(f"{w}/16_validate/telomeres.chains.tsv") if "T" in r[4])
-    out = [f"Chains: {len(L)}, {Mb(sum(L.values()))}, N50 {Mb(n50(L.values()))}", "Depth class: " + ", ".join(f"{k} {K[k]} ({Mb(B[k])})" for k in K), f"Chains with a telomere call: {T}."]; al = []
+    out = [f"Chains: {len(L)}, {Mb(sum(L.values()))}, N50 {Mb(n50(L.values()))}", "Depth class: " + ", ".join(f"{k} {K[k]} ({Mb(B[k])})" for k in K)] + core_class_line(w, s) + [f"Chains with a telomere call: {T}."]; al = []
     pin = s.get("min_within") if isinstance(s, dict) else None; f = f"{w}/state/hic_density.json"; mw = None
     if pin not in (None, "auto"): mw = float(pin); out.append(f"min_within {mw:g} pairs/Mb, set in config.yaml or by a decision.")
     elif os.path.exists(f):
@@ -319,6 +319,14 @@ def r_evidence(w, c, s):
     if CL: out.append(f"Alignments between chains that the allele table leaves out because they end in a trimmed overlap: {len(CL)} (10_groups/alleles.clipped.tsv). Grouping does not see them; the check for a chain held twice in one group does (group_copies.tsv).")
     out += unitig_cut_lines(w); al += new_hub_alarms(w)
     return out, al
+def core_class_line(w, s):
+    """stage 06: chains shared by the depth between their graph overlaps, where the median of all their windows says one copy (chain_class.py)"""
+    h = float(s.get("hap_depth") or 0) if isinstance(s, dict) else 0
+    C = sorted((r for r in rows(f"{w}/11_ont_chains/chain_class.tsv") if h and len(r) > 8 and r[6] == "shared" and float(r[2]) < round(1.54 * h)), key=lambda r: -int(r[1]))
+    if not C: return []
+    return [f"Shared by the core alone (11_ont_chains/chain_class.tsv): {len(C)} chains, {Mb(sum(int(r[1]) for r in C))}. Their ends read near 1x because neighbours overlap them; between the overlaps they read 2x: "
+            + ", ".join(f"{r[0]} ({int(r[1]) / 1e3:.0f} kb, {r[7]} kb at {float(r[8]):.0f}x)" for r in C[:12]) + (", ..." if len(C) > 12 else "") + ". "
+            + ("Shared candidates like the rest (D14)." if str(s.get("collapsed", "false")).lower() == "true" else "Not used, since collapsed is false: each goes on one haplotype at most (D01).")]
 def new_hub_alarms(w):
     """stage 06: hub cores a D04 break can free, on the chains as broken, told apart from those the D04 table already offered. Stage 06 has no
     stop and stage 07 repeats them, when D05 and D06 are being answered; a break then goes back here"""
@@ -666,8 +674,8 @@ def r_group(w, c, s):
         fmt = lambda kv: f"{kv[0]} ({sum(int(r[6]) for r in kv[1])} kb, {G.get(kv[0], '?')})"
         hc = sorted(HC.items(), key=lambda kv: -sum(int(r[6]) for r in kv[1])); yes = [kv for kv in hc if any(r[-1] == "yes" for r in kv[1])]; rest = [kv for kv in hc if kv not in yes]
         share = [kv for kv in rest if any(r[-1] == "share" for r in kv[1])]; chk = [kv for kv in rest if kv not in share and any(r[-1] == "check" for r in kv[1])]; no = [kv for kv in rest if kv not in share + chk]
-        if yes: al.append(f"{len(yes)} chains classed single-copy hold a breakable core of 2x unique reads (10_groups/hub_cores.tsv): " + ", ".join(map(fmt, yes[:15])) + (" ..." if len(yes) > 15 else "")
-                          + ". Each is a collapsed hub whose arms read 1x on MAPQ 0 reads. Unless a chain is already shared, break it at break_left/break_right, mark the core shared, and `reset 06_evidence --remap` in one round (D04, D06, D14).")
+        if yes: al.append(f"{len(yes)} chains with 1x arms hold a breakable core of 2x unique reads (10_groups/hub_cores.tsv): " + ", ".join(map(fmt, yes[:15])) + (" ..." if len(yes) > 15 else "")
+                          + ". Each is a collapsed hub whose arms read 1x on MAPQ 0 reads. One given as shared is shared whole, its 1x arm on both haplotypes with it. To keep an arm on one haplotype, break the chain at break_left/break_right, mark the core shared, and `reset 06_evidence --remap` in one round (D04, D06, D14).")
         al += hub_share_check(share, chk, fmt)
         if no: al.append(f"{len(no)} chains classed single-copy hold a 2x unique-read core that no D04 break can separate cleanly (10_groups/hub_cores.tsv): "
                          + ", ".join(f"{fmt(kv)[:-1]}, core_2x_frac {max(float(r[13]) for r in kv[1]):.2f})" for kv in no[:15]) + (" ..." if len(no) > 15 else "")

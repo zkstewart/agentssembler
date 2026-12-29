@@ -28,4 +28,16 @@ class Edges(Base):
         self.script("review/hub_cores.py", w, agp, "-", f"{self.w}/o", "--sharedLo", 129, "--gfa", gfa); T = {r[0]: r[10:] for r in self.table(f"{self.w}/o")}
         self.assertEqual(T["x"], ["300000", ".", "unitig/end", "1.00", "yes"])
         self.assertEqual(T["y"], ["300000", ".", "unitig/end", "1.00", "yes"])     # the 50 kb left of the 110 kb run are under half of it, but 60 kb come back
+class Class(Base):
+    def test_core(self):
+        """h: a hub whose ends neighbours overlap; n: the same with 10 kb between the overlaps; s: one copy; a: a hub with a long 1x arm"""
+        L = dict(h=200, n=200, s=200, a=300); w = self.windows("w", h=[(0, 80, 80, 5), (80, 120, 160, 160), (120, 200, 80, 5)], n=[(0, 100, 80, 5), (100, 110, 160, 160), (110, 200, 80, 5)], s=[(0, 200, 80, 80)], a=[(0, 60, 80, 60), (60, 170, 160, 160), (170, 300, 80, 60)])
+        agp = self.put("agp", *((c, 1, n * 1000, 1, "W", "u" + c, 1, n * 1000, "+") for c, n in L.items())); fai = self.put("fai", *((c, n * 1000) for c, n in L.items())); rep = self.put("rep")
+        ov = dict(h=(80, 80), n=(100, 90), s=(80, 80), a=(60, 60)); gfa = self.put("gfa", *(r for c, (x, y) in ov.items() for r in (("S", "u" + c, "*", f"LN:i:{L[c]}000"), ("L", "l" + c, "+", "u" + c, "+", f"{x}000M"), ("L", "u" + c, "+", "r" + c, "+", f"{y}000M"))))
+        A = [w, fai, rep, f"{self.w}/o", "--oneLo", 51, "--sharedLo", 123, "--sharedHi", 214, "--sharedOut", f"{self.w}/sh"]
+        self.script("chain_class.py", *A); self.assertEqual({r[6] for r in self.table(f"{self.w}/o")}, {"specific"})
+        self.script("chain_class.py", *A, "--agp", agp, "--gfa", gfa); T = {r[0]: r[6:] for r in self.table(f"{self.w}/o")}
+        self.assertEqual(T, dict(h=["shared", "40", "160.0"], n=["specific", "10", "160.0"], s=["specific", "40", "80.0"], a=["shared", "180", "160.0"])); self.assertEqual([r[0] for r in self.table(f"{self.w}/sh")], ["h", "a"])
+        # hub_cores.py: h is settled, a still has an arm to take off
+        self.script("review/hub_cores.py", w, agp, f"{self.w}/o", f"{self.w}/hc", "--sharedLo", 123); self.assertEqual({r[0]: r[-1] for r in self.table(f"{self.w}/hc")}, {"a": "yes"})
 if __name__ == "__main__": unittest.main()

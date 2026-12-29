@@ -36,6 +36,7 @@ shared at D14); check when an edge is unclear, or the breaks free under half the
 no otherwise. After the breaks the core
 is its own chain, classed shared (D14). A freed piece with long 1x arms would put them on both haplotypes (292's chain0119 break did). A core that is not breakable stays in its chain; the choice
 is then the chain on one haplotype (its core missing from the other) or the whole chain shared (its arms duplicated), at D14.
+A chain that chain_class.py calls shared by its core alone is listed only when breakable: shared whole, its 1x arm goes on both haplotypes too.
 High-class chains are repeat arrays, not hubs, and are left out. So is a run whose median unique depth is over --sharedHi (the shared class's
 upper bound): two runs of 180 and 50 kb at 10x haploid in one diploid build were a high-copy collapse, not two haplotypes (TESTING).
 Allele bubbles do not pass: both alleles are separate chains at about 1x each. Connector chains (chain8*, chain9*) are left out.
@@ -127,7 +128,9 @@ def mirror_rows(rows, L): return [(L - x1, L - x0, u, u0, u1, "-" if st == "+" e
 def mirror_ws(ws, L): return [(L - b, L - a_, t, q) for a_, b, t, q in reversed(ws)]
 out = []
 for c, ws in W.items():
-    if c.startswith(("chain8", "chain9")) or c not in cls or cls[c][6] != "specific": continue
+    if c.startswith(("chain8", "chain9")) or c not in cls: continue
+    byCore = cls[c][6] == "shared" and float(cls[c][2]) < a.sharedLo               # shared by its core alone (chain_class.py)
+    if cls[c][6] != "specific" and not byCore: continue
     L = int(cls[c][1]); rows = sorted(ROWS.get(c, ())); minArm = a.minArm or 3 * (ws[0][1] - ws[0][0])
     for s0, e0, u, t in core_runs(ws, a.sharedLo, a.minRun):
         for au in (True, False) if not a.noInside else (True,):   # the run between two unitigs that each lie mostly outside it: breaking before both frees nothing, so cut inside
@@ -144,7 +147,8 @@ for c, ws in W.items():
             if kl == "inside": bl, kl = None, "unclear"
             if kr == "inside": br, kr = None, "unclear"
         held = min((br or L) + back[1], e0) - max((bl or 0) - back[0], s0) >= 0.5 * (e0 - s0) and any(w[0] >= f0 and w[1] <= f1 for w in ws)   # the freed piece holds at least half the run, and a window of it is the chain's own
-        out.append((c, L, cls[c][6], cls[c][2], s0, e0, (e0 - s0) // 1000, u, t, tu, bl if bl else ".", br if br else ".", f"{kl}/{kr}", round(f2, 2), "no" if a.sharedHi and u > a.sharedHi else "check" if "unclear" in (kl, kr) or not held else "no" if f2 < a.minCore2x else "share" if bl is None and br is None else "yes"))
+        row = (c, L, cls[c][6], cls[c][2], s0, e0, (e0 - s0) // 1000, u, t, tu, bl if bl else ".", br if br else ".", f"{kl}/{kr}", round(f2, 2), "no" if a.sharedHi and u > a.sharedHi else "check" if "unclear" in (kl, kr) or not held else "no" if f2 < a.minCore2x else "share" if bl is None and br is None else "yes")
+        if not byCore or row[-1] == "yes": out.append(row)                       # a chain shared already needs a row only for a 1x arm that a break takes off
 if a.liftAgp:
     lifted = []
     for r in out:

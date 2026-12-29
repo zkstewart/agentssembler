@@ -2,7 +2,7 @@
 
 **Only for `collapsed: true`.** A shared chain is collapsed sequence that belongs in more than one haplotype of its chromosome: in both at ploidy 2, and in 2 to `ploidy` of them above that ("Dosage" below). `make_shared_copies.py` writes a copy `<chain>.<group>` for each haplotype that carries it.
 
-**Read:** `11_ont_chains/chain_class.tsv`, `10_groups/shared.candidates.txt`, `10_groups/groups.shared.tsv`, and `scripts/review/hub_depth.py`, `scripts/review/reused_depth.py`.
+**Read:** `11_ont_chains/chain_class.tsv` (`core_kb` and `core_depth`: the sequence clear of the graph overlaps at both ends, and its median depth), `10_groups/shared.candidates.txt`, `10_groups/groups.shared.tsv`, and `scripts/review/hub_depth.py`, `scripts/review/reused_depth.py`.
 
 **Yes when** interior depth (outside graph overlaps) is near 2x and Hi-C is tied between homologs.
 
@@ -14,7 +14,9 @@
 
 `chain0175  shared  with:<a chain of that chromosome>  Interior depth 64.6x; Hi-C to chr3 5.23x next chromosome (32,356 pairs), no separation between g17 and g18; 13 complete genes; graph-linked hub of the chr3 gap`
 
-On Busk five short hubs (190-335 kb) had medians of 64-88x, depth class `specific`, with long overlaps at each end and interiors of 27-119 kb at 125-156x (`hub_depth.py`). The auto-candidates missed them, because class comes from the median. The report lists such chains from the middle third of their windows, **which only nominates them**.
+**Short hubs are candidates by their core.** Reads in a graph overlap are split with the neighbour, so over a short hub the median of all windows reads near 1x: on Busk five of 190-335 kb had medians of 64-88x and interiors of 27-119 kb at 125-156x. The candidates now hold every chain whose core reads 2x, if the overlaps leave 15 kb or more between them; the 06 report names those that only the core shows. On ten diploid builds that adds 143 chains (32 Mb). Raw reads, which had no part in the rule, put 140 of them at 1.4 copies or more. 43 had been made shared by hand, 31 were on one haplotype and 69 on none. A chain with a 1x arm goes on both haplotypes with its arm: `10_groups/hub_cores.tsv` still lists it as breakable, and a D04 break keeps the arm on one.
+
+What the core leaves open is under 15 kb between the overlaps: such a chain stays `specific`. The 07 report nominates unassigned ones from the middle third of their windows.
 
 **Rescue `fork` chains at 1.2x or more.** A `fork` (stage 07, `10_groups/groups.rescued.tsv`) is a chain whose graph links reach every group of its chromosome: it sits where the haplotypes meet. The report lists those whose median 10 kb window depth is at least 1.2x haplotype depth as shared candidates. On WatsonsChoice (2026-12), 11 of 46 forks read that high and 9 of those ended shared; most of the rest were later placed as bridge connectors. The list only nominates, like the middle-third list: `hub_depth.py` decides.
 
@@ -43,7 +45,7 @@ At ploidy 2 a shared chain is in both haplotypes and there is nothing to choose.
 
 **Check before accepting:**
 
-- **The dosage itself.** It comes from the median, which long overlaps pull down (the Busk hubs above). Run `scripts/review/hub_depth.py` on chains whose `median_depth` sits between two whole multiples.
+- **The dosage itself.** It comes from the median of all windows, which long overlaps pull down (compare `core_depth` in `chain_class.tsv`). Run `scripts/review/hub_depth.py` on chains whose `median_depth` sits between two whole multiples.
 - **Every `arbitrary` row.** Either find evidence and name the haplotypes, or unassign the chain. An unassigned chain can still serve as a bridge arm, at up to its depth's worth of haplotypes.
 - **Warnings in `12_shared/copies.log`** after stage 08: a graph link from a group's member into a shared chain that has no copy in that group contradicts the call, and the graph outranks Hi-C.
 
