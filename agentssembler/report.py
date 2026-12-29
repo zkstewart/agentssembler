@@ -264,6 +264,7 @@ def r_hic(w, c, s):
     al += hub_share_check([r for r in H if r[-1] == "share"], [r for r in H if r[-1] == "check"], lambda r: r[0], ".d04")
     no = sum(r[-1] == "no" for r in H)
     if no: out.append(f"Hub cores not breakable here: {no} (the freed piece would read 2x in under 75% of its windows, even cut inside unitigs); stage 06 lists them again for D06 and D14.")
+    out += one_base_line(w)
     rs = f"{w}/09_hic_map/rescue_signal.txt"
     if os.path.exists(rs):
         L_ = open(rs).read().splitlines(); out += ["Hi-C allele rescue signal (09_hic_map/rescue_signal.txt, D04):"] + [x for x in L_ if not x.startswith("ALARM")]
@@ -598,6 +599,13 @@ def group_cases(w):
     return out, alarms
 
 
+def one_base_line(w):
+    """Hi-C reads that are one base repeated and pile up on the genome's runs of it (hic_pairs.py)"""
+    f = f"{w}/09_hic_map/pairs.log"; m = re.search(r"kept=(\d+).* one_base=(\d+).*one_base_top=(\S+):(\d+):(\d+)", open(f).read()) if os.path.exists(f) else None
+    if not m: return []
+    k, n, c, p, t = int(m[1]), int(m[2]), m[3], int(m[4]), int(m[5])
+    return [f"Hi-C pairs with an end that is one base repeated, mostly reads without signal called as G: {n:,} of {k:,} ({100 * n / k:.2f}%), {t:,} of them within 1 kb of {c}:{p:,}. They join that place to every chain and mean nothing: "
+            f"look past it in a contact map, and distrust a chimera row or a contact of {c} that rests on it (D04)."]
 def foreign_alarm(w, joint):
     """chains that look like another organism's (review/foreign_chains.py): what they are, where they stand now"""
     R = list(rows(f"{w}/10_groups/foreign.tsv"))
@@ -607,7 +615,7 @@ def foreign_alarm(w, joint):
     now = (f" {len(placed)} of them, {Mb(sum(int(r[1]) for r in placed))}, are in a group now ({', '.join(f'{r[0]} {G[r[0]]}' for r in placed[:8])}{' ...' if len(placed) > 8 else ''})." if placed else " None is in a group now.")
     if R[0][4] == "foreign":
         return [head + "are probably another organism's (10_groups/foreign.tsv), not a chromosome without a homolog: every cell holds its own sequence at one haplotype's depth or more. " + t + now + (" Joint grouping and the rescue left them out." if joint else " The rescue left them out; cluster grouping does not know of them.")
-                + " Take any that is in a group out, and leave them out of the final files; a sequence database would name the organism (D05)."]
+                + (" Take those in a group out (`unassigned` rows)." if placed else "") + " Leave them out of the final files too; a sequence database would name the organism (D05)."]
     return [head + "read under half a haplotype's depth and are tied to nothing else, but their GC is this genome's (10_groups/foreign.tsv): another organism of like GC, or a chromosome that only part of the cells hold. " + t + now + " Nothing was set aside. D05 says how to tell them apart."]
 def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
     """calls of the Hi-C allele rescue that no evidence of their own carries (rescue_groups.py, chrom_by)"""

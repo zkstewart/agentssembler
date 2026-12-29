@@ -22,6 +22,16 @@ def lift_strand(P, u, x):
     for c, cs, a, b, st in P.get(u, ()):
         if a <= x < b: return c, (cs + x - a if st == "+" else cs + b - 1 - x), st
     return None, None, None
+SC = re.compile(r"\d+S")
+def one_base(cigar, seq):
+    '''Is the aligned part of this read (SAM fields 6 and 10) 9/10 or more one base? Two-colour Illumina machines call a cluster without signal
+    as G, and bwa lays such reads on the genome's few long runs of G, at MAPQ up to 5 where one run is the longest: thousands of Hi-C pairs
+    in one place that join it to everything.'''
+    if "S" in cigar:
+        m = SC.match(cigar)
+        if m: seq = seq[int(m.group()[:-1]):]
+        if cigar[-1] == "S": seq = seq[:-int(re.split("[A-Z=]", cigar)[-2])]
+    return bool(seq) and max(map(seq.count, "GCAT")) >= 0.9 * len(seq)
 CG = re.compile(r"(\d+)([MIDNSHP=X])")
 def clip_blocks(P, s):
     '''A unitig alignment (PAF fields, with cg:Z:) cut to the kept ranges of both unitigs, by walking its CIGAR, and lifted: one tuple per pair of
