@@ -208,7 +208,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - `fill/in.fasta`, `fill/in.fasta.fai`, `fill/candidate.agp`, `fill/candidate.fasta`, `fill/candidate.fasta.fai`, `fill/fills.fasta`.
 - **[N]** `fill/raw.paf.gz`, `fill/fill.*` (the six files), `fill/fill.log`, `fill/audit.paf.gz`.
 - **[C]** `fill/target.masked.tsv`, `fill/raw.hK.paf.gz`, `fill/hK/` (as in `14_readfill/hK/`, with `raw.paf.gz` and `fill.*`), `fill/audit.masked.tsv`, `fill/audit.hK.paf.gz`.
-- `audit.tsv` (read at D18), `gap_tails.tsv`, `phase_reads.tsv` **[C]**.
+- `audit.tsv` (read at D18), `end_joins.tsv` (scaffold ends, gap edges and unplaced chains that raw reads join, D18), `gap_tails.tsv`, `phase_reads.tsv` **[C]**.
 
 `15_final_raw/`: the same six files as `15_final/`. **This is the assembly when there are raw reads.** `15_final/` stays as it was.
 

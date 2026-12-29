@@ -140,7 +140,7 @@ def join_phase_lines(w):
            f"({K['unphased']} unphased, {K['weak']} weak, {K['no_allele']} with no allele to compare), which stage 05 tests by a trial grouping for D04."]
     if K["reads_switch"]:
         out.append(f"Joins where reads change haplotype, broken by rule (D03): {K['reads_switch']}.")
-        out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" for r in R if r[5] == "reads_switch"]
+        out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" + (f"; mostly the same reads as at {r[15].replace(',', ' and ')}, so one finding, not two" if len(r) > 15 and r[15] != "." else "") for r in R if r[5] == "reads_switch"]
     return out
 
 def phase_trial_lines(w):
@@ -538,6 +538,7 @@ def r_group(w, c, s):
     out += notes
     al += alarms
     o2, a2 = shared_unassigned(w); out += o2; al += a2
+    o2, a2 = ungrouped_link_lines(w); out += o2; al += a2
     lg = f"{w}/10_groups/hic_group.log"; fl = re.search(r"# flatness index (\S+) .*?; (.*)", open(lg).read()) if os.path.exists(lg) else None
     if fl: out.append(f"Hi-C flatness index {fl.group(1)} (1.40 on a build whose Hi-C barely separated chromosomes; 1.98-3.41 on four others): {fl.group(2)}.")
     hz = [r for r in rows(f"{w}/10_groups/groups.hemizygous.tsv") if r[6] == "yes"]
@@ -1007,7 +1008,7 @@ def r_arms(w, c, s):
                       + ", ".join(f"{r[0]} {r[4]}{' via LOST from ' + r[5] if r[5] != '.' else ''}" for r in UG[:8]) + ". The cost of leaving them out, for the D16 tangle check; most stay unlocalized sequence (stage 15).")
     PH = list(rows(f"{w}/12_shared/phase_reads.pre.tsv", "scaffold"))
     if PH:
-        K = collections.Counter(r[-1] for r in PH); out.append("Arbitrary arms in the pre-build, by raw reads (12_shared/phase_reads.pre.tsv, settings.raw_phase_early): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + ".")
+        K = collections.Counter(r[-1] for r in PH); out.append("Arbitrary arms in the pre-build, by raw reads (12_shared/phase_reads.pre.tsv, settings.raw_phase_early): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + "."); out += unfit_arms(PH)
     A = list(rows(f"{w}/12_shared/arm_report.tsv"))
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
     al = direction_alarms(w, "12_shared/homolog_direction.tsv")
@@ -1150,10 +1151,65 @@ def overlap_join_reads(f, name, reads):
                       + ". Each chain may hold a copy of its own there, and the join has then deleted one: look at those reads, and take the row out of edits/order_links.tsv if they agree with each other (D10).")
     if lost: al.append("Overlap joins not found in the AGP, so not checked with reads: " + ", ".join(f"{r[3]}|{r[4]}" for r in lost) + ".")
     return out, al
+def end_join_lines(w):
+    """Stage 13: ends of scaffolds and gap edges that raw reads join to an unplaced chain, followed from chain to chain, or to each other
+    (17_raw_reads/end_joins.tsv, rows called join). Returns lines and alarms."""
+    f = "17_raw_reads/end_joins.tsv"; R = list(rows(f"{w}/{f}")); J = [r for r in R if r[10] == "join"]
+    if not R: return [], []
+    loose = lambda e: e.startswith(("unplaced_", "repeat_")); at = collections.defaultdict(list); L = {}; tel = {r[0]: r[4] for r in rows(f"{w}/16_validate/telomeres.chains.tsv")}
+    for t in glob.glob(f"{w}/13_scaffold/*.graph.placement.tsv"): L.update((r[0], int(r[1])) for r in rows(t))
+    for r in J:
+        for a, b, x, y in ((r[0], r[1], r[8], r[9]), (r[1], r[0], r[9], r[8])): at[a].append((b, x, y, r))
+    name = lambda e, c: f"{e} ({c})" if c != "." else e; runs = []; used = set(); al = []; ends = collections.defaultdict(list)
+    for r in J:
+        for a, b in ((r[0], r[1]), (r[1], r[0])):
+            if loose(a) or not loose(b): continue
+            t = name(a, r[8] if a == r[0] else r[9]); e = a; seen = set()
+            while True:
+                n = [z for z in at[e] if loose(z[0]) and z[2][:-1] not in seen]
+                if len(n) != 1: break
+                b, _, c, q = n[0]; seen.add(c[:-1]); t += f" > {c} {q[3]} of {q[2]} reads, {int(q[5]):+,} bp"; e = b.rsplit(":", 1)[0] + (":START" if b.endswith(":END") else ":END")
+            if "T" == tel.get(c[:-1], "--")[0 if c[-1] == "+" else 1]: t += ", ends in a telomere"
+            runs.append(t); used |= seen; [ends[x].append(a) for x in seen]
+    side = lambda e: e.rsplit(":", 1)[0] if ":gap" in e else e; two = {x: v for x, v in ends.items() if len(v) > 1}
+    shut = sorted(x for x, v in two.items() if len({side(e) for e in v}) == 1); torn = sorted(set(two) - set(shut))
+    note = (f" Reached from both edges of one gap, so the run may fill it: {', '.join(shut)}." if shut else "") + (f" Reached from two places, of which at most one is right unless the chain is in both haplotypes: {', '.join(torn)}." if torn else "")
+    both = [f"{name(r[0], r[8])} and {name(r[1], r[9])} {r[3]} of {r[2]} reads, {int(r[5]):+,} bp" for r in J if not loose(r[0]) and not loose(r[1])]
+    K = collections.Counter(r[10] for r in R)
+    out = [f"Pairs of ends with 3 or more raw reads between them ({f}): {len(R)}; " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + ". `join`: the reads agree on the spacing and neither end has a rival. Most are between two unplaced chains, and are not listed here."]
+    if runs: al.append(f"Raw reads run from {len(runs)} scaffold end{'s or gap edges' if len(runs) > 1 else ' or gap edge'} into unplaced chains, {len(used)} of them, {Mb(sum(L.get(x, 0) for x in used))} ({f}): " + "; ".join(runs)
+                       + ". The number is the read between the two ends, negative where they overlap." + note + " Candidates for a place: look at them at D18.")
+    if both: al.append(f"Raw reads join two placed ends that the build keeps apart ({f}): " + "; ".join(both) + ". One of the two may be misplaced or turned round: look at the order there (D09, D18).")
+    return out, al
+def ungrouped_link_lines(w):
+    """Stage 07: corrected reads that run from the end of a chain in a group to a chain in none (10_groups/end_links.tsv). Connectors are left out: they are bridge
+    candidates and never get a group. The alarm asks for 3 reads, no other partner of either end with a third as many, and no graph overlap: with one, stage 08 sees the chain."""
+    g = {r[0]: r[2] for r in rows(f"{w}/10_groups/groups.tsv")}; n = {r[0]: int(r[1]) for r in rows(f"{w}/10_groups/groups.tsv")}; conn = {r[0] for r in rows(f"{w}/12_broken/connector_chains.tsv")}
+    R = [r for r in rows(f"{w}/10_groups/end_links.tsv") if int(r[2]) > 0]; H = []; strong = []
+    for r in R:
+        for a, b in ((r[0], r[1]), (r[1], r[0])):
+            if re.match(r"g\d+$", g.get(a[:-1], "")) and g.get(b[:-1]) == "unassigned" and b[:-1] not in conn:
+                rival = max((int(q[2]) for q in R if q is not r and {a, b} & set(q[:2])), default=0); t = f"{a} ({g[a[:-1]]}) to {b} ({n[b[:-1]] / 1e3:.0f} kb), {r[2]} read{'s' if r[2] != '1' else ''}" + (f", graph overlap {int(r[4]):,}" if r[4] != "-1" else "")
+                H.append((int(r[2]), t)); strong += [t] if int(r[2]) >= 3 and 3 * rival < int(r[2]) and r[4] == "-1" else []
+    if not H: return [], []
+    out = [f"Corrected reads from the end of a grouped chain to an ungrouped one (10_groups/end_links.tsv), {len(H)}: " + "; ".join(t for _, t in sorted(H, key=lambda x: -x[0])[:20]) + (" ..." if len(H) > 20 else "") + "."]
+    return out, [f"Reads join {len(strong)} ungrouped chain{'s' if len(strong) > 1 else ''} to the end of a grouped one, with no rival and no graph overlap: " + "; ".join(strong) + ". Hi-C is too thin in satellite to group such a chain. Look at it now: later it costs a reset to here (D06)."] if strong else []
+def trim_kept_note(r):
+    """audit.tsv: where a trim with no copy in the kept flank is still held, if on the homolog: the edge of a D04 inside cut can be its arm"""
+    if len(r) < 22 or "trim_has_no_copy" not in r[-1]: return ""
+    h = sorted({t for x in r[20].split(";") for t in x.partition(":")[2].split(",") if t != r[3] and t.rpartition("_h")[0] == r[3].rpartition("_h")[0] != ""})
+    return f". {' and '.join(h)} holds the trimmed bases whole: near a unitig cut inside (D04) they can be that haplotype's arm. Compare them with both before rejecting (D18)" if h else ""
+def unfit_arms(P):
+    """phase_reads.tsv: a line for arms with more trans_unfit reads than chance gives (0 to 15 an arm on 20 saved builds); the class leaves those reads out, yet a switch can hide there"""
+    v = [f"{r[0]}:{r[1]} {r[12]} unfit, {r[11]} trans ({r[-1]})" for r in P if len(r) > 14 and int(r[12]) >= 20]
+    return ["Arms with 20 or more reads that go on in specific sequence of the homolog, but not where the homologous arm was put (trans_unfit): " + "; ".join(v) + ". The place can be wrong and the switch real: see where those reads go (D15)."] if v else []
 def r_raw(w, c, s):
     a = f"{w}/17_raw_reads/audit.tsv"; V = list(rows(a)); al = []; ok = [r for r in V if r[-1] == "pass"]; out = [f"Joins audited: {len(V)}; suggested pass {len(ok)}. Table: 17_raw_reads/audit.tsv."]
     for r in V:
-        if r[-1] != "pass": al.append(f"{r[0]} ({r[1]}, {r[2]}): {r[-1]}")
+        if r[-1] != "pass": al.append(f"{r[0]} ({r[1]}, {r[2]}): {r[-1]}" + trim_kept_note(r))
+    mix = [r for r in V if len(r) > 21 and r[10].isdigit() and max(int(r[18]), int(r[19])) >= max(3, int(r[10]) / 5)]
+    if mix: out.append("Clean reads through a join that differ from it further off, by an indel over 50 bp more than 2 kb away (left of the join, right of it, of the clean reads): "
+                       + "; ".join(f"{r[0]} {r[18]}, {r[19]} of {r[10]}" for r in mix) + ". Beside a shared chain these are reads of the other haplotype: there the clean count shows that the join is possible, not that this haplotype has it (D18).")
     cmp = f"{w}/17_raw_reads/cmp.sites.tsv"
     if os.path.exists(cmp):
         H = open(cmp).readline().rstrip("\n").split("\t"); S = [dict(zip(H, l.rstrip("\n").split("\t"))) for l in open(cmp).readlines()[1:]]
@@ -1168,10 +1224,10 @@ def r_raw(w, c, s):
         if G: out.append("Gaps with a raw q20 spanning read, and how well its best one matches (matching bases per aligned base; usual for reads there in brackets): "
                          + "; ".join(f"{g['t']}:{int(g['gs']) + 1} {g['raw_spanq20']} reads, {float(g['raw_spanq20_match']):.2f} ({float(g['raw_match_med']):.2f})" for g in G)
                          + ". A read far under what is usual there is not evidence for the join (D18).")
-    al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv")
+    al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv"); o_, a_ = end_join_lines(w); out += o_; al += a_
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))
     if ph:
-        K = collections.Counter(r[-1] for r in ph); out.append(f"Arbitrary arms, by raw reads (phase_reads.tsv): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + ".")
+        K = collections.Counter(r[-1] for r in ph); out.append(f"Arbitrary arms, by raw reads (phase_reads.tsv): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + "."); out += unfit_arms(ph)
         al += [f"{r[0]}:{r[1]}: {r[-1]}, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (D15)." for r in ph if r[-1] == "conflict"]
     o_, a_ = overlap_join_reads(f"{w}/17_raw_reads/overlap_join_reads.tsv", "17_raw_reads/overlap_join_reads.tsv", "raw"); out += o_; al += a_
     return out, al
@@ -1197,6 +1253,26 @@ def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
             al.append(f"{m.group(1)} gene copies ({m.group(3)}%) short on the scaffolds, in {m.group(4)} genes; {m.group(5)} of those genes are complete in unplaced sequence. "
                       "Find which unplaced chains carry them (compleasm/unplaced) and why they were not placed: Hi-C rescue, tails (D16), tangles, or unloc/.")
     return al
+def weak_join_lines(w):
+    """Stage 15: merged joins with too few corrected reads across (16_validate/join_reads.tsv, flag weak: under 3 with 10 kb on each side). An alarm where
+    even 2 kb on each side finds under 3 and no audit of the raw reads (stage 13) passed the join; the others are named in a line."""
+    f = "16_validate/join_reads.tsv"; R = [r for r in rows(f"{w}/{f}")]; W = sorted((r for r in R if r[-1] == "weak"), key=lambda r: (int(r[4]), int(r[6])))
+    if not W: return [], []
+    C = {}; last = {}; A = [r for r in rows(f"{w}/17_raw_reads/audit.tsv") if len(r) > 10 and r[4].isdigit()]
+    for r in rows(f"{w}/12_shared/chains.agp"):
+        if len(r) > 5 and r[4] == "W":
+            if r[0] in last: C.setdefault(frozenset((last[r[0]], r[5])), re.sub(r"\.g\d+$", "", r[0]))
+            last[r[0]] = r[5]
+    def name(r):
+        ch = C.get(frozenset((r[2][:-1], r[3][:-1]))); q = audited(r)
+        return f"{r[0]}:{r[1]} {r[2]}|{r[3]}{f' inside {ch}' if ch else ''} {r[4]}, {r[6]}" + (f" (raw reads: {q[10]} clean, {q[-1]})" if q else "")
+    audited = lambda r: next((x for x in A if x[3] == r[0] and int(x[4]) - 100 <= int(r[1]) <= int(x[4]) + int(x[5]) + 100), None)   # joins made by read filling
+    bad = [r for r in W if int(r[4]) < 3 and (audited(r) or "?")[-1] != "pass"]; rest = [r for r in W if r not in bad]; out = []; al = []; key = "reads with 2 kb and with 10 kb each side"
+    if len(rest) > 0.1 * len(R): out.append(f"Merged joins flagged weak, under 3 corrected reads with 10 kb on each side, but crossed by 3 or more with 2 kb ({f}): {len(rest)} of {len(R)}. So many mean that the reads are too short for the 10 kb count.")
+    elif rest: out.append(f"Merged joins flagged weak ({f}; {key}), {len(rest)} of {len(R)} that shorter reads or the raw-read audit do hold: " + "; ".join(map(name, rest[:40])) + (" ..." if len(rest) > 40 else "") + ".")
+    if bad: al.append(f"{len(bad)} of {len(R)} merged joins have under 3 corrected reads across, even with 2 kb on each side ({f}; {key}): " + "; ".join(map(name, bad[:20])) + (" ..." if len(bad) > 20 else "")
+                      + ". The build shows no gap there. Look at the graph overlap, raw reads and Hi-C across each; if nothing holds it, break it (`inside`, a chain's own join: D04; a filled one: D18) or name it to the user (D13).")
+    return out, al
 def r_validate(w, c, s):
     V = f"{w}/16_validate"; out = []; al = []
     if os.path.exists(f"{V}/stats.txt"): out.append(open(f"{V}/stats.txt").read().strip())
@@ -1244,6 +1320,7 @@ def r_validate(w, c, s):
         if sm: out.append(f"Smaller inverted blocks, 100 to 400 kb aligned, listed but not tested (sv/inv/small.tsv): {len(sm)}: " + ", ".join(f"{r[0]} ({r[2].split()[1]} kb)" for r in sm[:12]) + (" ..." if len(sm) > 12 else "")
                           + ". Hi-C says little about the direction of blocks this small. Grade one only after its own test (D12).")
     o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected"); out += o_; al += a_
+    o_, a_ = weak_join_lines(w); out += o_; al += a_
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
     al += placed_copies_report(w, c, "16_validate/placed_copies.tsv", final=True)[1]
     F = "15_final_raw" if os.path.exists(f"{w}/15_final_raw/{c['sample']}.final.agp") else "15_final"
