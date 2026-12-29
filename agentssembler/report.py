@@ -939,10 +939,10 @@ def r_arms(w, c, s):
     out.append("Nothing is placed without edits/accepted_tails.tsv. Keep the tails.tsv columns; the reason goes in the decision.")
     tg = list(rows(f"{w}/12_shared/tail_genes.tsv"))
     if tg: out.append("Genes on tails (12_shared/tail_genes.tsv; short = no full set of copies placed elsewhere): " + ", ".join(f"{r[0]} {r[4]} ({r[5]} short)" for r in tg if int(r[4])) + ". "
-                      "A tail that fails the tests keeps its genes as unlocalized sequence (stage 15).")
+                      "A tail left out keeps its genes as unlocalized sequence only where stage 15 can name its chromosome, and not if its unplaced component is under 300 kb (D16).")
     UG = [r for r in rows(f"{w}/12_shared/unplaced_genes.tsv") if int(r[4])]
     if UG: out.append(f"Unplaced chains, off every tail, carrying genes short of a full set placed (12_shared/unplaced_genes.tsv): {len(UG)} chains, {sum(int(r[4]) for r in UG)} genes; most: "
-                      + ", ".join(f"{r[0]} {r[4]}{' via LOST from ' + r[5] if r[5] != '.' else ''}" for r in UG[:8]) + ". The cost of leaving them out, for the D16 tangle check; most stay unlocalized sequence (stage 15).")
+                      + ", ".join(f"{r[0]} {r[4]}{' via LOST from ' + r[5] if r[5] != '.' else ''}" for r in UG[:8]) + ". The cost of leaving them out, for the D16 tangle check. 16_validate/unloc/*.unloc.skipped.tsv will say which stay out of the unlocalized sequence, and why (stage 15).")
     PH = list(rows(f"{w}/12_shared/phase_reads.pre.tsv", "scaffold"))
     if PH:
         K = collections.Counter(r[-1] for r in PH); out.append("Arbitrary arms in the pre-build, by raw reads (12_shared/phase_reads.pre.tsv, settings.raw_phase_early): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + ".")

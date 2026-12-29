@@ -96,4 +96,16 @@ class T(unittest.TestCase):
             put(f"{d}/j", "#h\nchr1_h1\t40000\tx+\ty+\thic\t.\nchr1_h1\t88100\ty+\tk+\thic\t.\n"); put(f"{d}/tl", "#h\nx+\tg1\tz+\tonly\t1\t60000\ny+\tg1\tv+\tonly\t1\t30000\n")
             self.ok(run("rawreads/tail_checks.py", "--tails", f"{d}/tl", "--chains", f"{d}/c.fa", "--target", f"{d}/t.fa", "--names", f"{d}/n", "--class", f"{d}/cl", "--hapDepth", 50, "--ploidy", 2, "--junctions", f"{d}/j", "--out", f"{d}/o", "--threads", 1))
             self.assertEqual([(x[0], x[8], *x[-3:]) for x in table(get(f"{d}/o"))], [("x+", "0.0", "y-", "8000", "far_end_repeats_next_chain"), ("y+", "0.0", "k-", "0", "pass")])
+    def test_every_unplaced_chain_has_a_reason(self):
+        # u1 and u5 are placed on two chromosomes. u2 touches chr1 and is 400 kb; u3 touches chr1 and is 100 kb; u4 touches nothing; u6 touches both
+        with tempfile.TemporaryDirectory() as d:
+            n = dict(c1=900, c2=400, c3=100, c4=500, c5=900, c6=350); pl = dict(c1="chr1_h1", c5="chr2_h1", c7="chr1_h2", c8="chr2_h2"); n.update(c7=900, c8=900)
+            put(f"{d}/p", "#h\n" + "".join(f"{c}\t{k * 1000}\t.\t{pl.get(c, '.')}\t{'placed' if c in pl else 'unplaced:no_group'}\n" for c, k in n.items())); put(f"{d}/c.agp", "".join(f"{c}\t1\t{k * 1000}\t1\tW\tu{c[1]}\t1\t{k * 1000}\t+\n" for c, k in n.items()))
+            put(f"{d}/g", "".join(f"L\t{x}\t+\t{y}\t+\t0M\n" for x, y in (("u1", "u2"), ("u1", "u3"), ("u1", "u6"), ("u5", "u6")))); put(f"{d}/l", ""); put(f"{d}/a.final.agp", "".join(f"{s}\t1\t900000\t1\tW\tu{c[1]}\t1\t900000\t+\n" for c, s in pl.items()))
+            put(f"{d}/un.fa", "".join(f">unplaced_{c}\n{'A' * k}\n" for c, k in n.items() if c not in pl) + ">repeat_c9\nACGT\n"); o = self.ok(run("review/unplaced_components.py", f"{d}/p", f"{d}/c.agp", f"{d}/g", f"{d}/l")); put(f"{d}/co", o)
+            self.assertIn("small component, 100 kb; graph contacts: {'chr1_h1': 1}; chains: c3", o); self.assertNotIn("1 chains, 0.10 Mb", o)
+            for f in ("rp", "dp", "al"): put(f"{d}/{f}", "#h\n")
+            o = self.ok(run("validate/unloc_scaffolds.py", f"{d}/a.final.agp", f"{d}/un.fa", f"{d}/o", "--hap", 50, "--components", f"{d}/co", "--placement", f"{d}/p", "--repeat", f"{d}/rp", "--depth", f"{d}/dp", "--chainsAgp", f"{d}/c.agp", "--alleles", f"{d}/al"))
+            self.assertEqual([x[1] for x in table(get(f"{d}/o/a.unloc.tsv"))], ["c2"]); S = {x[0]: (x[2], x[3]) for x in table(get(f"{d}/o/a.unloc.skipped.tsv"))}
+            self.assertEqual({c: k for c, (_, k) in S.items()}, {"c3": "small_component", "c4": "no_contact", "c6": "several_chromosomes", "repeat_c9": "set_aside"}); self.assertIn("chr1 only", S["c3"][0]); self.assertIn("left unplaced 4", o)
 if __name__ == "__main__": unittest.main()

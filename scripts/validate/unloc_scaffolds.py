@@ -13,9 +13,10 @@ Haplotype, within a chromosome: allele pairs (--alleles; >= --minAllele bp align
                     haplotypes collapsed, so its unloc alleles are its own fragments: they leave the phasing, and --purge drops them
                     (292: chain0095, 618 kb at 1.98x, had gone to one haplotype as arbitrary_pair through three such fragments)
   arbitrary_single  no allele: the lighter haplotype
-Left unplaced (unloc.skipped.tsv): repeats (> --maxRepeat repeated 31-mers), chains with alleles placed on both haplotypes, and, with --purge f,
+Every other sequence of the unplaced file has a row in unloc.skipped.tsv that says why it stays unplaced. Of the chains with a known chromosome: repeats (> --maxRepeat repeated 31-mers), chains with alleles placed on both haplotypes, and, with --purge f,
 the shorter of two chains on one haplotype that align over >= f of its length (overlapping fragments of one haplotype: these duplicate genes;
-a copy_2x chain is on both haplotypes).
+a copy_2x chain is on both haplotypes). The rest have no graph contact with a scaffold, contacts with several chromosomes, or lie in a component too
+small for --components to describe (unplaced_components.py --minBp), whose one chromosome, where there is one, is named in the reason.
 Allele conflicts: allele pairs that cannot all be split (an odd loop, A~B, B~C, A~C), counted once per pair; the weakest are overruled.
 Each is listed in unloc.conflicts.tsv. Collapsed chains, which align as alleles to both haplotypes' copies, are the usual cause.
 Measure the result with compleasm on each haplotype plus its unloc sequences (stage 15 does): adding the per-haplotype and unplaced
@@ -60,10 +61,15 @@ for s in rows(a.chainsAgp):
     if len(s) > 8 and s[4] not in "NU" and s[5] in ud:
         n = int(s[7]) - int(s[6]) + 1; dsum[s[0]] += ud[s[5]] * n; dlen[s[0]] += n
 depth = {c: dsum[c] / dlen[c] for c in dlen}
-chrom = {}; comp = None
+chrom = {}; comp = None; seen = {}                                        # seen: chain -> (scaffolds its components touch, in a small one)
+def note(cs, contacts, small):
+    for c in cs: q = seen.setdefault(c, (set(), small)); q[0].update(contacts)
 for l in open(a.components):
+    m = re.match(r"^small component, \d+ kb; graph contacts: (.*); chains: (.*)$", l.strip())
+    if m: note(m.group(2).split(), ast.literal_eval(m.group(1)) if m.group(1) != "none" else (), True); continue
     m = re.match(r"^\d+ chains, [\d.]+ Mb; graph contacts: (.*)$", l.strip())
     if m: comp = m.group(1); continue
+    if l.strip().startswith("chains:") and comp: note(l.split()[1:], ast.literal_eval(comp) if comp != "none" else (), False)
     if l.strip().startswith("chains:") and comp and comp != "none":
         ks = {key(s) for s in ast.literal_eval(comp)}
         if len(ks) == 1:
@@ -147,14 +153,23 @@ with open(f"{a.out}/{sample}.unplaced_rest.fasta", "w") as fo:
     for nm, s in unpl.items():
         if nm[len("unplaced_"):] not in used: fo.write(f">{nm}\n" + "".join(s[i:i + 80] + "\n" for i in range(0, len(s), 80)))
 with open(f"{a.out}/{sample}.unloc.skipped.tsv", "w") as fo:
-    fo.write("#chain\tlength\treason\n")
-    for c, r in sorted(skip.items()): fo.write(f"{c}\t{L.get(c, 0)}\t{r}\n")
+    fo.write("#chain\tlength\treason\tclass\n")
+    def why(c):
+        """a chain the chromosome test above never reached"""
+        if c not in seen: return "no_component\tnot among the unplaced chains of the build"
+        ks = sorted({key(s) for s in seen[c][0]})
+        if not ks: return "no_contact\tno graph contact with a scaffold"
+        if len(ks) > 1: return "several_chromosomes\tgraph contacts with " + ", ".join(ks)
+        return f"small_component\tcomponent too small to be considered; graph contacts with {ks[0]} only"
+    left = {c: "known_chromosome\t" + r for c, r in skip.items()} | {c: why(c) for c in U if c not in used and c not in skip}
+    left |= {n: "set_aside\tnot a chain of the build (a repeat chain set aside before grouping)" for n in unpl if n not in U.values()}
+    for c, r in sorted(left.items()): k, r = r.split("\t"); fo.write(f"{c}\t{L.get(c) or len(unpl.get(c, ''))}\t{r}\t{k}\n")
 with open(f"{a.out}/{sample}.unloc.conflicts.tsv", "w") as fo:
     fo.write("#chromosome\tchain\tallele_or_haplotype\taligned_bp\tallele_is\n")
     for k, x, y, b, kind in conflict_rows: fo.write(f"{k}\t{x}\t{y}\t{b}\t{kind}\n")
 ph = collections.Counter(); bp = collections.Counter()
 for r in out_rows: ph[r[3]] += 1; bp[r[3]] += r[2]
 print(f"Unlocalized: {len(used)} chains, {sum(L[c] for c in used) / 1e6:.2f} Mb as {len(out_rows)} sequences ({a.out}/{sample}.unloc.fasta); "
-      f"by phase: {', '.join(f'{k} {ph[k]} ({bp[k] / 1e6:.1f} Mb)' for k in sorted(ph))}; left unplaced {len(skip)} (unloc.skipped.tsv); "
+      f"by phase: {', '.join(f'{k} {ph[k]} ({bp[k] / 1e6:.1f} Mb)' for k in sorted(ph))}; left unplaced {len(left)} ({', '.join(f'{k} {n}' for k, n in sorted(collections.Counter(r.split(chr(9))[0] for r in left.values()).items()))}; reasons in unloc.skipped.tsv); "
       f"allele conflicts {dict(conflicts) or 0}. Phase is not known for arbitrary_* sequences.")
 for h in sorted(n_by): print(f"  {h}: {n_by[h]} sequences, {sum(r[2] for r in out_rows if r[0] == h) / 1e6:.2f} Mb")
