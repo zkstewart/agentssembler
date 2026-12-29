@@ -23,6 +23,8 @@ Record the check in the reason even when nothing is done, for example: `Tangle c
 
 **A full set with unknown assignment.** If as many arms as the ploidy match one chromosome and pass tests 1-3, place them, labelled arbitrary: the chromosome-level content is right whichever arm goes where. Where the flank is collapsed, there was no phase information to lose. Record it, and end haplotype blocks there.
 
+**Does its far end repeat the chain across the gap?** `tail_checks.tsv` columns `across` and `far_end_bp`, and `far_end_repeats_next_chain` in `suggest`. The copy tests ask how much of the *whole* tail is elsewhere, so a tail of 276 kb whose last 55 kb start the next chain passed them, and the build held those 55 kb twice (14Q044, chain0147). Such a tail reaches the chain across the gap. If the haplotype fits, it closes the gap: put it in the order as a chain, with an `overlap:N` row for the far end ([D10](D10_curation.md)). Otherwise leave it out. Do not accept it as a tail.
+
 **Risks to weigh, besides mosaicism:**
 
 - False duplication inflates length and duplicated gene counts, and can look like copy-number variation. This is the largest.

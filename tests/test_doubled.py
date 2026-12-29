@@ -87,4 +87,13 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             put(f"{d}/g", "a\t600000\tg1\nb\t900000\tg1\nc\t60000\tg1\n"); put(f"{d}/b", "a\t0\t400000\tb\t0\t400000\t0.0\t+\nc\t0\t40000\tb\t500000\t540000\t0.0\t+\n")
             self.assertEqual([(x[0], x[6]) for x in table(self.ok(run("review/group_copies.py", f"{d}/g", f"{d}/b")))], [("a", "0.67")])
+    @unittest.skipUnless(shutil.which("minimap2") and shutil.which("samtools"), "needs minimap2 and samtools")
+    def test_tail_far_end(self):
+        # gap between x+ and y+. Tail z+ on x's end: its last 8 of 60 kb start y. Tail v+ on the other gap shares nothing.
+        r = random.Random(4); u = lambda n: seq(n, r); s = u(8000); C = dict(x=u(40000), y=s + u(40000), z=u(52000) + s, v=u(30000), k=u(20000))
+        with tempfile.TemporaryDirectory() as d:
+            fasta(f"{d}/c.fa", C); fasta(f"{d}/t.fa", {"chr1_h1": C["x"] + "N" * 100 + C["y"] + "N" * 100 + C["k"]}); put(f"{d}/n", "g1\tchr1_h1\t.\n"); put(f"{d}/cl", "".join(f"{c}\t1\t50\n" for c in C))
+            put(f"{d}/j", "#h\nchr1_h1\t40000\tx+\ty+\thic\t.\nchr1_h1\t88100\ty+\tk+\thic\t.\n"); put(f"{d}/tl", "#h\nx+\tg1\tz+\tonly\t1\t60000\ny+\tg1\tv+\tonly\t1\t30000\n")
+            self.ok(run("rawreads/tail_checks.py", "--tails", f"{d}/tl", "--chains", f"{d}/c.fa", "--target", f"{d}/t.fa", "--names", f"{d}/n", "--class", f"{d}/cl", "--hapDepth", 50, "--ploidy", 2, "--junctions", f"{d}/j", "--out", f"{d}/o", "--threads", 1))
+            self.assertEqual([(x[0], x[8], *x[-3:]) for x in table(get(f"{d}/o"))], [("x+", "0.0", "y-", "8000", "far_end_repeats_next_chain"), ("y+", "0.0", "k-", "0", "pass")])
 if __name__ == "__main__": unittest.main()
