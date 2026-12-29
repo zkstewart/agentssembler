@@ -1,6 +1,8 @@
 # D18. Which read-derived joins survive raw reads?
 
-**Only with raw reads.** Corrected reads remain first choice for fills, because single raw reads are noisy. Raw reads recover overlap closures that correction lost, and they audit joins.
+**The decision and its audit need raw reads.** `edits/join_decisions.tsv` and [a fill made by hand](#a-fill-made-by-hand) also work without them: stage 14 then starts from `15_final/`.
+
+Corrected reads remain first choice for fills, because single raw reads are noisy. Raw reads recover overlap closures that correction lost, and they audit joins.
 
 **Read:** `17_raw_reads/audit.tsv` (one row per join with a suggestion), `cmp.by_length.tsv`, `cmp.by_q.tsv`, `cmp.sites.tsv`, and `reports/13_rawreads.md`.
 
@@ -60,4 +62,7 @@ Then `run`, or `reset 14_apply_joins` if stage 14 has run. A plain rerun keeps t
 - **Corrected reads first.** Use raw reads where fewer than 3 corrected ones agree. On 87 places cut out of five finished citrus builds and made again from real raw reads, a consensus kept 0.7 errors per kb with 3 or 4 reads that agree, 0.2 with 5 to 7 and 0.1 to 0.2 with more, against 1.6 in the one read a fill used to be made of; most are runs of one letter one base short. So raw reads need 5 that agree.
 - **Read the lines on columns under 80% and on length.** One weak column in a run of one letter is ordinary. Several beside each other mean two versions.
 - **`none`:** the flanks meet, or overlap by the `trimRight` in the row. Stage 14 checks that the stretch it cuts stands on the other flank too.
-- Stage 14 refuses the whole file if a row does not fit exactly: another sequence, or flanks that changed since the row was made. Make the row again; do not edit its md5.
+- **Stage 14 refuses the whole file if one row does not fit exactly**, and then leaves `15_final_raw/` as it was. The row's md5 covers the fill and up to 1,000 bp of each flank, so another sequence, a cut that moved and a unitig turned round are all refused. What to do depends on the message:
+  - `md5 differs`: make the row again with `gap_consensus.py`. Do not edit the md5.
+  - `joined already`, or `the fill rf_... stands between them already`: stage 12 or 13 has closed the gap since. Take the row out. To use your sequence instead, reopen the join in `edits/join_decisions.tsv` as well.
+- To take a fill out again, delete its row and `reset 14_apply_joins`, also when it was the last row.

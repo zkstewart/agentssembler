@@ -14,7 +14,7 @@ Usage: gap_consensus.py WORK SCAFFOLD LEFT_UNITIG RIGHT_UNITIG --out PREFIX [--r
        gap_consensus.py - SCAFFOLD LEFT_UNITIG RIGHT_UNITIG --out PREFIX --set corrected=in.agp,in.fasta,reads.paf.gz,reads.fasta [--set raw=...] [--depth W --chains C --hap H]
 With both kinds, raw reads of a molecule that is also there corrected are left out, and the corrected reads make the consensus alone if at least 3 of this haplotype agree.
 '''
-import argparse, collections, glob, gzip, hashlib, json, os, re, shutil, statistics, subprocess, sys, tempfile
+import argparse, collections, gzip, json, os, re, shutil, statistics, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill
 from readfill import read_agp, side_depths
@@ -163,7 +163,7 @@ def work(a, S, dep, mm, sk, tmp, say):
     if trimL >= nl or trimR >= nr: return "refused: the reads take off a whole unitig at the edge of the gap"
     name = a.name or f"rf_manual_{sc}_{lu}_{ru}"; tr = (f" trimLeft={trimL}" if trimL else "") + (f" trimRight={trimR}" if trimR else "")
     if fill: open(a.out + ".fasta", "w").write(f">{name}\n{fill}\n")
-    md5 = hashlib.md5(fill.encode()).hexdigest() if fill and not tr else join_md5(L[max(0, LL - nl):cutL], fill, R[cutR:nr])
+    md5 = join_md5(L[max(0, LL - nl):cutL], fill, R[cutR:nr])
     open(a.out + ".row.tsv", "w").write("\t".join((sc, lu, ru, (name if fill else "none") + tr, md5, ev)) + "\n")
     return ("fill, " + f"{len(fill)} bp" if fill else "none: the flanks " + (f"overlap by {trimR} bp" if trimR else "meet")) + (f"; {trimL} bp of the left" + (f" and {trimR} bp of the right" if trimR else "") + " flank taken off, which the reads do not match" if trimL else f"; {trimR} bp of the right flank taken off, which the reads do not match" if fill and trimR else "")
 

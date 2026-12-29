@@ -133,7 +133,7 @@ Streams raw reads into minimap2 against the same targets as the corrected reads.
 
 Takes stage 13's candidate, reopens the joins in `edits/join_decisions.tsv`, then puts the sequences of `edits/manual_fills.tsv` into their gaps ([D18](decisions/D18_raw_read_joins.md)). Writes `15_final_raw/`, leaving `15_final/` as it was. Without raw reads it starts from `15_final/`, and runs only when one of the two files has rows. A row added after stage 14 or 15 has run needs `reset 14_apply_joins`.
 
-**Check:** the report lists each manual fill. A row that does not fit exactly stops the stage.
+**Check:** the report lists each manual fill. A row that does not fit exactly stops the stage, and `15_final_raw/` stays as it was before.
 
 ## 15_validate, then D12, D13 (about 1.5 h)
 

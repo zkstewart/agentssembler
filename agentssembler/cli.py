@@ -307,6 +307,8 @@ def cmd_run(a):
     for st in STAGES:
         if a.to and ids.index(st.id) > ids.index(a.to): print(f"Stopped after {a.to}, as asked."); return
         if st.when and not active(w, st.when):
+            if st.id == "14_apply_joins" and os.path.exists(f"{w}/15_final_raw"):   # stage 15 would take it for the assembly
+                sys.exit(f"15_final_raw/ is left from joins or fills since taken out of edits/: agentssembler reset {w} {st.id}, then run")
             continue
         if done(w, st.id):
             if a.only != st.id: continue
