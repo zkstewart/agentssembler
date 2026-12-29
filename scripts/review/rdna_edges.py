@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+'''Ribosomal DNA beside the gaps. An array of 45S ribosomal genes is megabases of one repeat, which an assembly breaks off on both sides. The two
+ends then share few Hi-C pairs, as the sequence between them is missing, so an order that charges for missing pairs (order_count.py) scores the true
+join too low; and a read there fits any copy, so reads prove no join.
+Each side of a gap is searched for a short motif of the 18S, the 5.8S and the 25S gene, on both strands, within --window bp. A side counts as
+rDNA with --minGenes copies or more of one of them in one direction. THE MOTIFS ARE THOSE OF PLANTS, exact matches only: other organisms can give
+nothing, as can an array the assembly left out whole, and 5S arrays are not looked for.
+Rows: group, end_a, end_b, state, genes_a, genes_b (copies reading towards the gap / away from it), direction.
+  joined  the two sides of one gap, both rDNA
+  apart   two rDNA ends of one group that face something else, or nothing, and whose genes run in one direction if joined: could be the two sides of
+          one array, with the order between them wrong
+direction: one = the genes run the same way through the gap, as in one array; turned = they face each other, or away from each other.
+With order.tsv the gaps are the junctions with no link (end_link not yes); with an AGP, its gaps. FASTA needs its .fai.
+Usage: rdna_edges.py order.tsv|scaffolds.agp chains.fasta|scaffolds.fasta [--window 300000 --minGenes 2]'''
+import argparse, collections, itertools
+MOTIF = {"18S": "GTAGTCATATGCTTGTCTC", "5.8S": "GAAGAACGTAGCGAAATGCGATAC", "25S": "GCATATCAATAAGCGGAGGA"}
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument("layout"); p.add_argument("fasta"); p.add_argument("--window", type=int, default=300000); p.add_argument("--minGenes", type=int, default=2); a = p.parse_args()
+FL = {"+": "-", "-": "+"}; rc = lambda s: s[::-1].translate(str.maketrans("ACGT", "TGCA"))
+fai = {l.split("\t")[0]: tuple(map(int, l.split("\t")[1:5])) for l in open(a.fasta + ".fai")}; F = open(a.fasta, "rb")
+def seq(c, x, y):
+    n, off, lb, lw = fai[c]; x = max(0, x); y = min(n, y); k = x // lb; F.seek(off + k * lw)
+    return F.read((y - k * lb) // lb * lw + lw).replace(b"\n", b"")[x - k * lb:y - k * lb].decode().upper()
+def genes(c, x, y, right):
+    """copies in c:x-y reading towards its right end if right, else its left, and away from it: the most of the three genes"""
+    s = seq(c, x, y); f = max(s.count(m) for m in MOTIF.values()); r = max(s.count(rc(m)) for m in MOTIF.values()); return (f, r) if right else (r, f)
+# pieces of each scaffold between gaps: (name of the left end, name of the right end, genes at the left end, genes at the right end)
+G = collections.OrderedDict(); W = a.window
+rows = [l.rstrip("\n").split("\t") for l in open(a.layout) if l[0] != "#" and l.strip()]
+if rows and len(rows[0]) > 6 and rows[0][4] in "WNUADFGOP":
+    for s, R in itertools.groupby(rows, key=lambda r: r[0]):
+        at = None
+        for r in [*R, None]:
+            if r and r[4] not in "NU": at = [int(r[1]) - 1 if at is None else at[0], int(r[2])]
+            elif at: G.setdefault(s, []).append((f"{s}:{at[0] + 1}", f"{s}:{at[1]}", genes(s, at[0], min(at[0] + W, at[1]), False), genes(s, max(at[1] - W, at[0]), at[1], True))); at = None
+else:
+    for r in rows:
+        if r[1] == ".": continue
+        c = r[2].split(".g")[0]; n = fai[c][0]; o = r[3]; e = {"-": genes(c, 0, min(W, n), False), "+": genes(c, max(0, n - W), n, True)}
+        v = G.setdefault(r[0], []); one = (r[2] + FL[o], r[2] + o, e[FL[o]], e[o])
+        if v and len(r) > 8 and r[8] == "yes": v[-1] = (v[-1][0], one[1], v[-1][2], one[3])
+        else: v.append(one)
+rdna = lambda g: max(g) >= a.minGenes; way = lambda g: g[0] >= g[1]            # way: reading towards the gap
+show = lambda g: f"{g[0]}/{g[1]}"; put = lambda *x: print(*x, sep="\t")
+put("#group", "end_a", "end_b", "state", "genes_a", "genes_b", "direction")
+for g, v in G.items():
+    met = set()
+    for x, y in zip(v, v[1:]):
+        if rdna(x[3]) and rdna(y[2]): met |= {x[1], y[0]}; put(g, x[1], y[0], "joined", show(x[3]), show(y[2]), "one" if way(x[3]) != way(y[2]) else "turned")
+    free = [(e, c, k) for k, x in enumerate(v) for e, c in ((x[0], x[2]), (x[1], x[3])) if rdna(c) and e not in met]
+    for (e, c, i), (f, d, j) in itertools.combinations(free, 2):
+        if i != j and way(c) != way(d): put(g, e, f, "apart", show(c), show(d), "one")

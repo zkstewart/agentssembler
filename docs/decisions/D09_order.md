@@ -32,6 +32,13 @@ There is no cross-check, calibration or stage 3 run, and no run-flip alarm, sinc
 
 ## Either method
 
+**Ribosomal DNA at chain ends.** An assembly breaks off on both sides of a 45S array, and megabases between can be missing. True neighbours across it share few Hi-C pairs. `count` charges them for the pairs they lack: one true join lost to another order by 86 to 114 that way. Reads prove nothing there, since one fits any copy. `12_shared/order_rdna.tsv` (`review/rdna_edges.py`), raised in the report, gives:
+- `joined`, direction `one`: a junction inside one array. Do not undo it for its few pairs.
+- `joined`, `turned`: the genes on the two sides run against each other. A chain there may lie the wrong way round.
+- `apart`: two ends of a group that could be the two sides of one array, with something else between them. In 34 citrus builds this came up in 6, each time where other builds of the same genome join the two. Compare the order that joins them (`--scoreOrders`), and decide by the graph, the homologs and the telomeres.
+
+The search looks for three exact gene motifs of plants. It finds nothing in human, whose genes differ there, nor where the array was left out whole, nor 5S arrays. No row is not proof of no rDNA.
+
 **Hand links older than a D04 break are an alarm in the report.** After a break the old name is the first piece alone, so `chain0076+` in `edits/order_links.tsv` is the new edge and no longer the old chain's right end. The search takes a hand link over the true one. `12_shared/hand_links.tsv` (`review/hand_links.py`) lists each doubtful end. `moved_end` gives the end the graph has that link at: put it in the row. `against_cut` outranks the link across a unitig cut: drop the row unless its reason still holds at the new edge. `gone` names no chain, often because the piece is now shared: name the copy (`.gNN`). `old_name` cannot be told from the graph; it is right if written since the break. Then `reset 09_order --keepDecision`.
 
 **Duplicates in a group.** `12_shared/group_copies.tsv` (stage 08, `review/group_copies.py`) lists a chain held near-identically (interior blocks at de <= 0.002 over >= 80%) by another chain of its group, shared copies included. Its graph link can compete with the true neighbour's and hold the search in a wrong order: on WatsonsChoice, chain0507 (a third copy of chain0103's end) held g16 so, and with it unplaced the unchanged search found the right order. Unplace the copy (or move it at D06/D14) before overriding the order by hand.

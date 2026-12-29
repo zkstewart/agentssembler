@@ -135,4 +135,25 @@ class Decide(Base):
         self.assertIn("WARNING: the last record of D04 (decisions/D04.yaml) set hic_allele_rescue=True; this one does not, so it is now False", o); self.assertIs(cli.settings(self.w)["hic_allele_rescue"], False); self.assertNotIn("WARNING", self.decide())
         self.decide(on); os.makedirs(f"{self.w}/archive/1/decisions"); os.rename(f"{self.w}/decisions/D04.yaml", f"{self.w}/archive/1/decisions/D04.yaml"); self.assertIn("archive/1/decisions/D04.yaml", self.decide())   # after a reset
         os.remove(f"{self.w}/decisions/D04.yaml"); self.put("config.yaml", "sample: s", "chromosomes: 1", "ploidy: 2", "inputs: {}", "settings: {hic_allele_rescue: true}"); self.assertNotIn("WARNING", self.decide())    # it holds from the config
+G18 = "GTAGTCATATGCTTGTCTC"; RC = lambda s: s[::-1].translate(str.maketrans("ACGT", "TGCA"))
+class Rdna(Base):
+    def fasta(self, name, **S):
+        self.put(name, *(x for n, s in S.items() for x in (">" + n, *(s[i:i + 60] for i in range(0, len(s), 60))))); at = 0; F = []
+        for n, s in S.items(): at += len(n) + 2; F.append((n, len(s), at, 60, 61)); at += len(s) + -(-len(s) // 60)
+        self.put(name + ".fai", *F); return f"{self.w}/{name}"
+    def look(self, layout, fa): r = script("review/rdna_edges.py", layout, fa, "--window", 400); self.assertEqual(r.returncode, 0, r.stderr); return [l.split("\t") for l in r.stdout.splitlines()[1:]]
+    def test_edges(self):
+        """a and b end in one array (genes run through the gap), c does not; d carries it reversed"""
+        n = "ACCTTGAC" * 100; arr = (G18 + "ACGTAC" * 5) * 4
+        fa = self.fasta("c.fa", a=n + arr, b=arr + n, c=n, d=RC(arr) + n); o = lambda *v: self.put("o.tsv", *(("g1", k + 1, c[:-1], c[-1], 9, 9, 1, 1, "no") for k, c in enumerate(v)), ("g1", ".", "c", ".", 9, 0, ".", ".", "x"))
+        self.assertEqual(self.look(o("a+", "b.g1+", "c+"), fa), [["g1", "a+", "b.g1-", "joined", "4/0", "0/4", "one"]])
+        self.assertEqual(self.look(o("b-", "a-"), fa), [["g1", "b-", "a+", "joined", "0/4", "4/0", "one"]])
+        self.assertEqual([r[3::3] for r in self.look(o("a+", "d+"), fa)], [["joined", "turned"]])
+        self.assertEqual([r[1:4] for r in self.look(o("a+", "c+", "b+"), fa)], [["a+", "b-", "apart"]]); self.assertEqual(self.look(o("a+", "c+"), fa), [])
+        ag = self.put("s.agp", ("s", 1, len(n + arr), 1, "W", "u", 1, 9, "+"), ("s", len(n + arr) + 1, len(n + arr) + 100, 2, "N", 100, "scaffold", "yes", "x"), ("s", len(n + arr) + 101, 2 * len(n + arr) + 100, 3, "W", "v", 1, 9, "+"))
+        self.assertEqual([r[1:] for r in self.look(ag, self.fasta("s.fa", s=n + arr + "N" * 100 + arr + n))], [[f"s:{len(n + arr)}", f"s:{len(n + arr) + 101}", "joined", "4/0", "0/4", "one"]])
+    def test_report(self):
+        self.assertEqual(report.rdna_alarms(self.w), []); self.put("12_shared/order_rdna.tsv", "#", ("g1", "a+", "b-", "joined", "7/0", "0/9", "one"), ("g2", "c+", "d-", "apart", "7/0", "0/9", "one"))
+        a, = report.rdna_alarms(self.w); self.assertIn("g1 a+ with b-", a.split("not joined")[0]); self.assertIn("g2 c+ with d-", a.split("not joined")[1]); self.assertIn("plant", a)
+        self.put("13_scaffold/rdna_gaps.tsv", "#", ("s", "s:10", "s:111", "joined", "7/0", "0/9", "one"), ("s", "s:1", "s:90", "apart", "7/0", "0/9", "one")); g, = report.rdna_gaps(self.w); self.assertIn("(13_scaffold/rdna_gaps.tsv): s:10.", g)
 if __name__ == "__main__": unittest.main()

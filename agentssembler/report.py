@@ -877,7 +877,7 @@ def r_order(w, c, s):
                    + f". Groups whose best single block move ties the order (margin 0): {len(tie)}" + (f" ({', '.join(tie[:12])})" if tie else "") + ".")
     o3, a3 = count_report(w) if os.path.exists(f"{w}/12_shared/order_flags.tsv") else stage3_report(w)
     if os.path.exists(f"{w}/12_shared/order_flags.tsv"): a3 += density_only(w, s)
-    ro, ra = run_orientation_alarms(w)
+    ro, ra = run_orientation_alarms(w); a3 += rdna_alarms(w)
     return out + o3 + ro, al + a3 + ra
 def count_report(w):
     """order_count.py (settings.order_method: count, D09): its flags, its uncertain junctions, and proposals from the homologs"""
@@ -912,6 +912,21 @@ def count_report(w):
         if r[0] not in acc: al.append(f"The homologs support another order for {r[0]} that Hi-C cannot tell from the one found (12_shared/order_proposals.tsv). Accept it by copying its row from "
                                       "12_shared/order_proposals.edits.tsv into edits/order_edits.tsv, then `reset 09_order --keepDecision`; or record at D09 why not. D09.")
     return out, al
+RDNA_SEES = "Found by exact motifs of plant 45S genes (18S, 5.8S, 25S): other organisms, and arrays the assembly left out, can give nothing"
+def rdna_alarms(w):
+    """stage 09: ribosomal DNA on both sides of a junction, or at two ends of a group that face something else (review/rdna_edges.py)"""
+    R = list(rows(f"{w}/12_shared/order_rdna.tsv")); say = lambda v: ", ".join(f"{r[0]} {r[1]} with {r[2]} (gene copies {r[4]} and {r[5]})" for r in v[:8]) + (" ..." if len(v) > 8 else "")
+    J = [r for r in R if r[3] == "joined" and r[6] == "one"]; T = [r for r in R if r[3] == "joined" and r[6] == "turned"]; A = [r for r in R if r[3] == "apart"]
+    if not R: return []
+    return ["Ribosomal DNA at chain ends (12_shared/order_rdna.tsv; copies reading towards the end/away from it): "
+            + "; ".join(([f"on both sides of a junction, in one direction as in one array: {say(J)}"] if J else []) + ([f"on both sides of a junction, but turned against each other, so a chain there may lie the wrong way round: {say(T)}"] if T else [])
+                        + ([f"at two ends of a group that are not joined, though they could be the two sides of one array: {say(A)}"] if A else []))
+            + ". Megabases can be missing between such ends, so few Hi-C pairs across them is what a true join shows, and `count` scores it too low; a read there fits any copy and proves nothing. "
+              f"Decide by the graph, the homologs and the telomeres (D09). {RDNA_SEES}."]
+def rdna_gaps(w):
+    """stage 11: gaps with ribosomal DNA on both sides, for the hand-over"""
+    J = [r for r in rows(f"{w}/13_scaffold/rdna_gaps.tsv") if r[3] == "joined"]
+    return [f"Gaps with ribosomal DNA on both sides (13_scaffold/rdna_gaps.tsv): {', '.join(r[1] for r in J)}. The N there can stand for megabases of one array: name them in the hand-over (D13). {RDNA_SEES}."] if J else []
 def density_only(w, s, under=10):
     """chains the order is unsure of (position confidence under `under`), with no link to a neighbour and no telomere, that stage 11 will still place:
     build_scaffolds.py keeps any chain with enough Hi-C pairs inside itself, which says nothing about where it belongs. Chains an order row moved are left out"""
@@ -1012,7 +1027,7 @@ def r_build(w, c, s):
     cur = [l.strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("curated overlap")]; no = [l for l in cur if "not joined" in l]
     if no: al.append(f"{len(no)} overlap:N row{'s' if len(no) != 1 else ''} in edits/order_links.tsv did not pass the sequence check, and the junction is a gap with the overlap on both sides: " + "; ".join(" ".join(l.split()[2:6]) for l in no) + ". Measure N again or take the row out (D10).")
     tc, ta = tail_cut_alarms(w)
-    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}."] + co + ["Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo + tc, al + ca + la + ta + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
+    return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}."] + co + ["Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo + tc + rdna_gaps(w), al + ca + la + ta + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
 def tail_cut_alarms(w):
     """stage 11: accepted tails (D16) cut short because the order already places one of their chains (build_scaffolds.py's 'tail at' lines).
     The order's placement wins in the build, but it can rest on a coin flip (a rescue call such as cut_arm_arbitrary) while the tail is a
