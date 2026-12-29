@@ -8,8 +8,9 @@ that the agent must read, not obey. See docs/decisions/D11_gap_closures.md.
 Input: readfill reports (label=report.tsv), the AGP holding the joins, a PAF from `minimap2 -c --eqx` against that AGP's sequences, and
 for the overlap test the FASTA each report's gap IDs refer to.
 
-If collapsed, there is one PAF per haplotype, each with only the other's shared sequence masked, so a read over unshared sequence is in both. Every read is
-counted once, by its best alignment (MAPQ, then the smallest indel); depth_40kb sums the files as they are, so there it is up to twice the real depth.
+If collapsed, there is one PAF per haplotype, each with only the other's shared sequence masked, so a read over unshared sequence is in both; and in any
+build a read that folds back on itself aligns twice over the same place. Every read is counted once, by its best alignment (MAPQ, then the smallest indel);
+depth_40kb sums the files as they are, so if collapsed it is up to twice the real depth.
 Columns: reads through the join with at least --flank bp each side, the same at MAPQ >= 20, those with no indel above --maxIndel within 2 kb,
 reads that stop with 2 kb or more left over (breaks: the most within 1 kb of each other, from 500 bp before the join to 500 bp past it or its fill; a read
 that ends there by itself is not counted), identity at the join and in the flanks, read/target length ratio, alignments per kb within 20 kb (a tandem
