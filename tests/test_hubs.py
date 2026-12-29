@@ -83,6 +83,15 @@ class Satellite(Base):
         os.makedirs(f"{self.w}/10_groups"); shutil.copy(f"{self.w}/o", f"{self.w}/10_groups/hub_edges.d04.tsv")
         a, = report.hub_edge_alarms(self.w, ".d04"); self.assertIn("c at 500000 (satellite on to 800,000; raw reads beyond the edge at 0.69 of the depth inside it: unsure)", a); self.assertNotIn("300000", a)
         self.edges(); shutil.copy(f"{self.w}/o", f"{self.w}/10_groups/hub_edges.d04.tsv"); self.assertIn("20 of 24", report.hub_edge_alarms(self.w, ".d04")[0]); self.assertEqual(report.hub_edge_alarms(self.w), [])
+    def test_holes(self):
+        """c: core to 150 kb, then the arm; the other haplotype's unitig v begins at the equal of 161 kb. d: the core's unitig b lies behind 40 kb it shares with the arm a, and w overlaps its end"""
+        agp = self.put("agp", ("c", 1, 400000, 1, "W", "u", 1, 400000, "+"), ("d", 1, 100000, 1, "W", "a", 1, 100000, "+"), ("d", 100001, 200000, 2, "W", "b", 40001, 140000, "+"), ("e", 1, 90000, 1, "W", "v", 1, 90000, "+"), ("f", 1, 90000, 1, "W", "w", 1, 90000, "+"))
+        paf = self.put("p.gz", ("u", 400000, 161000, 250000, "+", "v", 90000, 0, 89000, 89000, 89000, 60), ("w", 90000, 60000, 90000, "+", "b", 140000, 0, 30000, 30000, 30000, 60), ("w", 90000, 60000, 90000, "+", "a", 100000, 60000, 90000, 30000, 30000, 60))
+        hubs = self.put("hc", ("c", 400000, "specific", 80, 0, 170000, 170, 160, 160, .9, ".", 170000, "end/inside", "1.00", "yes"), ("d", 200000, "specific", 80, 60000, 200000, 140, 160, 160, .9, 100000, ".", "unitig/end", "1.00", "yes"))
+        genes = self.put("genes", ("g1", "Single", "u", 155000, 156000), ("g2", "Single", "u", 170000, 171000)); o = f"{self.w}/10_groups/break_holes.tsv"; os.makedirs(f"{self.w}/10_groups")
+        self.script("review/break_holes.py", hubs, agp, paf, o, "--genes", genes); self.assertEqual([r[3] for r in self.table(o)], ["covered", "covered"]); self.assertEqual(report.break_hole_lines(self.w), [])
+        self.script("review/break_holes.py", hubs, agp, paf, o, "--genes", genes, "--breaks", self.put("br", "# x", "c 150000 inside D04 hub", "c 390000 D04 phase")); self.assertEqual(self.table(o), [["c", "150000", "right", "hole", "v", "11000", "g1"]])
+        self.assertIn("c at 150000, 11.0 kb to the right, where v begins, genes g1", report.break_hole_lines(self.w)[0])
     def test_raw_copies(self):
         """u: unique, one copy; s: satellite that corrected reads show at one copy and raw reads at two; o: four one-copy satellites; t: on both haplotypes"""
         L = dict(u=600, s=500, o1=500, o2=500, o3=500, o4=500, t=200); K = dict(u=100, s=160, o1=80, o2=80, o3=80, o4=82, t=200)

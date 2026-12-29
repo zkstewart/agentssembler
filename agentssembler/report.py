@@ -269,7 +269,7 @@ def r_hic(w, c, s):
                       "check each edge there by the unitig at the break (08_final_chains/chains.agp), then mark the core shared at D14. "
                       "An edge of kind inside falls inside a unitig: write it with the word inside as the third field (`chain position inside`), "
                       "and stage 06 cuts that unitig into pieces there (12_broken/unitig_cuts.tsv) and joins each arm back to its core across the cut.")
-    al += hub_edge_alarms(w, ".d04") + hub_share_check([r for r in H if r[-1] == "share"], [r for r in H if r[-1] == "check"], lambda r: r[0], ".d04")
+    out += break_hole_lines(w, ".d04"); al += hub_edge_alarms(w, ".d04") + hub_share_check([r for r in H if r[-1] == "share"], [r for r in H if r[-1] == "check"], lambda r: r[0], ".d04")
     no = sum(r[-1] == "no" for r in H)
     if no: out.append(f"Hub cores not breakable here: {no} (the freed piece would read 2x in under 75% of its windows, even cut inside unitigs); stage 06 lists them again for D06 and D14.")
     rs = f"{w}/09_hic_map/rescue_signal.txt"
@@ -325,7 +325,7 @@ def r_evidence(w, c, s):
                      + (f"Only one haplotype holds it for {len(one)}, so those two are neighbours or one is spare: " + ", ".join(f"{r[0]} {r[1]} {int(r[2]) / 1e3:.0f} kb" for r in one[:8]) + (", ..." if len(one) > 8 else "") + ". " if one else "") + "Look a pair up before joining or parting it (D06, D10); stage 09 lists those the order makes neighbours.")
     CL = [r for r in rows(f"{w}/10_groups/alleles.clipped.tsv")]
     if CL: out.append(f"Alignments between chains that the allele table leaves out because they end in a trimmed overlap: {len(CL)} (10_groups/alleles.clipped.tsv). Grouping does not see them; the check for a chain held twice in one group does (group_copies.tsv).")
-    out += unitig_cut_lines(w); al += new_hub_alarms(w) + hub_edge_alarms(w)
+    out += unitig_cut_lines(w); al += new_hub_alarms(w) + hub_edge_alarms(w) + break_hole_lines(w)
     return out, al
 def core_class_line(w, s):
     """stage 06: chains shared by the depth between their graph overlaps, where the median of all their windows says one copy (chain_class.py)"""
@@ -345,6 +345,13 @@ def hub_edge_alarms(w, part=""):
     return [f"{len(E)} edge{'s' if len(E) != 1 else ''} of the breakable hubs may be no end of the two copies ({f}): " + "; ".join(map(say, E[:12])) + (" ..." if len(E) > 12 else "") + ". "
             + ("" if len(raw) == len(E) else "Correction loses reads in satellite, so two copies can fall there to the depth of one, or wave: beyond 20 of 24 such edges on ten builds raw reads still showed two. ")
             + "The choices are no break on that side (share the satellite with the core), a break where the satellite ends, or the edge as given. Do not take the edge from corrected depth alone (D04, \"Edges in satellite\")."]
+def break_hole_lines(w, part=""):
+    """stage 05, for the breaks proposed at hubs, and stage 06, for those made: what lies between a break and the other haplotype's own unitig (break_holes.py)"""
+    H = [r for r in rows(f"{w}/10_groups/break_holes{part}.tsv") if r[3] == "hole"]
+    if not H: return []
+    return [f"{len(H)} break{'s' if len(H) != 1 else ''} at hubs {'would leave' if part else 'leave'} a stretch on one haplotype only (10_groups/break_holes{part}.tsv): "
+            + "; ".join(f"{r[0]} at {r[1]}, {int(r[5]) / 1e3:.1f} kb to the {r[2]}, where {r[4]} begins" + (f", genes {r[6]}" if r[6] != "." else "") for r in H[:12]) + ("; ..." if len(H) > 12 else "")
+            + ". No unitig holds the other haplotype's version of it. Where the reads there still show two copies, the break is too near the core or the edge is none; where they show one, that haplotype lacks the stretch (D04)."]
 def raw_copy_lines(w, f, minLen=300000):
     """raw_depth.py's table: chains whose copies by raw reads differ from those in the build (stage 13), or that hold two (stage 07, settings.raw_depth_early)"""
     T = list(rows(f"{w}/{f}")); say = lambda v: ", ".join(f"{r[0]} ({int(r[1]) / 1e6:.2f} Mb, repeat {r[2]}, raw {r[5]}, corrected {r[3]})" for r in v[:12]) + (", ..." if len(v) > 12 else "")

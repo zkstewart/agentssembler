@@ -45,6 +45,8 @@ if hubs_on; then
   step 10_groups/chain_repeat.d04.windows.tsv python3 "$S/chain_repeat.py" 08_final_chains/chains.fasta 10_groups/chain_repeat.d04.tsv 20000 --windows 10_groups/chain_repeat.d04.windows.tsv
   HE=(); [ -s 02_ont_map/raw.windows.tsv ] && HE=(--raw 02_ont_map/raw.windows.tsv --agp 08_final_chains/chains.agp)
   step 10_groups/hub_edges.d04.tsv python3 "$S/review/hub_edges.py" 10_groups/hub_cores.d04.tsv 10_groups/chain_repeat.d04.windows.tsv 10_groups/hub_edges.d04.tsv "${HE[@]}"
+  # What each break would leave out of the other haplotype, up to where its own unitig begins
+  step 10_groups/break_holes.d04.tsv python3 "$S/review/break_holes.py" 10_groups/hub_cores.d04.tsv 08_final_chains/chains.agp 03_unitig_align/unitigs_self.paf.gz 10_groups/break_holes.d04.tsv --genes "$GENES"
 fi
 # Joins that change haplotype, for D04: every join the overlap and the reads left open is broken on a scratch layout and the pieces are
 # grouped. Breaks taken from here go in with the chimera breaks and cost no remap; found at D06 they cost one.

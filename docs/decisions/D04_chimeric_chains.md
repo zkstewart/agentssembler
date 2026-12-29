@@ -105,6 +105,14 @@ A citrus build has 5 to 22 such joins, mostly `few`. Many are ordinary: at the e
 
 With raw reads, `settings.raw_depth_early` decides most of them here: `call` is then `goes_on`, `ends` or `unsure` by the raw depth outside over that inside. It costs a raw mapping at stage 03 (then `reset 03_depth`). Otherwise stage 13 counts the copies at the end of the run (`17_raw_reads/raw_depth.tsv`), and a chain can still be shared then.
 
+**A break can leave a hole.** The core goes to both haplotypes, the arm to one. If the other haplotype's own unitig begins some way beyond the break, no unitig gives it the stretch between. `10_groups/break_holes.d04.tsv` gives the bases and genes for the proposed breaks (14 holes for 97 on nine builds). When you move a break, check it again before recording D04:
+
+```bash
+python3 scripts/review/break_holes.py 10_groups/hub_cores.d04.tsv 08_final_chains/chains.agp 03_unitig_align/unitigs_self.paf.gz /dev/stdout --breaks edits/chain_breaks.txt
+```
+
+Moving a break into the core to take out the arm's allele can cost genes: on one build 20 kb nearer the core left 10.9 kb without a unitig. At half of the 14 holes raw reads showed two copies, so the sequence was missing there; at the others the haplotype may not have it.
+
 ## Also at D04: the Hi-C allele rescue
 
 **Diploids only.** Above ploidy 2 leave it off, whatever the signal: since 0.3.8 `decide --set` and `run` refuse it there, and the reports no longer suggest it. On a triploid its chromosome calls held, but 10 of 19 haplotype calls were wrong and the build gained no gene ([RECORD](../RECORD.md#13q010-rebuilt-with-037-2026-11)). Two of three haplotypes are often identical over a stretch, so exclusion leaves two groups and arbitrary balance picks one. A chain that continues into such a stretch reads as its allele. A bubble arm links two chains of one group and goes there by `graph`.

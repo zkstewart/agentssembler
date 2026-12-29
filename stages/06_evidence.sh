@@ -55,6 +55,10 @@ step 11_ont_chains/chain_class.tsv python3 "$S/chain_class.py" 11_ont_chains/dep
 hubs_on && step 10_groups/hub_cores.tsv python3 "$S/review/hub_cores.py" 11_ont_chains/depth.windows.tsv 12_broken/chains.agp 11_ont_chains/chain_class.tsv 10_groups/hub_cores.tsv --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI" --gfa "$UGFA" $NOINSIDE
 RW=02_ont_map/raw.windows.tsv; HE=(); [ -s $RW ] && HE=(--raw $RW --agp 12_broken/chains.agp --cuts 12_broken/unitig_cuts.tsv)
 hubs_on && [ -s 10_groups/chain_repeat.windows.tsv ] && step 10_groups/hub_edges.tsv python3 "$S/review/hub_edges.py" 10_groups/hub_cores.tsv 10_groups/chain_repeat.windows.tsv 10_groups/hub_edges.tsv "${HE[@]}"
+# The same for the breaks D04 made, on the chains before them: sequence and genes that a break beside a hub leaves out of one haplotype
+if hubs_on && [ -s 12_broken/breaks.txt ] && [ -s 10_groups/hub_cores.d04.tsv ]; then
+  step 10_groups/break_holes.tsv python3 "$S/review/break_holes.py" 10_groups/hub_cores.d04.tsv 08_final_chains/chains.agp 03_unitig_align/unitigs_self.paf.gz 10_groups/break_holes.tsv --breaks 12_broken/breaks.txt --genes "01_genes/${AS_LINEAGE:-none}/full_table_busco_format.tsv"
+fi
 # Copies of each chain by raw reads, for D14 (settings.raw_depth_early)
 if [ -s $RW ] && [ -n "${AS_HAP:-}" ] && [ ! -s 11_ont_chains/raw_depth.tsv ]; then
   python3 "$S/rawreads/raw_depth.py" 12_broken/chains.agp 11_ont_chains/chain_class.tsv 11_ont_chains/depth.windows.tsv 11_ont_chains/raw_depth $RW --hap "$AS_HAP" --cuts 12_broken/unitig_cuts.tsv > 11_ont_chains/raw_depth.log || { rm -f 11_ont_chains/raw_depth.tsv; echo "raw_depth.py failed; only a table, so continuing"; }
