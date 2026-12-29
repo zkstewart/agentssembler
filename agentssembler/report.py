@@ -645,8 +645,10 @@ def r_bridges(w, c, s):
     CB = [r for r in rows(f"{w}/13_scaffold/bridges/choices.tsv") if len(r) > 8 and r[8] != "."]; weak = [r for r in CB if r[6] == "0"]
     if weak: notes.append(f"Junctions with more than one path: {len(CB)}. At {len(weak)} of them no read runs through the whole of the first-ranked path (full_reads 0 in 13_scaffold/bridges/choices.tsv). "
                           "The rank there rests on reads across one seam or the other, and can change between runs whose paths there are the same, as reads are mapped to all paths together. Do not take it as evidence for a path.")
-    far = [r for r in rows(f"{w}/12_shared/graph.beyond.tsv") if r[2] == "yes"]
-    if far: al.append(f"The search for bridges stopped at its limit (hops) short of {len(far)} pair{'s' if len(far) != 1 else ''} of ends in one group that a longer path connects (12_shared/graph.beyond.tsv): "
+    bp = f"{w}/12_shared/graph.beyond.tsv"; far = [r for r in rows(bp) if r[2] == "yes" and r[6] != "0"]   # ends both joined already need no longer path
+    for l in open(bp) if os.path.exists(bp) else ():
+        if l.startswith("# not searched"): notes.append(f"Paths longer than `hops` were {l[2:].split(' (')[0]}: the graph is too tangled there, and 12_shared/graph.beyond.tsv may lack pairs of ends (D07).")
+    if far: al.append(f"The search for bridges stopped at its limit (hops) short of {len(far)} pair{'s' if len(far) != 1 else ''} of ends in one group that a longer path connects, one end or both without a link or bridge to their group (12_shared/graph.beyond.tsv): "
                       + ", ".join(f"{r[0]} to {r[1]} ({r[3]} chains, {Mb(int(r[5]))})" for r in far[:8]) + (" ..." if len(far) > 8 else "")
                       + ". No stage uses these paths, so such a pair stays a gap. If the ends belong together, record D07 with a higher `--set hops=N` and `reset 08_bridges --keepDecision` (SETTINGS, `hops`).")
     path = "13_scaffold/bridges/outer/anchors.tsv"

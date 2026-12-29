@@ -78,8 +78,26 @@ class Bridges(Base):
         run = lambda *x: (script("chain_bridges.py", f"{self.w}/el.tsv", f"{self.w}/groups.tsv", f"{self.w}/o", *x), [[l.split("\t")[:4] for l in open(f"{self.w}/o.{k}.tsv").read().splitlines()[1:]] for k in ("bridges", "beyond")])[1]
         near, far = run("--hops", 2); self.assertEqual([r[:2] for r in near], [["b+", "c-"]]); self.assertEqual(far, [["a+", "b-", "yes", "3"]])
         self.assertEqual(run("--hops", 2, "--beyond", 0), [near, []]); near, far = run("--hops", 3); self.assertEqual(len(near), 2); self.assertEqual(far, [])
-        self.put("12_shared/graph.beyond.tsv", "#", ("a+", "b-", "yes", 3, "s1+,s2+,s3+", 2000000), ("a+", "z-", "no", 3, "s1+,s2+,s3+", 2)); a = self.table()[1]
-        self.assertIn("short of 1 pair of ends", a); self.assertIn("a+ to b- (3 chains, 2.0 Mb)", a); self.assertNotIn("z-", a)
+        self.put("12_shared/graph.beyond.tsv", "#", ("a+", "b-", "yes", 3, "s1+,s2+,s3+", 2000000, 2), ("a+", "z-", "no", 3, "s1+,s2+,s3+", 2, 2), ("d+", "e-", "yes", 3, "s1+", 2, 0)); a = self.table()[1]
+        self.assertIn("short of 1 pair of ends", a); self.assertIn("a+ to b- (3 chains, 2.0 Mb)", a); self.assertNotIn("z-", a); self.assertNotIn("d+", a)
+    def test_paths_past_the_limit_between_joined_ends(self):
+        """free_ends: how many of the two ends no link or bridge joins to a chain of their group. a+ has a link and b- a bridge; f+ is joined to another group only"""
+        self.put("groups.tsv", *((c, 10, g) for c, g in dict(a="g1", b="g1", c="g1", d="g1", e="g1", f="g1", h="g2", s1="unassigned", s2="unassigned", s3="unassigned", u="unassigned").items()))
+        way = [("s1+", "s2-", 9, 9, 9000), ("s2+", "s3-", 9, 9, 9000)]; run = lambda *L: (self.put("el.tsv", *way, *L), script("chain_bridges.py", f"{self.w}/el.tsv", f"{self.w}/groups.tsv", f"{self.w}/o", "--hops", 2), [[r[0], r[1], r[6]] for r in (l.split("\t") for l in open(f"{self.w}/o.beyond.tsv").read().splitlines()[1:])])[2]
+        ab = [("a+", "s1-", 9, 9, 9000), ("s3+", "b-", 9, 9, 9000)]; bridge = [("b-", "u-", 9, 9, 9000), ("u+", "c-", 9, 9, 9000)]
+        self.assertEqual(run(*ab), [["a+", "b-", "2"]]); self.assertEqual(run(*ab, ("a+", "d-", 9, 9, 9000)), [["a+", "b-", "1"]]); self.assertEqual(run(*ab, *bridge, ("a+", "d-", 9, 9, 9000)), [["a+", "b-", "0"]])
+        self.assertEqual(run(("f+", "s1-", 9, 9, 9000), ("s3+", "e-", 9, 9, 9000), ("f+", "h-", 9, 9, 9000)), [["f+", "e-", "2"]])
+    def test_search_past_the_limit_stops(self):
+        """8 layers of 3 chains, all linked: 3^8 paths from a. The search stops at a twentieth of --most from one end, says so, and still finds the pair c-d at the other end of the table"""
+        n = [f"s{k}{x}" for k in range(8) for x in "xyz"]; self.put("groups.tsv", *((c, 10, "g1") for c in "abcd"), *((c, 10, "unassigned") for c in [*n, "t1", "t2", "t3"]))
+        self.put("el.tsv", *(("a+", f"s0{x}-", 9, 9, 9000) for x in "xyz"), *((f"s{k}{x}+", f"s{k + 1}{y}-", 9, 9, 9000) for k in range(7) for x in "xyz" for y in "xyz"), *((f"s7{x}+", "b-", 9, 9, 9000) for x in "xyz"),
+                 ("c+", "t1-", 9, 9, 9000), ("t1+", "t2-", 9, 9, 9000), ("t2+", "t3-", 9, 9, 9000), ("t3+", "d-", 9, 9, 9000))
+        def run(*x):
+            r = script("chain_bridges.py", f"{self.w}/el.tsv", f"{self.w}/groups.tsv", f"{self.w}/o", "--hops", 2, "--beyond", 6, *x); self.assertEqual(r.returncode, 0, r.stderr)
+            return [l for l in open(f"{self.w}/o.beyond.tsv") if l[0] != "#"], [l for l in open(f"{self.w}/o.beyond.tsv") if l.startswith("# ")], open(f"{self.w}/o.bridges.tsv").read() + open(f"{self.w}/o.tips.tsv").read()
+        full, s, near = run(); self.assertEqual([len(full), s], [2, []]); cut, s, same = run("--most", 1000); self.assertEqual(near, same)
+        self.assertIn(["c+", "d-"], [l.split("\t")[:2] for l in cut]); self.assertIn("2 of 4 ends", s[0]); os.makedirs(f"{self.w}/12_shared", exist_ok=True); os.rename(f"{self.w}/o.beyond.tsv", f"{self.w}/12_shared/graph.beyond.tsv")
+        o, a = self.table(); self.assertIn("not searched in full from 2 of 4 ends", o); self.assertIn("c+ to d-", a)
 class Order(Base):
     def test_edit_score_uses_every_group(self):
         """order_count.py learns contact against distance from the chains it is given, so the edited groups alone are not enough"""

@@ -26,7 +26,7 @@ Then `agentssembler reset WORK 08_bridges --keepDecision`, because group edits a
 
 ## Paths past the limit
 
-`12_shared/graph.beyond.tsv` lists pairs of ends that only a path of up to 4 more chains than `hops` connects. No stage uses them, so each stays a gap; the report raises those within one group. Five of 15 finished builds had 1 to 8. If the two ends belong together, set `hops` higher with this decision and `reset 08_bridges --keepDecision`, or join them at D09.
+`12_shared/graph.beyond.tsv` lists pairs of ends that only a path of up to 4 more chains than `hops` connects. No stage uses them, so each stays a gap; the report raises those within one group where one end or both (`free_ends`) have no link or bridge to another chain of the group. Five of 15 finished builds had 1 or 2. Pairs with `free_ends` 0 are in the table only: both ends are joined already, and a longer path would only add a rival. If the report says the search was `not searched in full`, the graph is too tangled there to try every path, and pairs can be missing. If the two ends belong together, set `hops` higher with this decision and `reset 08_bridges --keepDecision`, or join them at D09.
 
 ## Checking a bridge between two placed ends
 
