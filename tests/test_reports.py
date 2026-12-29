@@ -94,4 +94,11 @@ class Order(Base):
         self.assertIn("1 chain, 0.1 Mb", a); self.assertIn("x in g1 (100 kb, confidence 3)", a)
         for c in ("thin in", "sure in", "lk", "tel in", "hand", "big"): self.assertNotIn(c, a)
         self.assertEqual(report.density_only(self.w, {}), [])                                      # no threshold known: nothing to say
+class Weak(Base):
+    def test_unplaced_row_and_copy_names(self):
+        o = lambda g, k, c, x="+": (g, k, c, x, 10)
+        a = [self.put("order.tsv", o("g1", 1, "a"), o("g1", 2, "b.g1"), o("g1", ".", "n", ".")), self.put("el.tsv", ("q+", "r-", 1, 1, 1)), self.put("ch.tsv", ("q+", "r-", 1, 1, 1)), self.put("gr.tsv", ("a", 1000, "g1"), ("b.g1", 1000, "g1"), ("n", 1000, "g1"))]
+        r = script("review/weak_placed.py", *a, self.put("p.tsv.gz", ("a", 1, "b", 2), ("a", 1, "n", 2))); self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([l.split("\t")[:6] for l in r.stdout.splitlines()[1:]], [["a", "g1", "1/2", "1", "1", "1"], ["b.g1", "g1", "2/2", "1", "1", "0"]])
+        r = script("review/weak_placed.py", *a, self.put("q.tsv.gz", ("a", 1, "b.g1", 2))); self.assertNotEqual(r.returncode, 0); self.assertIn("12_broken/pairs.tsv.gz", r.stderr)
 if __name__ == "__main__": unittest.main()
