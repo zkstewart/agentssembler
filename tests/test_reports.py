@@ -124,4 +124,15 @@ class Validate(Base):
         self.put("config.yaml", "sample: s", "chromosomes: 1", "ploidy: 2", "inputs: {}"); self.put("state/15_validate.done", "{}"); f = [self.put(f"16_validate/tail_joins.{x}", "a") for x in ("tsv", "log")]
         with contextlib.redirect_stdout(io.StringIO()): cli.cmd_reset(types.SimpleNamespace(work=self.w, stage="15_validate", remap=False, keepDecision=False))
         for x in f: self.assertFalse(os.path.exists(x), x)
+class Decide(Base):
+    def decide(self, *sets):
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o): cli.cmd_decide(types.SimpleNamespace(work=self.w, decision="D04", by="x", reason="r", set=list(sets)))
+        return o.getvalue()
+    def test_dropped_setting_is_said(self):
+        self.put("config.yaml", "sample: s", "chromosomes: 1", "ploidy: 2", "inputs: {}"); os.makedirs(f"{self.w}/decisions"); on = "hic_allele_rescue=true"
+        self.assertNotIn("WARNING", self.decide(on)); self.assertNotIn("WARNING", self.decide(on)); o = self.decide()
+        self.assertIn("WARNING: the last record of D04 (decisions/D04.yaml) set hic_allele_rescue=True; this one does not, so it is now False", o); self.assertIs(cli.settings(self.w)["hic_allele_rescue"], False); self.assertNotIn("WARNING", self.decide())
+        self.decide(on); os.makedirs(f"{self.w}/archive/1/decisions"); os.rename(f"{self.w}/decisions/D04.yaml", f"{self.w}/archive/1/decisions/D04.yaml"); self.assertIn("archive/1/decisions/D04.yaml", self.decide())   # after a reset
+        os.remove(f"{self.w}/decisions/D04.yaml"); self.put("config.yaml", "sample: s", "chromosomes: 1", "ploidy: 2", "inputs: {}", "settings: {hic_allele_rescue: true}"); self.assertNotIn("WARNING", self.decide())    # it holds from the config
 if __name__ == "__main__": unittest.main()
