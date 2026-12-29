@@ -13,6 +13,10 @@ reads breaking at the join, identity at the join and in the flanks, read/target 
 array shows hundreds of times normal depth), and for overlap joins the share of the trimmed sequence with a copy in the kept flank. That
 copy is found with minimap2 -x asm20, or -x sr for a trim under --shortTrim bp: asm20 cannot seed so short a query and returns nothing,
 which read as no copy (RECORD, 2026-12: chr2_h2:35126979, a 150 bp trim: asm20 no alignment, sr 150/150; asm20 aligns it from 300 bp).
+through_q20_clean looks 2 kb each way only. clean_far_left and clean_far_right are the clean reads with an indel above --maxIndel further off on that side. Where a
+shared chain lies beside the join, reads of the other haplotype cross it too, and this is where they differ: many of them mean that the clean count is of both.
+trim_kept_on: for each trim, the scaffolds of the AGP that still hold the trimmed bases (same unitig, same coordinates). At the edge of a unitig cut inside (D04) a
+trim can be the other haplotype's arm: it then matches the kept flank under 99%, and is whole on the homolog. With . no scaffold holds it, and only the copy in the kept flank (trim_cover, trim_identity) says that nothing is lost.
 
 Each --report is label=report.tsv or label=report.tsv,pre.fasta, where pre.fasta is the sequence that report's gap IDs refer to.
 Usage: audit_joins.py --agp final.agp --paf audit.paf.gz --report corrected=a.report.tsv,pre1.fasta --report raw=b.report.tsv,pre2.fasta
@@ -33,12 +37,12 @@ for x in a.report:
     src, p = x.split("=", 1); p, _, pre = p.partition(",")
     for r in csv.DictReader(open(p), delimiter="\t"):
         if r["filled"] != "yes": continue
-        t = r["#gap_id"].split(":")[0]; lc, rc = r["left"][:-1], r["right"][:-1]; v = rows[t]; hit = None
+        t = r["#gap_id"].split(":")[0]; lc, rc = r["left"][:-1], r["right"][:-1]; v = rows[t]; hit = ends = None
         for i in range(len(v) - 1):
             b, c = v[i], v[i + 1]; d = v[i + 2] if i + 2 < len(v) else None
-            if b[4] == "W" == c[4] and {b[5], c[5]} == {lc, rc}: hit = (int(b[2]), int(c[1]) - 1); break
-            if d is not None and c[5].startswith("rf_") and {b[5], d[5]} == {lc, rc}: hit = (int(b[2]), int(d[1]) - 1); break
-        J.append(dict(id=r["#gap_id"], src=src, method=r["method"], t=t, pos=hit, trimL=int(r["trim_left"]), trimR=int(r["trim_right"]), fill=int(r["fill_bp"]), reads=[], aln=0, pre=pre))
+            if b[4] == "W" == c[4] and {b[5], c[5]} == {lc, rc}: hit = (int(b[2]), int(c[1]) - 1); ends = b, c; break
+            if d is not None and c[5].startswith("rf_") and {b[5], d[5]} == {lc, rc}: hit = (int(b[2]), int(d[1]) - 1); ends = b, d; break
+        J.append(dict(id=r["#gap_id"], src=src, method=r["method"], t=t, pos=hit, trimL=int(r["trim_left"]), trimR=int(r["trim_right"]), fill=int(r["fill_bp"]), reads=[], aln=0, pre=pre, ends=ends))
 A = collections.defaultdict(list)
 for j in J:
     if j["pos"]: A[j["t"]].append(j)
@@ -54,7 +58,7 @@ for path in a.paf:
             ql, qs, qe, mq = int(s[1]), int(s[2]), int(s[3]), int(s[11])
             lo, hi = (qs, ql - qe) if s[4] == "+" else (ql - qe, qs)
             cg = next((y[5:] for y in s[12:] if y.startswith("cg:Z:")), "")
-            x = ts; eqJ = nJ = eqF = nF = rb = tb = mx = 0
+            x = ts; eqJ = nJ = eqF = nF = rb = tb = mx = farL = farR = 0
             for n, o in re.findall(r"(\d+)([=XID])", cg):
                 n = int(n)
                 if o in "=X":
@@ -65,13 +69,14 @@ for path in a.paf:
                 else:
                     inw = x0 - a.flank <= x < x1 + a.flank
                     if x0 - 2000 <= x < x1 + 2000: mx = max(mx, n)
+                    elif n > a.maxIndel: farL |= x < x0; farR |= x >= x1
                     if x0 - 500 <= x < x1 + 500: nJ += n
                     elif x0 - 5000 <= x < x1 + 5000: nF += n
                     if o == "D":
                         if inw: tb += n
                         x += n
                     elif inw: rb += n
-            j["reads"].append(dict(thru=ts <= x0 - a.flank and te >= x1 + a.flank, mq=mq, mx=mx, br=(x0 - 500 <= te <= x1 + 500 and hi >= 2000 and te - ts >= 2000) or (x0 - 500 <= ts <= x1 + 500 and lo >= 2000 and te - ts >= 2000),
+            j["reads"].append(dict(thru=ts <= x0 - a.flank and te >= x1 + a.flank, mq=mq, mx=mx, farL=farL, farR=farR, br=(x0 - 500 <= te <= x1 + 500 and hi >= 2000 and te - ts >= 2000) or (x0 - 500 <= ts <= x1 + 500 and lo >= 2000 and te - ts >= 2000),
                 idJ=eqJ / nJ if nJ >= 200 else None, idF=eqF / nF if nF >= 200 else None, ratio=rb / tb if tb else None))
 def faidx(fa, t, x, y):
     return "".join(subprocess.run(["samtools", "faidx", fa, f"{t}:{x + 1}-{y}"], capture_output=True, text=True, check=True).stdout.split("\n")[1:])
@@ -86,9 +91,19 @@ def overlapTest(j):
     if not o: return (0.0, 0.0)
     b = max((x.split("\t") for x in o), key=lambda s: int(s[10]))
     return (int(b[3]) - int(b[2])) / max(1, j["trimR"]), int(b[9]) / int(b[10])
+def kept_on(j):
+    '''per trim: scaffolds that still hold the bases trimmed off that flank'''
+    out = []
+    for side, n in (("left", j["trimL"]), ("right", j["trimR"])):
+        if not n: continue
+        if not j["ends"]: out.append(f"{side}:?"); continue
+        c = j["ends"][side == "right"]; low = (c[8] != "-") == (side == "right")   # the trim lies below or above the bases kept
+        x, y = (int(c[6]) - n, int(c[6]) - 1) if low else (int(c[7]) + 1, int(c[7]) + n)
+        out.append(f"{side}:" + (",".join(sorted({t for t, v in rows.items() for s in v if s[4] == "W" and s[5] == c[5] and int(s[6]) <= x and y <= int(s[7])})) or "."))
+    return ";".join(out) or "."
 med = lambda R, k: round(st.median(x[k] for x in R if x[k] is not None), 4) if any(x[k] is not None for x in R) else None
 with open(a.out, "w") as o:
-    o.write("#join\tsource\tmethod\tscaffold\tposition\tfill_bp\ttrim_left\ttrim_right\tthrough\tthrough_q20\tthrough_q20_clean\tbreaks\tid_join\tid_flank\tlen_ratio\tdepth_40kb\ttrim_cover\ttrim_identity\tsuggest\n")
+    o.write("#join\tsource\tmethod\tscaffold\tposition\tfill_bp\ttrim_left\ttrim_right\tthrough\tthrough_q20\tthrough_q20_clean\tbreaks\tid_join\tid_flank\tlen_ratio\tdepth_40kb\ttrim_cover\ttrim_identity\tclean_far_left\tclean_far_right\ttrim_kept_on\tsuggest\n")
     for j in J:
         R = j["reads"]; T = [x for x in R if x["thru"]]; Q = [x for x in T if x["mq"] >= 20]; C = [x for x in Q if x["mx"] <= a.maxIndel]; br = sum(x["br"] for x in R)
         depth = (j["aln"] / 40000) if j["pos"] else 0; ov = overlapTest(j); ratio = med(Q, "ratio"); why = []
@@ -101,5 +116,5 @@ with open(a.out, "w") as o:
         idJ, idF = med(Q, "idJ"), med(Q, "idF")
         if idJ is not None and idJ < 0.95: why.append("low_identity_at_join")
         p = j["pos"][0] if j["pos"] else "."
-        o.write("\t".join(str(x) for x in (j["id"], j["src"], j["method"], j["t"], p, j["fill"], j["trimL"], j["trimR"], len(T), len(Q), len(C), br, idJ, idF, ratio, round(depth, 1), round(ov[0], 3) if ov else ".", round(ov[1], 4) if ov else ".", "pass" if not why else ",".join(why))) + "\n")
+        o.write("\t".join(str(x) for x in (j["id"], j["src"], j["method"], j["t"], p, j["fill"], j["trimL"], j["trimR"], len(T), len(Q), len(C), br, idJ, idF, ratio, round(depth, 1), round(ov[0], 3) if ov else ".", round(ov[1], 4) if ov else ".", sum(x["farL"] for x in C), sum(x["farR"] for x in C), kept_on(j), "pass" if not why else ",".join(why))) + "\n")
 print(f"{len(J)} joins written to {a.out}")

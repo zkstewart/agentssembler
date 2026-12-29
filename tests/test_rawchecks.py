@@ -72,4 +72,28 @@ class OverlapJoins(unittest.TestCase):
         i = st.index("validate/join_reads.py"); block = st[st.rindex("if collapsed", 0, i):i + 200]
         self.assertIn("OP=($A/raw.h*.paf.gz)", block); self.assertIn('"${OP[@]}"', block); self.assertNotIn("raw_vs_target*", block); self.assertLess(st.index("$A/raw.$h.paf.gz"), i)
 
+class Audit(unittest.TestCase):
+    """c_h1: L then R, with 7 kb trimmed off R's near end; c_h2 holds R whole. Reads: 4 clean everywhere, 3 with a 300 bp deletion 10 kb left of the join, 1 with it 1 kb left."""
+    def audit(self, d, whole=True):
+        put(f"{d}/s.agp", agp(("c_h1", [("L", 1, 50000, "+"), ("R", 1, 43000, "-")]), ("c_h2", [("R", 1, 50000 if whole else 43000, "-")])))
+        put(f"{d}/rep.tsv", "#gap_id\tleft\tright\tmethod\tfilled\ttrim_left\ttrim_right\tfill_bp\nc_h1:50001\tL+\tR-\treads_overlap\tyes\t0\t7000\t0\n")
+        cut = lambda x: f"{x - 30000}=300D{70000 - x - 300}="
+        put(f"{d}/a.paf.gz", paf(*[(f"r{i}", 40000, 0, 40000, "+", "c_h1", 93000, 30000, 70000, 60, cg) for i, cg in enumerate(["40000="] * 4 + [cut(40000)] * 3 + [cut(49000)])]))
+        run(f"{S}/rawreads/audit_joins.py", "--agp", f"{d}/s.agp", "--paf", f"{d}/a.paf.gz", "--report", f"corrected={d}/rep.tsv", "--hapDepth", 30, "--out", f"{d}/w/17_raw_reads/audit.tsv"); return table(f"{d}/w/17_raw_reads/audit.tsv")[0]
+    def test_far_differences_and_kept_trim(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/w/17_raw_reads"); r = self.audit(d)
+            self.assertEqual((r["through_q20_clean"], r["clean_far_left"], r["clean_far_right"], r["trim_kept_on"], r["suggest"]), ("7", "3", "0", "right:c_h2", "pass"))
+            self.assertTrue(any("c_h1:50001 3, 0 of 7" in x for x in report.r_raw(f"{d}/w", {"sample": "s"}, {})[0]))
+            self.assertEqual(self.audit(d, whole=False)["trim_kept_on"], "right:.")
+    def test_report_names_the_homolog_and_keeps_the_flag(self):
+        row = lambda kept: "\t".join(["c_h1:50001", "corrected", "reads_overlap", "c_h1", "50000", "0", "0", "7000", "9", "9", "9", "0", "1", "1", "1", "30", "1.0", "0.86", "0", "0", kept, "trim_has_no_copy_in_kept_flank"]) + "\n"
+        for kept, says in (("right:c_h2", True), ("right:.", False), ("right:d_h2", False), ("left:.;right:c_h1", False)):
+            with self.subTest(kept), tempfile.TemporaryDirectory() as d:
+                put(f"{d}/17_raw_reads/audit.tsv", "#h\n" + row(kept)); al = report.r_raw(d, {"sample": "s"}, {})[1]
+                self.assertEqual(len(al), 1); self.assertIn("trim_has_no_copy_in_kept_flank", al[0]); self.assertEqual("c_h2 holds the trimmed bases whole" in al[0], says)
+    def test_old_table(self):
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/17_raw_reads/audit.tsv", "#h\n" + "\t".join(["c_h1:5", "raw", "reads", "c_h1", *"123456789012345"[:14], "array_depth"]) + "\n"); self.assertEqual(report.r_raw(d, {"sample": "s"}, {})[1], ["c_h1:5 (raw, reads): array_depth"])
+
 if __name__ == "__main__": unittest.main()

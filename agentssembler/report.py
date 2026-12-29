@@ -1056,10 +1056,18 @@ def overlap_join_reads(f, name, reads):
                       + ". Each chain may hold a copy of its own there, and the join has then deleted one: look at those reads, and take the row out of edits/order_links.tsv if they agree with each other (D10).")
     if lost: al.append("Overlap joins not found in the AGP, so not checked with reads: " + ", ".join(f"{r[3]}|{r[4]}" for r in lost) + ".")
     return out, al
+def trim_kept_note(r):
+    """audit.tsv: where a trim with no copy in the kept flank is still held, if on the homolog: the edge of a D04 inside cut can be its arm"""
+    if len(r) < 22 or "trim_has_no_copy" not in r[-1]: return ""
+    h = sorted({t for x in r[20].split(";") for t in x.partition(":")[2].split(",") if t != r[3] and t.rpartition("_h")[0] == r[3].rpartition("_h")[0] != ""})
+    return f". {' and '.join(h)} holds the trimmed bases whole: near a unitig cut inside (D04) they can be that haplotype's arm. Compare them with both before rejecting (D18)" if h else ""
 def r_raw(w, c, s):
     a = f"{w}/17_raw_reads/audit.tsv"; V = list(rows(a)); al = []; ok = [r for r in V if r[-1] == "pass"]; out = [f"Joins audited: {len(V)}; suggested pass {len(ok)}. Table: 17_raw_reads/audit.tsv."]
     for r in V:
-        if r[-1] != "pass": al.append(f"{r[0]} ({r[1]}, {r[2]}): {r[-1]}")
+        if r[-1] != "pass": al.append(f"{r[0]} ({r[1]}, {r[2]}): {r[-1]}" + trim_kept_note(r))
+    mix = [r for r in V if len(r) > 21 and r[10].isdigit() and max(int(r[18]), int(r[19])) >= max(3, int(r[10]) / 5)]
+    if mix: out.append("Clean reads through a join that differ from it further off, by an indel over 50 bp more than 2 kb away (left of the join, right of it, of the clean reads): "
+                       + "; ".join(f"{r[0]} {r[18]}, {r[19]} of {r[10]}" for r in mix) + ". Beside a shared chain these are reads of the other haplotype: there the clean count shows that the join is possible, not that this haplotype has it (D18).")
     cmp = f"{w}/17_raw_reads/cmp.sites.tsv"
     if os.path.exists(cmp):
         H = open(cmp).readline().rstrip("\n").split("\t"); S = [dict(zip(H, l.rstrip("\n").split("\t"))) for l in open(cmp).readlines()[1:]]
