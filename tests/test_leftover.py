@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""Names, labels and counts in the reports of stages 07, 10, 13 and 15, on made-up tables. Run: python3 tests/test_leftover.py"""
+import gzip, os, subprocess, sys, tempfile, unittest
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R]
+from agentssembler import report
+
+
+class Base(unittest.TestCase):
+    def setUp(self): self.t = tempfile.TemporaryDirectory(); self.w = self.t.name
+    def tearDown(self): self.t.cleanup()
+    def put(self, name, *rows):
+        p = f"{self.w}/{name}"; os.makedirs(os.path.dirname(p), exist_ok=True)
+        with (gzip.open(p, "wt", 1) if p.endswith(".gz") else open(p, "w")) as o: o.writelines((r if isinstance(r, str) else "\t".join(map(str, r))) + "\n" for r in rows)
+        return p
+    def rows(self, name): return [l.rstrip("\n").split("\t") for l in open(f"{self.w}/{name}") if l[0] != "#"]
+    def script(self, name, *a):
+        r = subprocess.run([sys.executable, f"{R}/scripts/{name}", *map(str, a)], capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr[-900:]); return r.stdout
+
+
+class AuditBreaks(Base):
+    """a join of L and R with a 60 kb fill (or none); reads of 40 kb that stop on it"""
+    def audit(self, fill, *reads, files=1):
+        n = 100000; self.put("s.agp", ("c_h1", 1, n, 1, "W", "L", 1, n, "+"), *([("c_h1", n + 1, n + fill, 2, "W", "rf_1", 1, fill, "+")] if fill else []), ("c_h1", n + fill + 1, 2 * n + fill, 3, "W", "R", 1, n, "+"))
+        self.put("rep.tsv", "#gap_id\tleft\tright\tmethod\tfilled\ttrim_left\ttrim_right\tfill_bp", ("c_h1:100001", "L+", "R+", "reads", "yes", 0, 0, fill))
+        P = [self.put(f"a{k}.paf.gz", *((r, ql, qs, qe, "+", "c_h1", 2 * n + fill, ts, ts + qe - qs, qe - qs, qe - qs, 60, "tp:A:P", f"cg:Z:{qe - qs}=") for r, ql, qs, qe, ts in reads)) for k in range(files)]
+        self.script("rawreads/audit_joins.py", "--agp", f"{self.w}/s.agp", "--paf", *P, "--report", f"raw={self.w}/rep.tsv", "--hapDepth", 30, "--out", f"{self.w}/o.tsv")
+        H = open(f"{self.w}/o.tsv").readline().rstrip("\n").split("\t"); return dict(zip(H, self.rows("o.tsv")[0]))
+    THRU = [(f"t{i}", 80000, 0, 80000, 90000) for i in range(2)]
+    def test_chance_ends_over_a_long_fill(self):
+        r = self.audit(60000, *self.THRU, *((f"b{i}", 40000, 0, 30000, 75000 + 9000 * i) for i in range(6)))   # six chimeric reads, 9 kb apart
+        self.assertEqual((r["through"], r["breaks"], r["suggest"]), ("2", "1", "pass"))
+    def test_reads_that_turn_away_at_one_place(self):
+        for at in (100000, 130000, 160000):   # either edge of the fill, or a fault inside it
+            with self.subTest(at): r = self.audit(60000, *self.THRU, *((f"b{i}", 40000, 0, 30000, at - 30000 - 100 * i) for i in range(4))); self.assertEqual((r["breaks"], r["suggest"]), ("4", "reads_break_here"))
+    def test_reads_that_end_there(self):
+        r = self.audit(0, *((f"t{i}", 40000, 0, 40000, 80000) for i in range(2)), *((f"e{i}", 30500, 0, 30000, 70000) for i in range(9)))   # 500 bp left over: the read's own end
+        self.assertEqual((r["breaks"], r["suggest"]), ("0", "pass"))
+
+
+if __name__ == "__main__": unittest.main()
