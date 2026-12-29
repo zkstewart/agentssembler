@@ -8,8 +8,12 @@ that the agent must read, not obey. See docs/decisions/D11_gap_closures.md.
 Input: readfill reports (label=report.tsv), the AGP holding the joins, a PAF from `minimap2 -c --eqx` against that AGP's sequences, and
 for the overlap test the FASTA each report's gap IDs refer to.
 
+If collapsed, there is one PAF per haplotype, each with only the other's shared sequence masked, so a read over unshared sequence is in both; and in any
+build a read that folds back on itself aligns twice over the same place. Every read is counted once, by its best alignment (MAPQ, then the smallest indel);
+depth_40kb sums the files as they are, so if collapsed it is up to twice the real depth.
 Columns: reads through the join with at least --flank bp each side, the same at MAPQ >= 20, those with no indel above --maxIndel within 2 kb,
-reads breaking at the join, identity at the join and in the flanks, read/target length ratio, alignments per kb within 20 kb (a tandem
+reads that stop with 2 kb or more left over (breaks: the most within 1 kb of each other, from 500 bp before the join to 500 bp past it or its fill; a read
+that ends there by itself is not counted), identity at the join and in the flanks, read/target length ratio, alignments per kb within 20 kb (a tandem
 array shows hundreds of times normal depth), and for overlap joins the share of the trimmed sequence with a copy in the kept flank. That
 copy is found with minimap2 -x asm20, or -x sr for a trim under --shortTrim bp: asm20 cannot seed so short a query and returns nothing,
 which read as no copy (RECORD, 2026-12: chr2_h2:35126979, a 150 bp trim: asm20 no alignment, sr 150/150; asm20 aligns it from 300 bp).
@@ -42,7 +46,7 @@ for x in a.report:
             b, c = v[i], v[i + 1]; d = v[i + 2] if i + 2 < len(v) else None
             if b[4] == "W" == c[4] and {b[5], c[5]} == {lc, rc}: hit = (int(b[2]), int(c[1]) - 1); ends = b, c; break
             if d is not None and c[5].startswith("rf_") and {b[5], d[5]} == {lc, rc}: hit = (int(b[2]), int(d[1]) - 1); ends = b, d; break
-        J.append(dict(id=r["#gap_id"], src=src, method=r["method"], t=t, pos=hit, trimL=int(r["trim_left"]), trimR=int(r["trim_right"]), fill=int(r["fill_bp"]), reads=[], aln=0, pre=pre, ends=ends))
+        J.append(dict(id=r["#gap_id"], src=src, method=r["method"], t=t, pos=hit, trimL=int(r["trim_left"]), trimR=int(r["trim_right"]), fill=int(r["fill_bp"]), reads=[], stops=[], aln=0, pre=pre, ends=ends))
 A = collections.defaultdict(list)
 for j in J:
     if j["pos"]: A[j["t"]].append(j)
@@ -76,7 +80,10 @@ for path in a.paf:
                         if inw: tb += n
                         x += n
                     elif inw: rb += n
-            j["reads"].append(dict(thru=ts <= x0 - a.flank and te >= x1 + a.flank, mq=mq, mx=mx, farL=farL, farR=farR, br=(x0 - 500 <= te <= x1 + 500 and hi >= 2000 and te - ts >= 2000) or (x0 - 500 <= ts <= x1 + 500 and lo >= 2000 and te - ts >= 2000),
+            if te - ts >= 2000:   # a read that stops here with 2 kb or more of it left over; one that stops at its own end is no break
+                if x0 - 500 <= te <= x1 + 500 and hi >= 2000: j["stops"].append((te, s[0]))
+                if x0 - 500 <= ts <= x1 + 500 and lo >= 2000: j["stops"].append((ts, s[0]))
+            j["reads"].append(dict(name=s[0], thru=ts <= x0 - a.flank and te >= x1 + a.flank, mq=mq, mx=mx, farL=farL, farR=farR,
                 idJ=eqJ / nJ if nJ >= 200 else None, idF=eqF / nF if nF >= 200 else None, ratio=rb / tb if tb else None))
 def faidx(fa, t, x, y):
     return "".join(subprocess.run(["samtools", "faidx", fa, f"{t}:{x + 1}-{y}"], capture_output=True, text=True, check=True).stdout.split("\n")[1:])
@@ -91,6 +98,9 @@ def overlapTest(j):
     if not o: return (0.0, 0.0)
     b = max((x.split("\t") for x in o), key=lambda s: int(s[10]))
     return (int(b[3]) - int(b[2])) / max(1, j["trimR"]), int(b[9]) / int(b[10])
+def breaks(j):
+    '''most reads that stop within 1 kb of each other, at the join or in its fill: reads turn away from a wrong join at one place, and chance ends (chimeric reads) are spread over a long fill'''
+    v = sorted(j["stops"]); return max((len({r for y, r in v[i:] if y <= x + 1000}) for i, (x, _) in enumerate(v)), default=0)
 def kept_on(j):
     '''per trim: scaffolds that still hold the bases trimmed off that flank'''
     out = []
@@ -105,7 +115,7 @@ med = lambda R, k: round(st.median(x[k] for x in R if x[k] is not None), 4) if a
 with open(a.out, "w") as o:
     o.write("#join\tsource\tmethod\tscaffold\tposition\tfill_bp\ttrim_left\ttrim_right\tthrough\tthrough_q20\tthrough_q20_clean\tbreaks\tid_join\tid_flank\tlen_ratio\tdepth_40kb\ttrim_cover\ttrim_identity\tclean_far_left\tclean_far_right\ttrim_kept_on\tsuggest\n")
     for j in J:
-        R = j["reads"]; T = [x for x in R if x["thru"]]; Q = [x for x in T if x["mq"] >= 20]; C = [x for x in Q if x["mx"] <= a.maxIndel]; br = sum(x["br"] for x in R)
+        R = j["reads"]; T = list({x["name"]: x for x in sorted((x for x in R if x["thru"]), key=lambda x: (x["mq"], -x["mx"]))}.values()); Q = [x for x in T if x["mq"] >= 20]; C = [x for x in Q if x["mx"] <= a.maxIndel]; br = breaks(j)
         depth = (j["aln"] / 40000) if j["pos"] else 0; ov = overlapTest(j); ratio = med(Q, "ratio"); why = []
         if not j["pos"]: why.append("join_not_found")
         if len(C) < 2: why.append("under_2_clean_q20_reads")

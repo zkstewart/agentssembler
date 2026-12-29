@@ -35,6 +35,7 @@ haplotype). So a chain whose own call, with its shorter rescued alleles set asid
 holds, displaces that allele, provided it has another group free of its alleles: the displaced chain is placed again at once, and its
 allele call sends it to the other group. Within a round the longer chain already goes first, so this acts only across rounds. Only this
 script's calls short of hic are displaced, a chain is displaced or displaces at most once, and each displacement is printed.
+Call only_group: the chromosome has one group, so there was no haplotype to choose. It says nothing about phase, and rests on the chromosome call alone.
 Call allele_of_arbitrary: the excluding allele was itself placed arbitrarily by this script, so the call carries no phase evidence.
 Call cut_arm_arbitrary: see --breaks below; it carries no phase evidence either. Copies (below) are tested again after the last round.
 Call graph_of_arbitrary: a graph call whose links into the group are all to chains this script placed arbitrarily (arbitrary,
@@ -339,7 +340,7 @@ def unit_pass(rnd):   # pieces of a broken chain (--breaks; see the docstring): 
                 gs = [g for g in groups_of[ch] if not any(grp.get(y) == g for y in allele[x])]
                 if not gs: out.append((x, L[x], ch, "unassigned", "allele_in_every_group", 0, 0.0, rnd)); blocked.add(x); changed = True; continue
                 ex = [y for y in allele[x] if grp.get(y) in groups_of[ch] and grp.get(y) not in gs]
-                call = ("allele_of_arbitrary" if ex and all(how.get(y) in ARB for y in ex) else "allele") if len(gs) < len(groups_of[ch]) else None
+                call = ("allele_of_arbitrary" if ex and all(how.get(y) in ARB for y in ex) else "allele") if len(gs) < len(groups_of[ch]) else "only_group"
                 if len(gs) > 1:
                     gs0 = gs; gs, call = pick(x, gs)
                     if call == "arbitrary":   # no fork test: the unit says which chromosome, nothing says which haplotype. Follow a placed
@@ -401,7 +402,7 @@ def run_rounds(first):   # rounds from `first` until one places nothing (at most
             gs = [g for g in groups_of[ch] if not any(grp.get(x) == g for x in allele[c])]
             if not gs: out.append((c, L[c], ch, "unassigned", "allele_in_every_group", n, r, rc)); blocked.add(c); continue
             ex = [x for x in allele[c] if grp.get(x) in groups_of[ch] and grp.get(x) not in gs]
-            call = None
+            call = "only_group"   # a chromosome of one group; pick() names the call where there are more
             if len(gs) < len(groups_of[ch]):   # allele exclusion; not independent when every excluding allele was itself placed arbitrarily here
                 call = "allele_of_arbitrary" if ex and all(how.get(x) in ARB for x in ex) else "allele"
             if len(gs) > 1: gs, call = pick(c, gs)

@@ -6,13 +6,13 @@ source "$AS_REPO/stages/lib.sh"
 D=12_shared; T=13_scaffold; mkdir -p $T $D/pre
 O=$D/order.tsv; GRP=$D/groups.tsv; [ -s $D/groups.edited.tsv ] && GRP=$D/groups.edited.tsv
 # Hand names must end in _h<k> and be unique: stages 12-15 find each scaffold's haplotype and its homologs by that suffix
+A=(--groups "$GRP" --chroms 10_groups/final.chroms.tsv --out $T/names.tsv --order "$O")
+has_ref && A+=(--agp 12_broken/chains.agp --paf "$UREF")
 if has_rows edits/names.tsv; then
   awk -F'\t' '$1!~/^#/ && NF{ if ($2 !~ /_h[0-9]+$/) { print "ERROR: edits/names.tsv: " $2 " does not end in _h<k> (a haplotype number)"; e=1 } if (n[$2]++) { print "ERROR: edits/names.tsv: " $2 " is used twice"; e=1 } } END{exit e}' edits/names.tsv >&2
-  cp edits/names.tsv $T/names.tsv
-elif [ ! -s $T/names.tsv ]; then
-  A=(--groups "$GRP" --chroms 10_groups/final.chroms.tsv --out $T/names.tsv --order "$O")
-  has_ref && A+=(--agp 12_broken/chains.agp --paf "$UREF")
-  python3 "$S/auto_names.py" "${A[@]}"
+  python3 "$S/auto_names.py" "${A[@]}" --pinned edits/names.tsv --check $D/names.check.tsv   # flip follows the order if it is written from its other end now
+else
+  rm -f $D/names.check.tsv; [ -s $T/names.tsv ] || python3 "$S/auto_names.py" "${A[@]}"
 fi
 step $T/repeat_chains.fasta python3 "$S/extract_repeat_chains.py" 07_chains2/repeat_chains.txt 06_chains/chains.fasta $T/repeat_chains.fasta
 if collapsed; then
@@ -48,7 +48,7 @@ if has_genes && [ -s $D/tails.tsv ] && [ ! -s $D/tail_genes.tsv ]; then python3 
 [ -s $D/pre/target.fasta ] || cat $D/pre/$AS_SAMPLE.fasta $D/pre/$AS_SAMPLE.unplaced.fasta > $D/pre/target.fasta
 # D16 tangle check: placed or tail chains running through a 2x fork whose other exit reaches an unplaced 1x chain (a lost haplotype route).
 if collapsed && [ ! -s $D/chain_forks.tsv ]; then
-  python3 "$S/review/chain_forks.py" 12_broken/chains.agp "$UGFA" "$UCN" 10_groups/final.tsv 10_groups/final.chroms.tsv --hap "$AS_HAP" --windows 11_ont_chains/depth.windows.tsv --placement $D/pre/$AS_SAMPLE.placement.tsv --chainClass 11_ont_chains/chain_class.tsv --oneLo "$AS_ONE_LO" --oneHi "$AS_SHARED_LO" --tails $D/tails.tsv > $D/chain_forks.tsv.tmp && mv $D/chain_forks.tsv.tmp $D/chain_forks.tsv
+  python3 "$S/review/chain_forks.py" 12_broken/chains.agp "$UGFA" "$UCN" 10_groups/final.tsv 10_groups/final.chroms.tsv --hap "$AS_HAP" --windows 11_ont_chains/depth.windows.tsv --placement $D/pre/$AS_SAMPLE.placement.tsv --chainClass 11_ont_chains/chain_class.tsv --oneLo "$AS_ONE_LO" --oneHi "$AS_SHARED_LO" --tails $D/tails.tsv --scaffolds $D/pre/$AS_SAMPLE.agp --self "$USELF" > $D/chain_forks.tsv.tmp && mv $D/chain_forks.tsv.tmp $D/chain_forks.tsv
 fi
 # settings.raw_phase_early: do raw reads phase the arbitrary arms (D15)? The stage 13 test, run on the pre-build so that D15 can use it:
 # raw reads >= 5 kb mapped to each haplotype's pre-build (shared sequence masked), then deleted. Costs a raw mapping (about 2.5 h on 292).
