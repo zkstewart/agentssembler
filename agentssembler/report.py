@@ -1104,6 +1104,9 @@ def r_arms(w, c, s):
     if PH:
         K = collections.Counter(r[-1] for r in PH); out.append("Arbitrary arms in the pre-build, by raw reads (12_shared/phase_reads.pre.tsv, settings.raw_phase_early): " + ", ".join(f"{k} {v}" for k, v in K.most_common()) + "."); out += unfit_arms(PH)
     A = list(rows(f"{w}/12_shared/arm_report.tsv"))
+    U = [r for r in rows(f"{w}/12_shared/arm_usage.tsv") if r[-1] == "thin"]
+    if U: out.append(f"Arms given no weight, under 0.36 x haplotype depth beside another that reaches it (thin in 12_shared/arm_usage.tsv, D15): {len(U)}"
+                     + (f"; still used, for want of a better path: " + ", ".join(f"{r[0]} ({r[3]}x)" for r in U if int(r[5])) if any(int(r[5]) for r in U) else "") + ".")
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
     al = direction_alarms(w, "12_shared/homolog_direction.tsv")
     po, pa = placed_copies_report(w, c, "12_shared/placed_copies.tsv"); out += po; al += pa

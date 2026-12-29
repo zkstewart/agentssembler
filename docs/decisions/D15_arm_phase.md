@@ -8,6 +8,9 @@
 | `coverage` | Every other path scores lower, alone and with a change at one other junction |
 | `supported` | Some alternatives tie, and reads and Hi-C exceed each by the ratio |
 | `arbitrary` | Some alternative scores the same and nothing separates them |
+| `edit` | You named it in `edits/arms.tsv` (below) |
+
+**An arm few reads carry does not count.** The score is the length of the arms used, so the longest arm would win though next to no read goes through it. An arm under 0.36 x haplotype depth outside its overlaps (the bound for a real allele) weighs nothing where another arm of the same place reaches that depth (`thin` in `12_shared/arm_usage.tsv`). On 12 builds with 4,654 junctions this changed 11 arms, each to one with 2.6 times the depth or more. **In a sample that is a mixture of cells** the arm of a small minority is thin in this sense, and the majority's is taken: at a share of 20% it reads about 0.2 x. If you want the other, name it.
 
 **Most arm phase is unknowable.** On the first WatsonsChoice build 102 of 139 bridge junctions were arbitrary. On the 0.3.10 rebuild, with the Hi-C allele rescue placing many of those arms as chains, 17 of 123 were arbitrary. Exchanging arms between haplotypes scores the same. Both alleles are present, but which haplotype holds which is not known. **Report it; do not paper over it.** An earlier test changing one junction at a time made most of them look decided; only paired swaps show this.
 
@@ -28,5 +31,7 @@
 
 - A near-2x chain with a real alternative is the larger of two alleles, not one chain used twice. WatsonsChoice chain0398 and chain0564 (first build) are the example (`--minAllele`, `--maxPair`).
 - A 1x chain on a path that is the only route through 2x flanks may legitimately be used twice. Say so. I first called such reuse legitimate without testing it, and ten were not clearly 2x: use `scripts/review/reused_depth.py` and `scripts/review/siblings.py`. Where a reused arm's likely allele is unplaced and reachable from the same hub, `12_shared/chain_forks.tsv` lists it as `LOST`: a chain ran through the fork. Settle it in D16's tangle check ([TANGLES](../TANGLES.md)).
+
+**To choose an arm yourself,** add a row to `edits/arms.tsv`: `end_a`, `end_b`, `path`, `reason`, the first three as `12_shared/arm_report.tsv` writes them, or with `utg:` names, which survive renumbering. The path must be one of the junction's candidates (`12_shared/graph.bridges.tsv`); the rest is solved around it. Then `reset 10_arms_tails`. Good reasons are reads through both seams, or a depth that the table gets wrong.
 
 **Usually no edit is needed.** To record the outcome: `--reason "x only, y coverage, z supported, w arbitrary; reused arms checked."`

@@ -62,6 +62,7 @@ Everything else is written by a stage, and **must not be edited by hand**.
 | `edits/group_edits.tsv` | D05, D06, D07, D14 | |
 | `edits/order_links.tsv` | D07, D09, D10 | The type column is free text: `telomere_tip`, `curated`, `ttt` ([TANGLES](TANGLES.md)), except `overlap:N`: an end overlap the graph lacks, joined with no gap after a sequence check ([D10](decisions/D10_curation.md)) |
 | `edits/order_edits.tsv` | D09 | Actions `unplace`, `append`, `prepend`, and `order`: a group's whole order (oriented chains in the `where` column), copied from `12_shared/order_proposals.edits.tsv` (homologs, or ribosomal DNA) |
+| `edits/arms.tsv` | D15 | The arm of a junction, chosen by hand among its candidates. Collapsed samples only |
 | `edits/names.tsv` | stage 10 | Replaces the automatic names |
 | `edits/accepted_tails.tsv` | D16 | Rows copied unchanged from `12_shared/tails.tsv` |
 | `edits/fill_retry.tsv` | D11 | |

@@ -7,7 +7,8 @@ path holding a chain another haplotype used, so a path through a true 2x node al
 beside that node was given to both haplotypes.
 
 Each chain has a copy target from its depth outside the graph overlaps at both ends: 1 below --twoX, else depth over --hap
-rounded, from 2 to --ploidy. At ploidy 2 that is 1 or 2. A chain with no sequence outside its overlaps carries no weight. Junctions sharing candidate chains are solved together. A solution
+rounded, from 2 to --ploidy. At ploidy 2 that is 1 or 2. A chain with no sequence outside its overlaps carries no weight. Nor does an arm below --minAllele where another arm of the
+same place reaches it: few reads carry it, and its length would beat the arm most reads go through. Junctions sharing candidate chains are solved together. A solution
 scores + interior bp for a chain used as often as its target and - interior bp per use above the target. Ties go to the most
 observations, counting reads through the path's joins and Hi-C pairs between its chains and the group's own chains, but only when
 they decide (>= --ratio times and >= --minObs more than the alternative's). Where two solutions have the same reads (homolog junctions
@@ -20,15 +21,16 @@ A junction's label records what settled its arm:
   coverage    every other path scores lower, alone and with a change at one other junction
   supported   some alternatives score the same, including exchanges of arms, and observations exceed each by >= --ratio and >= --minObs
   arbitrary   some alternative scores the same and observations do not separate them
+  edit        named in --edits (edits/arms.tsv, D15): end_a, end_b, path, as arm_report.tsv writes them. The rest is solved around it
 
 Interior depth for chains in candidate paths is written to --depth; chains that were candidates but stay unused go to --unused.
 
 Usage: assign_arms2.py --order order.tsv --bridges graph.bridges.tsv --ranked choices_base.tsv --groups groups.tsv
          --links links.tsv --agp chains.agp --gfa unitigs.gfa --paf ont_vs_chains.paf.gz --out choices.tsv
-         --report report.tsv --depth depth.tsv --unused unused.tsv --twoX X --hap H --ploidy N --minAllele A --maxPair M
+         --report report.tsv --depth depth.tsv --unused unused.tsv --twoX X --hap H --ploidy N --minAllele A --maxPair M [--edits arms.tsv]
 '''
 import argparse, collections, gzip, itertools
-from chainlib import chain_interior, end_overlaps, first_undecided, interior_cover, stable_end, stable_path
+from chainlib import chain_interior, end_overlaps, first_undecided, interior_cover, stable_end, stable_path, utg_resolver
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in ("order", "bridges", "ranked", "groups", "links", "agp", "gfa", "paf", "out", "report", "depth", "unused"):
     ap.add_argument("--" + x, required=True)
@@ -37,6 +39,7 @@ ap.add_argument("--hap", type=float, required=True, help="haplotype depth"); ap.
 ap.add_argument("--minAllele", type=float, required=True, help="alternative chain at this depth or above is a real allele")
 ap.add_argument("--maxPair", type=float, required=True, help="two alternatives whose depths sum to at most this are two alleles of one locus")
 ap.add_argument("--ratio", type=float, default=2.0); ap.add_argument("--minObs", type=int, default=5)
+ap.add_argument("--edits", help="rows end_a, end_b, path: the arm of a junction, chosen by hand among its candidates; utg: names as in resolve_utg.py")
 ap.add_argument("--maxCombos", type=int, default=200000)
 a = ap.parse_args()
 fl = {"+": "-", "-": "+"}
@@ -83,6 +86,14 @@ for rows in [[r for r in (l.rstrip("\n").split("\t") for l in open(a.order) if l
         x, y = r[2] + r[3], d[2] + fl[d[3]]
         if (x, y) in cand: J[(x, y)] = (r[0], cand[(x, y)])
         elif (y, x) in cand: J[(y, x)] = (r[0], cand[(y, x)])
+fixed = set()
+for l in open(a.edits) if a.edits else ():
+    if l[0] == "#" or not l.strip(): continue
+    x, y, *p = map(utg_resolver(a.agp), ",".join(l.rstrip("\n").split("\t")[:3]).split(",")); p = tuple(p)
+    if (y, x) in J: x, y, p = y, x, tuple(rev(list(p)))
+    if (x, y) not in J: raise SystemExit(f"arm edit {x} {y}: not neighbours in the order with a bridge between them")
+    if p not in J[(x, y)][1]: raise SystemExit(f"arm edit {x} {y}: {','.join(p)} is not one of its paths: " + " ".join(",".join(q) for q in J[(x, y)][1]))
+    J[(x, y)] = (J[(x, y)][0], [p]); fixed.add((x, y))
 print(len(J), "adjacent junctions with candidates,", sum(len(v[1]) for v in J.values()), "paths")
 
 # interior depth
@@ -109,6 +120,9 @@ for g, ps in J.values():
                 if keep: sib[c] |= {x for x in t if not any(c in u and x in u for u in sets)}
 for c in need:
     if T[c] >= 2 and any(W[x] and D[x] >= a.minAllele and D[c] + D[x] <= a.maxPair + (T[c] - 2) * a.hap for x in sib[c]): T[c] -= 1
+thin = {c for c in need if W[c] and D[c] < a.minAllele and any(W[x] and D[x] >= a.minAllele for x in sib[c])}
+for c in thin: T[c] = 0
+if thin: print("arms below --minAllele beside one that reaches it, given no weight:", ", ".join(f"{c} {D[c]:.0f}x" for c in sorted(thin)))
 with open(a.depth, "w") as o:
     o.write("#chain\tlength\tinterior\tdepth\ttarget\n")
     for c in sorted(need): o.write(f"{c}\t{L[c]}\t{W[c]}\t{D[c]:.1f}\t{T[c] if W[c] else '.'}\n")
@@ -135,6 +149,7 @@ def obs(j, p): return reads(j, p) + hic(j, p)
 def score(sol):
     n = collections.Counter(z[:-1] for p in sol.values() for z in p); s = 0
     for c, k in n.items():
+        if c in thin: continue
         s += W[c] if k <= T[c] and k == T[c] else (-W[c] * (k - T[c]) if k > T[c] else 0)
     return s
 def key(sol): return (score(sol), sum(obs(j, p) for j, p in sol.items()))
@@ -172,7 +187,7 @@ compof = {j: find(j) for j in J}
 labels = {}
 for j, p in chosen.items():
     ps = J[j][1]
-    if len(ps) == 1: labels[j] = "only"; continue
+    if len(ps) == 1: labels[j] = "edit" if j in fixed else "only"; continue
     here = score(chosen); ties = []
     others = [k for k in J if k != j and compof[k] == compof[j]]
     for q in ps:
@@ -188,7 +203,7 @@ for j, p in chosen.items():
     elif all(tie_decided(x, y) for x, y in ties): labels[j] = "supported"
     else: labels[j] = "arbitrary"
     stats[labels[j]] += 1
-stats["only"] = sum(1 for v in labels.values() if v == "only")
+stats["only"] = sum(v == "only" for v in labels.values()); stats += collections.Counter(edit=len(fixed))
 
 with open(a.out, "w") as o, open(a.report, "w") as q:
     o.write("#end_a\tend_b\tchosen\tpath\tleft_reads\tright_reads\tfull_reads\tpath_bp\talternatives\n")
@@ -205,7 +220,7 @@ with open(a.unused, "w") as o:
     tot = collections.Counter()
     for c in sorted(need, key=lambda c: (-W[c], c)):
         k = n[c]
-        st = "no_interior" if not W[c] else "ok" if k == T[c] else "unused" if k == 0 else "under" if k < T[c] else "over"
+        st = "thin" if c in thin else "no_interior" if not W[c] else "ok" if k == T[c] else "unused" if k == 0 else "under" if k < T[c] else "over"
         tot[st] += W[c]; tot[st + "_n"] += 1
         o.write(f"{c}\t{L[c]}\t{W[c]}\t{D[c]:.1f}\t{T[c]}\t{k}\t{st}\n")
 print("labels", dict(stats)); print("interior bp and chains by state", dict(tot))

@@ -47,4 +47,20 @@ class Class(Base):
         agp = self.put("agp", ("p", 1, 150000, 1, "W", "a", 1, 150000, "+"), ("q", 1, 150000, 1, "W", "b", 1, 150000, "+"), ("r", 1, 50000, 1, "W", "c", 1, 50000, "-"))
         gfa = self.put("gfa", ("L", "x", "+", "a", "+", "60000M"), ("L", "a", "+", "y", "+", "60000M"), ("L", "x", "+", "c", "+", "50000M"))   # c: nothing clear of its overlap, so all of it speaks
         self.assertEqual(sorted(shared_pieces(agp, w, 123, 214, gfa)), ["p", "r"])
+class Arms(Base):
+    def choose(self, thin, *edits):
+        """one gap between x and y with two arms, a longer one at `thin` and one at 60x, one haplotype being 80x -> path, label"""
+        P = self.put; agp = P("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in (("x", 9000), ("y", 9000), ("a", 60000), ("b", 50000))))
+        out = [f"{self.w}/{x}" for x in ("ch", "rep", "dep", "use")]
+        args = ["--order", P("o", ("g1", "n", "x", "+", 0), ("g1", "n", "y", "+", 1)), "--bridges", P("br", ("x+", "y-", "yes", "a+"), ("x+", "y-", "yes", "b+")), "--ranked", P("rk", ("x+", "y-", "yes", "b+", 30, 30, 0, 0, "a+:3/3/0")), "--groups", P("g", ("x", 9000, "g1"), ("y", 9000, "g1"), ("a", 60000, "unassigned"), ("b", 50000, "unassigned")),
+                "--links", P("lk"), "--agp", agp, "--gfa", P("gfa"), "--paf", P("p.gz", *((f"r{c}{k}", 9, 0, 9, "+", c, n, 0, n, 9, 9, 60, "tp:A:P") for c, n, d in (("a", 60000, thin), ("b", 50000, 60)) for k in range(d))),
+                "--out", out[0], "--report", out[1], "--depth", out[2], "--unused", out[3], "--twoX", 120, "--hap", 80, "--ploidy", 2, "--minAllele", 29, "--maxPair", 214]
+        if edits: args += ["--edits", P("ed", "#h", *edits)]
+        self.args = args; self.script("assign_arms2.py", *args); r = self.table(out[1])[0]; self.state = {u[0]: u[-1] for u in self.table(out[3])}; return r[4], r[3]
+    def test_thin_arm(self):
+        self.assertEqual(self.choose(2), ("b+", "coverage")); self.assertEqual(self.state, dict(a="thin", b="ok"))
+        self.assertEqual(self.choose(40)[0], "a+")                    # an allele in its own right: length decides, as before
+    def test_edit(self):
+        self.assertEqual(self.choose(40, ("x+", "y-", "b+", "why")), ("b+", "edit")); self.assertEqual(self.choose(40, ("utg:uy-", "utg:ux+", "utg:ub-")), ("b+", "edit"))
+        self.args[-1] = self.put("ed", ("x+", "y-", "c+")); self.assertIn("a+ b+", self.script("assign_arms2.py", *self.args, fails=True))
 if __name__ == "__main__": unittest.main()
