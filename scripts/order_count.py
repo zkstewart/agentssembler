@@ -639,7 +639,6 @@ def main():
         facing = lambda q: int(tb[2 * q[0][0] + q[1][0]] > 0) + int(tb[2 * q[0][-1] + 1 - q[1][-1]] > 0)
         outw = facing(order); T = int((tb > 0).sum()); ties = [x for x in ties if facing(S.apply(order, x[1])) >= outw]   # a proposal never turns a telomere in
         net = (cur - BIG * outw) / M.phi
-        if n > 1 and net < -0.5: flags.append(("below_zero", f"the best order found scores {net:.0f}, under 0, which its runs would have if none were near another: sequence is missing between them, or a run belongs to another group"))
         if T > outw: flags.append(("telomeres", f"{T} free telomeric ends, {outw} facing out: a chain from another group, an interstitial telomere repeat, or two chromosomes"))
         worst = float(min(hj[1:n].min() if n > 1 else 0, 0))
         if n > 1 and (tb > 0).any():
@@ -809,7 +808,7 @@ def decisions(g, R, flat, junc, hom, alternative, tie):
     A run turn only affects its outside edges. A proposed order only
     challenges edges it would remove. Search failures affect the whole group.
     """
-    global_flags = {k for k, _ in R["flags"] if k not in {"link_against_hic", "few_pairs", "homolog_against", "pile_up", "rdna_proposal", "rdna_apart", "below_zero"}}
+    global_flags = {k for k, _ in R["flags"] if k not in {"link_against_hic", "few_pairs", "homolog_against", "pile_up", "rdna_proposal", "rdna_apart"}}
     rivals = {x for e in R["out"] if competing(R, e, tie) for x in e}
     def edge(x, y):
         return frozenset((x, (y[0], FL[y[1]])))

@@ -899,9 +899,9 @@ def count_report(w):
            f"{len(F)} flags (12_shared/order_flags.tsv), {len(P)} proposals from the homologs (12_shared/order_proposals.tsv)."]
     say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
                hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
-               telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
+               telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show, whatever the confidence: look at the sequence between them")
     say.update(rdna_proposal="An order that joins two ends in ribosomal DNA scores higher once the missing part of the array is left out of the count. Not applied: check the join by the homologs, the graph and the telomeres, then copy the group's row from 12_shared/order_proposals.edits.tsv into edits/order_edits.tsv and `reset 09_order --keepDecision`",
-               rdna_apart="Two ends in ribosomal DNA may be the two sides of one array, but this order keeps them apart", below_zero="A group's best order scores under 0")
+               rdna_apart="Two ends in ribosomal DNA may be the two sides of one array, but this order keeps them apart")
     say.update(uncertain="Competing orders have similar scores", uncertain_turn="Run orientation is uncertain",
                link_left_out="Review competing end links", pile_up="Check duplicated sequence or a misjoin")
     decisions = list(rows(f"{w}/12_shared/order_decisions.tsv"))
