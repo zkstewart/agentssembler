@@ -55,4 +55,29 @@ class Model(Base):
         self.assertAlmostEqual(float(M.decay.rate(1e12)), M.decay.bg, places=12)
 
 
+@CC
+class Counts(Base):
+    LAY = [[("a", "+", 9, 0), ("b", "-", 3, 50_000), ("c", "+", 8, 5_000_000)], [("x", "+", 9, 0), ("y", "+", 7, 50_000)]]     # an array of 5 Mb is missing between b's start and c's
+    def test_gap_in_scored_orders(self):
+        """gap:N sets two chains N bp apart; the default gap changes nothing, and the true distance scores best"""
+        self.genome(self.LAY, .05); G = (20_000, 5_000_000, 30_000_000); self.put("q", *((f"d{g}", "g00", f"a+,b-,gap:{g},c+") for g in G), ("plain", "g00", "a+,b-,c+"))
+        self.script("order_count.py", *(f"{self.w}/{x}" for x in ("groups", "p.gz", "fai", "s")), "--kernelDir", self.w, "--scoreOrders", f"{self.w}/q"); s = {r[0]: float(r[3]) for r in self.rows("s")}
+        self.assertAlmostEqual(s["d20000"], s["plain"], delta=2); self.assertEqual(max(G, key=lambda g: s[f"d{g}"]), 5_000_000)
+    def test_rdna(self):
+        """ends in one array are tried with megabases missing between; false ones are refused, and either is said"""
+        self.genome(self.LAY, .05, .12, 2); self.put("ends", "#", ("b-", 9, 0), ("c-", 0, 9)); true = (["a+", "b-", "c+"], ["c-", "b+", "a-"])
+        self.assertNotIn(self.count(), true); self.assertIn(self.count("--rdnaEnds", f"{self.w}/ends"), true)
+        self.assertEqual([r[1] for r in self.rows("f") if r[1].startswith("rdna")], ["rdna_join"]); d, = [r for r in self.rows("d") if set(r[1:3]) == {"b-", "c-"}]; self.assertEqual(d[3], "review"); self.assertIn("rdna_join", d[4])
+        self.assertEqual(len(self.rows("j")), 3); self.assertGreaterEqual(float(d[6]), 10)
+        for e in (("b+", 0, 9), ("b-", 0, 9)):                                                 # b's other end, and the right end with its genes reading the other way
+            self.put("ends", "#", e, ("c-", 9, 0) if e[0] == "b+" else ("c-", 0, 9)); self.count("--rdnaEnds", f"{self.w}/ends"); self.assertNotIn("rdna_join", [r[1] for r in self.rows("f")])
+
+
+class Rdna(Base):
+    def test_ends(self):
+        """the ends of chains in ribosomal DNA, with the copies that read towards the end first"""
+        m = "GTAGTCATATGCTTGTCTC"; s = "ACGT" * 300 + (m + "A" * 21) * 3; self.put("c.fa", ">c1", s, ">c2", "ACGT" * 300); self.put("c.fa.fai", ("c1", len(s), 4, len(s), len(s) + 1), ("c2", 1200, len(s) + 9, 1200, 1201)); self.put("g", "#", ("c1.g01", 1, "g01"), ("c1.g02", 1, "g02"), ("c2", 1, "g01"))
+        self.assertEqual(self.script("review/rdna_edges.py", "--ends", f"{self.w}/g", f"{self.w}/c.fa", "--window", 400).splitlines()[1:], ["c1+\t3\t0"])
+
+
 if __name__ == "__main__": unittest.main()

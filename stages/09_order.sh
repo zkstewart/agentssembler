@@ -19,6 +19,10 @@ PAIRS=$D/pairs.tsv.gz; [ -s $D/pairs.rescue_order.tsv.gz ] && PAIRS+=",$D/pairs.
 # settings.order_method: count (the default) runs order_count.py for every group at once, proposals from the homologs included, in place of all
 # the hic_order.py runs below (decay, cross-check, search, calibration, stage 3). What an agent has to look at is in order_flags.tsv (D09).
 CO=(--endLinks $D/order_links.tsv --telomeres $D/telomeres.tsv $KD --threads "$AS_THREADS")
+# chain ends in ribosomal DNA: two that could be the sides of one array are also tried as neighbours with 1 to 8 Mb missing between them (D09)
+if [ "${AS_ORDER_METHOD:-count}" = "count" ] && [ -s 12_broken/chains.fasta ]; then
+  python3 "$S/review/rdna_edges.py" --ends $D/groups.tsv 12_broken/chains.fasta > $D/order_rdna_ends.tsv.part && mv $D/order_rdna_ends.tsv.part $D/order_rdna_ends.tsv && CO+=(--rdnaEnds $D/order_rdna_ends.tsv) || echo "rdna_edges.py --ends failed"
+fi
 if [ "${AS_ORDER_METHOD:-count}" = "count" ] && [ ! -s $D/order.raw.tsv ]; then
   [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ] && CO+=(--alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv)
   python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order.raw.tsv "${CO[@]}" \

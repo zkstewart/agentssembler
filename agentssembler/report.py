@@ -893,7 +893,8 @@ def count_report(w):
     say = dict(ring="Links make a ring, so one had to be broken", telomere_inside="A telomere has chains linked beyond it", not_converged="The order search stopped before it had settled",
                hard_search="Few of the repeated searches came back to the best order, so a better one may exist", telomeres="More telomeric ends facing out than a scaffold has",
                telomere_against_hic="A telomere is held at an end against the Hi-C", link_against_hic="Hi-C speaks against a link that was kept", homolog_against="A homolog's joined sequence contradicts a junction", few_pairs="Neighbours with far fewer Hi-C pairs across their junction than neighbours show: look at the sequence between them")
-    say.update(below_zero="A group's best order scores under 0")
+    say.update(rdna_join="Two runs were joined across ribosomal DNA, with the missing part of the array left out of the count: check the join by the homologs, the graph and the telomeres",
+               rdna_apart="Two ends in ribosomal DNA may be the two sides of one array, but this order keeps them apart", below_zero="A group's best order scores under 0")
     say.update(uncertain="Competing orders have similar scores", uncertain_turn="Run orientation is uncertain",
                link_left_out="Review competing end links", pile_up="Check duplicated sequence or a misjoin")
     decisions = list(rows(f"{w}/12_shared/order_decisions.tsv"))
@@ -926,7 +927,7 @@ def rdna_alarms(w):
             + "; ".join(([f"on both sides of a junction, in one direction as in one array: {say(J)}"] if J else []) + ([f"on both sides of a junction, but turned against each other, so a chain there may lie the wrong way round: {say(T)}"] if T else [])
                         + ([f"on both sides of a junction joined by a link, which proves nothing if it is of reads alone (graph_overlap -1 in 12_shared/end_links.tsv): {say(K)}"] if K else [])
                         + ([f"at two ends of a group that are not joined, though they could be the two sides of one array: {say(A)}"] if A else []))
-            + ". Megabases can be missing between such ends, so few Hi-C pairs across them is what a true join shows, and `count` scores it too low; a read there fits any copy and proves nothing. "
+            + ". Megabases can be missing between such ends, so few Hi-C pairs across them is what a true join shows; a read there fits any copy and proves nothing. "
               f"Decide by the graph, the homologs and the telomeres (D09). {RDNA_SEES}."]
 def rdna_gaps(w):
     """stage 11: gaps with ribosomal DNA on both sides, for the hand-over"""

@@ -15,11 +15,13 @@ Rows: group, end_a, end_b, state, genes_a, genes_b (copies reading towards the g
           one array, with the order between them wrong
 direction: one = the genes run the same way through the gap, as in one array; turned = they face each other, or away from each other.
 With order.tsv the gaps are the junctions with no link (end_link not yes), and those with one are linked; with an AGP, its gaps. FASTA needs its .fai.
-Usage: rdna_edges.py order.tsv|scaffolds.agp chains.fasta|scaffolds.fasta [--window 300000 --minGenes 2]'''
+--ends: a table of chains in place of an order (its first column); prints each chain end that is rDNA, with its copies towards / away from it (order_count.py --rdnaEnds).
+Usage: rdna_edges.py order.tsv|scaffolds.agp chains.fasta|scaffolds.fasta [--window 300000 --minGenes 2]
+       rdna_edges.py --ends groups.tsv chains.fasta'''
 import argparse, collections, itertools
 MOTIF = {"18S": "GTAGTCATATGCTTGTCTC", "5.8S": "GAAGAACGTAGCGAAATGCGATAC", "25S": "GCATATCAATAAGCGGAGGA"}
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-p.add_argument("layout"); p.add_argument("fasta"); p.add_argument("--window", type=int, default=300000); p.add_argument("--minGenes", type=int, default=2); a = p.parse_args()
+p.add_argument("layout"); p.add_argument("fasta"); p.add_argument("--window", type=int, default=300000); p.add_argument("--minGenes", type=int, default=2); p.add_argument("--ends", action="store_true"); a = p.parse_args()
 FL = {"+": "-", "-": "+"}; rc = lambda s: s[::-1].translate(str.maketrans("ACGT", "TGCA"))
 fai = {l.split("\t")[0]: tuple(map(int, l.split("\t")[1:5])) for l in open(a.fasta + ".fai")}; F = open(a.fasta, "rb")
 def seq(c, x, y):
@@ -31,6 +33,13 @@ def genes(c, x, y, right):
 # pieces of each scaffold between gaps: (name of the left end, name of the right end, genes at the left end, genes at the right end)
 G = collections.OrderedDict(); K = collections.defaultdict(list); W = a.window
 rows = [l.rstrip("\n").split("\t") for l in open(a.layout) if l[0] != "#" and l.strip()]
+if a.ends:
+    print("#end", "towards", "away", sep="\t")
+    for c in dict.fromkeys(r[0].split(".g")[0] for r in rows):
+        n = fai[c][0]
+        for e, g in ((c + "-", genes(c, 0, min(W, n), False)), (c + "+", genes(c, max(0, n - W), n, True))):
+            if max(g) >= a.minGenes: print(e, *g, sep="\t")
+    raise SystemExit
 if rows and len(rows[0]) > 6 and rows[0][4] in "WNUADFGOP":
     for s, R in itertools.groupby(rows, key=lambda r: r[0]):
         at = None
