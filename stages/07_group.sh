@@ -86,6 +86,11 @@ elif [ -s 12_broken/pairs.rescued.tsv.gz ]; then
   fi
   RT=10_groups/rescue_preview/groups.rescued.tsv; GB=10_groups/groups.tsv
 fi
+# Short hubs (10_groups/shared.core.tsv) still in no group, judged against the finished groups: ready D14 rows that share them, or with
+# settings.place_cores they are shared here. After the rescue, and at ploidy 2 only: above it a short hub's dosage has not been tested (D14)
+if collapsed && [ "$AS_PLOIDY" = 2 ] && [ -s 10_groups/shared.core.tsv ] && [ ! -s 10_groups/groups.cores.tsv ]; then
+  python3 "$S/place_cores.py" 10_groups/groups 12_broken/links.tsv 10_groups/end_links.tsv 10_groups/shared.core.tsv 10_groups/chain_repeat.tsv --alleles 10_groups/alleles.pairs.tsv $([ "${AS_PLACE_CORES:-false}" = "true" ] || echo --propose) $CL | tee -a 10_groups/hic_group.log
+fi
 # A chain held twice in one group (one haplotype's sequence twice): listed for D06 and D14, never changed here
 if [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ]; then
   python3 "$S/review/group_copies.py" 10_groups/groups.tsv 10_groups/alleles.blocks.tsv $([ -s 10_groups/alleles.clipped.tsv ] && echo 10_groups/alleles.clipped.tsv) ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.shared.tsv ] && echo --shared 10_groups/groups.shared.tsv) > 10_groups/group_copies.tsv
@@ -93,7 +98,7 @@ else rm -f 10_groups/group_copies.tsv   # a table from an earlier run at ploidy 
 fi
 # Genes short of a copy in the groups, and how many the rescue places (D05); needs compleasm on the unitigs (stage 01)
 if has_genes && [ ! -s 10_groups/genes_placed.txt ]; then
-  python3 "$S/review/genes_placed.py" --genes "$GENES" --agp 12_broken/chains.agp --groups "${GB:-10_groups/groups.tsv}" --ploidy "$AS_PLOIDY" --out 10_groups/genes_placed.tsv ${RT:+--rescued "$RT"} > 10_groups/genes_placed.txt
+  python3 "$S/review/genes_placed.py" --genes "$GENES" --agp 12_broken/chains.agp --groups "${GB:-10_groups/groups.tsv}" --ploidy "$AS_PLOIDY" --out 10_groups/genes_placed.tsv ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.cores.tsv ] && echo --cores 10_groups/groups.cores.tsv) > 10_groups/genes_placed.txt
 fi
 if has_ref; then
   B="${AS_BASELINE_AGP:-/dev/null}"
