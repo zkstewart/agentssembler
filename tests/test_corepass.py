@@ -61,6 +61,14 @@ class Place(Tables):
         def run(ends, *x): self.script("make_shared_copies.py", self.p, agp, fai, self.put("p.gz", ("a", 1, "b", 1)), ends, self.put("st"), self.put("tel"), f"{self.w}/o", *x); return {r[0]: r[2] for r in self.table(f"{self.w}/o/groups.tsv")}
         new = run(self.args[2], "--cores", self.p + ".cores.tsv"); self.assertEqual((new["gr.g03"], new["gr.g04"], new["t"]), ("g03", "g04", "unassigned")); self.assertIn("t.g03", run(self.args[2]))
         self.assertIn("t.g03", run(self.put("ends2", ("t+", "d-", 9, 0, 30000)), "--cores", self.p + ".cores.tsv"))
+    def test_copies_hand_edit(self):
+        """a placed hub that the user grouped or shared by hand, under either name, votes for t like any other chain; a pair row, which leaves the hub as it was, does not count"""
+        self.build(["gr"], ends=[("gr+", "d-", 9, 0, 30000), ("t+", "gr-", 9, 0, 30000)]); N = {r[0]: r[1] for r in self.table(self.p + ".tsv")}; agp = self.put("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in N.items())); fai = self.put("fai", *N.items())
+        for row, on in ((("gr", "group", "g03"), True), (("utg:ugr", "shared", "c1"), True), (("d", "group", "g03"), False), (("gr", "pair", "c1"), False)):
+            e = self.put("edits", (*row, "by hand"))
+            if row[1] != "pair": self.script("apply_group_edits.py", self.p, e, f"{self.w}/final", agp)
+            self.script("make_shared_copies.py", f"{self.w}/final", agp, fai, self.put("p.gz", ("a", 1, "b", 1)), self.args[2], self.put("st"), self.put("tel"), f"{self.w}/o", "--cores", self.p + ".cores.tsv", "--edits", e)
+            self.assertEqual("t.g03" in {r[0] for r in self.table(f"{self.w}/o/groups.tsv")}, on, row)
     def test_default(self):
         from agentssembler import cli
         self.assertIs(cli.DEFAULTS["place_cores"], True); os.makedirs(f"{self.w}/00_inputs"); inp = {k: self.put(k, ">x", "A") for k in ("unitigs_fasta", "unitigs_gfa", "corrected_reads", "hic_r1", "hic_r2")}
