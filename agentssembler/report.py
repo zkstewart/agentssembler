@@ -1224,18 +1224,16 @@ def r_arms(w, c, s):
     F = [r for r in rows(f"{w}/12_shared/chain_forks.tsv") if r[0] == "LOST"]
     if F:
         pairs = sorted({(r[1], r[9], int(r[13])) for r in F}, key=lambda x: -x[2])
-        on = {r[9]: r[17] for r in F if len(r) > 19}; P = int(c.get("ploidy", 2)); al.append(f"{len(pairs)} lost-route forks in 12_shared/chain_forks.tsv (LOST): a placed or tail chain runs through a 2x hub whose other exit reaches an unplaced 1x chain: "
-                  + ", ".join(f"{x}->{t} ({n // 1000} kb{lost_same(on.get(t), P)})" for x, t, n in pairs[:12]) + (". Where every haplotype holds the same sequence, a break gains none (on_scaffolds, identity)" if any("every" in lost_same(on.get(t), P) for _, t, _ in pairs) else "") + ". Do the tangle check in D16 (docs/TANGLES.md) before choosing tails: a break at break_at needs `reset 06_evidence --remap`.")
+        on = {r[9]: r for r in F}; P = int(c.get("ploidy", 2)); al.append(f"{len(pairs)} lost-route forks in 12_shared/chain_forks.tsv (LOST): a placed or tail chain runs through a 2x hub whose other exit reaches an unplaced 1x chain: "
+                  + ", ".join(f"{x}->{t} ({n // 1000} kb{lost_same(on.get(t), P)})" for x, t, n in pairs[:12]) + (". Where every haplotype holds most of the lost chain (99.8% identity or better), a break gains only the part a scaffold lacks (on_scaffolds, not_held)" if any("every" in lost_same(on.get(t), P) for _, t, _ in pairs) else "") + ". Do the tangle check in D16 (docs/TANGLES.md) before choosing tails: a break at break_at needs `reset 06_evidence --remap`.")
     return out, al
-def lost_same(on, ploidy, whole=0.8):
-    """chain_forks.tsv, on_scaffolds: what the lost chain's sequence adds, for the alarm on LOST rows"""
-    if on is None: return ""
-    H = collections.defaultdict(list)
-    for x in on.split(",") if on != "." else ():
-        n, v = x.rsplit(":", 1)
-        if float(v) >= whole: H[n.rpartition("_h")[0]].append(n)
-    v = max(H.values(), key=len, default=[])
-    return ", no copy placed" if on == "." else ", only partly in the build" if not v else ", every haplotype holds the same sequence already" if len(v) >= ploidy else f", the same sequence is in {', '.join(sorted(v))} only"
+def lost_same(r, ploidy, whole=0.8):
+    """a LOST row of chain_forks.tsv: who holds the lost chain already, with the shares, and how much of it no scaffold holds"""
+    if len(r) < 21: return ""
+    if r[17] == ".": return ", no copy placed"
+    S = [x.rsplit(":", 1) for x in r[17].split(",")]; n = max(collections.Counter(x.rpartition("_h")[0] for x, v in S if float(v) >= whole).values(), default=0)
+    m = sum(int(y) - int(x) + 1 for x, y in (z.split("-") for z in r[20].split(",") if z != "."))
+    return ", " + ("held by " if n < ploidy else "every haplotype holds most of it: ") + ", ".join(f"{x} {v}" for x, v in S) + (f"; {m / 1000:.0f} kb on no scaffold" if m else "")
 def r_build(w, c, s):
     p = f"{w}/13_scaffold/{c['sample']}.graph"; L = fai(p + ".fasta.fai"); J = collections.Counter(r[4] for r in rows(p + ".junctions.tsv") if len(r) > 4)
     al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); co, ca = cut_link_alarms(w, p + ".junctions.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")

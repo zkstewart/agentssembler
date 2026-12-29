@@ -83,12 +83,20 @@ class LostSame(Base):
     hit = staticmethod(lambda u, n, de=0.0, at=0: (u, n, 0, n, "+", "p", 200000, at, at + n, n, n, 0, "tp:A:P", f"de:f:{de}", f"cg:Z:{n}="))
     def alarm(self): return " ".join(report.r_arms(self.w, dict(sample="s", ploidy=2), {})[1])
     def test_both_haplotypes_hold_it(self):
-        self.assertEqual(self.forks(self.hit("t", 100000), self.hit("s", 50000, at=120000)), ["c_h1:1.00,c_h2:1.00", "P:1.00", "1.0000"]); self.assertIn("X->Y (150 kb, every haplotype holds the same sequence already)", self.alarm()); self.assertIn("a break gains none", self.alarm())
+        self.assertEqual(self.forks(self.hit("t", 100000), self.hit("s", 50000, at=120000)), ["c_h1:1.00,c_h2:1.00", "P:1.00", "1.0000", "."]); self.assertIn("X->Y (150 kb, every haplotype holds most of it: c_h1 1.00, c_h2 1.00)", self.alarm()); self.assertIn("a break gains only the part a scaffold lacks", self.alarm())
+    def test_every_haplotype_but_not_all_of_it(self):
+        """20 kb in the middle of Y, and 8 kb at its end, are nowhere"""
+        self.assertEqual(self.forks(self.hit("t", 90000), ("s", 50000, 18000, 50000, "+", "p", 200000, 120000, 152000, 32000, 32000, 0, "tp:A:P", "de:f:0.0", "cg:Z:32000=")), ["c_h1:0.81,c_h2:0.81", "P:0.81", "1.0000", "90001-100000,132001-150000"])
+        self.assertIn("X->Y (150 kb, every haplotype holds most of it: c_h1 0.81, c_h2 0.81; 28 kb on no scaffold)", self.alarm())
     def test_one_haplotype(self):
-        self.assertEqual(self.forks(self.hit("t", 100000, 0.001), self.hit("s", 50000, at=120000), pre=[("c_h2", "p")])[::2], ["c_h2:1.00", "0.9993"]); self.assertIn("the same sequence is in c_h2 only", self.alarm()); self.assertNotIn("gains none", self.alarm())
+        self.assertEqual(self.forks(self.hit("t", 100000, 0.001), self.hit("s", 50000, at=120000), pre=[("c_h2", "p")])[::2], ["c_h2:1.00", "0.9993"]); self.assertIn("(150 kb, held by c_h2 1.00)", self.alarm()); self.assertNotIn("a break gains", self.alarm())
+    def test_shares_are_given(self):
+        """a homolog just under the line, or another chromosome's scaffold, is named as well"""
+        f = lambda on: report.lost_same([*"." * 17, on, "P:1", "1", "."], 2)
+        self.assertEqual(f("c12_h2:0.98,c12_h1:0.74"), ", held by c12_h2 0.98, c12_h1 0.74"); self.assertEqual(f("c5_h2:0.95,c1_h1:0.90"), ", held by c5_h2 0.95, c1_h1 0.90")
     def test_part_of_it_and_a_diverged_copy(self):
-        self.assertEqual(self.forks(self.hit("t", 100000, 0.01), self.hit("s", 50000))[0], "c_h1:0.33"); self.assertIn("only partly in the build", self.alarm())
-        self.assertEqual(self.forks(self.hit("t", 100000, 0.01)), [".", ".", "."]); self.assertIn("no copy placed", self.alarm())
+        self.assertEqual(self.forks(self.hit("t", 100000, 0.01), self.hit("s", 50000))[0], "c_h1:0.33"); self.assertIn("held by c_h1 0.33, 100 kb on no scaffold", self.alarm().replace(";", ","))
+        self.assertEqual(self.forks(self.hit("t", 100000, 0.01)), [".", ".", ".", "1-150000"]); self.assertIn("(150 kb, no copy placed)", self.alarm())
     def test_old_table(self):
         self.put("12_shared/chain_forks.tsv", ("LOST", "X", ".", 1, 2, "h", 60, 60, "d", "Y", ".", "ungrouped", 1, 150000, 30, 60, 60)); self.assertIn("X->Y (150 kb).", self.alarm())
 

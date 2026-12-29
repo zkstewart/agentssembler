@@ -23,8 +23,9 @@ collapse. Without --windows, or
 with no windows over the hub, the flag stands.
 With --scaffolds (the pre-build's AGP, since the placement table names one place for an arm that both haplotypes use) and --self (the unitigs' self-alignments), a LOST row says how much of the lost chain is in the build already: on_scaffolds gives, for each scaffold with half of
 it or more (else the best one), the share of the chain that alignments of >= --sameLen bp at divergence <= --sameDe cover there; on_chains the placed chains
-that hold it; identity the mean of those alignments, by length. A chain that every haplotype holds whole is no lost sequence: a break would only write the same
-bases by another route. One that a single haplotype holds can still be the other's.
+that hold it; identity the mean of those alignments, by length; not_held the stretches of the chain (1-based, >= --sameLen bp) that no scaffold holds so. What every
+haplotype holds is not lost: a break would only write the same bases by another route. It gains not_held, and for a haplotype what its own scaffold lacks. A chain
+that a single haplotype holds can still be the other's.
 Usage: chain_forks.py chains.agp unitigs.gfa copy_number.tsv groups.tsv groups.chroms.tsv --hap H [--windows depth.windows.tsv]
        [--placement pre.placement.tsv --chainClass chain_class.tsv --oneLo L --oneHi H [--tails tails.tsv] [--scaffolds pre.agp --self unitigs_self.paf.gz]] [--minLost 50000]'''
 import argparse, collections
@@ -107,7 +108,7 @@ for c, v in parts.items():
                     tl, td = CD.get(t, (".", ".")); hd = hubdepth(c, x, y)
                     if flag != "." and hd[0] != "." and float(hd[0]) < 1.54 * a.hap: flag = "BUBBLE"
                     out.append((flag, c, gc, x, y, u, S.get(u, (0, 0))[0], S.get(u, (0, 0))[1], q, t, gt, kind, brk, tl, td) + hd)
-SAME = {}   # lost chain -> (on_scaffolds, on_chains, identity)
+SAME = {}   # lost chain -> (on_scaffolds, on_chains, identity, not_held)
 if a.scaffolds and any(r[0] == "LOST" for r in out):
     import gzip, os, sys
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -136,10 +137,16 @@ if a.scaffolds and any(r[0] == "LOST" for r in out):
         g = collections.defaultdict(list)
         for z in H[c]: g[key(z)].append(z)
         return sorted(((k, share(c, v)) for k, v in g.items()), key=lambda t: (-t[1], t[0]))
+    def holes(c):   # stretches of the lost chain that no scaffold holds, 1-based
+        e, out = 0, []
+        for x, y, *_ in sorted(H[c]) + [(CL[c], CL[c])]:
+            if x - e >= a.sameLen: out.append(f"{e + 1}-{x}")
+            e = max(e, y)
+        return ",".join(out) or "."
     say = lambda v: ",".join(f"{k}:{x:.2f}" for k, x in v) or "."
     for c in want:
         S1 = shares(c, lambda z: z[3]); w = sum(z[1] - z[0] for z in H[c])
-        SAME[c] = (say([x for x in S1 if x[1] >= 0.5] or S1[:1]), say(shares(c, lambda z: U[z[4]])[:4]), f"{1 - sum((z[1] - z[0]) * z[2] for z in H[c]) / w:.4f}" if w else ".")
+        SAME[c] = (say([x for x in S1 if x[1] >= 0.5] or S1[:1]), say(shares(c, lambda z: U[z[4]])[:4]), f"{1 - sum((z[1] - z[0]) * z[2] for z in H[c]) / w:.4f}" if w else ".", holes(c))
 out.sort(key=lambda r: ({"LOST": 0, "HUB": 1, "BUBBLE": 2}.get(r[0], 3), -r[13] if isinstance(r[13], int) else 0))
-print("#flag\tchain\tgroup\tstart\tend\tunitig\tprimary\tclass\tvia\tto_chain\tto_group\tkind\tbreak_at\tto_length\tto_depth\thub_total\thub_unique" + ("\ton_scaffolds\ton_chains\tidentity" if a.scaffolds else ""))
-for r in out: print(*r, *((SAME[r[9]] if r[0] == "LOST" else (".",) * 3) if a.scaffolds else ()), sep="\t")
+print("#flag\tchain\tgroup\tstart\tend\tunitig\tprimary\tclass\tvia\tto_chain\tto_group\tkind\tbreak_at\tto_length\tto_depth\thub_total\thub_unique" + ("\ton_scaffolds\ton_chains\tidentity\tnot_held" if a.scaffolds else ""))
+for r in out: print(*r, *((SAME[r[9]] if r[0] == "LOST" else (".",) * 4) if a.scaffolds else ()), sep="\t")

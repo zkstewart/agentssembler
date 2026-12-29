@@ -105,7 +105,7 @@ Sets names, chooses arms at bridges (jointly if collapsed), builds once, then li
 
 **Check, before tails (D16):** the tangle check ([TANGLES.md](TANGLES.md)).
 
-- If collapsed, `12_shared/chain_forks.tsv` lists `LOST` rows. In each, a placed or tail chain runs through a 2x hub, and the hub's other exit reaches an unplaced 1x chain. The report names them, and says which are the same sequence as what every haplotype holds already.
+- If collapsed, `12_shared/chain_forks.tsv` lists `LOST` rows. In each, a placed or tail chain runs through a 2x hub, and the hub's other exit reaches an unplaced 1x chain. The report names them, and says which scaffolds hold how much of each lost chain already.
 - Look for tails that stop inside a small tangle short of unplaced telomeric chains.
 - With `hic_allele_rescue`, `12_shared/rescue_swaps.tsv` lists Hi-C gaps that swapping two chains between homologs would close ([D16](decisions/D16_tails.md)).
 
