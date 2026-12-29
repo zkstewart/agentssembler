@@ -17,7 +17,7 @@ One that names a chromosome is enough, unless the other names a different one. W
              those to the best other group of the chromosome, at --ratio or more with --minLinks links
   shared     shared before this step
 A chromosome with more than two groups (D05) still has two haplotypes. There the chain goes to two of the groups, chosen as hic_group.py chooses for shared
-chains: groups with a graph link to it first, then those without an allele of it (--alleles), then by Hi-C. Such chains are added to PREFIX.dosage.tsv.
+chains: groups with a graph link to it first (a linked shared chain counts for the groups that its row in PREFIX.dosage.tsv names), then those without an allele of it (--alleles), then by Hi-C. Such chains are added to PREFIX.dosage.tsv.
 links, lead: to the chromosome with most Hi-C links per read end, and over the next; leans: that chromosome, given --minLinks. A chain placed by the graph alone whose
 Hi-C leans elsewhere follows its neighbours, and is right if grouping has those right.
 Usage: place_cores.py PREFIX links.tsv end_links.tsv shared.core.tsv chain_repeat.tsv [--alleles alleles.pairs.tsv] [--cutLinks cut_links.tsv]'''
@@ -71,10 +71,11 @@ held = collections.defaultdict(set)                    # chain -> groups that ho
 for r in rows(a.alleles) if a.alleles else ():
     x, y, bp = r[0], r[1], min(int(r[2]), int(r[3]))
     if x in size and y in size and bp >= max(a.minConflict, a.minConflictFrac * min(size[x], size[y])) and max(rep.get(x, 0), rep.get(y, 0)) <= a.maxRepeat: held[x].add(grp[y]); held[y].add(grp[x])
+dosed = {r[0]: r[5].split(",") for r in rows(a.prefix + ".dosage.tsv") if grp.get(r[0]) == "shared"} if os.path.exists(a.prefix + ".dosage.tsv") else {}
 def carriers(c, k, r):
     """the groups that get a copy: all, or two where the chromosome has more"""
     if len(haps[k]) < 3: return haps[k]
-    R = sorted(((any(grp.get(y) == g for y in nbr[c]), g not in held[c], lk[c][g] / max(ends[g], 1), g) for g in haps[k]), key=lambda v: v[:3], reverse=True); In, Out = R[:2], R[2:]
+    R = sorted(((any(grp.get(y) == g or g in dosed.get(y, ()) for y in nbr[c]), g not in held[c], lk[c][g] / max(ends[g], 1), g) for g in haps[k]), key=lambda v: v[:3], reverse=True); In, Out = R[:2], R[2:]
     q = min(v[2] for v in In) / max(max(v[2] for v in Out), 1e-12)
     how = next((n for i, n in enumerate(("graph", "alleles")) if all(v[i] for v in In) and not any(v[i] for v in Out)), "hic" if q >= a.ratio else "arbitrary")
     g = [x for x in haps[k] if x in {v[3] for v in In}]; dos.append([c, r[1], k, r[4], "2", ",".join(g), ",".join(v[3] for v in Out), f"{min(q, 999):.2f}", how]); return g

@@ -55,6 +55,14 @@ class Place(Tables):
         self.script("place_cores.py", *self.args, "--alleles", self.put("al", ("al", "d", 60000, 60000, 0.01), ("al", "e", 40000, 40000, 0.01)))
         T = {r[0]: r[3:] for r in self.table(self.p + ".dosage.tsv")}; self.assertEqual({c: (r[2], r[3], r[5]) for c, r in T.items()}, dict(gr=("g03,g05", "g04", "graph"), al=("g04,g05", "g03", "alleles"), hi=("g03,g04", "g05", "hic"), ar=("g03,g04", "g05", "arbitrary")))
         self.assertEqual(T["gr"][:2], ["160.0", "2"]); self.assertEqual({r[0]: r[4] for r in self.table(self.p + ".shared.tsv")}["gr"], "g03,g05")
+    def test_three_groups_dosed_neighbour(self):
+        """a linked shared chain that PREFIX.dosage.tsv puts in two of the three groups names those two, whatever Hi-C says; one placed in this step names none"""
+        self.build(["x", "y"], [("d", "x", 40), ("f", "x", 40), ("e", "x", 5), ("d", "y", 40), ("e", "y", 39), ("f", "y", 38)], [("x+", "s-", 9, 0, 30000), ("y+", "x-", 9, 0, 30000)], extra=dict(f=("g05", 9000000)))
+        self.put("10_groups/groups.tsv", self.before["tsv"].rstrip("\n")); self.put("10_groups/groups.shared.tsv", self.before["shared.tsv"].rstrip("\n"))
+        with open(self.p + ".chroms.tsv", "a") as o: o.write("g05\tc1\n")
+        with open(self.args[1], "a") as o: o.write("f\t.\t1000\n")
+        self.put("10_groups/groups.dosage.tsv", "#chain", ("s", 500000, "c1", "160.0", 2, "g04,g05", "g03", "1.10", "alleles")); self.script("place_cores.py", *self.args)
+        self.assertEqual({r[0]: (r[5], r[8]) for r in self.table(self.p + ".dosage.tsv")}, dict(s=("g04,g05", "alleles"), x=("g04,g05", "graph"), y=("g03,g04", "arbitrary")))
     def test_copies(self):
         """stage 08: shared chain t, on no chromosome, links to the placed hub gr alone, and stays on none; linked to a group's chain it gets one"""
         self.build(["gr"], ends=[("gr+", "d-", 9, 0, 30000), ("t+", "gr-", 9, 0, 30000)]); N = {r[0]: r[1] for r in self.table(self.p + ".tsv")}; agp = self.put("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in N.items())); fai = self.put("fai", *N.items())
