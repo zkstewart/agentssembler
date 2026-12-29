@@ -11,12 +11,12 @@ Record the check in the reason even when nothing is done, for example: `Tangle c
 
 **Read:** `12_shared/tails.tsv`, `12_shared/tail_report.tsv`, `12_shared/tail_checks.tsv`.
 
-**`make_tails.py` labels are not safety checks.** It tests a path's copy limit, repeat class and chromosome, per chain. On 13Q010, chain0257 was labelled `only`, and all three chr5 haplotypes already hold a copy of it (`tail_checks.tsv`: `copy_on_receiver,no_free_slot`). Placing it would make a fourth copy in a triploid.
+**`make_tails.py` labels are not safety checks.** It tests a path's copy limit, repeat class and chromosome, per chain. On a triploid, one chain was labelled `only`, and all three haplotypes of its chromosome already hold a copy of it (`tail_checks.tsv`: `copy_on_receiver,no_free_slot`). Placing it would make a fourth copy in a triploid.
 
 **Run these tests on each arm** (`tail_checks.tsv` holds the first three):
 
-1. **Is it already placed?** A near-exact copy on the receiving scaffold is a false duplication (13Q010 chain0204: a full copy on the scaffold it would join, `copy_on_receiver` 1.0). Copies on every haplotype of the chromosome mean no free slot.
-2. **Is the budget shared?** Near-identical candidates draw on one budget. Sum their depths and compare with haplotype depth. 13Q010 telomeric tips chain0221 and chain0255 are 99.8% identical over all of chain0255 and sum to about one copy (9.4 and 16.7x at 27x).
+1. **Is it already placed?** A near-exact copy on the receiving scaffold is a false duplication (one had a full copy on the scaffold it would join, `copy_on_receiver` 1.0). Copies on every haplotype of the chromosome mean no free slot.
+2. **Is the budget shared?** Near-identical candidates draw on one budget. Sum their depths and compare with haplotype depth. Two telomeric tips of a triploid were 99.8% identical over all of the shorter one and summed to about one copy (9.4 and 16.7x at 27x).
 3. **Is it an allele?** In a set, alleles align with each other at the sample's usual divergence over most of their length. Arms identical over most of their length are the same sequence, unless summed depth shows more than one copy.
 4. **Do reads cross the join?** Measured after placement (`16_validate/tail_joins.tsv`). No MAPQ >= 20 reads means the join rests on the graph link alone.
 5. **Does it add anything?** Count genes missing from the receiving haplotype, as well as genes on the arm.
@@ -26,11 +26,11 @@ Record the check in the reason even when nothing is done, for example: `Tangle c
 **Risks to weigh, besides mosaicism:**
 
 - False duplication inflates length and duplicated gene counts, and can look like copy-number variation. This is the largest.
-- Thin position evidence: one overlap, often little Hi-C (2 of 3 13Q010 tails have no Hi-C pair, the third 4).
+- Thin position evidence: one overlap, often little Hi-C (on one build 2 of 3 tails have no Hi-C pair, the third 4).
 - An arbitrary placement looks as trustworthy as a phased one downstream, so haplotype comparisons can report assignment choices as differences.
-- No gain: on 13Q010 the 3 tails carry no genes, and in the first builds none of the 7 genes on tails was missing from the haplotype that would receive it.
+- No gain: on one build the 3 tails carry no genes, and in the first builds none of the 7 genes on tails was missing from the haplotype that would receive it.
 
-**This is the user's call when in doubt.** On 13Q010, the user chose not to place the six that passed in the first builds, to minimise assembly risk, and on the 0.3.7 rebuild left the one that passed unplaced (chain0209, no genes, 2 q20 read tails into it from a gap, and a second graph link to another chromosome's tip path). On the first WatsonsChoice build, 47 were placed (7.06 Mb distinct, 27 arbitrary), none had a copy of 30% or more on its own scaffold within 2 Mb, and all joins had reads, 7 of them with none at q20. The 0.3.10 rebuild had 10 candidates, because the Hi-C allele rescue had already placed most of those arms as chains. 7 were accepted: 2 as a full set labelled arbitrary, and 5 `only` tails, each with no copy on the receiver. 3 were rejected: 1 had a copy on the receiver, and 2 ran through one 0.64x chain into the chr4 satellite tangle.
+**This is the user's call when in doubt.** On one genome, the user chose not to place the six that passed in the first builds, to minimise assembly risk, and on the 0.3.7 rebuild left the one that passed unplaced (no genes, 2 q20 read tails into it from a gap, and a second graph link to another chromosome's tip path). On the first WatsonsChoice build, 47 were placed (7.06 Mb distinct, 27 arbitrary), none had a copy of 30% or more on its own scaffold within 2 Mb, and all joins had reads, 7 of them with none at q20. The 0.3.10 rebuild had 10 candidates, because the Hi-C allele rescue had already placed most of those arms as chains. 7 were accepted: 2 as a full set labelled arbitrary, and 5 `only` tails, each with no copy on the receiver. 3 were rejected: 1 had a copy on the receiver, and 2 ran through one 0.64x chain into the chr4 satellite tangle.
 
 **Edit:** copy accepted rows from `12_shared/tails.tsv` to `edits/accepted_tails.tsv` unchanged, and give the reasoning in the decision. Then `run`.
 

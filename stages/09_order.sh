@@ -92,7 +92,7 @@ if has_rows edits/order_edits.tsv; then
   # what the edits did, against the search's order: links lost and gained, neighbours joined at the wrong ends, and the score change (D09)
   python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check
   if [ -s $D/order_edit_check.orders.tsv ] && [ "${AS_ORDER_METHOD:-count}" = "count" ]; then
-    python3 "$S/order_count.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv "${CO[@]}" --scoreOrders $D/order_edit_check.orders.tsv >> $D/order_count.log 2>&1
+    python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv "${CO[@]}" --scoreOrders $D/order_edit_check.orders.tsv >> $D/order_count.log 2>&1
   elif [ -s $D/order_edit_check.orders.tsv ]; then
     python3 "$S/hic_order.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/order_edit_check.orders.tsv
   fi
@@ -101,3 +101,5 @@ has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp "$UREF" > $D/ev
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv $CL > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"
 WT=(); rm -f $D/overlap_joins.edits.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
 python3 "$S/review/written_twice.py" $D/order.tsv $D/order_links.tsv $D/end_links.tsv $D/chains.fasta.fai "${WT[@]}" > $D/written_twice.tsv || echo "written_twice.py failed"
+# Ribosomal DNA at both sides of a junction, or at two ends of a group that are not joined: pairs and reads mislead there (D09)
+python3 "$S/review/rdna_edges.py" $D/order.tsv 12_broken/chains.fasta > $D/order_rdna.tsv.part && mv $D/order_rdna.tsv.part $D/order_rdna.tsv || echo "rdna_edges.py failed"

@@ -9,8 +9,9 @@ A group written in the other direction, chains and orientations reversed, is the
 Per changed group, prefix.tsv gives the links (order_links.tsv: graph, read, bridge and hand links) honoured before and after, each link
 lost (between chains still in the order; lost_to_unplaced: to a chain the edits took out) and gained, and each new adjacency whose two chains have a link between them that the order does not honour (`wrong_ends`: the
 chains are neighbours, but a link joins other ends of them, so one is probably turned the wrong way). Where the edit keeps the same chains,
-prefix.orders.tsv holds both orders for `hic_order.py --scoreOrders`, run on prefix.groups.tsv (those groups only), so the stage 09 report
-can give the change in the search objective and in Hi-C alone. Where the edits only unplaced chains besides reordering
+prefix.orders.tsv holds both orders for --scoreOrders, so the stage 09 report can give the change in the search objective and in Hi-C alone. Score them with
+the method that made the order: order_count.py on the whole groups.tsv, as it learns contact against distance from the chains it is given, and the
+edited groups alone have given a change the wrong sign; hic_order.py on prefix.groups.tsv (those groups only), as --decayIn brings its model. Where the edits only unplaced chains besides reordering
 (same_chains raw_less_unplaced), the search's order is scored without them, so the score measures the reordering alone.
 Usage: order_edit_check.py order.raw.tsv order.tsv order_links.tsv groups.tsv prefix'''
 import sys, collections

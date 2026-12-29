@@ -8,6 +8,8 @@ agentssembler decide WORK D04 --by NAME --reason "No chain has two signals. chai
 
 Decisions are recorded in `WORK/decisions/`, with a checksum of every edit file at that moment. An edit always needs its own reason as well.
 
+**A second record replaces the first, its settings included.** If D04 was recorded with `--set hic_allele_rescue=true` and is recorded again without it, the rescue is off. `decide` prints a warning when that happens, also after a reset: give `--set` again to keep the setting.
+
 | Decision | Question | Stops after | Judgement needed |
 |---|---|---|---|
 | [D01](D01_haplotype_depth.md) | What is the haplotype depth? Is there collapsed sequence? | `03_depth` | Reading a histogram |

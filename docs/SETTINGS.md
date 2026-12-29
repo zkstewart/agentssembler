@@ -79,7 +79,7 @@ The scaling limits found so far are handled: depth per window, not per base (mul
 | `reference_dotplot` | true | With a reference: align the final assembly to it at stage 15 (`16_validate/sv/final_vs_ref.paf`), the quickest whole-assembly dot plot. No script reads it; turn it off to save the alignment. |
 | `unloc_purge` | 0.2 | Unlocalized scaffolds (stage 15, `unloc/`): of two chains put on one haplotype that align over at least this fraction of the shorter, the shorter stays unplaced. Overlapping fragments of one haplotype otherwise duplicate genes. 292: no purge D 2.0%, 0.3 D 1.4% (h1), 0.2 D 0.9%; `0` turns it off |
 | `restore_connectors` | true | Restore dropped unitigs that are the graph path between chain ends (stage 06) |
-| `hops` | 12 | Longest bridge path. Connectors add hops without much sequence: 3 and 8 have each missed a real path, and 16 found the same as 12 |
+| `hops` | 12 | Longest bridge path. Connectors add hops without much sequence: 3 and 8 have each missed a real path. On 10 of 15 finished builds 16 found the same as 12; on the others it joined 1 to 8 more pairs of ends within a group, which the 08 report names (D07) |
 | `read_preset` | `lr:hq` | minimap2 preset for `corrected_reads` wherever they are mapped (stages 02, 04, 06, 08, 12, 15). `lr:hq` suits corrected or Q20 nanopore reads and HiFi; `map-hifi` is minimap2's own HiFi preset. Set it before stage 02: a mapping that exists is kept. Only corrected nanopore reads with `lr:hq` have been run |
 | `raw_preset` | `lr:hq` | The same for the reads streamed from `raw_reads` (stage 13). `map-ont` suits older, less accurate basecalls |
 

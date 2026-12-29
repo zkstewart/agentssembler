@@ -14,3 +14,5 @@ python3 "$S/review/homolog_direction.py" $T/$AS_SAMPLE.graph.agp "$USELF" $T/hom
 # Hi-C gaps a swap of two chains between homologs would close: usually the allele rescue calling against the graph (D10, D13)
 RS=(); [ -s 10_groups/groups.rescued.tsv ] && RS=(--rescued 10_groups/groups.rescued.tsv)
 python3 "$S/review/rescue_swaps.py" $T/$AS_SAMPLE.graph.junctions.tsv $D/end_links.tsv $D/graph.bridges.tsv $T/rescue_swaps.tsv "${RS[@]}" >> $T/build.log
+# Gaps inside a ribosomal DNA array, where 100 N can stand for megabases: named for the hand-over (D09, D13)
+python3 "$S/review/rdna_edges.py" $T/$AS_SAMPLE.graph.agp $T/$AS_SAMPLE.graph.fasta > $T/rdna_gaps.tsv.part && mv $T/rdna_gaps.tsv.part $T/rdna_gaps.tsv || echo "rdna_edges.py failed"

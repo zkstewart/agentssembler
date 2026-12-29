@@ -117,7 +117,7 @@ A break or a TTT result goes in as edits, followed by a `reset` back (`06_eviden
 
 ## 11_build
 
-Writes scaffolds, junctions, placements and unplaced sequence. Chains with too little Hi-C to place are left unplaced. **Check:** `build_scaffolds` places a chain by density within it, not evidence for its position, so run `scripts/review/weak_placed.py`. It repeats stage 10's direction check with the tails (`13_scaffold/homolog_direction.tsv`). Stage 11 does not stop, so `run` goes on to stage 12: a flag raised only here is acted on at D11, for `reset 12_fill` ([D12](decisions/D12_sv_calls.md)).
+Writes scaffolds, junctions, placements and unplaced sequence. Chains with too little Hi-C to place are left unplaced. **Check:** `build_scaffolds` places a chain by density within it, not evidence for its position, so run `scripts/review/weak_placed.py` (with the pairs of `12_broken`, not those of `12_shared`, which name copies). It repeats stage 10's direction check with the tails (`13_scaffold/homolog_direction.tsv`). Stage 11 does not stop, so `run` goes on to stage 12: a flag raised only here is acted on at D11, for `reset 12_fill` ([D12](decisions/D12_sv_calls.md)).
 
 ## 12_fill, then D11 (about 1 h)
 

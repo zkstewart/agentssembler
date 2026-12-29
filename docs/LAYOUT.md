@@ -156,8 +156,9 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 |---|---|
 | `groups.tsv`, `chains.agp`, `chains.fasta.fai`, `pairs.tsv.gz`, `end_links.tsv`, `chain_stats.tsv`, `telomeres.tsv`, `copies.log` **[C]** | 08 |
 | `pairs.rescue_order.tsv.gz` and `projected.log` **[set: hic_allele_rescue]**: rescued pairs projected onto one group, read by ordering only; `pairs.tsv.gz` keeps unique pairs, which validation uses | 08 |
-| `graph.bridges.tsv`, `graph.tips.tsv` (read at D07), `base.bridges.tsv` **[C]** | 08 |
+| `graph.bridges.tsv`, `graph.tips.tsv` (read at D07), `graph.beyond.tsv` (pairs of ends that only a path longer than `hops` connects, D07), `base.bridges.tsv` **[C]** | 08 |
 | **[order_method count, the default]** `order_count.log`, `order_flags.tsv` (what to look at, per group), and `order.raw.tsv`, `order_runs.tsv`, `order_junctions.tsv` (with each junction's confidence), `order_proposals.tsv` in the columns of the search's own; none of its `by_chrom` files, cross-check, calibration or `order_stage3.txt` | 09 |
+| `order_rdna.tsv`: chain ends in ribosomal DNA, joined or apart (D09) | 09 |
 | `hand_links.tsv` (rows of `edits/order_links.tsv` that may name the wrong end since a D04 break, D09), `written_twice.tsv` (overlaps the order would write twice, D09), `overlap_joins.edits.tsv` (rows for `edits/order_links.tsv` that join neighbours with the same sequence at the facing ends, D10; once joined, `13_scaffold/SAMPLE.graph.overlap_joins.tsv` says where each lies, and `17_raw_reads/overlap_join_reads.tsv` and `16_validate/overlap_join_reads.tsv` count the reads there), `order_links.base.tsv`, `order_links.tsv`, `by_chrom/decay.tsv` (Hi-C decay model, built once for all chromosomes), `by_chrom/cN.groups.tsv`, `by_chrom/cN.order.tsv`, `by_chrom/cN.log`, `by_chrom/order_kernel.TAG.so` and `by_chrom/order_kernel.log` (the search's C kernel, built once; TAG from its source), `order.raw.tsv`, `order.tsv`, `groups.edited.tsv` **[edit: order_edits]**, `eval_order.txt` **[ref]**, `unhonoured.txt`; the cross-check **[C]**: `by_chrom/cN.xcheck.order.tsv`, `order.xcheck.tsv`, `by_chrom/xcheck*`, `order_crosscheck.tsv` (verdict `better`, `disagrees` or `tie` per group that differs, and `junctions_changed`), `order_crosscheck.edits.tsv`; stage 3 **[set: homolog_order]**: `by_chrom/hic_calibration.tsv`, `by_chrom/cN.{runs,junctions,proposals}.tsv`, `by_chrom/cN.stage3.log`, `order_runs.tsv`, `order_junctions.tsv`, `order_proposals.tsv`, `order_proposals.edits.tsv`, `order_stage3.txt`, and `order_homolog_junctions.tsv` **[edit: order rows]** | 09 |
 | `choices.tsv`, `arm_report.tsv` `arm_depth.tsv` `arm_usage.tsv` **[C]**, `build_args.txt` | 10 |
 | `pre/S.agp`, `pre/S.fasta`, `pre/S.junctions.tsv`, `pre/S.placement.tsv`, `pre/S.unplaced.fasta`, `pre/target.fasta` | 10, a trial build to find tails |
@@ -174,6 +175,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 - `names.tsv`, `repeat_chains.fasta` (stage 10).
 - `S.graph.agp`, `S.graph.fasta`, `S.graph.fasta.fai`, `S.graph.junctions.tsv`, `S.graph.placement.tsv`, `S.graph.unplaced.fasta`, `target.fasta` (scaffolds plus unplaced), `target.fasta.fai`, `build.log` (stage 11).
 - `rescue_swaps.tsv` (stage 11): the same test as stage 10's on the final scaffolds, read at D13.
+- `rdna_gaps.tsv` (stage 11): gaps with ribosomal DNA on both sides, for the hand-over ([D09](decisions/D09_order.md)).
 - `homolog_direction.tsv` (stage 11): stage 10's direction check repeated on the scaffolds with tails. An `inverted` scaffold goes in `edits/flip.txt` before stage 12.
 
 Scaffolds are named `chrN_hK`. Unplaced sequence is named `unplaced_<chain>` or `repeat_*`.
@@ -219,7 +221,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - `maps/specific/` and `maps/scaffold/`, each with `crosstalk.tsv` and `chrN.png`; `maps/specific.log`, `maps/scaffold.log` **[opt: plot_python]**.
 - `reads/`: **[N]** `ont.paf.gz`; **[C]** `target.masked.tsv`, `mask.log`, `all.hK.paf.gz`, `ont.hK.paf.gz`.
 - `depth_flat.txt` **[N]**; `depth.windows.tsv`, `depth_classes.log`, `depth.2x_chains.tsv` (haplotype-specific windows above 1.5x, with their chain) **[C]**.
-- `sv/final_vs_ref.paf` **[ref, setting reference_dotplot]**, `sv/inv/<scaffold>_vs_<scaffold>.paf` (each haplotype against the first), `sv/inv/merged.tsv`, `sv/inversion_test.txt` and `sv/bp_reads.tsv` (when there are inverted blocks), `sv/final_vs_ref.paf` **[ref]**.
+- `sv/final_vs_ref.paf` **[ref, setting reference_dotplot]**, `sv/inv/<scaffold>_vs_<scaffold>.paf` (each haplotype against the first), `sv/inv/merged.tsv` and `sv/inv/small.tsv` (inverted blocks of 400 kb and up, and of 100 to 400 kb), `sv/inversion_test.txt` and `sv/bp_reads.tsv` (when there are inverted blocks), `sv/final_vs_ref.paf` **[ref]**.
 - `sv/sv_calls.tsv`, `curation_targets.tsv`: **yours to fill.**
 - `juicebox/`: `out_JBAT.hic`, `out_JBAT.assembly`, `out_JBAT.sizes`, `out_JBAT.components.tsv`, `juicer_tools.log`, `done.ok` **[opt: juicer_tools]**.
 - `compleasm/`: `hK/` and `unplaced/` (compleasm's own output, with `summary.txt`), `hK.log`, `unplaced.log`, `complement.txt` **[opt: compleasm]**; `hK_unloc/` and `hK_unloc.log`: haplotype K's scaffolds plus its unlocalized sequences **[opt: compleasm, ploidy 2]**.

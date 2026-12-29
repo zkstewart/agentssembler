@@ -324,6 +324,13 @@ def cmd_run(a):
     elif all(done(w, s.id) or (s.when and not active(w, s.when)) for s in STAGES):
         print("All stages finished and all decisions recorded.")
 
+def dropped_settings(w, dec, vals):
+    """{setting: (value the last record of this decision gave it, that record)} for the settings the new record leaves out. The last record is the one
+    in decisions/, or after a reset the newest in archive/"""
+    f = f"{w}/decisions/{dec}.yaml"; old = [f] if os.path.exists(f) else sorted(glob.glob(f"{w}/archive/*/decisions/{dec}.yaml"))[-1:]
+    was = ((yaml.safe_load(open(old[0])) or {}).get("set") or {}) if old else {}
+    return {k: (v, os.path.relpath(old[0], w)) for k, v in was.items() if k not in vals}
+
 def cmd_decide(a):
     w = wd(a)
     if a.decision not in GUIDES: sys.exit(f"unknown decision {a.decision}: {', '.join(GUIDES)}")
@@ -341,7 +348,11 @@ def cmd_decide(a):
     rec = dict(decision=a.decision, by=a.by, when=now(), reason=a.reason, set=vals or None, edits={})
     for f in sorted(glob.glob(f"{w}/edits/*")):
         if os.path.getsize(f): rec["edits"][os.path.basename(f)] = hashlib.md5(open(f, "rb").read()).hexdigest()
-    yaml.safe_dump(rec, open(f"{w}/decisions/{a.decision}.yaml", "w"), sort_keys=False)
+    drop = dropped_settings(w, a.decision, vals)
+    with open(f"{w}/decisions/{a.decision}.yaml", "w") as o: yaml.safe_dump(rec, o, sort_keys=False)
+    now_ = settings(w)
+    for k, (v, f) in drop.items():
+        if now_.get(k) != v: print(f"WARNING: the last record of {a.decision} ({f}) set {k}={v}; this one does not, so it is now {now_.get(k, 'not set')}. To keep it, record {a.decision} again with --set {k}={v}")
     print(f"Recorded {a.decision}. Next: agentssembler run {w}")
 
 def cmd_reset(a):
