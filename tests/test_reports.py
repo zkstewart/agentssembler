@@ -36,4 +36,13 @@ class Guides(unittest.TestCase):
             for i, l in enumerate(open(f), 1):
                 l = re.sub(r"\]\([^)]*\)", "]", l)                                             # link targets keep RECORD's headings
                 self.assertIsNone(re.search(r"14Q044|IrPhSD_3252|minneola|IP21|13Q010", l), f"{f}:{i}")
+class Depth(Base):
+    def test_core_outside_overlaps(self):
+        """u2 reads 2x between two long overlaps and 1x over the whole; u3 is 1x throughout; u4 is 2x throughout"""
+        L = dict(u1=2000000, u2=200000, u3=200000, u4=200000); self.put("00_inputs/unitigs.fasta.fai", *((u, n, 0, 60, 61) for u, n in L.items()))
+        d = {"u1": lambda k: 50, "u2": lambda k: 100 if 6 <= k < 14 else 50, "u3": lambda k: 50, "u4": lambda k: 100}
+        self.put("04_copynumber/class_depth.tsv", *((u, k * 10000, d[u](k), 0, 0, 1, d[u](k), ".") for u in L for k in range(L[u] // 10000)))
+        self.put("00_inputs/unitigs.gfa", "L\tu1\t+\tu2\t+\t60000M", "L\tu2\t+\tu3\t+\t60000M", "L\tu2\t-\tu1\t-\t60000M", "L\tu3\t-\tu2\t-\t60000M")
+        o = "\n".join(report.r_depth(self.w, C2, {})[0]); a, b = o.split("only outside the graph overlaps")
+        self.assertIn("- u4 0.2 Mb at 100x", a); self.assertNotIn("- u2", a); self.assertRegex(b, r"u2 0\.2 Mb at 50x, 100x in the 80 kb"); self.assertNotIn("- u3", b); self.assertNotIn("- u4", b); self.assertIn("1 more unitigs", b)
 if __name__ == "__main__": unittest.main()

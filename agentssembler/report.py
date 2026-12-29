@@ -70,7 +70,7 @@ def homozygosity_alarms(w, c, s):
     return [f"Collapsed at this hap_depth: {t} (an alarm above {100 * COLLAPSE_CAUTION:.0f}%)."], []
 def r_depth(w, c, s):
     L = fai(f"{w}/00_inputs/unitigs.fasta.fai")
-    C = [(r[0], float(r[2]), float(r[6])) for r in rows(f"{w}/04_copynumber/class_depth.tsv")]
+    X = [(r[0], int(r[1]), float(r[2]), float(r[6])) for r in rows(f"{w}/04_copynumber/class_depth.tsv")]; C = [(u, p, k) for u, _, p, k in X]
     # one scale for all three histograms, from the data: the top bin (cap, and everything above) sits past 1.5 x the 99th percentile of
     # primary depth, at least 200x, in about 60 bins at most. A fixed 200x cap held 2x of a sample at 84x per haplotype in one bin.
     q = sorted(p for _, p, _c in C)[int(0.99 * (len(C) - 1))] if C else 0
@@ -91,10 +91,15 @@ def r_depth(w, c, s):
     by = collections.defaultdict(list)
     for u, p, k in C: by[u].append((p, k))
     M = {u: (st.median(x[0] for x in v), st.median(x[1] for x in v)) for u, v in by.items()}
-    deg = collections.Counter()
+    deg = collections.Counter(); ov = collections.Counter()   # ov: the longest graph overlap at each unitig end
     if os.path.exists(f"{w}/00_inputs/unitigs.gfa"):
         for l in open(f"{w}/00_inputs/unitigs.gfa"):
-            if l[0] == "L": x = l.split("\t"); deg[(x[1], x[2])] += 1
+            if l[0] == "L":
+                x = l.rstrip("\n").split("\t"); deg[(x[1], x[2])] += 1; m = re.match(r"\d+", x[5]) if len(x) > 5 else None
+                for e in ((x[1], x[2]), (x[3], "-" if x[4] == "+" else "+")): ov[e] = max(ov[e], int(m.group()) if m else 0)
+    core = collections.defaultdict(list)                       # windows clear of the overlaps, where a neighbour takes a share of the reads
+    for u, x, p, k in X:
+        if x >= ov[(u, "-")] and x + 10000 <= L.get(u, 0) - ov[(u, "+")]: core[u].append((p, k))
     if h:
         twin = sum(L[u] for u, (p, k) in M.items() if p < 0.64 * h and 0.64 * h <= k < 1.54 * h)
         low = sum(L[u] for u, (p, k) in M.items() if k < 0.64 * h)
@@ -114,6 +119,12 @@ def r_depth(w, c, s):
                        "Read them with depth and degree: sequence missing from one haplotype also carries Single genes, at 1x.")
         gn = (lambda u: f", genes Single {G[u]['Single']}, Duplicated {G[u]['Duplicated']}") if G is not None else (lambda u: "")
         out += [f"  - {u} {Mb(n)} at {p:.0f}x, degree {deg[(u, '+')]},{deg[(u, '-')]}{gn(u)}" for n, u, p in two[:8]]
+        # reads in a long overlap are split over the unitigs that share it, so a short 2x unitig can have a median near 1x
+        known = {u for _, u, _p in two}; CM = {u: (st.median(x[0] for x in v), st.median(x[1] for x in v), len(v)) for u, v in core.items() if len(v) >= 2 and u not in known and max(ov[(u, "-")], ov[(u, "+")])}
+        hid = sorted(((L[u], u, *CM[u]) for u in CM if 1.54 * h <= CM[u][0] <= hi and CM[u][1] <= hi), reverse=True)
+        if hid:
+            out.append(f"- {span} only outside the graph overlaps, where the reads are not split with a neighbour; the median of the whole unitig hides it: {len(hid)} more unitigs, {Mb(sum(x[0] for x in hid))}. Candidates as well:")
+            out += [f"  - {u} {Mb(n)} at {M[u][0]:.0f}x, {p:.0f}x in the {10 * nw} kb outside the overlaps, degree {deg[(u, '+')]},{deg[(u, '-')]}{gn(u)}" for n, u, p, _k, nw in hid[:8]]
     if h and int(c["ploidy"]) >= 2:
         out.append(f"If the sample is inbred, the main peak may be all {c['ploidy']} copies together, with no 1x sequence in long unitigs: enter ploidy 1 then ({INB}). "
                    "Once hap_depth is set, the 04 report says how much of the genome sits at twice it or more.")
