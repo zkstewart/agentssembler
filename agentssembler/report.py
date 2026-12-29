@@ -606,17 +606,18 @@ def one_base_line(w):
     k, n, c, p, t = int(m[1]), int(m[2]), m[3], int(m[4]), int(m[5])
     return [f"Hi-C pairs with an end that is one base repeated, mostly reads without signal called as G: {n:,} of {k:,} ({100 * n / k:.2f}%), {t:,} of them within 1 kb of {c}:{p:,}. They join that place to every chain and mean nothing: "
             f"look past it in a contact map, and distrust a chimera row or a contact of {c} that rests on it (D04)."]
-def foreign_alarm(w, joint):
+def foreign_alarm(w):
     """chains that look like another organism's (review/foreign_chains.py): what they are, where they stand now"""
     R = list(rows(f"{w}/10_groups/foreign.tsv"))
     if not R: return []
     t = open(f"{w}/10_groups/foreign.txt").read().strip() if os.path.exists(f"{w}/10_groups/foreign.txt") else ""; G = {r[0]: r[2] for r in rows(f"{w}/10_groups/groups.tsv")}
-    placed = [r for r in R if G.get(r[0], "unassigned") != "unassigned"]; head = f"{len(R)} chains, {Mb(sum(int(r[1]) for r in R))}, "
+    F = [r for r in R if r[4] == "foreign"]; u = len(R) - len(F); V = F or R; placed = [r for r in V if G.get(r[0], "unassigned") != "unassigned"]
     now = (f" {len(placed)} of them, {Mb(sum(int(r[1]) for r in placed))}, are in a group now ({', '.join(f'{r[0]} {G[r[0]]}' for r in placed[:8])}{' ...' if len(placed) > 8 else ''})." if placed else " None is in a group now.")
-    if R[0][4] == "foreign":
-        return [head + "are probably another organism's (10_groups/foreign.tsv), not a chromosome without a homolog: every cell holds its own sequence at one haplotype's depth or more. " + t + now + (" Joint grouping and the rescue left them out." if joint else " The rescue left them out; cluster grouping does not know of them.")
-                + (" Take those in a group out (`unassigned` rows)." if placed else "") + " Leave them out of the final files too; a sequence database would name the organism (D05)."]
-    return [head + "read under half a haplotype's depth and are tied to nothing else, but their GC is this genome's (10_groups/foreign.tsv): another organism of like GC, or a chromosome that only part of the cells hold. " + t + now + " Nothing was set aside. D05 says how to tell them apart."]
+    head = f"{len(V)} chains, {Mb(sum(int(r[1]) for r in V))}, "
+    if F:
+        return [head + "are probably another organism's (10_groups/foreign.tsv, verdict foreign)" + (f"; {u} more read as low, but their GC is nearer to this genome's" if u else "") + ". " + t + now + " Nothing was left out of the groups for it."
+                + (" If you agree, take those out with `unassigned` rows (D06)," if placed else " If you agree, leave them") + " and out of the final files. Pieces under 20 kb are not listed. A sequence database would name the organism (D05)."]
+    return [head + "read under half of one copy's depth and are tied to nothing else, but their GC does not set them apart, or they are too few to judge (10_groups/foreign.tsv): another organism, or a chromosome that only part of the cells hold. " + t + now + " D05 says how to tell them apart."]
 def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
     """calls of the Hi-C allele rescue that no evidence of their own carries (rescue_groups.py, chrom_by)"""
     R = sorted((r for r in rows(f"{w}/{t}") if len(r) > 10 and r[3] != "unassigned"), key=lambda r: -int(r[1])); al = []
@@ -630,7 +631,7 @@ def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
-    gs = sorted(k for k in G if re.match(r"g\d+$", k)); al = foreign_alarm(w, isinstance(s, dict) and s.get("group_method") == "joint")
+    gs = sorted(k for k in G if re.match(r"g\d+$", k)); al = foreign_alarm(w)
     # where both haplotypes of a chromosome are collapsed, its groups hold copies of shared chains only (joint grouping): groups all the same
     ch = dict(r[:2] for r in rows(f"{w}/10_groups/groups.chroms.tsv")); on = {r[2] for r in rows(f"{w}/10_groups/groups.shared.tsv")}; bare = sorted(g for g, k in ch.items() if g not in G and k in on)
     if len(gs) + len(bare) != want: al.append(f"{len(gs) + len(bare)} groups, {want} expected. See D05. Do not force the count.")

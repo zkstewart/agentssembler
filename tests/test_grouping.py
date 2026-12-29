@@ -55,32 +55,25 @@ class Rescue(Base):
 
 
 class Foreign(Base):
-    """twelve 1 Mb chains of the genome at one haplotype's depth, and twelve loose ones of 150 kb"""
-    def table(self, gc, depth, links=()):
+    """twelve 1 Mb chains of the genome at one haplotype's depth, and n loose ones, 1.8 Mb together"""
+    def table(self, gc, depth, links=(), n=12, ploidy=2, step=.002):
         import random
-        r = random.Random(1); seq = lambda n, g: "".join(r.choices("GCAT", (g / 2, g / 2, (1 - g) / 2, (1 - g) / 2), k=n)); C = [(f"own{i}", 10**6, 30, .34 + .002 * i) for i in range(12)] + [(f"odd{i}", 150000, 30 * depth, gc + .002 * i) for i in range(12)]
+        r = random.Random(1); seq = lambda n, g: "".join(r.choices("GCAT", (g / 2, g / 2, (1 - g) / 2, (1 - g) / 2), k=n)); C = [(f"own{i}", 10**6, 30, .34 + .002 * i) for i in range(12)] + [(f"odd{i}", 1800000 // n, 30 * depth, gc + step * i) for i in range(n)]
         fa = self.put("c.fa", *(x for c, n, d, g in C for x in (">" + c, seq(20000, g)))); self.put("cl.tsv", "#", *((c, n, d, 0, 0, 0, "specific") for c, n, d, g in C)); self.put("rep.tsv", "#", *((c, n, 0) for c, n, d, g in C))
         self.put("al.tsv", "#", *((f"own{i}", f"own{i + 1}", 9 * 10**5, 9 * 10**5, .01) for i in range(0, 12, 2))); self.put("el.tsv", "#", *links); os.makedirs(f"{self.w}/10_groups", exist_ok=True)
-        o = self.script("review/foreign_chains.py", fa, *(f"{self.w}/{f}" for f in ("cl.tsv", "rep.tsv", "al.tsv", "10_groups/foreign.tsv")), "--hap", 30, "--endLinks", f"{self.w}/el.tsv").stdout; self.put("10_groups/foreign.txt", o)
-        self.put("10_groups/groups.tsv", "#", *((c, n, "g01" if c == "odd3" else "unassigned") for c, n, d, g in C)); return {r[4] for r in self.rows("10_groups/foreign.tsv")}, len(self.rows("10_groups/foreign.tsv"))
-    def test_foreign(self):
-        self.assertEqual(self.table(.45, .15), ({"foreign"}, 12)); t = report.foreign_alarm(self.w, True); self.assertIn("12 chains, 1.8 Mb, are probably another organism's", t[0]); self.assertIn("are in a group now (odd3 g01)", t[0])
-    def test_same_gc_is_unclear(self): self.assertEqual(self.table(.35, .15), ({"unclear"}, 12)); self.assertIn("Nothing was set aside", report.foreign_alarm(self.w, True)[0])
-    def test_a_chromosome_without_homolog_is_not_listed(self): self.assertEqual(self.table(.45, 1), (set(), 0)); self.assertEqual(report.foreign_alarm(self.w, True), [])
-    def test_linked_chains_are_not_loose(self): self.assertEqual(self.table(.45, .15, [("odd0+", "own0-", 0, "NA", 9000)] + [(f"odd{i}+", f"odd{i + 1}-", 0, "NA", 9000) for i in range(6)]), (set(), 0))   # five are left, under 1 Mb
-    def test_rescue_leaves_them_out(self):
-        self.put("f.tsv", "#", ("x", 10**5, .5, .1, "foreign")); a = [f"{self.w}/{f}" for f in ("g", "r.gz", "u.gz", "al.tsv", "rep.tsv")]
-        for more, n in (((), 1), (("--setAside", f"{self.w}/f.tsv"), 0)):
-            self.put("g.tsv", ("a", 10**6, "g01"), ("b", 10**6, "g02"), ("x", 10**5, "unassigned")); self.put("g.chroms.tsv", ("g01", "A"), ("g02", "B")); self.put("al.tsv", "#"); self.put("rep.tsv", "#"); self.put("u.gz"); self.put("r.gz", *[("x", 1, "a", 1, "ua")] * 50)
-            self.script("rescue/rescue_groups.py", *a, *more); self.assertEqual(len(self.rows("g.rescued.tsv")), n)
-
-    def test_joint_leaves_them_out(self):
-        C = [(f"c{k}h{h}{i}", k, h) for k in range(3) for h in (0, 1) for i in range(3)] + [(f"f{i}", 9, 0) for i in range(3)]; f = lambda *x: [f"{self.w}/{y}" for y in x]
-        self.put("fai", *((c, 5 * 10**6) for c, *_ in C)); self.put("al", "#", *((f"c{k}h0{i}", f"c{k}h1{i}", 4 * 10**6, 4 * 10**6, .01) for k in range(3) for i in range(3)))
-        self.put("links", *((a, b, 3000 if (k, h) == (q, z) else 900 if k == q else 300) for x, (a, k, h) in enumerate(C) for b, q, z in C[:x])); self.put("aside", "#", *((c, 5 * 10**6, .5, .1, "foreign") for c, k, _ in C if k == 9))
-        for more, n in (((), 7), (("--setAside", *f("aside")), 6)):
-            t = self.script("group_joint.py", *f("links", "al", "fai", "g"), "--chroms", 3, "--ploidy", 2, *more).stdout; G = {r[0]: r[2] for r in self.rows("g.tsv")}; self.assertEqual(len(set(G.values()) - {"unassigned"}), n); self.assertEqual(G["f0"] == "unassigned", n == 6)
-        self.assertIn("# set aside: 3 chains, 15.0 Mb", t); self.assertEqual({r[6] for r in self.rows("g.margins.tsv") if r[0][0] == "f"}, {"set_aside"})
+        o = self.script("review/foreign_chains.py", fa, *(f"{self.w}/{f}" for f in ("cl.tsv", "rep.tsv", "al.tsv", "10_groups/foreign.tsv")), "--hap", 30, "--ploidy", ploidy, "--endLinks", f"{self.w}/el.tsv").stdout; self.put("10_groups/foreign.txt", o)
+        self.put("10_groups/groups.tsv", "#", *((c, n, "g01" if c == "odd3" else "unassigned") for c, n, d, g in C)); v = [r[4] for r in self.rows("10_groups/foreign.tsv")]; return v.count("foreign"), v.count("unclear")
+    def said(self): return " ".join(report.foreign_alarm(self.w))
+    def test_foreign(self): self.assertEqual(self.table(.45, .15), (12, 0)); self.assertIn("12 chains, 1.8 Mb, are probably another organism's", self.said()); self.assertIn("odd3 g01", self.said()); self.assertIn("Nothing was left out", self.said())
+    def test_same_gc_is_unclear(self): self.assertEqual(self.table(.35, .15), (0, 12)); self.assertNotIn("probably another", self.said())
+    def test_few_chains_are_unclear(self):   # the middle half of one to seven chains says little: an ordinary chain lies outside the genome's half of the time
+        for n in (1, 2, 7): self.assertEqual(self.table(.45, .15, n=n), (0, n))
+        self.assertEqual(self.table(.45, .15, n=8), (8, 0))
+    def test_own_chain_among_them(self):   # one of the list has the genome's GC: it is not named with the rest
+        self.assertEqual(self.table(.37, .15, step=.006, n=20), (17, 3)); self.assertIn("3 more", self.said())
+    def test_one_copy_at_ploidy_1(self): self.assertEqual(self.table(.45, .48, ploidy=1), (0, 0)); self.assertEqual(self.table(.45, .48), (12, 0)); self.assertEqual(self.table(.45, .15, ploidy=1), (12, 0))
+    def test_a_chromosome_without_homolog_is_not_listed(self): self.assertEqual(self.table(.45, 1), (0, 0)); self.assertEqual(self.said(), "")
+    def test_linked_chains_are_not_loose(self): self.assertEqual(self.table(.45, .15, [("odd0+", "own0-", 0, "NA", 9000)] + [(f"odd{i}+", f"odd{i + 1}-", 0, "NA", 9000) for i in range(6)]), (0, 0))   # five are left, under 1 Mb
 
 
 class PileUp(Base):
