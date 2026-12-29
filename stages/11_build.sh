@@ -14,3 +14,6 @@ python3 "$S/review/homolog_direction.py" $T/$AS_SAMPLE.graph.agp "$USELF" $T/hom
 # Hi-C gaps a swap of two chains between homologs would close: usually the allele rescue calling against the graph (D10, D13)
 RS=(); [ -s 10_groups/groups.rescued.tsv ] && RS=(--rescued 10_groups/groups.rescued.tsv)
 python3 "$S/review/rescue_swaps.py" $T/$AS_SAMPLE.graph.junctions.tsv $D/end_links.tsv $D/graph.bridges.tsv $T/rescue_swaps.tsv "${RS[@]}" >> $T/build.log
+# Sequence held twice, both times at a gap, again with the tails, before stage 12 maps reads (stage 10 checked the pre-build; D16)
+DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP")
+python3 "$S/review/gap_copies.py" $T/$AS_SAMPLE.graph.agp $T/$AS_SAMPLE.graph.fasta "${DP[@]}" > $T/gap_copies.tsv

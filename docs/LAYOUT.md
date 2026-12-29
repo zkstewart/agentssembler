@@ -17,7 +17,7 @@ Stages are numbered 01 to 15. Directories are numbered 00 to 17. **The two sets 
 | `07_group` | `10_groups/` (`groups*`, `shared.txt`, `eval_groups.txt`, `chain_forks.txt`, `group_copies.tsv`) | D05, D06, D14 |
 | `08_bridges` | `10_groups/final*`, `12_shared/`, `13_scaffold/bridges/` | D07 |
 | `09_order` | `12_shared/` (`order*`, `by_chrom/`) | D09, D10 |
-| `10_arms_tails` | `12_shared/` (`choices.tsv`, `arm_*`, `tails*`, `chain_forks.tsv`, `rescue_swaps.tsv`, `homolog_direction.tsv`, `placed_copies.tsv` at ploidy 1, `pre/`), `13_scaffold/names.tsv`, `13_scaffold/repeat_chains.fasta` | D17, D15, D16 |
+| `10_arms_tails` | `12_shared/` (`choices.tsv`, `arm_*`, `tails*`, `chain_forks.tsv`, `rescue_swaps.tsv`, `homolog_direction.tsv`, `placed_copies.tsv` at ploidy 1, `gap_copies.tsv`, `pre/`), `13_scaffold/names.tsv`, `13_scaffold/repeat_chains.fasta` | D17, D15, D16 |
 | `11_build` | `13_scaffold/` | |
 | `12_fill` | `14_readfill/`, `15_final/` | D11 |
 | `13_rawreads` | `17_raw_reads/` | D18 |
@@ -165,6 +165,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 | `chain_forks.tsv` **[C]**: forks with `LOST` rows first, for D16's tangle check | 10 |
 | `rescue_swaps.tsv`: Hi-C gaps of the pre-build that swapping two chains between homologs would close; a swap is a group edit and `reset 08_bridges` | 10, read at D16 |
 | `placed_copies.tsv` (ploidy 1): sequence written twice in one scaffold, with the reads on each side; `one_copy` is one copy's reads (D09). Stage 15 repeats it as `16_validate/placed_copies.tsv` | 10, read at D16 |
+| `gap_copies.tsv`: sequence one scaffold holds twice, both times at a gap, at any ploidy. Stages 11 and 15 repeat it as `13_scaffold/gap_copies.tsv` and `16_validate/gap_copies.tsv` | 10, read at D16 |
 | `homolog_direction.tsv`: the pre-build's scaffolds against their first homolog, bp forward and reversed; an `inverted` one goes in `edits/flip.txt`, which stage 12 applies | 10, read at D16 |
 
 ## `13_scaffold/` (stages 08, 10, 11)
@@ -175,6 +176,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 - `S.graph.agp`, `S.graph.fasta`, `S.graph.fasta.fai`, `S.graph.junctions.tsv`, `S.graph.placement.tsv`, `S.graph.unplaced.fasta`, `target.fasta` (scaffolds plus unplaced), `target.fasta.fai`, `build.log` (stage 11).
 - `rescue_swaps.tsv` (stage 11): the same test as stage 10's on the final scaffolds, read at D13.
 - `homolog_direction.tsv` (stage 11): stage 10's direction check repeated on the scaffolds with tails. An `inverted` scaffold goes in `edits/flip.txt` before stage 12.
+- `gap_copies.tsv` (stage 11): stage 10's check for sequence written twice at a gap, repeated with the tails.
 
 Scaffolds are named `chrN_hK`. Unplaced sequence is named `unplaced_<chain>` or `repeat_*`.
 
@@ -213,7 +215,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 ## `16_validate/` (stage 15, and one file from stage 06)
 
 - `telomeres.chains.tsv` (stage 06), `telomeres.final.tsv`, `stats.txt`.
-- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`.
+- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`, `gap_copies.tsv`.
 - `dosage.txt`, `sv_candidates.tsv` **[ref]**.
 - `tail_joins.tsv`, `tail_joins.log` **[edit: accepted_tails]**.
 - `maps/specific/` and `maps/scaffold/`, each with `crosstalk.tsv` and `chrN.png`; `maps/specific.log`, `maps/scaffold.log` **[opt: plot_python]**.

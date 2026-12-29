@@ -36,6 +36,9 @@ step $D/homolog_direction.tsv python3 "$S/review/homolog_direction.py" $D/pre/$A
 if [ "$AS_PLOIDY" -eq 1 ] && [ -n "${AS_HAP:-}" ]; then
   python3 "$S/review/placed_copies.py" $D/pre/$AS_SAMPLE.agp "$USELF" 12_broken/chains.agp 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > $D/placed_copies.tsv
 else rm -f $D/placed_copies.tsv; fi
+# Any ploidy: sequence the pre-build holds twice, both times at a gap (an overlap no link names, both arms of a bubble): listed, never changed (D16, D10)
+DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP")
+if [ ! -s $D/gap_copies.tsv ]; then "$AS_SAMTOOLS" faidx $D/pre/$AS_SAMPLE.fasta; python3 "$S/review/gap_copies.py" $D/pre/$AS_SAMPLE.agp $D/pre/$AS_SAMPLE.fasta "${DP[@]}" > $D/gap_copies.tsv.tmp; mv $D/gap_copies.tsv.tmp $D/gap_copies.tsv; fi
 step $D/rescue_swaps.tsv python3 "$S/review/rescue_swaps.py" $D/pre/$AS_SAMPLE.junctions.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/rescue_swaps.tsv "${RS[@]}"
 step $D/tails.tsv python3 "$S/make_tails.py" --order "$O" --junctions $D/pre/$AS_SAMPLE.junctions.tsv --placement $D/pre/$AS_SAMPLE.placement.tsv --links $D/end_links.tsv $CL --groups "$GRP" --chroms 10_groups/final.chroms.tsv --choices $D/choices.tsv --telomeres $D/telomeres.tsv --hic 12_broken/links.tsv --class 11_ont_chains/chain_class.tsv --agp 12_broken/chains.agp --gfa "$UGFA" --paf 11_ont_chains/ont_vs_chains.paf.gz --exclude 12_broken/connector_chains.tsv --out $D/tails.tsv --report $D/tail_report.tsv --twoX "$AS_TWO_X" --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --maxDepth "$AS_MAX_DEPTH"
 # Genes on each tail (D16): what a tail would add, from compleasm on the unitigs (stage 01)

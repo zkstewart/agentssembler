@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""Sequence written twice, or left out, and the reports that say so. Run: python3 tests/test_doubled.py"""
+import gzip, os, random, shutil, subprocess, sys, tempfile, unittest
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts"]
+def run(script, *a): return subprocess.run([sys.executable, f"{R}/scripts/{script}", *map(str, a)], capture_output=True, text=True)
+def seq(n, r): return "".join(r.choices("ACGT", k=n))
+def rc(s): return s[::-1].translate(str.maketrans("ACGT", "TGCA"))
+def table(t): return [l.split("\t") for l in t.splitlines() if l and l[0] != "#"]
+def put(p, t):
+    with open(p, "w") as f: f.write(t)
+def get(p):
+    with open(p) as f: return f.read()
+def fasta(path, S, width=None):
+    with open(path, "w") as o, open(path + ".fai", "w") as f:
+        for n, s in S.items():
+            w = width or len(s); o.write(f">{n}\n"); f.write(f"{n}\t{len(s)}\t{o.tell()}\t{w}\t{w + 1}\n"); o.writelines(s[i:i + w] + "\n" for i in range(0, len(s), w))
+def mutate(s, every, r): return "".join(r.choice([x for x in "ACGT" if x != c]) if i % every == every // 2 else c for i, c in enumerate(s))
+class T(unittest.TestCase):
+    def ok(self, r): self.assertEqual(r.returncode, 0, r.stderr); return r.stdout
+    def test_kmerlib(self):
+        from kmerlib import Fasta, kmers
+        r = random.Random(1); s = seq(300, r); s = s[:100] + "N" + s[101:]; num = {c: i for i, c in enumerate("ACGT")}
+        val = lambda t: sum(num[c] * 4 ** i for i, c in enumerate(reversed(t)))
+        for K in (31, 16, 5):
+            k, fw, ok = kmers(s.encode(), K); self.assertEqual(len(k), 301 - K)
+            for i in range(0, 301 - K, 7):
+                t = s[i:i + K]; self.assertEqual(ok[i], "N" not in t)
+                if ok[i]: self.assertEqual((int(k[i]), bool(fw[i])), (min(val(t), val(rc(t))), val(t) < val(rc(t))))
+        self.assertEqual(len(kmers(b"ACGT")[0]), 0)
+        with tempfile.TemporaryDirectory() as d:
+            for w in (None, 60): fasta(f"{d}/a.fa", {"x": s, "y": s[::-1]}, w); F = Fasta(f"{d}/a.fa"); self.assertEqual([F.get("y", a, b).decode() for a, b in ((0, 300), (59, 61), (60, 120), (290, 400))], [s[::-1][a:b] for a, b in ((0, 300), (59, 61), (60, 120), (290, 400))])
+    def build(self, d, S):
+        """scaffolds from lists of pieces, a gap where a piece is None"""
+        fa = {}; agp = []
+        for n, v in S.items():
+            p = 0; fa[n] = ""
+            for i, x in enumerate(v):
+                m = len(x) if x else 100; agp.append(f"{n}\t{p + 1}\t{p + m}\t{i + 1}\t" + (f"W\tu{n}{i}\t1\t{m}\t+\n" if x else "U\t100\tscaffold\tyes\tproximity_ligation\n")); p += m; fa[n] += x or "N" * 100
+        fasta(f"{d}/s.fa", fa); put(f"{d}/s.agp", "".join(agp)); return agp
+    def test_gap_copies(self):
+        # s1: 12 kb end one side of a gap and start the other. s2: the two arms of a bubble, 0.5% apart. s3: a copy turned round, beyond a second gap.
+        # s4: a 12 kb copy 60 kb from the gap, and one inside a run: neither is listed. s5: a repeat array on both sides. s6: nothing.
+        r = random.Random(2); o, arm, inv, far, unit = seq(12000, r), seq(15000, r), seq(11000, r), seq(12000, r), seq(170, r); u = lambda n: seq(n, r)
+        with tempfile.TemporaryDirectory() as d:
+            agp = self.build(d, {"s1_h1": [u(30000) + o, None, o + u(30000)], "s2_h1": [u(30000) + arm, None, mutate(arm, 200, r) + u(30000)], "s3_h1": [u(30000) + inv, None, u(30000), None, rc(inv) + u(9000)],
+                                 "s4_h1": [far + u(60000), None, u(60000) + far + u(5000) + far], "s5_h1": [u(20000) + unit * 70, None, unit * 70 + u(20000)], "s6_h1": [u(20000), None, u(20000)]})
+            t = table(self.ok(run("review/gap_copies.py", f"{d}/s.agp", f"{d}/s.fa"))); got = {x[0]: x for x in t}; self.assertEqual(sorted(got), ["s1_h1", "s2_h1", "s3_h1", "s5_h1"]); self.assertEqual(len(t), 4)
+            self.assertEqual(got["s1_h1"][1:8], ["30000", "42000", "42100", "54100", "+", "12000", "same"]); self.assertEqual((got["s2_h1"][7], got["s3_h1"][5], got["s3_h1"][7], got["s5_h1"][7]), ("alike", "-", "same", "array"))
+            self.assertEqual(got["s3_h1"][12], "30000"); self.assertGreater(int(got["s2_h1"][6]), 14000)
+            # with reads: the two sides of s1 at half a haplotype each
+            C = [l.split("\t") for l in agp if "\tW\t" in l]; put(f"{d}/c.agp", "".join(f"c{s[5]}\t1\t{s[7]}\t1\tW\t{s[5]}\t1\t{s[7]}\t+\n" for s in C)); put(f"{d}/w.tsv", "".join(f"c{s[5]}\t0\t{s[7]}\t25\t0\t0\n" for s in C))
+            x = [x for x in table(self.ok(run("review/gap_copies.py", f"{d}/s.agp", f"{d}/s.fa", "--chains", f"{d}/c.agp", "--depth", f"{d}/w.tsv", "--hap", 50))) if x[0] == "s1_h1"][0]; self.assertEqual(x[13:], ["0.50", "0.50", "cus1_h10", "cus1_h12"])
+    def test_gap_copies_report(self):
+        from agentssembler.report import gap_copies_report as rep
+        row = lambda s, k, a=(1000, 9000, 9100, 17100): "\t".join(map(str, (s, *a, "+", 8000, k, "1.00", "0.00", 0, 0, 0, "0.50", "0.50", "c1", "c2"))) + "\n"
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/g", "#h\n" + row("s1", "same") + row("s2", "alike") + row("s3", "array")); out, al = rep(d, {"ploidy": 2}, "g", "D16", "p")
+            self.assertIn("1, 8 kb", out[0]); self.assertIn("2 stretches stand twice", al[0]); self.assertIn("s1:1,000-9,000 and 9,100-17,100 (8 kb, same, reads 0.50 + 0.50; c1 | c2)", al[0]); self.assertNotIn("s3", al[0])
+            put(f"{d}/p", "s1\t900\t9000\t9100\t17000\t+\t8000\t0\t1\t1\t1\t1\tgap\tone_copy\tc1\tc2\n"); self.assertIn("1 stretch stands", rep(d, {"ploidy": 1}, "g", "D16", "p")[1][0]); self.assertIn("2 stretches", rep(d, {"ploidy": 2}, "g", "D16", "p")[1][0])
+            put(f"{d}/g", "#h\n"); self.assertEqual(rep(d, {"ploidy": 2}, "g", "D16"), ([], [])); self.assertEqual(rep(d, {"ploidy": 2}, "none", "D16"), ([], []))
+if __name__ == "__main__": unittest.main()
