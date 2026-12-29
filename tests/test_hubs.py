@@ -47,6 +47,15 @@ class Class(Base):
         agp = self.put("agp", ("p", 1, 150000, 1, "W", "a", 1, 150000, "+"), ("q", 1, 150000, 1, "W", "b", 1, 150000, "+"), ("r", 1, 50000, 1, "W", "c", 1, 50000, "-"))
         gfa = self.put("gfa", ("L", "x", "+", "a", "+", "60000M"), ("L", "a", "+", "y", "+", "60000M"), ("L", "x", "+", "c", "+", "50000M"))   # c: nothing clear of its overlap, so all of it speaks
         self.assertEqual(sorted(shared_pieces(agp, w, 123, 214, gfa)), ["p", "r"])
+class Tails(Base):
+    def test_repeat_guard(self):
+        """make_tails.py reads the class by its column: chain h, class high, is under --maxDepth and still no tail; as specific it is one"""
+        P = self.put; L = dict(a=300000, h=100000); chains = [(c, n) for c, n in L.items()]; tail = {}
+        A = ["--order", P("o", ("g01", "n", "a", "+", 0)), "--junctions", P("j"), "--placement", P("pl", ("a", 300000, "g01", 0, "placed")), "--links", P("lk", ("a+", "h-", 9, 9, 20000)), "--groups", P("g", ("a", 300000, "g01"), ("h", 100000, "unassigned")),
+             "--chroms", P("ch", ("g01", "c1")), "--choices", P("co"), "--telomeres", P("te"), "--hic", P("hi"), "--agp", P("agp", *((c, 1, n, 1, "W", "u" + c, 1, n, "+") for c, n in chains)), "--gfa", P("gfa"),
+             "--paf", P("p.gz", *(("r", 9, 0, 9, "+", "h", 100000, 0, 100000, 9, 9, 60, "tp:A:P") for _ in range(84))), "--report", f"{self.w}/r", "--out", f"{self.w}/t", "--twoX", 45, "--maxDepth", 90, "--hap", 30, "--ploidy", 2]
+        for k in ("high", "specific"): self.script("make_tails.py", *A, "--class", P("cl", ("h", 100000, 84, 0, 0, 0, k, 100, "84.0"))); tail[k] = [r[0] for r in self.table(f"{self.w}/t")]
+        self.assertEqual(tail, dict(high=[], specific=["a+"]))
 class Arms(Base):
     def choose(self, thin, *edits):
         """one gap between x and y with two arms, a longer one at `thin` and one at 60x, one haplotype being 80x -> path, label"""
