@@ -7,6 +7,14 @@
 1. Different Hi-C partners on each side (`partner_cos` well below 1), **and**
 2. Weak reads across the join: few at MAPQ >= 20, with low local depth.
 
+**`partner_cos` can stay high across two chromosomes.** Every chain meets the largest and busiest chains, so any two profiles look alike: 0.95 at one join of two chromosomes. Leaving out pile-ups of pairs, or the five busiest partners, still gave 0.87 to 0.92. So the report raises a second kind of join on three other signs together:
+
+1. the assembly graph has no link there (`graph_link` no in `07_chains2/joins.verify.tsv`): stage 04 made the join from its own alignment;
+2. under 3 reads at MAPQ >= 20 cross it;
+3. Hi-C crosses it less than a tenth as often as the rest of the chain, where the chain usually has 20 pairs or more and both sides have 200 or more to other chains.
+
+Over 14 builds this names 18 joins. Both known joins of two chromosomes are among them. On human_v2 all 9 of its 11 that the trio can judge change haplotype. Three on citrus are unexplained. Then read `partner_excess`: what the two sides share above what the size of each partner predicts. It was -0.03 at both joins of two chromosomes, and 0.2 to 0.9 where the haplotype changes. It is also low where Hi-C is weak, so it describes a candidate and never makes one. Break these unless something else holds them.
+
 **Do not act on `cross_ratio` alone.** It is 0 at many satellite positions, whose flanks have no mappable Hi-C. It is also 0 where a tail of unique-looking sequence is near-identical to a sibling, so that Hi-C reads there get MAPQ 0. Read the `trans` counts on both sides first.
 
 **Examples:**

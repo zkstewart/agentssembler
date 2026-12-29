@@ -143,6 +143,10 @@ def join_phase_lines(w):
         out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" + (f"; mostly the same reads as at {r[15].replace(',', ' and ')}, so one finding, not two" if len(r) > 15 and r[15] != "." else "") for r in R if r[5] == "reads_switch"]
     return out
 
+def low_cross(r, j):
+    """D04: a join that is not in the graph, that no unique read crosses and that Hi-C does not cross either, though both sides have it: r of chain_breaks.tsv, j of joins.verify.tsv"""
+    return len(j) > 9 and j[9] == "no" and int(j[6]) < 3 and min(int(r[8]), int(r[9])) >= 200 and float(r[6]) >= 20 and int(r[5]) < 0.1 * float(r[6])
+
 def phase_trial_lines(w):
     """Stage 05: joins that change haplotype by the trial grouping (10_groups/phase_breaks.d04.tsv). Returns lines and alarms."""
     f = "10_groups/phase_breaks.d04"; P = list(rows(f"{w}/{f}.tsv"))
@@ -193,14 +197,19 @@ def r_hic(w, c, s):
     def cand(r):
         j = J.get((r[3], r[4]));
         if not j: return None
-        return f"- {r[1]} at {int(r[2]):,}: partner_cos {r[7]}, trans {r[8]}/{r[9]}, cross_ratio {r[0]}; reads {j[5]}, at MAPQ>=20 {j[6]}, overlap {int(j[4]):,}"
+        return f"- {r[1]} at {int(r[2]):,}: partner_cos {r[7]}" + (f", partner_excess {r[10]}" if len(r) > 10 else "") + f", trans {r[8]}/{r[9]}, cross_ratio {r[0]}; reads {j[5]}, at MAPQ>=20 {j[6]}, overlap {int(j[4]):,}"
     both = [x for r in V if min(int(r[8]), int(r[9])) >= 200 and float(r[7]) < 0.8 and J.get((r[3], r[4])) and int(J[(r[3], r[4])][6]) < 10 for x in [cand(r)]]
     hic = [x for r in V if min(int(r[8]), int(r[9])) >= 200 and float(r[7]) < 0.6 for x in [cand(r)] if x]
     out = [f"Candidate positions in {p}: {len(V)}. A break needs two signals: different Hi-C partners each side and weak reads across the join."]
     out += [f"Both signals (trans >= 200 on both sides, partner_cos < 0.8, under 10 reads at MAPQ>=20): {len(both)}."] + both
     out += [f"Different partners alone (partner_cos < 0.6, enough trans), usually overruled by reads: {len(hic)}."] + hic
+    low = [r for r in V if (r[3], r[4]) in J and low_cross(r, J[r[3], r[4]])]
+    out += [f"Not in the graph, under 3 reads at MAPQ>=20, and crossed by under a tenth of the chain's usual pairs (trans >= 200 on both sides, usual pairs >= 20): {len(low)}."] + [f"{cand(r)}, pairs across {r[5]} for {r[6]}" for r in low]
     out.append("This table only lists. Weak reads with little Hi-C on one side are mostly near-identical sequence, not chimeras.")
-    al = []; H = list(rows(f"{w}/10_groups/hub_cores.d04.tsv")); yes = [r for r in H if r[-1] == "yes"]
+    al = []
+    if low: al.append(f"{len(low)} join{'s' if len(low) > 1 else ''} that only stage 04 made, and that neither unique reads nor Hi-C cross: " + ", ".join(f"{r[1]} at {int(r[2]):,} (partner_excess {r[10] if len(r) > 10 else '.'})" for r in low[:12]) + (" ..." if len(low) > 12 else "")
+                      + ". partner_cos can stay high there. partner_excess near 0: two chromosomes. Well above 0: more likely a change of haplotype. Check each and break it unless something else holds it (D04).")
+    H = list(rows(f"{w}/10_groups/hub_cores.d04.tsv")); yes = [r for r in H if r[-1] == "yes"]
     if yes: al.append(f"{len(yes)} breakable collapsed hubs (10_groups/hub_cores.d04.tsv): " + ", ".join(f"{r[0]} at {r[10]}/{r[11]}" + (f" ({r[12]})" if "inside" in r[12] else "") for r in yes[:12]) + (" ..." if len(yes) > 12 else "")
                       + ". A 2x core of unique reads inside a chain whose arms read 1x. Breaking now, with the chimera breaks, saves a `reset 06_evidence --remap` at D06. "
                       "Positions are on 08_final_chains, the chains D04 breaks; 07_chains2/depth.windows.tsv holds the depth on stage 04's chains, before D03's breaks, so "

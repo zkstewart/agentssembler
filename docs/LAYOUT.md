@@ -110,7 +110,7 @@ Three rounds of chains. Each round has `chains.agp`, `chains.fasta`, `chains.fas
 
 - `05_nonredundant/kept.txt`: unitigs kept.
 - `06_chains/`: first chains, plus `chains_self.paf.gz`, `ont_vs_chains.paf.gz`, `depth.windows.tsv`, `depth.unitigs.tsv`.
-- `07_chains2/`: round 2, plus `kept2.txt`, `dovetails.gfa`, `links.gfa`, `redundant_chains.txt`, `repeat_chains.txt`, `ont_vs_chains.paf.gz`, `joins.verify.tsv` (read at D03), `joins.phase.tsv` (from ploidy 2: does each join keep to one haplotype, by its overlap and by single reads; read at D03, used by stage 05), `restored_arms.tsv` **[C]**.
+- `07_chains2/`: round 2, plus `kept2.txt`, `dovetails.gfa`, `links.gfa`, `redundant_chains.txt`, `repeat_chains.txt`, `ont_vs_chains.paf.gz`, `joins.verify.tsv` (read at D03; `graph_link` says whether the assembly graph has the join), `joins.phase.tsv` (from ploidy 2: does each join keep to one haplotype, by its overlap and by single reads; read at D03, used by stage 05), `restored_arms.tsv` **[C]**.
 - `08_final_chains/`: chains after join breaks, plus `breaks.txt`. **These are the chains Hi-C maps to.**
 
 ## `09_hic_map/` (stage 05)

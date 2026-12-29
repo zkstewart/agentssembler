@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""Joins that leave their haplotype or their chromosome (stages 04 and 05), on made-up tables. Run: python3 tests/test_chains.py"""
+import gzip, os, random, subprocess, sys, tempfile, unittest
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts"]
+from agentssembler import report
+from chainlib import graph_ends, join_ends
+class Base(unittest.TestCase):
+    def setUp(self): self.t = tempfile.TemporaryDirectory(); self.w = self.t.name
+    def tearDown(self): self.t.cleanup()
+    def put(self, name, *rows):
+        p = f"{self.w}/{name}"; os.makedirs(os.path.dirname(p), exist_ok=True)
+        with (gzip.open(p, "wt") if p.endswith(".gz") else open(p, "w")) as o: o.writelines((r if isinstance(r, str) else "\t".join(map(str, r))) + "\n" for r in rows)
+        return p
+    def script(self, name, *a):
+        r = subprocess.run([sys.executable, f"{R}/scripts/{name}", *map(str, a)], capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr[-600:]); return r.stdout
+    def table(self, p): return [l.rstrip("\n").split("\t") for l in open(p) if l[0] != "#"]
+class Links(Base):
+    def test_graph_link(self):
+        """a link counts whichever way round either file writes it, and stage 04's own dovetails at the end of links.gfa do not"""
+        own = ("L", "u3", "-", "u2", "+", "9M"); d = self.put("d.gfa", own); g = self.put("l.gfa", ("L", "u2", "-", "u1", "-", "9M"), own)
+        G = graph_ends(g, d); self.assertIn(join_ends("u1+", "u2+"), G); self.assertIn(join_ends("u2-", "u1-"), G); self.assertNotIn(join_ends("u3-", "u2+"), G)
+        j = self.put("j", "#h", ("c", 5000, "u1+", "u2+", 9), ("c", 9000, "u3-", "u2+", 9)); p = self.put("p.gz", ("r", 9, 0, 9, "+", "c", 20000, 1000, 8000, 9, 9, 60, "tp:A:P"))
+        self.script("verify_joins.py", p, j, f"{self.w}/o", "--links", g, "--inferred", d); self.assertEqual([(r[5], r[-1]) for r in self.table(f"{self.w}/o")], [("1", "yes"), ("0", "no")])
+        self.script("verify_joins.py", p, j, f"{self.w}/o"); self.assertEqual({len(r) for r in self.table(f"{self.w}/o")}, {9})
+class Chimera(Base):
+    def test_partner_excess(self):
+        """x: a piece of chromosome 1 and one of chromosome 2; y: one chromosome. A busy chain that all meet alike hides the change from partner_cos"""
+        random.seed(1); P = []; W = dict(busy=20, a=2, b=2, **{f"e{k}": 2 for k in range(40)}); at = lambda c, half: random.randrange(1, 1000000) + 1000000 * half; ends = [*W, "x0", "x1", "y0", "y1"]
+        for i, c in enumerate(ends):                                                                   # chance pairs, by size; then those of one chromosome: x0 y0 y1 a, and x1 b
+            for d in ends[i + 1:]:
+                n = 5 * W.get(c, 2) * W.get(d, 2) + 40 * ({c, d} <= {"x0", "y0", "y1", "a"} or {c, d} == {"x1", "b"})
+                if (c[0], d[0]) not in (("x", "x"), ("y", "y")): P.extend((c[0] if c[0] in "xy" else c, at(c, c == c[0] + "1"), d[0] if d[0] in "xy" else d, at(d, d == d[0] + "1")) for _ in range(n))
+        for k in range(3000): p = random.randrange(1, 1900000); q = p + random.randrange(1, 90000); P += [("y", p, "y", q)] + ([("x", p, "x", q)] if (p <= 1000000) == (q <= 1000000) else [])
+        agp = self.put("agp", *(r for c in "xy" for r in ((c, 1, 1000000, 1, "W", c + "1", 1, 1000000, "+"), (c, 1000001, 2000000, 2, "W", c + "2", 1, 1000000, "+"))), *((c, 1, 1000000, 1, "W", c, 1, 1000000, "+") for c in W))
+        self.script("chain_breaks.py", self.put("p.gz", *P), agp, f"{self.w}/o"); T = {r[1]: r for r in self.table(f"{self.w}/o")}
+        self.assertEqual(T["x"][5], "0"); self.assertGreater(float(T["x"][7]), .9); self.assertLess(float(T["x"][10]), .2); self.assertGreater(float(T["y"][10]), .6)
+    def test_no_partner(self):
+        """a chain with no pair to any other chain"""
+        agp = self.put("agp", ("x", 1, 200000, 1, "W", "u", 1, 200000, "+"), ("x", 200001, 400000, 2, "W", "v", 1, 200000, "+"))
+        self.script("chain_breaks.py", self.put("p.gz", ("x", 5, "x", 9)), agp, f"{self.w}/o"); self.assertEqual([r[7:] for r in self.table(f"{self.w}/o")], [["0.000", "0", "0", "0.000"]])
+    def test_report(self):
+        """raised on the three signs together, each needed; never from a table of before graph_link"""
+        base = dict(cross=0, med=24, lt=2106, rt=3100, q20=0, link="no")
+        def alarms(**k):
+            v = dict(base, **k); self.put("07_chains2/joins.verify.tsv", "#h", ("c", 9, "u-", "v+", 24273, 17, v["q20"], 47.7, 12.7, *([v["link"]] if v["link"] else [])))
+            self.put("10_groups/chain_breaks.tsv", "#h", (0, "c", 9, "u-", "v+", v["cross"], v["med"], 0.953, v["lt"], v["rt"], -0.033)); return report.r_hic(self.w, {"ploidy": 2}, {})[1]
+        a, = alarms(); self.assertIn("1 join that only stage 04 made", a); self.assertIn("c at 9 (partner_excess -0.033)", a); self.assertEqual(len(alarms(cross=2)), 1)
+        for k in (dict(cross=3), dict(med=19), dict(lt=199), dict(q20=3), dict(link="yes"), dict(link="")): self.assertEqual(alarms(**k), [], k)
+class Stages(Base):
+    def test_wired(self):
+        a, b = (open(f"{R}/stages/{x}").read() for x in ("04_chains.sh", "05_hic_chains.sh")); self.assertLess(a.index("> 07_chains2/links.gfa"), a.index("--inferred 07_chains2/dovetails.gfa"))
+        for f in ("04_chains.sh", "05_hic_chains.sh"): self.assertEqual(subprocess.run(["bash", "-n", f"{R}/stages/{f}"]).returncode, 0)
+if __name__ == "__main__": unittest.main()
