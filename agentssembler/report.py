@@ -876,7 +876,7 @@ def r_bridges(w, c, s):
         if changed:
             al.append(f"Extended targets change the ranking at {len(changed)} "
                       f"junction{'s' if len(changed) != 1 else ''} ({preview(changed)}). "
-                      "Compare paths and outer anchors at D07 before relying on seam counts." + (" To set the arm yourself, give the junction a row in edits/arms.tsv: end_a, end_b, path, reason, the first three as in the table; stage 10 reads it (D15)." if isinstance(s, dict) and str(s.get("collapsed", "false")).lower() == "true" else ""))
+                      "Compare paths and outer anchors at D07 before relying on seam counts." + (" To set the arm yourself, give the junction a row in edits/arms.tsv: end_a, end_b, path, reason, the first three as in the table; stage 10 reads it (D15). The table names a shared chain without its copy: where both haplotypes have the junction, write the copy (chain7.g03+ for the one in g03)." if isinstance(s, dict) and str(s.get("collapsed", "false")).lower() == "true" else ""))
         alternatives = [r for r in panel if r[3] == "0" and int(r[12]) > 0]
         if alternatives:
             al.append(f"Qualifying outer reads support {len(alternatives)} alternative "

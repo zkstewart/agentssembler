@@ -5,6 +5,7 @@
 import os, subprocess, sys, unittest
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts", f"{R}/tests"]
 from agentssembler import report
+import test_hubs
 from test_hubs import Base as Tables
 G2 = ("#chain\tlength\tgroup", ("a", 9000000, "g01"), ("b", 8000000, "g02"), ("d", 9000000, "g03"), ("e", 8000000, "g04"))
 CH = (("g01", "c0"), ("g02", "c0"), ("g03", "c1"), ("g04", "c1"))
@@ -77,7 +78,16 @@ class Edits(Tables):
     def test_arm_row_is_named(self):
         """wider targets change the first path: the alarm says how to set the arm, where stage 10 would read it"""
         self.put("13_scaffold/bridges/outer/anchors.tsv", ("a+", "b-", "t+", 1, 0, "known", 9000, 9000, 1, 3, 3, 0, 0, "p"), ("a+", "b-", "c+", 0, 1, "known", 9000, 9000, 1, 3, 3, 2, 2, "q"))
-        for col, there in ((True, True), (False, False)): self.assertEqual("edits/arms.tsv" in next(x for x in report.r_bridges(self.w, dict(ploidy=2), dict(collapsed=col))[1] if "Extended targets" in x), there)
+        for col, there in ((True, True), (False, False)): self.assertEqual("write the copy" in next(x for x in report.r_bridges(self.w, dict(ploidy=2), dict(collapsed=col))[1] if "Extended targets" in x), there)
+    def test_arm_row_without_the_copy_name(self):
+        """y is shared, so the order has y.g1: a row copied from the stage 08 table, which writes y, still fits; where two copies do, it is refused with their names"""
+        t = test_hubs.Arms("test_edit"); t.w = self.w; t.choose(40); A = t.args; e = lambda *r: ["--edits", self.put("ed", r)]; rp = lambda: sorted(r[1:5] for r in self.table(f"{self.w}/rp"))
+        self.put("o", ("g1", "n", "x", "+", 0), ("g1", "n", "y.g1", "+", 1)); self.put("br", ("x+", "y.g1-", "yes", "a+"), ("x+", "y.g1-", "yes", "b+"))
+        for r in (("x+", "y-", "b+"), ("y-", "x+", "b-"), ("x+", "y.g1-", "b+"), ("x+", "utg:uy-", "b+")): self.script("assign_arms2.py", *A, *e(*r)); self.assertEqual(rp(), [["x+", "y.g1-", "edit", "b+"]])
+        self.assertIn("not neighbours", self.script("assign_arms2.py", *A, *e("x+", "y.g2-", "b+"), fails=True))
+        self.put("o", *((g, "n", f"{c}.{g}", "+", k) for g in ("g1", "g2") for k, c in enumerate("xy"))); self.put("br", *((f"x.{g}+", f"y.{g}-", "yes", p) for g in ("g1", "g2") for p in ("a+", "b+")))
+        r = self.script("assign_arms2.py", *A, *e("x+", "y-", "b+"), fails=True); self.assertIn("x.g1+ y.g1-", r); self.assertIn("x.g2+ y.g2-", r)
+        self.script("assign_arms2.py", *A, *e("x.g2+", "y-", "b+")); self.assertIn(["x.g2+", "y.g2-", "edit", "b+"], rp())
     def test_drop(self):
         """drop is unassigned, and named for stage 08, which takes the chain's links out; a later row for the same chain replaces it"""
         g = f"{self.w}/groups"; self.put("groups.tsv", *G2); self.put("groups.chroms.tsv", *CH); out = lambda *e: (self.script("apply_group_edits.py", g, self.put("e", *e), f"{self.w}/final"), {r[0]: r[2] for r in self.table(f"{self.w}/final.tsv")}["a"], open(f"{self.w}/final.dropped.txt").read())[1:]
