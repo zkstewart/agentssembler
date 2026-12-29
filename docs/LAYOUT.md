@@ -141,7 +141,8 @@ Only `pairs.tsv.gz` and `pairs.rescued.tsv.gz` are read later, by any stage or r
 | `groups.repeat_phase.tsv` | 07, joint grouping with repeat data and ploidy above one. Advisory phase sensitivity for accepted late repeats with an occupied rival. See [D06](decisions/D06_wrong_group.md). |
 | `groups.end_evidence.tsv`, `groups.junctions.tsv` | 07, joint grouping with stage 06 pairs, alignments and end links available. Physical end counts and split-read gaps, then oriented graph routes and alternative contacts indexed by review case. See [D05](decisions/D05_group_count.md). |
 | `final.tsv`, `final.chroms.tsv`, `final.shared.tsv` **[C]**, `final.dosage.tsv` **[C]** | 08, the groups after `edits/group_edits.tsv` |
-| `final.edit_conflicts.tsv` | 08, chains a group edit put in a group with their own allele; an alarm, not a refusal ([D06](decisions/D06_wrong_group.md)) |
+| `final.edit_conflicts.tsv` | 08, chains a group edit put in a group with their own allele, with the depth of both where they align; an alarm, not a refusal ([D05](decisions/D05_group_count.md), [D06](decisions/D06_wrong_group.md)) |
+| `final.dropped.txt` | 08, chains a `drop` row took out of the grouping and of the graph links ([D06](decisions/D06_wrong_group.md)) |
 | `final.edit_cores.tsv` | 08, group edits that take a chain out of shared (`unshared`: the other haplotype loses its copy) or part the two sides of a unitig cut (`cut_apart`); an alarm, not a refusal ([D14](decisions/D14_shared_chains.md)) |
 | `final.with_moved.tsv` | 08, group edits whose `with:<chain>` names a chain the edits then moved or re-paired: `with:` resolves on the stage 07 grouping (TRAPS T19); a check, not a refusal |
 

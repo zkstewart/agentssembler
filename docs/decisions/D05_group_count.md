@@ -133,6 +133,17 @@ Since 0.3.12 a seed at 5 x the median Hi-C depth per Mb or more, with alleles ov
 - In an X0 sample the group target is one too many (see SETTINGS, Known limits): set `chromosomes` so that the target fits, and say so in the hand-over.
 - The density test has been run on one XY sample. In a more heterozygous species fewer autosomal reads tie, so X stands out less. If the report shows a chromosome-sized unpaired group, or a pair with almost no alleles, and no chain was called, look at `groups.hemizygous.tsv`: a chain just under the cut with no alleles and 1 x depth is the case, and `hemizygous_density` can be lowered with `reset 07_group`.
 
+## A duplication inside one haplotype
+
+A haplotype can truly hold a stretch twice. Grouping cannot say so: the two copies align as alleles do, so it keeps them apart, and the second copy ends up in a third group of the chromosome (`c{k} has 3 groups`, with the conflict named in the note above it). An edit that puts it back raises "a group edit puts a chain in a group with its own allele" at stage 08. Keep the edit if all of these hold:
+
+- **Depth.** Each copy reads about one haplotype's depth over the stretch, on unique reads. The alarm gives both (`depth_moved`, `depth_allele` in `10_groups/final.edit_conflicts.tsv`). Half of it on each means one copy assembled twice.
+- **Hi-C** runs on from the end of one chain into the start of the other and falls with distance, and is flat to the homolog.
+- **The graph** leads from one to the other, and to no other placed chain.
+- The other haplotype then has a full scaffold of its own, with its telomeres.
+
+On one build two chains share 4.2 Mb at 1.0% difference, 83x and 84x where a haplotype reads 81x, and one follows the other through a bubble: a duplication. Report it as an SV candidate (D12). If one of these fails, read the next section: a chain is on the wrong haplotype.
+
 ## A chromosome in three clusters
 
 Grouping never puts a chain in a group that holds its allele. So when Hi-C puts one large chain with the wrong haplotype, its allele on that haplotype has nowhere to go and stays alone. Hi-C then reaches one cluster more than the target. Forcing the target merges the cheapest pair left, which can be two chromosomes. On 17Q015, Hi-C put chr7's chain0019 (13 Mb) with the wrong haplotype. Its allele chain0013 (16.7 Mb) then conflicted with both chr7 clusters, so the merge scores fell from 184 to 76.6 at 19 clusters. The forced merge joined chain0008, which is all of chr6_h2 in one chain, to a chr1 group at background Hi-C. Moving chain0008 back was right. Joining the orphan to the cluster it had most Hi-C with was wrong: I did that first, and it built a chr7_h1 with a 16.7 Mb block reversed and a chr7_h2 holding 0.9 Mb of both haplotypes ([RECORD](../RECORD.md#17q015-2026-11)).

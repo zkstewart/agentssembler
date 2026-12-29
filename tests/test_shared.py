@@ -69,4 +69,24 @@ class Twin(Tables):
         self.put("g/groups.tsv", *(l.rstrip("\n") for l in open(f"{self.w}/g/groups.hic.tsv")), ("c", 9000, "unassigned"), ("n", 9000, "unassigned")); self.script("rescue/rescue_groups.py", *A); r = {r[0]: r for r in self.table(f"{self.w}/g/groups.rescued.tsv")}["x"]
         self.assertEqual((r[2], r[10]), ("A", "?,?>B")); r[8] = "allele_follows"; self.put("10_groups/groups.rescued.tsv", r); self.assertIn("the graph leads to B through a connector", report.rescue_alarms(self.w)[0])
 
+class Edits(Tables):
+    def test_depth_of_both_copies(self):
+        g = f"{self.w}/10_groups/"; self.put("10_groups/groups.tsv", *G2, ("m", 900000, "unassigned")); self.put("10_groups/groups.chroms.tsv", *CH)
+        self.script("apply_group_edits.py", g + "groups", self.put("e", ("m", "group", "with:a", "why")), g + "final", "--alleles", self.put("al", ("a", "m", 400000, 410000, .01)), "--depth", self.put("bl", "#", ("a", 100000, 500000, "m", 0, 410000, .01, "+")), self.windows("w", a=[(0, 100, 200, 0), (100, 500, 83, 0), (500, 900, 200, 0)], m=[(0, 400, 79, 0), (420, 900, 10, 0)]))
+        self.assertEqual(self.table(g + "final.edit_conflicts.tsv"), [["m", "g01", "a", "410000", "400000", "0.01", "79", "83"]]); al = " ".join(report.r_bridges(self.w, dict(ploidy=2), dict(hap_depth=81))[1]); self.assertIn("depth there 79x and 83x", al); self.assertIn("haplotype's depth (81x)", al)
+    def test_arm_row_is_named(self):
+        """wider targets change the first path: the alarm says how to set the arm, where stage 10 would read it"""
+        self.put("13_scaffold/bridges/outer/anchors.tsv", ("a+", "b-", "t+", 1, 0, "known", 9000, 9000, 1, 3, 3, 0, 0, "p"), ("a+", "b-", "c+", 0, 1, "known", 9000, 9000, 1, 3, 3, 2, 2, "q"))
+        for col, there in ((True, True), (False, False)): self.assertEqual("edits/arms.tsv" in next(x for x in report.r_bridges(self.w, dict(ploidy=2), dict(collapsed=col))[1] if "Extended targets" in x), there)
+    def test_drop(self):
+        """drop is unassigned, and named for stage 08, which takes the chain's links out; a later row for the same chain replaces it"""
+        g = f"{self.w}/groups"; self.put("groups.tsv", *G2); self.put("groups.chroms.tsv", *CH); out = lambda *e: (self.script("apply_group_edits.py", g, self.put("e", *e), f"{self.w}/final"), {r[0]: r[2] for r in self.table(f"{self.w}/final.tsv")}["a"], open(f"{self.w}/final.dropped.txt").read())[1:]
+        self.assertEqual(out(("a", "drop", ".", "why")), ("unassigned", "a\n")); self.assertEqual(out(("a", "drop", ".", "why"), ("a", "group", "g02", "why")), ("g02", "")); self.assertEqual(out(("a", "unassigned", ".", "why")), ("unassigned", ""))
+        awk = next(l.strip() for l in open(f"{R}/stages/08_bridges.sh") if "substr($1,1" in l).split(" > $D/end_links.tsv.part")[0].replace("10_groups/final.dropped.txt", self.put("d", ("a",))).replace("$D/end_links.tsv", self.put("l", "#h", ov("a+", "b-"), ov("b+", "a.g01-"), ov("aa+", "b-"))); L = subprocess.run(["bash", "-c", awk], capture_output=True, text=True).stdout.splitlines()
+        self.assertEqual([l.split("\t")[0] for l in L], ["#h", "b+", "aa+"])
+    def test_a_join_through_an_unassigned_chain(self):
+        self.put("10_groups/groups.tsv", *G2, ("t", 9000, "g01"), ("c", 9000, "unassigned")); self.put("10_groups/final.tsv", *G2, ("t", 9000, "unassigned"), ("c", 9000, "unassigned")); self.put("12_shared/order.tsv", ("g01", 1, "a", "+"), ("g01", 2, "b", "+"), ("g01", 3, "d", "-"), ("g01", 4, "e", "+"))
+        self.put("12_shared/order_links.tsv", ("a+", "b-", "bridge"), ("b+", "d+", "bridge"), ("d-", "e-", "bridge")); self.put("12_shared/graph.bridges.tsv", ("a+", "b-", "yes", "t+", 1, 1), ("d+", "b+", "yes", "c+,t-", 1, 1), ("b+", "d+", "yes", "c+", 1, 1), ("d-", "e-", "yes", "c+", 1, 1))
+        out, al = report.unassigned_paths(self.w); self.assertIn("1 pair of neighbours is joined only through a chain that the group edits left unassigned: g01 a+ to b- through t.", al[0]); self.assertIn("g01 b+ to d+ through t (1 of 2 paths)", out[0]); self.assertNotIn("e-", out[0] + al[0])
+
 if __name__ == "__main__": unittest.main()

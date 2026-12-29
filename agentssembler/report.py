@@ -827,8 +827,9 @@ def r_bridges(w, c, s):
     if wn: al.append(f"{len(wn)} warnings in 12_shared/copies.log about the haplotypes given to shared chains, such as a graph link into a haplotype that was left out. Read them (D14).")
     if int(c["ploidy"]) >= 2: al += copies_alarm(w, "12_shared/group_copies.tsv", "a group edit and `reset 08_bridges`, or an unplace row at D09")
     ec = list(rows(f"{w}/10_groups/final.edit_conflicts.tsv"))
-    if ec: al.append(f"{len(ec)} group edits put a chain in a group with its own allele (10_groups/final.edit_conflicts.tsv): " + ", ".join(f"{r[0]} with {r[2]} in {r[1]} ({int(r[3])/1e6:.2f} Mb)" for r in ec[:6])
-                     + ". Hi-C grouping never does this. Unless the allele call is wrong, the edit moved the wrong chain: tile the alleles and follow the graph paths before keeping it (D05, 'A chromosome in three clusters').")
+    if ec: al.append(f"{len(ec)} group edits put a chain in a group with its own allele (10_groups/final.edit_conflicts.tsv): " + ", ".join(f"{r[0]} with {r[2]} in {r[1]} ({int(r[3])/1e6:.2f} Mb" + (f", depth there {r[6]}x and {r[7]}x" if len(r) > 7 and "." not in r[6:8] else "") + ")" for r in ec[:6])
+                     + ". Hi-C grouping never does this. Either the edit moved the wrong chain: tile the alleles and follow the graph paths before keeping it (D05, 'A chromosome in three clusters'). Or this haplotype holds the sequence twice: then each copy reads "
+                     + (f"about one haplotype's depth ({float(s['hap_depth']):.0f}x)" if isinstance(s, dict) and s.get("hap_depth") else "one haplotype's depth") + ", and Hi-C and the graph run on from one chain into the other (D05, 'A duplication inside one haplotype').")
     co = list(rows(f"{w}/10_groups/final.edit_cores.tsv")); un = [r for r in co if r[0] == "unshared"]; ap = [r for r in co if r[0] == "cut_apart"]
     if un: al.append(f"{len(un)} group edit{'s take a chain' if len(un) != 1 else ' takes a chain'} out of shared (10_groups/final.edit_cores.tsv): "
                      + ", ".join(f"{r[1]} ({int(r[6])/1e6:.2f} Mb) to {r[4] if r[4] != '.' else 'no group'}" + (f", one of {r[7]} pieces of a broken chain" if int(r[7]) > 1 else "") for r in un[:6])
@@ -875,7 +876,7 @@ def r_bridges(w, c, s):
         if changed:
             al.append(f"Extended targets change the ranking at {len(changed)} "
                       f"junction{'s' if len(changed) != 1 else ''} ({preview(changed)}). "
-                      "Compare paths and outer anchors at D07 before relying on seam counts.")
+                      "Compare paths and outer anchors at D07 before relying on seam counts." + (" To set the arm yourself, give the junction a row in edits/arms.tsv: end_a, end_b, path, reason, the first three as in the table; stage 10 reads it (D15)." if isinstance(s, dict) and str(s.get("collapsed", "false")).lower() == "true" else ""))
         alternatives = [r for r in panel if r[3] == "0" and int(r[12]) > 0]
         if alternatives:
             al.append(f"Qualifying outer reads support {len(alternatives)} alternative "
@@ -973,6 +974,25 @@ def order_bonus_line(w, s):
            f"{d['source']}, H = {d['hic_density']:,.0f} pairs/Mb" if "hic_density" in d else d["source"])
     return (f"Order bonuses: link {lb:,.0f}, telomere {tb:,.0f} ({why}" + ("; tel_bonus set" if pin(s.get("tel_bonus")) else "")
             + "). They must outweigh the Hi-C differences between orders, which grow with library depth (SETTINGS, `link_bonus`).")
+def unassigned_paths(w):
+    """(lines, alarms): neighbours in the order that a bridge joins through a chain the group edits took out of its group. Unassigned means no place of its own:
+    it may still be a path, as connectors are, so where the chain itself is wrong the edit has to say `drop` (D06)."""
+    fin = {r[0]: r[2] for r in rows(f"{w}/10_groups/final.tsv")}; T = {r[0] for r in rows(f"{w}/10_groups/groups.tsv") if r[2] != "unassigned" and fin.get(r[0]) == "unassigned"}
+    if not T: return [], []
+    B = collections.defaultdict(list); O = collections.defaultdict(list); every = []; some = []; fl = {"+": "-", "-": "+"}
+    for r in rows(f"{w}/12_shared/graph.bridges.tsv"): B[frozenset(r[:2])].append({x[:-1] for x in r[3].split(",")})
+    direct = {frozenset(r[:2]) for r in rows(f"{w}/12_shared/order_links.tsv") if r[2] == "direct"}
+    for r in rows(f"{w}/12_shared/order.tsv"):
+        if r[1] != ".": O[r[0]].append((int(r[1]), r[2], r[3]))
+    for g, v in sorted(O.items()):
+        v.sort()
+        for (_, x, a), (_, y, b) in zip(v, v[1:]):
+            k = frozenset((x + a, y + fl[b])); P = B.get(k, []); via = [p for p in P if p & T]
+            if via and k not in direct: (every if len(via) == len(P) else some).append(f"{g} {x + a} to {y + fl[b]} through {', '.join(sorted(set().union(*via) & T))}" + ("" if len(via) == len(P) else f" ({len(via)} of {len(P)} paths)"))
+    say = lambda v: "; ".join(v[:8]) + (" ..." if len(v) > 8 else "")
+    return ([f"Neighbours with a path through a chain that the group edits left unassigned, and others without it, {len(some)}: {say(some)}. Stage 10 chooses (D15)."] if some else []), \
+           ([f"{len(every)} pair{'s' if len(every) != 1 else ''} of neighbours {'are' if len(every) != 1 else 'is'} joined only through a chain that the group edits left unassigned: {say(every)}. An unassigned chain can still be a path. If it only lacks a place of its own, this is right. "
+              "If the chain itself is wrong, or a minority version, change its row to `drop` and `reset 08_bridges` (D06)."] if every else [])
 def r_order(w, c, s):
     out = []; al = []
     b = None if os.path.exists(f"{w}/12_shared/order_flags.tsv") else order_bonus_line(w, s)   # count has no bonuses: links hold
@@ -994,6 +1014,7 @@ def r_order(w, c, s):
     if old: out.append("Hand-made links at the right end of a broken chain's first piece, with no graph link to say which end was meant (12_shared/hand_links.tsv): " + ", ".join(f"{r[1]} to {r[2]} (or {r[4]})" for r in old[:6]) + ". Right if written since the break.")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
+    o2, a2 = unassigned_paths(w); out += o2; al += a2
     WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3])); SQ = [r for r in WT if r[6:] == ["sequence"]]; WT = [r for r in WT if r not in SQ]
     tw = lambda v: "; ".join(f"{r[0]} {r[1]}|{r[2]} {int(r[3]) / 1e3:.0f} kb" + (f" ({r[4]} between, {int(r[5]) / 1e3:.0f} kb)" if r[4] != "0" else "") for r in v[:10]) + ("; ..." if len(v) > 10 else "")
     if WT:
