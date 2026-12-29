@@ -17,7 +17,8 @@ error (one-sided 5%):
   allele_follows  they lead nowhere, or elsewhere short of that: the chain follows its allele, and is right if that is
   unit            no Hi-C: the unit of a broken chain (--breaks, below)
 Column own_allele_links counts the pairs with partners among rescued_links; graph_to names the chromosomes that the chain's graph links
-(>= 5 kb or >= 3 reads, or a dovetail) lead to, as grouping placed them, with ? for a linked chain that has none. No column moves a chain.
+(>= 5 kb or >= 3 reads, or a dovetail) lead to, as grouping placed them, with ? for a linked chain that has none, and ?>c8 for one more step where that chain is a connector (--connectors) and
+no link leads to a chromosome directly. No column moves a chain.
 Haplotype, in this order: a group holding an allele of the chain is excluded (call allele). An allele is a block of >= --minConflict bp,
 or of >= --alleleFrac of the shorter chain when that is less: with the fixed floor alone, a chain under 50 kb could never be an allele,
 and two identical short copies could both land in one group (RECORD, 2026-12 rebuild: chain0563, 42 kb, de 0 to chain0421; chain0566, 30 kb,
@@ -96,7 +97,8 @@ grouped chain a candidate's Hi-C reaches (292 unit check: once chain0096b and ch
 chromosome, all as the reference has them; calls made before stand).
 Shared and high-repeat chains are otherwise left alone. Rewrites prefix.tsv (the original is kept as prefix.hic.tsv) and writes prefix.rescued.tsv.
 Usage: rescue_groups.py groups_prefix rescued_pairs.tsv.gz unique_pairs.tsv.gz alleles.pairs.tsv chain_repeat.tsv
-       [--breaks breaks.txt] [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
+       [--breaks breaks.txt] [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]
+       [--connectors connector_chains.tsv]'''
 import argparse, collections, gzip, math, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from chainlib import read_cut_links, is_cut, core_units
@@ -105,7 +107,7 @@ for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
 p.add_argument("--breaks"); p.add_argument("--unitLinks", type=int, default=1); p.add_argument("--coreEnd", type=int, default=20000, help="--breaks with --hubCores: a `yes` core within this many bp of its piece's end reaches that end")
-p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
+p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--connectors"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
 a = p.parse_args()
@@ -452,11 +454,16 @@ if SHR and any(r[0] in SHC and r[2] != SHC[r[0]] for r in SHR if r[0][0] != "#")
 with open(a.prefix + ".tsv", "w") as o:
     for h in hdr: o.write("\t".join(h) + "\n")
     for r in rows: o.write("\t".join([r[0], r[1], grp[r[0]]] + r[3:]) + "\n")
+CON = {l.split()[0] for l in open(a.connectors) if l.strip() and l[0] != "#"} if a.connectors else set()
+def graph_to(c):
+    near = {grouped.get(y, "?") for y in GL[c]}
+    if near == {"?"}: near |= {"?>" + grouped[z] for y in GL[c] & CON for z in GA[y] if z != c and z in grouped}
+    return ",".join(sorted(near, key=lambda k: (k[0] == "?", k))) or "."
 with open(a.prefix + ".rescued.tsv", "w") as o:
     o.write("#chain\tlength\tchrom\tgroup\tcall\trescued_links\tratio_to_next\tround\tchrom_by\town_allele_links\tgraph_to\n")
     for c, n, ch, g, call, k, r, rnd in out:
         by, own = chrom_by.get(c, ("unit", 0))
-        o.write(f"{c}\t{n}\t{ch}\t{g}\t{call}\t{k}\t{r:.2f}\t{rnd}\t{by}\t{own}\t{','.join(sorted({grouped.get(y, '?') for y in GL[c]}, key=lambda k: (k == '?', k))) or '.'}\n")
+        o.write(f"{c}\t{n}\t{ch}\t{g}\t{call}\t{k}\t{r:.2f}\t{rnd}\t{by}\t{own}\t{graph_to(c)}\n")
 done = [x for x in out if x[3] != "unassigned"]
 left = collections.Counter(x[4] for x in out if x[3] == "unassigned")
 by = collections.Counter(chrom_by.get(x[0], ("unit", 0))[0] for x in done)

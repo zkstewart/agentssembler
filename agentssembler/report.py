@@ -713,7 +713,10 @@ def foreign_alarm(w):
 def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
     """calls of the Hi-C allele rescue that no evidence of their own carries (rescue_groups.py, chrom_by)"""
     R = sorted((r for r in rows(f"{w}/{t}") if len(r) > 10 and r[3] != "unassigned"), key=lambda r: -int(r[1])); al = []
-    def one(r): return f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}, {r[9]} of {r[5]} pairs with its own alleles{', graph links to ' + r[10] if set(r[10].split(',')) - {'.', '?', r[2]} else ''})"
+    def one(r):
+        to = r[10].split(","); far = [k[2:] for k in to if k[:2] == "?>"]; near = [k for k in to if k[:2] != "?>"]
+        return (f"{r[0]} ({int(r[1]) // 1000} kb, {r[2]}, {r[9]} of {r[5]} pairs with its own alleles" + (", graph links to " + ",".join(near) if set(near) - {".", "?", r[2]} else "")
+                + (f", the graph leads to {' and '.join(far)} through a connector" if set(far) - {r[2]} else "") + ")")
     for k, a, b, c in (("hic_against", " is where its allele is, while its other Hi-C pairs name another chromosome", "s are where their alleles are, while their other Hi-C pairs name another chromosome", "One of the two is wrong"),
                        ("allele_follows", " placed by the Hi-C allele rescue only follows its allele", "s placed by the Hi-C allele rescue only follow their alleles", "The other pairs lead to no chromosome clearly, so such a chain is right if its allele is"),
                        ("few", " placed by the Hi-C allele rescue rests on so few pairs that counting error could turn the chromosome", "s placed by the Hi-C allele rescue rest on so few pairs that counting error could turn the chromosome", "Unsettled, not wrong")):
