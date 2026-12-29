@@ -53,10 +53,18 @@ Record the check in the reason even when nothing is done, for example: `Tangle c
 `12_shared/gap_copies.tsv` (stage 10, `review/gap_copies.py`, any ploidy) lists sequence of 10 kb or more that one scaffold of the pre-build holds twice, both times at a gap or scaffold end. The report raises it as an alarm. Fix it here: stage 11 repeats the check with the tails (`13_scaffold/gap_copies.tsv`) but does not stop, and stage 12 maps the reads. Stage 15 lists what is left.
 
 - **`same`:** one overlap, written on both sides. If the two chains are neighbours there, join them with an `overlap:N` row ([D10](D10_curation.md)); stage 09 writes the row where it can (`12_shared/overlap_joins.edits.tsv`).
-- **`alike`:** a few differences in 1,000 bp. Usually the two arms of a bubble, one after the other. Leave out the arm whose neighbours reach each other without it, or break the shared chain it sits on (D04).
+- **`alike`:** more differences, up to about 2.5% (beyond that the check finds nothing). Usually the two arms of a bubble, one after the other. Leave out the arm whose neighbours reach each other without it, or break the shared chain it sits on (D04).
 - **`array`:** two ends that agree inside a repeat. Not an alarm, because equal ends need not be one copy there.
-- **`reads_a`, `reads_b`** are in haplotypes. Two halves are one copy. Two full copies can still be one too many, if the homolog holds the sequence as well: count it there. If it does not, both alleles may be on this scaffold, or the copy is real.
+- **`reads_a`, `reads_b`** are in haplotypes. Two halves are one copy. Two full copies can still be one too many, if the homolog holds the sequence as well: count it there. If it does not, both haplotypes' copies may be on this scaffold, and one belongs on the homolog; or the copy is real.
 
-On 12 finished citrus builds, made before this check, it lists 67 `same` and `alike` rows, 4 to 12 a build. At 64 of them the build holds the sequence more often than the reads support (corrected reads, over every chain that holds it). At the other 3 the number of copies is right, but both are on one scaffold and none on the homolog. Take a row as an error until the reads say otherwise.
+How often a row is one copy written twice depends on the genome. Counted by corrected reads over every chain that holds the sequence, on finished builds made before this check:
+
+| Build | `same` and `alike` rows | written more often than read | as often as read | between |
+|---|---|---|---|---|
+| 12 citrus | 68 | 64 | 4 | 0 |
+| soybean, ploidy 1 | 39 | 39 | 0 | 0 |
+| human_v2 | 146 | 81 | 52 | 13 |
+
+The second kind is usually both haplotypes' copies on one scaffold: so are all 20 rows of 270 kb or more on human_v2, up to 3.3 Mb. So look at every row, and count before leaving anything out: there, dropping a copy loses a haplotype's sequence. The check sees copies of up to about 8 Mb, but not one that is mostly repeat.
 
 **Direction, at this stop:** the report flags a pre-build scaffold written in reverse against its homolog (`12_shared/homolog_direction.tsv`). List it in `edits/flip.txt` now: this is the last stop before stage 12 maps reads ([D12](D12_sv_calls.md)).

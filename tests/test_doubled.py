@@ -52,6 +52,16 @@ class T(unittest.TestCase):
             # with reads: the two sides of s1 at half a haplotype each
             C = [l.split("\t") for l in agp if "\tW\t" in l]; put(f"{d}/c.agp", "".join(f"c{s[5]}\t1\t{s[7]}\t1\tW\t{s[5]}\t1\t{s[7]}\t+\n" for s in C)); put(f"{d}/w.tsv", "".join(f"c{s[5]}\t0\t{s[7]}\t25\t0\t0\n" for s in C))
             x = [x for x in table(self.ok(run("review/gap_copies.py", f"{d}/s.agp", f"{d}/s.fa", "--chains", f"{d}/c.agp", "--depth", f"{d}/w.tsv", "--hap", 50))) if x[0] == "s1_h1"][0]; self.assertEqual(x[13:], ["0.50", "0.50", "cus1_h10", "cus1_h12"])
+    def test_gap_copies_longer_than_the_window(self):
+        # windows of 20, 80 and 320 kb. s1: 60 kb on both sides of a gap, too long for the first. s2: 110 kb turned round, cut short by the first. s3: 90 kb, for the third.
+        # s4: 12 kb at a gap that recurs 40 kb inside, so only the first window sees two of it. s5: 12 kb inside a run and 40 kb from the gap: not at a gap at any window
+        # s6: 15 kb, 1.7% apart
+        r = random.Random(6); u = lambda n: seq(n, r); a, b, c, e, f, g = u(60000), u(110000), u(90000), u(12000), u(12000), u(15000); m = mutate(e, 900, r)
+        with tempfile.TemporaryDirectory() as d:
+            self.build(d, {"s1_h1": [u(90000) + a, None, a + u(90000)], "s2_h1": [u(200000) + b, None, rc(b) + u(200000)], "s3_h1": [u(90000) + c, None, c + u(90000)],
+                           "s4_h1": [u(50000) + e, None, e + u(30000) + m + u(50000)], "s5_h1": [u(50000) + f + u(40000), None, u(40000) + f + u(50000)], "s6_h1": [u(30000) + g, None, mutate(g, 60, r) + u(30000)]})
+            t = table(self.ok(run("review/gap_copies.py", f"{d}/s.agp", f"{d}/s.fa", "--window", 20000, "--maxEdge", 2000))); self.assertEqual([x[0] for x in t], ["s2_h1", "s3_h1", "s1_h1", "s6_h1", "s4_h1"]); self.assertEqual(t.pop(3)[7], "alike")
+            for x, n in zip(t, (110000, 90000, 60000, 12000)): self.assertAlmostEqual(int(x[6]), n, delta=n / 100); self.assertEqual(x[7], "same"); self.assertLess(max(int(x[10]), int(x[11])), 500)
     def test_gap_copies_report(self):
         from agentssembler.report import gap_copies_report as rep
         row = lambda s, k, a=(1000, 9000, 9100, 17100): "\t".join(map(str, (s, *a, "+", 8000, k, "1.00", "0.00", 0, 0, 0, "0.50", "0.50", "c1", "c2"))) + "\n"
@@ -59,6 +69,7 @@ class T(unittest.TestCase):
             put(f"{d}/g", "#h\n" + row("s1", "same") + row("s2", "alike") + row("s3", "array")); out, al = rep(d, {"ploidy": 2}, "g", "D16", "p")
             self.assertIn("1, 8 kb", out[0]); self.assertIn("2 stretches stand twice", al[0]); self.assertIn("s1:1,000-9,000 and 9,100-17,100 (8 kb, same, reads 0.50 + 0.50; c1 | c2)", al[0]); self.assertNotIn("s3", al[0])
             put(f"{d}/p", "s1\t900\t9000\t9100\t17000\t+\t8000\t0\t1\t1\t1\t1\tgap\tone_copy\tc1\tc2\n"); self.assertIn("1 stretch stands", rep(d, {"ploidy": 1}, "g", "D16", "p")[1][0]); self.assertIn("2 stretches", rep(d, {"ploidy": 2}, "g", "D16", "p")[1][0])
+            put(f"{d}/g", "#h\n" + row("s1", "same") * 13); al = rep(d, {"ploidy": 2}, "g", "D16")[1][0]; self.assertIn("13 stretches", al); self.assertIn("; and 3 more in the table", al); self.assertNotIn("Nearly always", al)
             put(f"{d}/g", "#h\n"); self.assertEqual(rep(d, {"ploidy": 2}, "g", "D16"), ([], [])); self.assertEqual(rep(d, {"ploidy": 2}, "none", "D16"), ([], []))
     def test_unlinked_overlaps(self):
         # a+ runs into b- over 20 kb at half a haplotype each: one haplotype's. c+ and d+ (d reversed) share 20 kb that e holds inside: both have it.

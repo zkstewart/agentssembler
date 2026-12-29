@@ -303,9 +303,9 @@ def gap_copies_report(w, c, rel, when, skip=None):
     out = [f"Facing ends of a gap that agree inside a repeat array ({rel}, kind array): {len(Q)}, {sum(int(r[6]) for r in Q) / 1e3:,.0f} kb. Equal ends need not be one copy there; no alarm: "
            + "; ".join(f"{r[0]}:{int(r[2]):,} {int(r[6]) / 1e3:.0f} kb" for r in Q[:8]) + ("; ..." if len(Q) > 8 else "") + "."] if Q else []
     if not A: return out, []
-    return out, [f"{len(A)} stretch{'es stand' if len(A) != 1 else ' stands'} twice on one scaffold, both times at a gap, {sum(int(r[6]) for r in A) / 1e3:,.0f} kb ({rel}): " + "; ".join(map(say, A[:10])) + ("; ..." if len(A) > 10 else "")
-                 + ". Nearly always one copy written twice: genes there count as duplicated. same: one overlap on both sides, which an overlap:N row in edits/order_links.tsv joins (D10). alike: usually the two arms of a bubble; "
-                 f"leave one out. Reads are in haplotypes: two halves are one copy, two full copies are both alleles or a real duplication ({when})."]
+    return out, [f"{len(A)} stretch{'es stand' if len(A) != 1 else ' stands'} twice on one scaffold, both times at a gap, {sum(int(r[6]) for r in A) / 1e3:,.0f} kb ({rel}): " + "; ".join(map(say, A[:10])) + (f"; and {len(A) - 10} more in the table, longest first" if len(A) > 10 else "")
+                 + ". Either one copy written twice, whose genes then count as duplicated, or both haplotypes' copies on this scaffold, or a real duplication: count the reads and the homolog (D16). same: one overlap on both sides, which an overlap:N row in edits/order_links.tsv joins (D10). alike: usually the two arms of a bubble; "
+                 f"leave one out. Reads are in haplotypes: two halves are one copy; two full copies need the count on the homolog ({when})."]
 def grouping_log_alarms(w, want):
     """Alarms from the numbers hic_group.log prints with hap_first (D05): a merge-score cliff above the target, a pair with almost no
     allelic bp, a pair whose next best group holds a large share of its own allelic bp, and unpaired groups. HG002 (0.3.11) showed all four."""
