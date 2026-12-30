@@ -23,6 +23,7 @@ CIG = re.compile(r"(\d+)([MIDNSHP=X])")
 MARGIN = 20        # edits (or bases left over) by which one reading of a read must beat every other, beyond the scatter of the read's errors
 # where a satellite is aligned to itself, seeds of over 100 copies cost most of the time and tell nothing apart (a sixth of the time, the same best alignments)
 LOCAL = ("--max-chain-iter", "1000", "-U", "50,100")
+MAX_TRIM = 2000    # default of --maxTrim
 SHORT = 1000       # an anchor this long can speak against a reading, not for one
 PROOF = {"corrected": 3, "raw": 5}     # reads that have to show how many units a repeat over the join has: the same for readfill.py and gap_consensus.py, whatever --minReads says
 CROSS = 3          # reads that have to cross a whole copy of what stands on both sides of the join, or none could show that it stands there a third time
@@ -169,6 +170,21 @@ def readings(ql, As, LL, LR, maxTrim, maxOverlap, minAnchor):
     return sorted(out, key=lambda x: (x.cost, abs(x.d))), e
 
 def same_d(x, y): return abs(x - y) <= max(50, 0.01 * abs(y))
+
+def far_ends(rseq, Lw, Rw, mm2, preset, tmp, maxTrim, threads=1):
+    '''For a trim longer than the default (--maxTrim over MAX_TRIM), asked for by hand: where most reads leave the left flank and enter the right one, where that is further than MAX_TRIM
+    from the gap: (bp to take off the left flank, bp off the right, reads that agree on both within 500 bp). A read's part on each flank is the pair of alignments that explains most of it.'''
+    f, g = os.path.join(tmp, "far.fa"), os.path.join(tmp, "reads.fa"); open(f, "w").write(f">L\n{Lw}\n>R\n{Rw}\n"); open(g, "w").write("".join(f">{q}\n{s}\n" for q, s in rseq.items())); al = collections.defaultdict(list)
+    for x in run_minimap2(mm2, preset, f, g, ("--secondary=yes", "-N", "20", "-p", "0.1", *LOCAL, "-t", str(threads))):
+        if x.strand == "+" and x.qe - x.qs >= SHORT: al[x.q].append(x)
+    P = []
+    for v in al.values():
+        c = [ (min(r.qe, len(Rw) + r.qs - r.ts) - l.qs - abs(r.qs - l.qe), len(Lw) - l.te, r.ts) for l in v for r in v if l.t == "L" and r.t == "R" and l.qs < r.qs and l.qe < r.qe and len(Lw) - l.te <= maxTrim and r.ts <= maxTrim ]
+        if c: P.append(max(c)[1:])
+    if not P: return 0, 0, 0
+    near = lambda p: [ x for x in P if abs(x[0] - p[0]) <= 500 and abs(x[1] - p[1]) <= 500 ]
+    v = near(max(P, key=lambda p: len(near(p)))); cut = [ statistics.median_low(x) for x in zip(*v) ]
+    return (*(x if x > MAX_TRIM else 0 for x in cut), len(v)) if 2 * len(v) > len(rseq) else (0, 0, len(v))
 
 def self_copies(Lw, Rw, mm2, preset, tmp):
     '''how far from the gap each flank repeats its last (first) 5 kb at >= 98%: ([bp into the left flank], [bp into the right one])'''

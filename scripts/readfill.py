@@ -43,6 +43,9 @@ Outputs (--out prefix):
   .report.tsv     one row per gap of the input AGP
   .membership.tsv fill component -> scaffold, how = readfill
   .excised.tsv    components removed as false duplications (see below)
+  .conflicts.tsv  for every read_conflict, each place where >= --minReads of its reads go on: `reads` that do, `across_gap` those that cross the gap instead, `past_position` those that
+                  run over that place as it is written (within --window of the gap), and `trim`, the flank and the bp to take off it
+                  with which they would cross the gap, where no more reads run over the place than skip to it
   .links.tsv      for every gap edge, where uniquely anchored reads continue instead (curation hints)
 
 False duplications. When uniquely anchored reads leave the left edge of one gap and continue, in
@@ -57,7 +60,7 @@ Usage: readfill.py --agp in.agp --fasta in.fasta --paf reads.paf.gz --reads read
 import os, re, sys, gzip, bisect, argparse, tempfile, statistics, subprocess, collections, concurrent.futures
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chainlib import ChainDepth
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, placed_away, homologs, PROOF
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, placed_away, homologs, PROOF, MAX_TRIM, far_ends
 try:
     import parasail
 except ImportError:
@@ -134,7 +137,7 @@ def main():
     p.add_argument("--minMapq", type=int, default=20)
     p.add_argument("--minAnchor", type=int, default=5000)
     p.add_argument("--slack", type=int, default=1000, help="anchors must reach within this of the gap edge")
-    p.add_argument("--maxTrim", type=int, default=2000)
+    p.add_argument("--maxTrim", type=int, default=MAX_TRIM, help="most bp taken off a flank whose end the reads do not match. Over the default, the flanks are first cut where most of the reads leave them")
     p.add_argument("--maxOverlap", type=int, default=50000, help="largest flank overlap accepted from the reads")
     p.add_argument("--window", type=int, default=60000, help="flank length used for the local realignment")
     p.add_argument("--minReads", type=int, default=2)
@@ -157,6 +160,7 @@ def main():
     a = p.parse_args()
     if a.depth and not (a.chains and a.hap): p.error("--depth needs --chains and --hap")
     depth = ChainDepth(a.chains, a.depth) if a.depth else None
+    if a.maxTrim > MAX_TRIM: a.slack = max(a.slack, a.maxTrim)      # the reads end as far from the gap as the trim that is asked for
 
     rows = read_agp(a.agp)
     gaps = [] # (scaf, row index, g0, g1) 0-based half-open
@@ -185,7 +189,7 @@ def main():
 
     # pass 1: reads touching a gap edge; pass 2: all their alignments
     op = (lambda f: gzip.open(f, "rt")) if a.paf.endswith(".gz") else open
-    touch = set(); near_ = collections.defaultdict(dict); beside = collections.defaultdict(lambda: [0] * 4)     # gap -> bp of alignments, any MAPQ, in the last 5 and 20 kb of the left flank and the first of the right
+    touch = set(); near_ = collections.defaultdict(dict); placed = collections.defaultdict(list); beside = collections.defaultdict(lambda: [0] * 4)     # gap -> bp of alignments, any MAPQ, in the last 5 and 20 kb of the left flank and the first of the right
     with op(a.paf) as fh:
         for l in fh:
             x = parse_paf(l)
@@ -193,7 +197,7 @@ def main():
             v = byscaf.get(x.t, ()); i = bisect.bisect_left(starts[x.t], x.ts - 10**6) if v else 0
             while i < len(v) and v[i][2] - a.window < x.te:
                 for k, (u0, u1) in enumerate((v[i][2] - w, v[i][2]) if not side else (v[i][3], v[i][3] + w) for side in (0, 1) for w in (5000, a.arrayFlank)): beside[v[i]][k] += max(0, min(u1, x.te) - max(u0, x.ts))
-                if min(x.te, v[i][3] + a.window) - max(x.ts, v[i][2] - a.window) >= 1500: near_[v[i]][x.q] = x.ql      # all reads beside the gap, for reads_against
+                if min(x.te, v[i][3] + a.window) - max(x.ts, v[i][2] - a.window) >= 1500: near_[v[i]][x.q] = x.ql; placed[v[i]].append((x.ts, x.te, x.q))      # all reads beside the gap, for reads_against and .conflicts.tsv
                 i += 1
     alns = collections.defaultdict(list); other_ = collections.defaultdict(list); close = { q for v in near_.values() for q in v }
     with op(a.paf) as fh:
@@ -329,10 +333,14 @@ def main():
         '''-> (status, note, bp off the left flank, bp off the right, fill, n_agree, ident_median, n_support)'''
         sc, _, _, g0, g1 = g
         d = tempfile.mkdtemp(dir=tmp)
-        w = a.window; Lw = asm.get(sc, max(0, g0 - w), g0); Rw = asm.get(sc, g1, g1 + w)
+        w = a.window + (a.maxTrim if a.maxTrim > MAX_TRIM else 0); Lw = asm.get(sc, max(0, g0 - w), g0); Rw = asm.get(sc, g1, g1 + w); tl = tr = 0
         rseq = { q: (reads.get(q) if st == "+" else rc(reads.get(q))) for q, (st, _) in span[g].items() }
+        if a.maxTrim > MAX_TRIM:
+            tl, tr, n = far_ends(rseq, Lw, Rw, a.minimap2, a.preset, d, a.maxTrim, each); Lw = Lw[:len(Lw) - tl]; Rw = Rw[tr:]
+            for h in gaps:      # the reads of what is cut away by hand do not speak against the closure without it
+                if (h[0], h[1]) in ((g[0], g[1]), (g[0], g[2])): beside_[g] -= { q for ts, te, q in placed[h] if min(te, g0) - max(ts, g0 - tl) >= 1500 or min(te, g1 + tr) - max(ts, g1) >= 1500 }
         more = asm.get(sc, max(0, g0 - w - a.window), max(0, g0 - w)), asm.get(sc, g1 + w, g1 + w + a.window)
-        P, clear, vague, off, alien = place(rseq, Lw, Rw, a.minimap2, a.preset, d, a.maxTrim, a.maxOverlap, a.minAnchor, each)
+        P, clear, vague, off, alien = place(rseq, Lw, Rw, a.minimap2, a.preset, d, MAX_TRIM if tl or tr else a.maxTrim, a.maxOverlap, a.minAnchor, each)
         qf = os.path.join(d, "reads.fa")
         if len(P) < a.minReads:
             obs = (f"; the reads stop matching the left flank a median {statistics.median(x for x, _ in off.values()):.0f} bp "
@@ -351,7 +359,8 @@ def main():
             res = vote(g, { q: {"L": P[q].L, "R": P[q].R} for q in P if q in use }, clear & use, lost, rseq, Lw, Rw, more, qf, d)
             if res[0] == "filled": break
         if sites and unclear and res[0] == "filled": note += " (left out)" if use == this else " (used)"
-        return (res[0], "; ".join(x for x in (note, res[1]) if x), len(Lw) - res[2], *res[3:])      # the bases taken off each flank
+        if tl or tr: note = f"cut where {n} of {len(rseq)} reads leave the flanks, {tl} bp before and {tr} bp after the gap" + ("; " if note else "") + note
+        return (res[0], "; ".join(x for x in (note, res[1]) if x), len(Lw) - res[2], tr + res[3], *res[4:])      # the bases taken off each flank
 
     def vote(g, ok, clear, lost, rseq, Lw, Rw, more, qf, d):
         '''the outcome from the reads in ok; those not in clear fit more than one length, and add nothing to the number that agree. lost: reads with no place'''
@@ -425,6 +434,19 @@ def main():
             s = l.rstrip("\n").split("\t")
             graph[(s[1][:-1], s[2][:-1])] = s[3]
 
+    # where the reads of a read_conflict go, how many reads hold that place as it is written, and the trim with which they would cross the gap
+    def conflict_rows(g):
+        out = []; v = [ (l[1], l[3], l[5], l[4]) for l in links if l[0] == gid[(g[0], g[1])] ]; g0, g1 = g[3], g[4]
+        while v:
+            x = max(v, key=lambda x: sum(y[:3] == x[:3] and abs(y[3] - x[3]) <= 1000 for y in v)); m = [ y for y in v if y[:3] == x[:3] and abs(y[3] - x[3]) <= 1000 ]; v = [ y for y in v if y not in m ]
+            if len(m) < a.minReads: break
+            side, t, way, _ = x; j = statistics.median_low(y[3] for y in m); trim = 0
+            if t == g[0] and way == "same": trim = j - g1 if side == "L" else g0 - j
+            if any(min(g1, j) <= h[2] < max(g0, j) for h in byscaf[g[0]] if h[1] != g[1]): trim = 0      # a trim ends at the next gap
+            past = len({ q for ts, te, q in placed[next(h for h in gaps if (h[0], h[1]) == (g[0], g[1]))] if ts <= j - 2000 and te >= j + 2000 }) if t == g[0] and g0 - a.window < j < g1 + a.window else "."
+            out.append((gid[(g[0], g[1])], side, t, j + 1, way, len(m), len(span[g]) + len(lowq[g]), past, f"{'right' if side == 'L' else 'left'}:{trim}" if a.maxTrim < trim <= min(a.maxOverlap, a.window) and len(m) >= past else "."))
+        return out
+
     # new AGP
     out_agp = open(a.out + ".agp", "w"); out_agp.write("##agp-version 2.1\n")
     out_fa = open(a.out + ".fills.fasta", "w")
@@ -434,6 +456,7 @@ def main():
     rep = open(a.out + ".report.tsv", "w")
     rep.write("#gap_id\tleft\tright\tgraph_outcome\tmethod\tfilled\tspan_unique\tspan_lowmapq\telsewhere\tdeadend\t"
               "agree\tidentity_median\tsupport_after\ttrim_left\ttrim_right\tfill_bp\tnote\n")
+    conf = open(a.out + ".conflicts.tsv", "w"); conf.write("#gap_id\tedge\tto\tposition\tdirection\treads\tacross_gap\tpast_position\ttrim\n")
     summary = collections.Counter(); added = trimmed = 0; excised_bp = [0]
     for sc in sorted(rows, key=lambda s: [ int(t) if t.isdigit() else t for t in re.split(r"(\d+)", s) ]):
         rs = [ list(r) for r in rows[sc] ]
@@ -504,6 +527,7 @@ def main():
             else: method, note = "no_span", "."
             if method != "read_conflict" and ewn: note = (note if note != "." else "") + (";" if note != "." else "") + "elsewhere=" + ",".join(f"{k}:{n}" for k, n in ew.most_common(3))
             summary[method] += 1
+            if method == "read_conflict": conf.writelines("\t".join(map(str, r)) + "\n" for r in conflict_rows(g))
             agree = res[5] if res else 0; med = res[6] if res else 0; sup = res[7] if res else 0
             rep.write(f"{gid[(sc, i)]}\t{lu}\t{ru}\t{go}\t{method}\tno\t{ns}\t{nl}\t{ewn}\t{deadend[g]}\t{agree}\t{med:.4f}\t{sup}\t0\t0\t0\t{note}\n")
         # write the scaffold with new coordinates

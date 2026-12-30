@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-"""Unit tests of what proves the length of a closed gap: gaplib.py, readfill.py, gap_consensus.py. Made-up sequences only."""
+"""Unit tests of what proves the length of a closed gap, and of gaps whose reads go on elsewhere: gaplib.py, readfill.py, gap_consensus.py, report.py. Made-up sequences only."""
 import os, random, tempfile, unittest
 from test_gapfill import MM, SK, Gap, gaplib, mutate, put, rc, seq
 from test_manual_fills import cons
@@ -76,5 +76,25 @@ class Reads(unittest.TestCase):
         a = lambda t, ts, qs, mq=60: gaplib.parse_paf(f"r\t30000\t{qs}\t{qs + 5000}\t+\t{t}\t900000\t{ts}\t{ts + 5000}\t5000\t5000\t{mq}\n")
         X = [a("chr1_h1", 100000, 0), a("chr1_h1", 500000, 5000), a("chr1_h2", 100000, 10000), a("unplaced_chain1", 0, 15000), a("chr2_h2", 0, 20000), a("chr2_h1", 0, 25000, 3)]
         self.assertEqual(gaplib.placed_away(X, "chr1_h1", 110000, 110100, 60000), [(5000, 10000), (20000, 25000)])
+
+@unittest.skipUnless(MM and SK, "needs minimap2 and seqkit")
+class Conflict(unittest.TestCase):
+    def test_flank_end_that_the_reads_skip(self):
+        # the right flank begins with 45 kb that most reads do not have (issues 80, 84, 89): the table gives the place, the reads for and against and the trim, and the trim closes the gap
+        from agentssembler import report
+        r = random.Random(25); F1, F2, X = seq(r, 40000), seq(r, 40000), seq(r, 45000); T = F1 + F2; rd = {f"r{i}": T[a:a + 24000] if i % 2 else rc(T[a:a + 24000]) for i, a in enumerate(range(22000, 34000, 1500))}; rd.update({f"m{i}": X[-9000 - 500 * i:] + F2[:9000] for i in range(4)})
+        with tempfile.TemporaryDirectory() as w:
+            d = f"{w}/14_readfill/h1"; os.makedirs(d); g = Gap(d, F1, X + F2, rd); x, _ = g.fill(); self.assertEqual((x[4], x[5]), ("read_conflict", "no"), x); os.rename(f"{d}/o.report.tsv", f"{d}/fill.h1.report.tsv"); os.rename(f"{d}/o.conflicts.tsv", f"{d}/fill.h1.conflicts.tsv")
+            c = [l.rstrip("\n").split("\t") for l in open(f"{d}/fill.h1.conflicts.tsv")][1:]; self.assertEqual([(y[1], y[2], y[4], y[5], y[6], y[7]) for y in c], [("L", "s_h1", "same", "8", "0", "4")]); side, bp = c[0][8].split(":"); self.assertEqual(side, "right"); self.assertLess(abs(int(bp) - 45000), 50)
+            a = " ".join(report.r_fill(w, {"sample": "x"}, {})[1]); self.assertIn("8 uniquely placed reads leave its left edge", a); m = a.split("maxTrim=")[1].split("`")[0]
+            x, f = g.fill("--maxTrim", m); self.assertEqual((x[4], x[5], f), ("reads_overlap", "yes", ""), x); self.assertEqual(int(x[13]) + int(x[14]), 45000)
+    def test_report_without_a_trim(self):
+        from agentssembler import report
+        with tempfile.TemporaryDirectory() as w:
+            for d in ("14_readfill/h1", "17_raw_reads/fill/h1"): os.makedirs(f"{w}/{d}")
+            row = "s_h1:9\ta+\tb+\t.\tread_conflict\tno\t0\t0\t9\t0\t0\t0\t0\t0\t0\t0\tt_h1:9\n"; t = "#h\ns_h1:9\tL\tt_h1\t5001\topposite\t9\t0\t.\t.\n"
+            put(f"{w}/14_readfill/h1/fill.h1.report.tsv", "#h\n" + row); put(f"{w}/17_raw_reads/fill/h1/fill.report.tsv", "#h\n" + row); put(f"{w}/17_raw_reads/fill/h1/fill.conflicts.tsv", t)
+            out, al = report.r_fill(w, {"sample": "x"}, {}); self.assertIn("s_h1:9 a|b: t_h1:9.", " ".join(out)); self.assertFalse(al)     # a build made before the table was
+            out, al = report.r_raw(w, {"sample": "x"}, {}); self.assertIn("9 from the left edge to t_h1:5,001 turned round", " ".join(out)); self.assertFalse([x for x in al if "read_conflict" in x])
 
 if __name__ == "__main__": unittest.main()
