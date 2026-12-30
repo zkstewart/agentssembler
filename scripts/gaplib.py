@@ -14,7 +14,7 @@ unproved(): why a closed gap may still lack sequence. A length is proved by read
 and by all reads near the gap, crossing or not, holding nothing that the closed sequence lacks (reads_against), and no homolog having more there that the reads do not rule out (longer_homolog).
 consensus(): majority of the reads per column, on the medoid read, repeated on its own result until it stands still.
 '''
-import os, re, bisect, statistics, subprocess, collections
+import os, re, bisect, statistics, subprocess, collections, threading
 
 COMP = str.maketrans("ACGTNacgtn", "TGCANtgcan")
 def rc(s): return s.translate(COMP)[::-1]
@@ -28,7 +28,7 @@ SHORT = 1000       # an anchor this long can speak against a reading, not for on
 PROOF = {"corrected": 3, "raw": 5}     # reads that have to show how many units a repeat over the join has: the same for readfill.py and gap_consensus.py, whatever --minReads says
 CROSS = 3          # reads that have to cross a whole copy of what stands on both sides of the join, or none could show that it stands there a third time
 STRAY = 2000       # bases of a read that the closed sequence does not hold, from which on the read is against it
-TIP = 5000         # so near the next gap or the scaffold's end reads often stop matching: that is the matter of the other gap
+TIP = 5000         # so near the next gap or the scaffold's end reads often stop matching: that is the matter of the other gap, unless it is so on both sides
 MOST = 500000      # the longest stretch that a homolog may have more at the join: further on it is another place
 NEAR = 60000       # how far from the join that counts: stage 13 has the reads this far, and a missing stretch of up to twice this has an end within it
 MIN_PASS = 500     # bases a read must have beyond each end of an overlap, or it does not show the overlap's length
@@ -383,6 +383,7 @@ def of_homolog(seqs, rate, homolog, mm2, preset, tmp, threads=1):
     open(g, "w").write("".join(f">{q}\n{s}\n" for q, s in seqs.items()))
     return { x.q for x in run_minimap2(mm2, preset, f, g, ("--eqx", "-t", str(threads))) if x.qs + len(seqs[x.q]) - x.qe < STRAY and not any(op == "I" and n >= 500 for n, op in x.cigar) and edits(x) <= (rate[x.q] + 0.002) * (x.qe - x.qs) + over(x.qe - x.qs, rate[x.q]) }
 
+SEARCHES = threading.BoundedSemaphore(4)     # homolog searches at once: each takes up to 1.5 GB in a satellite, and readfill.py works on as many gaps at once as it has threads
 LOOSE = ("unplaced_", "repeat_")     # names of the scaffolds that are no part of a pseudochromosome
 def longer_homolog(closed, j0, j1, homolog, mm2, tmp, threads=1):
     '''where a homologous scaffold has more at the join than the closed sequence. One stretch of it follows the closed sequence from before the join and leaves it at base e, a later one comes in at base p <= e and
@@ -391,7 +392,8 @@ def longer_homolog(closed, j0, j1, homolog, mm2, tmp, threads=1):
     f, g = os.path.join(tmp, "closed.fa"), os.path.join(tmp, "homolog.fa"); F, names = homolog; open(f, "w").write(f">N\n{closed}\n"); al = collections.defaultdict(list); out = []
     with open(g, "w") as fh:
         for n in names + [ n for n in F.idx if n.startswith(LOOSE) ]: fh.write(f">{n}\n{F.get(n)}\n")
-    for x in run_minimap2(mm2, "asm10", f, g, ("--eqx", "-r", "1000,1000", "-m", "1000", "-s", "1500", "--secondary=yes", "-N", "5", "-p", "0.5", *LOCAL, "-t", str(threads))):
+    with SEARCHES: hits = list(run_minimap2(mm2, "asm10", f, g, ("--eqx", "-r", "1000,1000", "-m", "1000", "-s", "1500", "--secondary=yes", "-N", "5", "-p", "0.5", *LOCAL, "-t", str(threads))))
+    for x in hits:
         if x.strand == "-": x = x._replace(qs=-x.qe, qe=-x.qs)       # as the homolog runs along the closed sequence
         al[(x.q, x.strand)] += [ y for y in pieces_of(x, STRAY, 3000) if y.te - y.ts >= 3000 ]
     off = lambda x: edits(x) / (x.qe - x.qs); every = [ (off(x), x) for (n, _), v in al.items() if not n.startswith(LOOSE) for x in v ]
@@ -418,9 +420,9 @@ def reads_against(closed, j0, j1, near, mm2, preset, tmp, threads=1, also=(), ho
     A read is against the closure if no alignment explains it to within STRAY bases, less what hangs over the ends of the closed sequence; or if one does, but with more differences than its
     parts have where they fit best, each in another place (a border between two kinds of unit that are nearly alike); or if what hangs over an end is a second copy of all that lies from that end to some base.
     -> (the place with most such reads, >= 2 at one base (within 200) and a quarter of those that go on as written and hold as much of the sequence before (a tenth of all that go on: a few raw reads are two molecules joined): (base, reads against, reads for), or None; the alignments of the reads that fit).
-    A part that is over 2% off, beyond the read's own errors, is a relative of the sequence here and says nothing. Places count within NEAR of the join and at the bases in `also`, but not within TIP of an end of the closed sequence. homolog: of_homolog'''
+    A part that is over 2% off, beyond the read's own errors, is a relative of the sequence here and says nothing. Places count within NEAR of the join and at the bases in `also`, but not within TIP of an end of the closed sequence, unless they are there at both ends (beside_both). homolog: of_homolog'''
     f, g = os.path.join(tmp, "closed.fa"), os.path.join(tmp, "near.fa"); open(f, "w").write(f">N\n{closed}\n"); open(g, "w").write("".join(f">{q}\n{s}\n" for q, s in near.items()))
-    al = collections.defaultdict(list); fit, ends = [], []
+    al = collections.defaultdict(list); fit, ends, tips = [], [], []
     for x in run_minimap2(mm2, preset, f, g, ("--secondary=yes", "-N", "20", "-p", "0.1", "--eqx", *LOCAL, "-t", str(threads))):
         if x.strand == "-": x = x._replace(qs=len(near[x.q]) - x.qe, qe=len(near[x.q]) - x.qs)     # as the read runs along the closed sequence
         a, b = min(x.qs, x.ts), min(len(near[x.q]) - x.qe, len(closed) - x.te); more, t = [], x.ts
@@ -438,13 +440,15 @@ def reads_against(closed, j0, j1, near, mm2, preset, tmp, threads=1, also=(), ho
             twice = [ y for y in v if y[0].strand == w.strand and y[0].qe - y[0].qs - max(0, min(y[0].qe, w.qe) - max(y[0].qs, w.qs)) >= 3000
                       and (y[0].ts <= 500 if y[0].qs < w.qs else y[0].te >= len(closed) - 500) ]     # what hangs over an end is a copy of all that lies from that end on
             if edits(w) <= e * n + over(n, e): v = twice
-        B = []; mid = lambda t: TIP <= t <= len(closed) - TIP
+        B, Z = [], []; mid = lambda t: TIP <= t <= len(closed) - TIP
         for y in v:
             x, a, b, more, c = y
             if x.te - x.ts < 3000 or c < STRAY or edits(x) > (e + 0.02) * (x.qe - x.qs) + over(x.qe - x.qs, e) or w and y not in twice and edits_in(w, x.qs, x.qe) < edits(x) + over(x.qe - x.qs, e): continue
+            Z += [(1, x.te, x.te - x.ts, q)] * (b >= STRAY and x.te > len(closed) - TIP) + [(-1, x.ts, x.te - x.ts, q)] * (a >= STRAY and x.ts < TIP)
             B += [(1, x.te, x.te - x.ts, q)] * (b >= STRAY and mid(x.te)) + [(-1, x.ts, x.te - x.ts, q)] * (a >= STRAY and mid(x.ts)) + [(1, t, t - x.ts, q) for t, n in more if n >= STRAY]
         if w and not B: fit.append(w)
-        ends += [ y for y in B if j0 - NEAR <= y[1] <= j1 + NEAR or any(abs(y[1] - t) <= 500 for t in also) ]
+        near_join = lambda y: j0 - NEAR <= y[1] <= j1 + NEAR or any(abs(y[1] - t) <= 500 for t in also)
+        ends += filter(near_join, B); tips += filter(near_join, Z)
     def most(ends):
         out = None
         for way, t, *_ in ends:
@@ -454,9 +458,14 @@ def reads_against(closed, j0, j1, near, mm2, preset, tmp, threads=1, also=(), ho
             on = lambda run: sum(x.ts <= t - run and x.te >= t + STRAY if way > 0 else x.te >= t + run and x.ts <= t - STRAY for x in fit); run = min(v.values()); n = on(run)
             if len(v) >= 2 and len(v) >= (len(v) + n) / 4 and len(v) >= (len(v) + on(3000)) / 10 and (out is None or (len(v), -n) > (out[1], -out[2])): out = (t, len(v), n)
         return out
-    out = most(ends)
-    if out and homolog and homolog[1]:
-        his = of_homolog({ q: near[q] for *_, q in ends }, rate, homolog, mm2, preset, tmp, threads); out = most([ y for y in ends if y[3] not in his ])
+    def beside_both(ends):      # reads leave beside the next gap on the right, and others come in beside the next one on the left: one gap's own matter explains one side, a missing unit of an array that fills all between them both
+        v = [ most([ y for y in ends if y[0] == way ]) for way in (1, -1) ]
+        return max(v, key=lambda x: x[1]) if all(v) else None
+    for ends, judge in ((ends, most), (tips, beside_both)):
+        out = judge(ends)
+        if out and homolog and homolog[1]:
+            his = of_homolog({ q: near[q] for *_, q in ends }, rate, homolog, mm2, preset, tmp, threads); out = judge([ y for y in ends if y[3] not in his ])
+        if out: break
     return out, fit
 
 def unproved(new, j0, j1, al, seqs, near, more, need, mm2, preset, tmp, threads=1, homolog=None):

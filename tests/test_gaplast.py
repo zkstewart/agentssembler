@@ -97,6 +97,13 @@ class Reads(unittest.TestCase):
         for near in ({f"x{i}": X[-8000 - 300 * i:] + T[55500:] + Y[:300 * i] for i in range(4)}, {f"y{i}": Y[:300 * i] + T[:4500] + X[:8000 + 300 * i] for i in range(4)}): self.assertIsNone(self.go(T, {**fit, **near})[0])
         self.assertEqual(self.go(T, {**fit, **{f"x{i}": X[-8000 - 300 * i:] + T[52000:] for i in range(4)}})[0][1], 4)
     @unittest.skipUnless(MM, "needs minimap2")
+    def test_beside_the_next_gap_on_both_sides(self):
+        # an array fills all but 3 kb between two other gaps, and lost a unit at the join: the reads that show it leave 3 kb before the one gap and come in 3 kb after the other. On one side only it is the other gap's matter
+        r = random.Random(32); T, X = seq(r, 60000), seq(r, 20000); fit = tile(T, 15000, 3000)
+        out = {f"x{i}": T[57000 - 9000 - 300 * i:57000] + X[:9000] for i in range(3)}; come = {f"y{i}": X[-9000:] + T[3000:12000 + 300 * i] for i in range(4)}
+        self.assertIsNone(self.go(T, {**fit, **out})[0]); self.assertIsNone(self.go(T, {**fit, **come})[0])
+        v = self.go(T, {**fit, **out, **come})[0]; self.assertEqual((v[1], abs(v[0] - 3000) < 20), (4, True))
+    @unittest.skipUnless(MM, "needs minimap2")
     def test_longer_homolog(self):
         r = random.Random(32); F1, F2, A, X, E = seq(r, 30000), seq(r, 30000), seq(r, 12000), seq(r, 9000), seq(r, 8000); far = lambda s: mutate(r, s, 0.01)
         def go(closed, j, hom, name="s_h2"):
