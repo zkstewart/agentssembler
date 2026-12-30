@@ -10,6 +10,8 @@ overlap of so many. Its cost is what the read then leaves unexplained: differenc
 where the flank goes on. The cheapest reading wins if every reading of another length costs >= MARGIN more; otherwise the read does not tell the length. Nor does it
 where the flank is a tandem repeat of near-identical units and the read is too short to hold one unit more.
 sort_haplotypes(): which reads are of the haplotype written in the flanks, from single-base differences in the flanks only, never from the gap itself.
+unproved(): why a closed gap may still lack sequence. A length is proved by reads anchored on both sides in sequence that stands once near the gap, or that tell the copies of the join apart;
+and by all reads near the gap, crossing or not, holding nothing that the closed sequence lacks (reads_against).
 consensus(): majority of the reads per column, on the medoid read, repeated on its own result until it stands still.
 '''
 import os, re, bisect, statistics, subprocess, collections
@@ -22,6 +24,11 @@ MARGIN = 20        # edits (or bases left over) by which one reading of a read m
 # where a satellite is aligned to itself, seeds of over 100 copies cost most of the time and tell nothing apart (a sixth of the time, the same best alignments)
 LOCAL = ("--max-chain-iter", "1000", "-U", "50,100")
 SHORT = 1000       # an anchor this long can speak against a reading, not for one
+PROOF = {"corrected": 3, "raw": 5}     # reads that have to show how many units a repeat over the join has: the same for readfill.py and gap_consensus.py, whatever --minReads says
+CROSS = 3          # reads that have to cross a whole copy of what stands on both sides of the join, or none could show that it stands there a third time
+STRAY = 2000       # bases of a read that the closed sequence does not hold, from which on the read is against it
+TIP = 5000         # so near the next gap or the scaffold's end reads often stop matching: that is the matter of the other gap
+NEAR = 60000       # how far from the join that counts: stage 13 has the reads this far, and a missing stretch of up to twice this has an end within it
 MIN_PASS = 500     # bases a read must have beyond each end of an overlap, or it does not show the overlap's length
 
 Aln = collections.namedtuple("Aln", "q ql qs qe strand t tl ts te mapq oqs oqe")
@@ -188,7 +195,7 @@ def blind(v, margin, copies, Lw, Rw, minAnchor, seen):
 def place(rseq, Lw, Rw, mm2, preset, tmp, maxTrim=2000, maxOverlap=50000, minAnchor=5000, threads=1):
     '''rseq: {read: sequence, written along the scaffold}. -> ({read: Reading}, reads whose length is clear, reads that fit several lengths,
     reads with an alignment to both flanks but no reading: {read: (left flank not reached, right flank not reached)},
-    reads that belong elsewhere: the best reading leaves over 5% of the read unexplained, beyond its own error rate: {read: (flank, base at which it leaves it) or None})'''
+    reads that belong elsewhere: the best reading leaves over 5% of the read unexplained, beyond its own error rate)'''
     lf, rf, qf = (os.path.join(tmp, x) for x in ("L.fa", "R.fa", "reads.fa"))
     open(lf, "w").write(f">L\n{Lw}\n"); open(rf, "w").write(f">R\n{Rw}\n")
     with open(qf, "w") as fh:
@@ -200,18 +207,14 @@ def place(rseq, Lw, Rw, mm2, preset, tmp, maxTrim=2000, maxOverlap=50000, minAnc
     for f in (lf, rf):
         for x in run_minimap2(mm2, preset, f, qf, ("--secondary=yes", "-N", "50", "-p", "0.02", "--eqx", *LOCAL, "--q-occ-frac", "0", "-t", str(threads))):
             if x.strand == "+": al[x.q] += pieces_of(x)
-    best, clear, vague, off, alien = {}, set(), {}, {}, {}; copies = self_copies(Lw, Rw, mm2, preset, tmp); seen = {}
+    best, clear, vague, off, alien = {}, set(), {}, {}, set(); copies = self_copies(Lw, Rw, mm2, preset, tmp); seen = {}
     for q, As in al.items():
         V, e = readings(len(rseq[q]), As, len(Lw), len(Rw), maxTrim, maxOverlap, 0.9 * minAnchor)
         if not V:
             l = [ len(Lw) - x.te for x in As if x.t == "L" ]; r = [ x.ts for x in As if x.t == "R" ]
             if l and r: off[q] = (min(l), min(r))
             continue
-        if V[0].cost > (e + 0.05) * len(rseq[q]):
-            l, r = V[0].L, V[0].R; x, y = min(l.qs, l.ts), min(len(rseq[q]) - r.qe, len(Rw) - r.te); z = max(x, y); u = l if x > y else r
-            # an alignment that breaks inside the flank and goes on further out has not left it, and a poor one is a copy inside the gap, not the flank
-            on = any((v.t == "L" and v.te <= l.ts + 500 and min(v.qe, l.qs) - v.qs >= z / 2) if x > y else (v.t == "R" and v.ts >= r.te - 500 and v.qe - max(v.qs, r.qe) >= z / 2) for v in As)
-            alien[q] = None if z < 1000 or on or edits(u) > (e + 0.02) * (u.qe - u.qs) else ("L", l.ts) if x > y else ("R", r.te); continue
+        if V[0].cost > (e + 0.05) * len(rseq[q]): alien.add(q); continue
         margin = lambda d: MARGIN + 4 * (e * d) ** 0.5     # beyond the scatter of the read's errors over d bases
         best[q] = V[0]; near = [ v for v in V if v.cost < V[0].cost + margin(abs(v.d - V[0].d)) and not same_d(v.d, V[0].d) ]
         # the same with one anchor short, if that anchor fits as well as the read's own errors allow: a tandem unit more or less, which leaves the read no room for more
@@ -224,12 +227,6 @@ def place(rseq, Lw, Rw, mm2, preset, tmp, maxTrim=2000, maxOverlap=50000, minAnc
         m = statistics.median_low(best[q].d for q in clear)
         for q, vs in vague.items(): best[q] = min(vs, key=lambda v: abs(v.d - m))
     return best, clear, set(vague), off, alien
-
-def leave_together(alien, within=100):
-    '''reads that cross the gap but leave a flank at one and the same base (the most at one base; 0 for a single read). There the sequence beside the gap goes on in two ways: the
-    flank ends in a unit of an array, or in a sequence of two copies. Such reads speak against a closure; reads that belong elsewhere one by one do not.'''
-    P = [ x for x in alien.values() if x ]; n = max((sum(s == s_ and 0 <= t_ - t <= within for s_, t_ in P) for s, t in P), default=0)
-    return n if n > 1 else 0
 
 def snvs(a, t0, t1, seq):
     '''-> (first and last flank base of an --eqx alignment inside [t0, t1), {flank position: base of the read} where they differ)'''
@@ -313,11 +310,11 @@ def sort_haplotypes(place_, rseq, strand, cutL, cutR, minSites=3):
 
 def repeats_at(new, j0, j1, mm2, tmp):
     '''tandem repeats that hold or touch [j0, j1) of the closed sequence `new`: [(first base, end, unit length, [(position, base of the copy one unit on or back)])].
-    A direct repeat counts from one and a half units on: two copies with other sequence between are no array.'''
+    A direct repeat is an array from about one and a half units on (A-B-A); less is two copies with other sequence between.'''
     f = os.path.join(tmp, "closed.fa"); open(f, "w").write(f">N\n{new}\n"); out = []
     for x in run_minimap2(mm2, "asm20", f, f, ("-D", "--secondary=yes", "-N", "200", "-p", "0.02", "--eqx", *LOCAL)):
         s = x.ts - x.qs
-        if x.strand != "+" or s <= 0 or x.qe - x.qs < max(500, s / 2) or x.qs > j1 + 200 or x.te < j0 - 200: continue
+        if x.strand != "+" or s <= 0 or x.qe - x.qs < (500 if s < 1000 else 1000) or x.qs > j1 + 200 or x.te < j0 - 200: continue
         qp, tp, d = x.qs, x.ts, []
         for n, op in x.cigar:
             if op == "X": d += [ y for k in range(n) for y in ((qp + k, new[tp + k]), (tp + k, new[qp + k])) ]
@@ -326,18 +323,20 @@ def repeats_at(new, j0, j1, mm2, tmp):
         out.append((x.qs, x.te, s, sorted(d)))
     return out
 
+def satellite(R): return min((s for _, _, s, _ in R), default=5000) < 5000
+
 def show_length(R, j0, j1, al, seqs):
     '''The reads that show how many units a repeat over the join has. al: {read: --eqx alignment to the closed sequence}. In an array every read over one border of two units fits
     a join that has lost units. On each side of the join a read has to reach 500 bp past the array, or have the bases of the units written there and not
     those of their neighbours: at >= 90% of at least MARGIN places where these differ (a read of other units has them at about half).
-    That is asked for every shift by which the sequence repeats. In a satellite long shifts leave bases without a partner: with < 5 kb of the read's side compared, the places of all shifts count.'''
+    That is asked for every shift by which the sequence repeats. In a satellite (units under 5 kb) long shifts leave bases without a partner: with < 5 kb of the read's side compared, the places of all shifts count.'''
     good = set(); every = sorted({ y for *_, site in R for y in site })
     for q, x in al.items():
         a, e, d = snvs(x, x.ts, x.te, seqs[q])
         def own(site, side):
             v = [ y for y in site[bisect.bisect_left(site, (a, "")):bisect.bisect_left(site, (e, ""))] if (y[0] < j0 if side == "L" else y[0] >= j1) ]
             return len(v) >= MARGIN and sum(d.get(t) == b for t, b in v) <= 0.1 * len(v)
-        pooled = { side: own(every, side) for side in "LR" }
+        pooled = { side: satellite(R) and own(every, side) for side in "LR" }
         def shown(p, end, s, site):
             for side, past, u0, u1 in (("L", a <= p - 500, a, min(e, j0)), ("R", e >= end + 500, max(a, j1), e)):
                 if past or own(site, side): continue
@@ -347,13 +346,107 @@ def show_length(R, j0, j1, al, seqs):
         if all(shown(*r) for r in R): good.add(q)
     return good
 
-def lost_units(new, j0, j1, al, seqs, need, mm2, tmp):
-    '''why the reads do not show the length of a repeat at this join, or None'''
-    R = repeats_at(new, j0, j1, mm2, tmp)
+def over(n, e): return MARGIN + 4 * (e * n) ** 0.5     # differences that n bases of a read with error rate e may have beyond e * n
+
+def edits_in(a, q0, q1):
+    '''differences of an --eqx alignment within bases [q0, q1) of the read, counted along the target (as LAln.qs of a + alignment); one long indel counts at most 100'''
+    q, c = a.qs, 0
+    for n, op in a.cigar:
+        m = n if op in "=XI" else 0
+        if op != "=" and q < q1 and q + m >= q0: c += min(q + n, q1) - max(q, q0) if op == "X" else min(n, 100)
+        q += m
+    return c
+
+def placed_away(xs, sc, g0, g1, window, minMapq=20):
+    '''the parts of a read that lie uniquely at a known place far from the gap: on another chromosome, or on this scaffold beyond the window. They are no missing piece of this gap: a rearrangement,
+    or another misjoin. A homolog or unplaced sequence does not count: it can hold what is missing here. xs: the read's alignments; -> [(start, end)] on the read as it is in the file'''
+    chrom = lambda t: t.rsplit("_h", 1)[0]
+    return [ (x.qs, x.qe) for x in xs if x.mapq >= minMapq and ((x.te < g0 - window or x.ts > g1 + window) if x.t == sc else chrom(x.t) != chrom(sc) and not x.t.startswith(("unplaced_", "repeat_"))) ]
+
+def of_homolog(seqs, rate, homolog, mm2, preset, tmp, threads=1):
+    '''the reads that lie on a homologous scaffold from end to end, with the errors they have here (rate): the other haplotype's. Where both share a stretch, and it is masked on the homolog for the
+    mapping, they come here and leave together where the stretch ends. homolog: (Fasta, the scaffolds)'''
+    f, g = os.path.join(tmp, "homolog.fa"), os.path.join(tmp, "stray.fa"); F, names = homolog
+    with open(f, "w") as fh:
+        for n in names: fh.write(f">{n}\n{F.get(n)}\n")
+    open(g, "w").write("".join(f">{q}\n{s}\n" for q, s in seqs.items()))
+    return { x.q for x in run_minimap2(mm2, preset, f, g, ("--eqx", "-t", str(threads))) if x.qs + len(seqs[x.q]) - x.qe < STRAY and not any(op == "I" and n >= 500 for n, op in x.cigar) and edits(x) <= (rate[x.q] + 0.002) * (x.qe - x.qs) + over(x.qe - x.qs, rate[x.q]) }
+
+def homologs(F, sc):
+    '''the scaffolds of F that are another haplotype of sc, by name (chr_h1, chr_h2), for of_homolog; None if there are none'''
+    v = [ n for n in F.idx if n != sc and "_h" in n and n.rsplit("_h", 1)[0] == sc.rsplit("_h", 1)[0] ] if F else []
+    return (F, v) if v else None
+
+def reads_against(closed, j0, j1, near, mm2, preset, tmp, threads=1, also=(), away={}, homolog=None):
+    '''near: {read: sequence}, every read with an alignment beside the gap, crossing or not, of whatever haplotype. If units are missing from the closed sequence, some read runs over
+    a border that is not in it: out of the last unit into one more (it leaves the closed sequence at one base), or out of one more into the first (it comes in at one base).
+    A read is against the closure if no alignment explains it to within STRAY bases, less what hangs over the ends of the closed sequence; or if one does, but with more differences than its
+    parts have where they fit best, each in another place (a border between two kinds of unit that are nearly alike); or if what hangs over an end is a second copy of all that lies from that end to some base.
+    -> (the place with most such reads, >= 2 at one base (within 200) and a quarter of those that go on as written and hold as much of the sequence before (a tenth of all that go on: a few raw reads are two molecules joined): (base, reads against, reads for), or None; the alignments of the reads that fit).
+    A part that is over 2% off, beyond the read's own errors, is a relative of the sequence here and says nothing. Places count within NEAR of the join and at the bases in `also`, but not within TIP of an end of the closed sequence. away: {read: placed_away}, what a read may hold besides; homolog: of_homolog'''
+    f, g = os.path.join(tmp, "closed.fa"), os.path.join(tmp, "near.fa"); open(f, "w").write(f">N\n{closed}\n"); open(g, "w").write("".join(f">{q}\n{s}\n" for q, s in near.items()))
+    al = collections.defaultdict(list); fit, ends = [], []
+    for x in run_minimap2(mm2, preset, f, g, ("--secondary=yes", "-N", "20", "-p", "0.1", "--eqx", *LOCAL, "-t", str(threads))):
+        if x.strand == "-": x = x._replace(qs=len(near[x.q]) - x.qe, qe=len(near[x.q]) - x.qs)     # as the read runs along the closed sequence
+        a, b = min(x.qs, x.ts), min(len(near[x.q]) - x.qe, len(closed) - x.te); more, t = [], x.ts
+        for n, op in x.cigar:
+            if op == "I" and n >= 500: more.append((t, n))
+            if op in "=XD": t += n
+        al[x.q].append((x, a, b, more, a + b + sum(n for _, n in more)))
+    rate = { q: min((edits(x) / (x.qe - x.qs) for x, *_ in v if x.qe - x.qs >= 3000), default=0) for q, v in al.items() }; poor = 0.02 + 2 * statistics.median(rate.values()) if rate else 0
+    for q, v in al.items():
+        e = rate[q]
+        if e > poor: continue      # a bad raw read breaks anywhere
+        whole = [ y for y in v if y[4] < STRAY ]; w = None
+        if whole:
+            w = min(whole, key=lambda y: y[4] + edits(y[0]))[0]; n = w.qe - w.qs
+            twice = [ y for y in v if y[0].strand == w.strand and y[0].qe - y[0].qs - max(0, min(y[0].qe, w.qe) - max(y[0].qs, w.qs)) >= 3000
+                      and (y[0].ts <= 500 if y[0].qs < w.qs else y[0].te >= len(closed) - 500) ]     # what hangs over an end is a copy of all that lies from that end on
+            if edits(w) <= e * n + over(n, e): v = twice
+        B = []; ql = len(near[q])
+        def known(x, q0, q1):
+            if x.strand == "-": q0, q1 = ql - q1, ql - q0
+            return any(min(q1, y1) - max(q0, y0) >= (q1 - q0) / 2 for y0, y1 in away.get(q, ()))
+        for y in v:
+            x, a, b, more, c = y
+            if x.te - x.ts < 3000 or c < STRAY or edits(x) > (e + 0.02) * (x.qe - x.qs) + over(x.qe - x.qs, e) or w and y not in twice and edits_in(w, x.qs, x.qe) < edits(x) + over(x.qe - x.qs, e): continue
+            B += [(1, x.te, x.te - x.ts, q)] * (b >= STRAY and len(closed) - x.te >= TIP and not known(x, x.qe, x.qe + b)) + [(-1, x.ts, x.te - x.ts, q)] * (a >= STRAY and x.ts >= TIP and not known(x, x.qs - a, x.qs)) + [(1, t, t - x.ts, q) for t, n in more if n >= STRAY]
+        if w and not B: fit.append(w)
+        ends += [ y for y in B if j0 - NEAR <= y[1] <= j1 + NEAR or any(abs(y[1] - t) <= 500 for t in also) ]
+    def most(ends):
+        out = None
+        for way, t, *_ in ends:
+            v = collections.defaultdict(int)
+            for w_, t_, run, q in ends:
+                if w_ == way and 0 <= t_ - t <= 200: v[q] = max(v[q], run)
+            on = lambda run: sum(x.ts <= t - run and x.te >= t + STRAY if way > 0 else x.te >= t + run and x.ts <= t - STRAY for x in fit); run = min(v.values()); n = on(run)
+            if len(v) >= 2 and len(v) >= (len(v) + n) / 4 and len(v) >= (len(v) + on(3000)) / 10 and (out is None or (len(v), -n) > (out[1], -out[2])): out = (t, len(v), n)
+        return out
+    out = most(ends)
+    if out and homolog:
+        his = of_homolog({ q: near[q] for *_, q in ends }, rate, homolog, mm2, preset, tmp, threads); out = most([ y for y in ends if y[3] not in his ])
+    return out, fit
+
+def unproved(new, j0, j1, al, seqs, near, away, more, need, mm2, preset, tmp, threads=1, homolog=None):
+    '''Why the reads do not prove the length of the closed sequence `new`, joined at [j0, j1), or None: they show a place where more belongs; or the same sequence stands on both sides of
+    the join, or the join lies in an array, and fewer than `need` reads cross such a copy or show the number of units. al, seqs: the reads that agree, aligned to `new`; near, away, homolog: reads_against;
+    more: the scaffold before and after `new`, without which a read that leaves an array near the end of `new` would seem to hang over it'''
+    o = len(more[0]); s = more[0] + new + more[1]; y = s.find("N", j1 + o); x = s.rfind("N", 0, j0 + o) + 1; s = s[x:y if y >= 0 else len(s)]; o -= x     # up to the next gap on either side
+    R = repeats_at(s, j0 + o, j1 + o, mm2, tmp); apart = [ (p, p + s_, e) for p, e, s_, _ in R if 5000 <= e - p - s_ < 0.4 * s_ and s_ <= 2 * NEAR and not satellite(R) ]     # copies with other sequence between, longer than the anchors of the reads; in a satellite every two stretches are such copies
+    v, fit = reads_against(s, j0 + o, j1 + o, near, mm2, preset, tmp, threads, [ t for p, q, e in apart for t in (p, p + e - q, q, e) if j0 + o - 1.5 * NEAR <= t <= j1 + o + 1.5 * NEAR ], away, homolog)     # further out hardly a read near the gap reaches
+    if v:
+        t = v[0] - o; at = f"{(j0 - t) / 1000:.1f} kb before the join" if t < j0 - 50 else f"{(t - j1) / 1000:.1f} kb after the join" if t > j1 + 50 else "at the join"
+        return f"closed like this, {v[1]} reads hold other sequence {at} than is written, and {v[2]} go on as written: units of a repeat or other sequence may be missing"
+    for p, q, e in apart:
+        for c0, c1 in ((p, p + e - q), (q, e)):
+            n = sum(x.ts <= max(0, c0 - 500) and x.te >= min(len(s), c1 + 500) for x in fit)
+            if n < CROSS and c1 > j0 + o - NEAR + STRAY and c0 < j1 + o + NEAR - STRAY: return (f"closed like this, the same {e - q} bp stand {(q - p) / 1000:.0f} kb apart with the join between them, and only {n} reads "
+                f"cross one of the two whole, {CROSS} are needed: what lies between could be there more than once")
+    R = [ (p - o, e - o, s_, [ (t - o, b) for t, b in d ]) for p, e, s_, d in R if e - p - s_ >= 0.4 * s_ ]
     if not R: return None
     n = len(show_length(R, j0, j1, al, seqs))
     return None if n >= need else (f"closed like this, the join lies in {(max(x[1] for x in R) - min(x[0] for x in R)) / 1000:.0f} kb of tandem repeat (units of {min(x[2] for x in R)} bp or a multiple), and only {n} of {len(al)} reads "
-        "reach past it or tell its units apart: units may be missing")
+        f"reach past it or tell its units apart, {need} are needed: units may be missing")
 
 def overlap_identity(Lw, Rw, cutL, trim):
     '''An overlap closure cuts `trim` bases off the right flank: how like the end of the left flank they are (1 - edit distance / length)'''

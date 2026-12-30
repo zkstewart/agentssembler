@@ -9,7 +9,7 @@
 | `no_span` | No spanning read | Leave. On three builds most gaps were this |
 | `too_few_reads` | One read | Leave |
 | `inconsistent` | Under 75% of the reads across the gap agree on its length and sequence. A read that finds no place counts as disagreeing; reads of the other haplotype are left out first | Leave |
-| `ambiguous_repeat` | A repeat whose length the reads do not show: they fit the two flanks at more than one spacing, or the join would lie in a tandem repeat that they neither reach past nor tell the units of apart, so units may be missing | Leave |
+| `ambiguous_repeat` | The reads do not prove the length: see "What proves a length" below. The note says what is missing | Leave |
 | `other_haplotype` | Under 2 of the reads have the bases written in either flank, at many places on both: they are reads of another haplotype | Leave. Look where this haplotype's own reads went |
 | `array_depth` | A flank reads over `repeat_depth` beside the gap: an array, and no read shows how many copies are missing | Leave. No retry, no manual fill |
 | `overlap_differs` | The reads overlap the flanks, but the two stretches are under 98% alike, so they are not one stretch written twice | Leave |
@@ -22,6 +22,13 @@
 **Reads by haplotype.** The note says how many crossing reads were left out as the other haplotype's, from differences in the flanks alone, never from the gap. With no difference in the flanks nothing is sorted, and a gap whose reads are all another haplotype's is then filled with that haplotype's sequence.
 
 **`two_haplotypes` in the note:** each read fits one flank and differs from the other. The gap is closed if the reads agree, since the length holds. Two causes look the same here: a join of two haplotypes ([D17](D17_phase_switches.md)), or a flank that both haplotypes share and that is written with the bases of one, where the join is right. Look at the two unitigs: is one of them on both homologs? On one build the only such closure was of the second kind.
+
+**What proves a length.** Reads that agree over a join do not prove that nothing is missing: in an array each read over the border of two units has the bases of the join. So before a gap is closed, all reads within 60 kb of it are laid on the closed sequence, crossing or not. It stays open where
+- 2 reads or more hold other sequence at one base than is written there, and they are a quarter or more of the reads that could show it. A read that runs out of the last unit into one more does that. Reads whose further part has its own unique place on another chromosome, or far off on this one, do not count: that is a rearrangement, not a missing piece. Nor do reads that fit the homologous scaffold from end to end: where both haplotypes share a stretch, the other one's reads leave this scaffold together at its end. Nor does the last 5 kb before the next gap;
+- the join lies in an array, and fewer than 3 corrected or 5 raw reads reach past it or have the very bases of the units written;
+- the same 5 kb or more stand on both sides of the join, at most 120 kb apart and not in a satellite, and fewer than 3 reads cross one of the two copies whole.
+
+`gap_consensus.py` refuses for the same reasons with the same numbers. The place can be tens of kb from the join: look there first, since a fault of the flank stops the closure as well. It costs some right closures: of 30 places cut out of finished scaffolds of five builds and closed before this rule, 27 still close. Not seen: units so long that no read near the gap reaches a border between two of them, and missing units whose reads correction has removed, or mapping has given to the homolog.
 
 **Stage 12 often cannot see an array.** Correction loses most reads there: both arrays that raw reads showed at 370x and 990x read under one haplotype's depth with corrected reads. So `array_depth` acts mostly at stage 13. It refuses any gap there, also a short array that a few reads cross from unique sequence to unique sequence; on made-up arrays of 36 kb that cost 7 right closures, and on three real builds none. D18's audit still has to pass every closure of stage 12.
 

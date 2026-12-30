@@ -1357,7 +1357,7 @@ def r_fill(w, c, s):
     st_ = f"{w}/15_final/stats.txt"
     if os.path.exists(st_): out.append(open(st_).read().strip())
     al = []
-    for k, why in (("array_depth", "a flank lies in an array, whose length the reads do not show"), ("ambiguous_repeat", "a repeat whose length the reads do not show"),
+    for k, why in (("array_depth", "a flank lies in an array, whose length the reads do not show"), ("ambiguous_repeat", "the reads do not prove the length, mostly in a repeat (the note column says what may be missing)"),
                    ("other_haplotype", "the reads across it are not of the haplotype written in the flanks")):
         x = [f"{r[0]} ({r[6]} unique, {r[7]} low-MAPQ reads)" for r in F if r[4] == k]
         if x: out.append(f"Left open as {k}, {why}: {', '.join(x)}. Do not retry or fill these (D11).")
@@ -1460,7 +1460,7 @@ def r_raw(w, c, s):
         if G: out.append("Gaps with a raw q20 spanning read, and how well its best one matches (matching bases per aligned base; usual for reads there in brackets): "
                          + "; ".join(f"{g['t']}:{int(g['gs']) + 1} {g['raw_spanq20']} reads, {float(g['raw_spanq20_match']):.2f} ({float(g['raw_match_med']):.2f})" for g in G)
                          + ". A read far under what is usual there is not evidence for the join (D18).")
-    out += two_haplotypes([r for f in sorted(glob.glob(f"{w}/17_raw_reads/fill/fill.report.tsv") + glob.glob(f"{w}/17_raw_reads/fill/h*/fill.report.tsv")) for r in rows(f)], "17_raw_reads/fill")
+    rf = sorted(glob.glob(f"{w}/17_raw_reads/fill/fill.report.tsv") + glob.glob(f"{w}/17_raw_reads/fill/h*/fill.report.tsv")); F = [r for f in rf for r in rows(f)]; out += two_haplotypes(F, "17_raw_reads/fill")
     al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv"); o_, a_ = end_join_lines(w); out += o_; al += a_
     o_, a_ = raw_copy_lines(w, "17_raw_reads/raw_depth.tsv", c, s); out += o_; al += a_
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))

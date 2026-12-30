@@ -105,15 +105,13 @@ class Library(unittest.TestCase):
         # the left flank from one haplotype, the right one from the other; and reads of the left one only
         x = go({**{f"a{i}": ((), A) for i in range(4)}, **{f"b{i}": (A, ()) for i in range(3)}}); self.assertIn("4 reads have the left", x.switch); self.assertEqual((len(x.this), x.sites, x.doubt), (7, 0, None))
         x = go({f"a{i}": ((), A) for i in range(4)}); self.assertIn("right flank", x.oneside); self.assertEqual((x.doubt, x.switch), (None, None))
-    def test_reads_that_leave_together(self):
-        self.assertEqual(gaplib.leave_together({"a": ("L", 500), "b": ("L", 560), "c": ("R", 510), "d": None, "e": ("L", 30)}), 2); self.assertEqual(gaplib.leave_together({"a": ("L", 500), "c": ("R", 510)}), 0)
 
 @unittest.skipUnless(MM and SK, "needs minimap2 and seqkit")
 class Fill(unittest.TestCase):
     def test_one_satellite_on_both_sides(self):
         # the near part of a read also matches the far flank: mapped flank by flank, the reads seemed to overlap the flanks by tens of kb (issue 73)
         # at 17 kb reads and 2% between copies, the old way closed this gap by cutting 12,243 bp off the right flank
-        r = random.Random(3); T = sat(r, 30260, 0.02); rd = {f"r{i}": T[x:x + 17000] if i % 2 else rc(T[x:x + 17000]) for i, x in enumerate((300, 600, 900))}
+        r = random.Random(3); T = sat(r, 30260, 0.02); rd = {f"r{i}": T[x:x + 17000] if i % 2 else rc(T[x:x + 17000]) for i, x in enumerate((300, 450, 600, 750, 900))}
         with tempfile.TemporaryDirectory() as d:
             g = Gap(d, T[:12000], T[12337:], rd); x, f = g.fill(); self.assertEqual((x[4], x[5], f), ("reads", "yes", T[12000:12337]), x)
     def test_repeat_without_differences(self):

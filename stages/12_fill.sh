@@ -7,6 +7,7 @@ T=13_scaffold; R=14_readfill; F=15_final; mkdir -p $R $F; AGP=$T/$AS_SAMPLE.grap
 RF=(--seqkit "$AS_SEQKIT" --minimap2 "$AS_MINIMAP2" --preset "$AS_READ_PRESET")
 # depth of the reads on the chains (readfill.py --depth): a gap in an array stays open, and one overlap written on both sides of a gap is told from two copies of a repeat
 [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && RF+=(--depth 11_ont_chains/depth.windows.tsv --chains 12_broken/chains.agp --hap "$AS_HAP" --maxDepth "$(awk "BEGIN{print $AS_REPEAT/$AS_HAP}")")
+RF+=(--assembly $T/target.fasta)   # to know the other haplotype's reads, where both share a stretch
 if collapsed; then
   [ -s $R/target.masked.tsv ] || python3 "$S/mask_shared.py" $AGP $T/target.fasta $R/target
   HAPS=$(haps_of $AGP); agps=(); fills=()
