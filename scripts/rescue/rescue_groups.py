@@ -81,8 +81,10 @@ Two more, with --dovetails:
               three such pairs summed 1.55-1.85x and one duplicate 0.79x).
 --clipped (allele_table.py's clipped.tsv): alignments that end in a trimmed overlap, which --blocks leaves out. They are read for `arbitrary` calls only: where the
 group that balance chose holds a near-copy of the chain already (one chain covers >= --copyFrac of it at de <= --copyDe, both files together) and another group of
-the chromosome does not, the chain goes to that one, call allele, if the two read --copyDepth x hap or more together. Under that they are one haplotype's
-sequence twice, and the call stands for group_copies.py to list.
+the chromosome does not, the chain belongs in that one if the two read --copyDepth x hap or more together: prefix.near_copies.edits.tsv then has the row for
+edits/group_edits.tsv, and the call stands. --moveCopies makes the move here (call allele). It is off because a move changes the balance and the order of what is
+left: on one build of 11 the 153 kb chain went right, and count then put 3.2 Mb of its old group at the wrong end. Under --copyDepth the two are one haplotype's
+sequence twice, for group_copies.py to list.
 Pieces of a chain broken around a collapsed core (--breaks, stage 06's breaks.txt; pieces chainNNNN, chainNNNNb, ... in chain order, and the
 two sides of a unitig cut): a unit is a core (a shared piece or a hub_cores.py core) with the pieces next to it (chainlib.core_units), never
 a piece beyond a break that undid a misjoin. hifiasm walked them as one chain, so they share a chromosome, which a
@@ -111,7 +113,7 @@ for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
 p.add_argument("--breaks"); p.add_argument("--unitLinks", type=int, default=1); p.add_argument("--coreEnd", type=int, default=20000, help="--breaks with --hubCores: a `yes` core within this many bp of its piece's end reaches that end")
-p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--clipped"); p.add_argument("--connectors"); p.add_argument("--redundant", type=float, default=0.5)
+p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--clipped"); p.add_argument("--moveCopies", action="store_true"); p.add_argument("--connectors"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
 a = p.parse_args()
@@ -435,11 +437,13 @@ def run_rounds(first):   # rounds from `first` until one places nothing (at most
             twin = near_copy(c, gs[0]) if call == "arbitrary" and NC else None
             free = [g for g in open_ if not near_copy(c, g)] if twin and twin[1] >= a.copyDepth else []
             if free:
-                print(f"# rescue: {c} ({L[c]} bp): balance chose {gs[0]}, where {twin[0]} holds the same sequence ({twin[1]:.2f} x hap together): the other copy goes to {min(free, key=lambda g: (placed_bp[g], g))}")
-                gs = [min(free, key=lambda g: (placed_bp[g], g))]; call = "allele_of_arbitrary" if how.get(twin[0]) in ARB else "allele"
+                to = min(free, key=lambda g: (placed_bp[g], g)); t = f"balance chose {gs[0]}, where {twin[0]} holds the same sequence ({twin[1]:.2f} x hap together)"
+                print(f"# rescue: {c} ({L[c]} bp): {t}: the other copy {'goes' if a.moveCopies else 'belongs'} to {to}")
+                if a.moveCopies: gs = [to]; call = "allele_of_arbitrary" if how.get(twin[0]) in ARB else "allele"
+                else: near.append((c, "group", "with:" + max((x for x in L if grp.get(x) == to), key=lambda x: L[x]), f"{t}, and {to} does not"))
             grp[c] = gs[0]; placed_bp[gs[0]] += L[c]; how[c] = call; out.append((c, L[c], ch, gs[0], call, n, r, rc))
     return first + a.rounds - 1
-last = run_rounds(1)
+near = []; last = run_rounds(1)
 if UNIT:   # the unit pass, then the rounds again for chains still unassigned: pieces it placed anchor their neighbours' calls (292:
            # chain0096b, chain0101c gave 7 chains a chromosome that the reference confirms); calls already made stand
     unit_pass(last + 1); last = run_rounds(last + 2)
@@ -486,6 +490,7 @@ def graph_to(c):
     near = {grouped.get(y, "?") for y in GL[c]}
     if near == {"?"}: near |= {"?>" + grouped[z] for y in GL[c] & CON for z in GA[y] if z != c and z in grouped}
     return ",".join(sorted(near, key=lambda k: (k[0] == "?", k))) or "."
+with open(a.prefix + ".near_copies.edits.tsv", "w") as o: o.write("#chain\taction\tvalue\treason\n" + "".join("\t".join(v) + "\n" for v in near))
 with open(a.prefix + ".rescued.tsv", "w") as o:
     o.write("#chain\tlength\tchrom\tgroup\tcall\trescued_links\tratio_to_next\tround\tchrom_by\town_allele_links\tgraph_to\n")
     for c, n, ch, g, call, k, r, rnd in out:

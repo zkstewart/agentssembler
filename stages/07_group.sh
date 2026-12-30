@@ -69,7 +69,7 @@ fi
 RP=(12_broken/pairs.rescued.tsv.gz 12_broken/pairs.tsv.gz 10_groups/alleles.pairs.tsv 10_groups/chain_repeat.tsv --blocks 10_groups/alleles.blocks.tsv --endLinks 10_groups/end_links.tsv); RT=""
 [ -f 10_groups/alleles.dovetails.tsv ] && RP+=(--dovetails 10_groups/alleles.dovetails.tsv)   # work dirs from before 0.3.7 have none
 [ -s 12_broken/connector_chains.tsv ] && RP+=(--connectors 12_broken/connector_chains.tsv)   # only for the column graph_to
-[ -s 10_groups/alleles.clipped.tsv ] && RP+=(--clipped 10_groups/alleles.clipped.tsv)   # an arbitrary call does not put a chain beside its own copy
+[ -s 10_groups/alleles.clipped.tsv ] && RP+=(--clipped 10_groups/alleles.clipped.tsv)   # an arbitrary call beside the chain's own copy: a ready row in groups.near_copies.edits.tsv
 [ -s 11_ont_chains/depth.windows.tsv ] && [ -n "$AS_HAP" ] && RP+=(--depthWindows 11_ont_chains/depth.windows.tsv --hap "$AS_HAP")   # copy call
 # chains with a breakable 2x unique-read core get no haplotype; with collapsed sharing off there is no shared class to send them to
 collapsed && [ -s 10_groups/hub_cores.tsv ] && RP+=(--hubCores 10_groups/hub_cores.tsv)

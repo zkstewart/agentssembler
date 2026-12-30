@@ -69,14 +69,19 @@ class Hubs(Tables):
 
 class Twin(Tables):
     """chain x, linked by Hi-C to chromosome A only, with nothing to choose a haplotype: balance takes g01, where t may hold the same sequence"""
-    def rescue(self, depth=(80, 80), held="t", clip=True, x=100000):
+    def rescue(self, depth=(80, 80), held="t", clip=True, x=100000, more=("--moveCopies",)):
         L = [("t", 400000, "g01"), ("p", 9000000, "g02"), ("q", 9000000, "g03"), ("r", 9000000, "g04"), ("x", x, "unassigned")]
         self.put("g/groups.tsv", "#", *L); self.put("g/groups.chroms.tsv", ("g01", "A"), ("g02", "A"), ("g03", "B"), ("g04", "B"))
         self.put("r.gz", *[("x", 1, "p", 1, "ua")] * 50); self.put("u.gz"); f = [self.put("al", "#"), self.put("rep", *((c, n, 0) for c, n, _ in L))]
         A = [f"{self.w}/g/groups", f"{self.w}/r.gz", f"{self.w}/u.gz", *f, "--blocks", self.put("bl", "#", ("x", 0, 30000, held, 100000, 130000, .0004, "+")), "--depthWindows", self.windows("w", x=[(0, 100, depth[0], 0)], t=[(0, 400, depth[1], 0)], p=[(0, 400, 80, 0)]), "--hap", 80]
         if clip: A += ["--clipped", self.put("cl", "#", (held, 130000, 195000, "x", 30000, 95000, .0004, "+", "allele"))]
-        self.script("rescue/rescue_groups.py", *A); return {r[0]: r[3:5] for r in self.table(f"{self.w}/g/groups.rescued.tsv")}["x"]
-    def test_goes_to_the_other_haplotype(self): self.assertEqual(self.rescue(), ["g02", "allele"])
+        self.script("rescue/rescue_groups.py", *A, *more); return {r[0]: r[3:5] for r in self.table(f"{self.w}/g/groups.rescued.tsv")}["x"]
+    def test_goes_to_the_other_haplotype(self): self.assertEqual(self.rescue(), ["g02", "allele"]); self.assertEqual(self.table(f"{self.w}/g/groups.near_copies.edits.tsv"), [])
+    def test_ready_row_by_default(self):
+        """the call stands, and the row for edits/group_edits.tsv names a chain of the other haplotype; the alarm says where it is"""
+        self.assertEqual(self.rescue(more=()), ["g01", "arbitrary"]); N = self.table(f"{self.w}/g/groups.near_copies.edits.tsv"); self.assertEqual([r[:3] for r in N], [["x", "group", "with:p"]])
+        self.put("10_groups/groups.near_copies.edits.tsv", *N); c = "10_groups/group_copies.tsv"; self.put(c, ("x", 100000, "g01", "t", "g01", "0.95")); self.assertIn("Ready rows that move x to", report.copies_alarm(self.w, c, "D06")[0])
+        self.put(c, ("y", 100000, "g01", "t2", "g01", "0.95")); self.assertNotIn("Ready rows", report.copies_alarm(self.w, c, "D06")[0])
     def test_balance_stands(self):
         self.assertEqual(self.rescue(clip=False), ["g01", "arbitrary"])       # the blocks alone cover 30 of 100 kb
         self.assertEqual(self.rescue(depth=(40, 40)), ["g01", "arbitrary"])   # one copy between the two: listed by group_copies.py, not moved
