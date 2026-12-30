@@ -16,7 +16,7 @@ With both kinds, raw reads of a molecule that is also there corrected are left o
 '''
 import argparse, collections, gzip, json, os, re, shutil, statistics, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, lost_units, leave_together
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, PROOF
 from readfill import read_agp, side_depths
 from chainlib import ChainDepth
 from apply_manual_fills import join_md5
@@ -46,14 +46,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for x in ("work", "scaffold", "left", "right"): p.add_argument(x)
     p.add_argument("--out", required=True); p.add_argument("--reads", choices=("corrected", "raw", "both"), default="corrected"); p.add_argument("--set", action="append", default=[])
-    p.add_argument("--depth"); p.add_argument("--chains"); p.add_argument("--hap", type=float); p.add_argument("--maxDepth", type=float, default=4.4); p.add_argument("--arrayFlank", type=int, default=20000)
+    p.add_argument("--assembly", help="FASTA (with .fai) of all haplotypes, as for readfill.py; from WORK by itself"); p.add_argument("--depth"); p.add_argument("--chains"); p.add_argument("--hap", type=float); p.add_argument("--maxDepth", type=float, default=4.4); p.add_argument("--arrayFlank", type=int, default=20000)
     p.add_argument("--minimap2"); p.add_argument("--seqkit"); p.add_argument("--preset"); p.add_argument("--name", help="name of the fill (default rf_manual_SCAFFOLD_LEFT_RIGHT)")
     p.add_argument("--threads", type=int, default=4); p.add_argument("--minMapq", type=int, default=20); p.add_argument("--minAnchor", type=int, default=5000); p.add_argument("--window", type=int, default=60000); p.add_argument("--maxTrim", type=int, default=2000); p.add_argument("--maxOverlap", type=int, default=50000)
     p.add_argument("--minReads", type=int, help="reads that have to agree (default 3 corrected, or 5 when raw reads make the consensus)"); p.add_argument("--minAgree", type=float, default=0.75); p.add_argument("--minIdentity", type=float)
     a = p.parse_args(); sc, lu, ru = a.scaffold, a.left, a.right; kinds = ("corrected", "raw") if a.reads == "both" else (a.reads,)
     if a.work == "-":
         S = { k: (*v.split(","), a.preset or "lr:hq") for k, v in (x.split("=", 1) for x in a.set) }; dep = (a.depth, a.chains, a.hap, a.maxDepth) if a.depth else None; mm, sk = a.minimap2 or "minimap2", a.seqkit or "seqkit"
-    else: S, dep, mm, sk = work_sets(a.work, sc, kinds); mm, sk = a.minimap2 or mm, a.seqkit or sk
+    else:
+        S, dep, mm, sk = work_sets(a.work, sc, kinds); mm, sk = a.minimap2 or mm, a.seqkit or sk
+        if not a.assembly: a.assembly = next((f for f in (f"{a.work}/13_scaffold/target.fasta", f"{a.work}/17_raw_reads/fill/in.fasta") if os.path.exists(f + ".fai") and os.path.exists(f)), None)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True); tmp = tempfile.mkdtemp(prefix="gapcons.", dir=os.path.dirname(os.path.abspath(a.out))); T = []
     for x in (".txt", ".reads.tsv", ".row.tsv", ".fasta"):
         if os.path.exists(a.out + x): os.remove(a.out + x)
@@ -63,19 +65,19 @@ def main():
     say("Verdict: " + verdict); open(a.out + ".txt", "w").write("\n".join(T) + "\n")
 
 def work(a, S, dep, mm, sk, tmp, say):
-    sc, lu, ru = a.scaffold, a.left, a.right; W = None; rseq, strand, kind = {}, {}, {}; preset = None; nlow = collections.Counter()
+    sc, lu, ru = a.scaffold, a.left, a.right; W = None; rseq, strand, kind, beside = {}, {}, {}, {}; preset = None; nlow = collections.Counter()
     for k, (agp, fa, paf, reads, pre) in S.items():
         for f in (agp, fa, paf, reads):
             if not os.path.exists(f): sys.exit(f"missing {f}" + (" (deleted by a cleanup? clean_work.py restore remakes it)" if f.endswith("in.fasta") else ""))
         rs, i, fwd = gap_of(agp, sc, lu, ru); g0, g1 = int(rs[i][1]) - 1, int(rs[i][2])
         if not os.path.exists(fa + ".fai"): subprocess.run([sk, "faidx", fa], check=True, capture_output=True)
-        asm = Fasta(fa); L, R = asm.get(sc, max(0, g0 - a.window), g0), asm.get(sc, g1, g1 + a.window)
-        if not fwd: L, R = rc(R), rc(L)
+        asm = Fasta(fa); L, R = asm.get(sc, max(0, g0 - a.window), g0), asm.get(sc, g1, g1 + a.window); more = asm.get(sc, max(0, g0 - 2 * a.window), max(0, g0 - a.window)), asm.get(sc, g1 + a.window, g1 + 2 * a.window)
+        if not fwd: L, R = rc(R), rc(L); more = rc(more[1]), rc(more[0])
         if W and (L[-5000:], R[:5000]) != (W[0][-5000:], W[1][:5000]): sys.exit("the flanks of this gap differ between the two sets of reads (one of them was trimmed since): use one kind of reads")
         W = (L, R); preset = pre; nl, nr = (int(r[7]) - int(r[6]) + 1 for r in ((rs[i - 1], rs[i + 1]) if fwd else (rs[i + 1], rs[i - 1])))     # raw reads, where there are any, set the preset
         if dep:
             d = [ x / dep[2] for x in side_depths(rs, i, i, a.arrayFlank, ChainDepth(dep[1], dep[0])) if x is not None ]
-        near4 = [0] * 4; op = gzip.open if paf.endswith(".gz") else open; near, X = set(), collections.defaultdict(list)
+        near4 = [0] * 4; op = gzip.open if paf.endswith(".gz") else open; near, X, by = set(), collections.defaultdict(list), {}
         for turn in (0, 1):
             with op(paf, "rt") as fh:
                 for l in fh:
@@ -83,8 +85,9 @@ def work(a, S, dep, mm, sk, tmp, say):
                     if turn and q in near: X[q].append(parse_paf(l))
                     elif not turn:
                         s = l.split("\t", 9)
-                        if s[5] == sc and int(s[7]) <= g1 + a.arrayFlank and int(s[8]) >= g0 - a.arrayFlank:
+                        if s[5] == sc and int(s[7]) <= g1 + a.window and int(s[8]) >= g0 - a.window:
                             x0, x1 = int(s[7]), int(s[8])
+                            if min(x1, g1 + a.window) - max(x0, g0 - a.window) >= 1500: by[q] = int(s[1])     # all reads beside the gap, for reads_against
                             if x0 <= g1 + 1000 and x1 >= g0 - 1000: near.add(q)
                             for j, (u0, u1) in enumerate(((g0 - 5000, g0), (g0 - a.arrayFlank, g0), (g1, g1 + 5000), (g1, g1 + a.arrayFlank))): near4[j] += max(0, min(u1, x1) - max(u0, x0))
         if dep:     # as readfill.py: the reads given here beside the gap, and the corrected reads on the chains
@@ -97,15 +100,19 @@ def work(a, S, dep, mm, sk, tmp, say):
             if b and b[1] >= a.minMapq: take[q] = b[0]
             elif b: nlow[k] += 1
         new = [ q for q in take if q not in rseq ]     # the corrected reads come first; a raw read of the same name is the same molecule
-        if new:
-            ids = os.path.join(tmp, "ids"); open(ids, "w").write("\n".join(new) + "\n")
+        by = { q for q in sorted(by, key=lambda q: (-by[q], q))[:1000] if q not in beside }     # as readfill.py, the longest 1,000
+        if new or by:
+            ids = os.path.join(tmp, "ids"); open(ids, "w").write("\n".join(by.union(new)) + "\n")
             o = subprocess.run(f"{sk} grep -f {ids} {reads} | {sk} seq -w 0", shell=True, capture_output=True, text=True, check=True).stdout.splitlines()
             fq = o and o[0][0] == "@"
-            for n, s in zip(o[::4 if fq else 2], o[1::4 if fq else 2]): q = n[1:].split()[0]; st = (take[q] == "+") == fwd; rseq[q] = s.upper() if st else rc(s.upper()); strand[q] = "+" if st else "-"; kind[q] = k
+            for n, s in zip(o[::4 if fq else 2], o[1::4 if fq else 2]):
+                q = n[1:].split()[0]; s = s.upper()
+                if q in by: beside[q] = s
+                if q in take and q not in rseq: st = (take[q] == "+") == fwd; rseq[q] = s if st else rc(s); strand[q] = "+" if st else "-"; kind[q] = k
     L, R = W; LL = len(L); say(f"{sc}, {lu} | {ru}: reads that anchor {a.minAnchor} bp in both flanks at MAPQ {a.minMapq}: " + ", ".join(f"{k} {sum(v == k for v in kind.values())}" + (f" (and {nlow[k]} under that MAPQ, not used)" if nlow[k] else "") for k in S))
-    P, clear, vague, off, alien = place(rseq, L, R, mm, preset, tmp, a.maxTrim, a.maxOverlap, a.minAnchor, a.threads) if rseq else ({}, set(), set(), {}, {})
-    minReads = a.minReads or (3 if "corrected" in S else 5); leave = leave_together(alien)
-    say(f"Placed across both flanks: {len(P)}; of these {len(vague)} fit more than one length (a repeat on both sides) and have no say. Not placed, though aligned to both: {len(off)}; from elsewhere (over 5% of the read fits neither flank): {len(alien)}" + (f", {leave} of them leaving a flank at one place" if leave else ""))
+    P, clear, vague, off, alien = place(rseq, L, R, mm, preset, tmp, a.maxTrim, a.maxOverlap, a.minAnchor, a.threads) if rseq else ({}, set(), set(), {}, set())
+    minReads = a.minReads or (3 if "corrected" in S else 5)
+    say(f"Placed across both flanks: {len(P)}; of these {len(vague)} fit more than one length (a repeat on both sides) and have no say. Not placed, though aligned to both: {len(off)}; from elsewhere (over 5% of the read fits neither flank): {len(alien)}")
     if len(clear) < max(2, len(P) / 4): return f"refused: {'ambiguous_repeat' if vague else 'too_few_reads'}. {len(clear)} of {len(P)} reads show a length"
     # flank ends the reads do not match are trimmed; a read that stops earlier than the others is left out instead
     mL, mR = statistics.median_low(LL - P[q].L.te for q in clear), statistics.median_low(P[q].R.ts for q in clear); mL, mR = (0 if mL <= 50 else mL), (0 if mR <= 50 else mR)
@@ -157,17 +164,17 @@ def work(a, S, dep, mm, sk, tmp, say):
         o.write("#read\tkind\tlength\thaplotype\tbases_between\tlengths_it_fits\tedits\tidentity\tlargest_indel\tleft_join_exact\tright_join_exact\tagrees\n")      # edits: over the fill and 1 kb of each flank
         for r in sorted(rows, key=lambda r: (r[3], r[1], r[-1], r[0])): o.write("\t".join(map(str, r)) + "\n")
     good = [ q for q in make if q in agree ]; J = { r[0]: r for r in rows }; jl, jr = (sum(J[q][k] == 1 for q in use) for k in (9, 10))
-    src = " and ".join(sorted({ kind[q] for q in make })); ev = f"consensus of {len(make)} {src} reads" + (f" of this haplotype ({len(other)} that differ and {len(unclear)} unclear left out, {sites} differences in the flanks)" if sites else "") + f"; {len(agree)} of {len(clear & this) + len(off) + leave} agree, {exact} exactly; {len(weak)} columns under 80%; joins read exactly by {jl} and {jr}"
+    src = " and ".join(sorted({ kind[q] for q in make })); ev = f"consensus of {len(make)} {src} reads" + (f" of this haplotype ({len(other)} that differ and {len(unclear)} unclear left out, {sites} differences in the flanks)" if sites else "") + f"; {len(agree)} of {len(clear & this) + len(off)} agree, {exact} exactly; {len(weak)} columns under 80%; joins read exactly by {jl} and {jr}"
     say(f"Result: {len(fill)} bp; " + ev)
     if weak: say("Columns under 80% (position in the fill, reads): " + "; ".join(f"{x} {dict(c)}" for x, c in weak[:20]) + (" ..." if len(weak) > 20 else ""))
     if rawmade: say("Made from raw reads: runs of one letter are the weak point, and errors shared by most reads stay in")
-    n = len(clear & this) + len(off) + leave     # reads that stop short of a flank end, find no place or leave a flank together agree with nothing
+    n = len(clear & this) + len(off)     # reads that stop short of a flank end, or find no place, agree with nothing
     if len(agree) < a.minAgree * n: return f"refused: inconsistent. {len(agree)} of {n} reads agree with the consensus"
     if len(good) < minReads: return f"refused: too_few_reads. {len(good)} agree, {minReads} are needed"
     closed = L[:cutL] + fill + R[cutR:]; open(nf, "w").write(f">N\n{closed}\n"); open(qf, "w").write("".join(f">{q}\n{rseq[q]}\n" for q in good)); al = {}
     for x in run_minimap2(mm, preset, nf, qf, ("--eqx", *LOCAL)):
         if x.strand == "+" and (x.q not in al or x.te - x.ts > al[x.q].te - al[x.q].ts): al[x.q] = x
-    lost = lost_units(closed, cutL, cutL + len(fill), al, rseq, minReads, mm, tmp)
+    lost = unproved(closed, cutL, cutL + len(fill), al, rseq, beside, more, PROOF["raw" if rawmade else "corrected"], mm, preset, tmp, a.threads, homologs(Fasta(a.assembly) if a.assembly else asm, sc))
     if lost: return f"refused: ambiguous_repeat. {lost[0].upper() + lost[1:]}"
     if trimL >= nl or trimR >= nr: return "refused: the reads take off a whole unitig at the edge of the gap"
     name = a.name or f"rf_manual_{sc}_{lu}_{ru}"; tr = (f" trimLeft={trimL}" if trimL else "") + (f" trimRight={trimR}" if trimR else "")

@@ -196,7 +196,7 @@ Scaffolds are named `chrN_hK`. Unplaced sequence is named `unplaced_<chain>` or 
 
 ## `14_readfill/`, `15_final/` (stage 12)
 
-A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, `.links.tsv`, `.membership.tsv`, `.excised.tsv`.
+A fill writes seven files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, `.links.tsv`, `.membership.tsv`, `.excised.tsv`, and `.conflicts.tsv` (where the reads of each `read_conflict` go on, with the trim that would let them cross, D11).
 
 **[N]** one fill over all scaffolds:
 

@@ -1436,6 +1436,18 @@ def two_haplotypes(F, d):
     """closures between flanks of two haplotypes, as the note of readfill.py says"""
     x = [f"{r[0]} {r[1][:-1]}|{r[2][:-1]}" for r in F if r[5] == "yes" and "two_haplotypes:" in r[16]]
     return [f"Closed between flanks that no read fits both of ({d}, note column): {', '.join(x)}. The length holds; the phase may change there, unless one flank is sequence both haplotypes share (D11, D17)."] if x else []
+def conflict_lines(F, files, d):
+    """read_conflict gaps of readfill.py: where their reads go (.conflicts.tsv). Those that a trim would let cross are alarms with the trim, the others one line"""
+    T = collections.defaultdict(list); al = []; rest = []
+    for f in files:
+        new = collections.defaultdict(list); [new[r[0]].append(r) for r in rows(f)]; T.update(new)      # a retry comes last, and replaces
+    for g in (r for r in F if r[4] == "read_conflict"):
+        C = T.get(g[0], []); n = f"{g[0]} {g[1][:-1]}|{g[2][:-1]}"; way = lambda r: f"{r[5]} from the {'left' if r[1] == 'L' else 'right'} edge to {r[2]}:{int(r[3]):,}" + (" turned round" if r[4] == "opposite" else ""); cut = [r for r in C if r[8] != "."]
+        if not cut: rest.append(n + ": " + (", ".join(map(way, C)) if C else g[16])); continue
+        r = max(cut, key=lambda r: int(r[5])); side, bp = r[8].split(":"); more = [way(x) for x in C if x is not r]
+        al.append(f"Reads skip the end of a flank at the gap {n} ({d}, read_conflict): {r[5]} uniquely placed reads leave its {'left' if r[1] == 'L' else 'right'} edge and go on {int(bp):,} bp into the {side} flank, at {r[2]}:{int(r[3]):,}; {r[6]} cross the gap as it is, and {r[7]} "
+                  f"run over that place as it is written" + (f". Others go on elsewhere: {', '.join(more)}" if more else "") + f". If those {int(bp) / 1000:.0f} kb do not belong there, a row in edits/fill_retry.tsv with `maxTrim={(int(bp) // 1000 + 2) * 1000}` lets the reads cross (D11, 'A flank the reads leave early').")
+    return [f"Left open as read_conflict, more unique reads leave the gap's edges than cross it ({d}): {'; '.join(rest)}. Candidates for a misjoin, or repeats; no trim closes them (D11)."] if rest else [], al
 def r_fill(w, c, s):
     K = collections.Counter(); F = fill_rows(w, c)
     for r in F: K[(r[4], r[5])] += 1
@@ -1443,11 +1455,12 @@ def r_fill(w, c, s):
     st_ = f"{w}/15_final/stats.txt"
     if os.path.exists(st_): out.append(open(st_).read().strip())
     al = []
-    for k, why in (("array_depth", "a flank lies in an array, whose length the reads do not show"), ("ambiguous_repeat", "a repeat whose length the reads do not show"),
+    for k, why in (("array_depth", "a flank lies in an array, whose length the reads do not show"), ("ambiguous_repeat", "the reads do not prove the length, mostly in a repeat (the note column says what may be missing)"),
                    ("other_haplotype", "the reads across it are not of the haplotype written in the flanks")):
         x = [f"{r[0]} ({r[6]} unique, {r[7]} low-MAPQ reads)" for r in F if r[4] == k]
         if x: out.append(f"Left open as {k}, {why}: {', '.join(x)}. Do not retry or fill these (D11).")
     out += two_haplotypes(F, "14_readfill")
+    o_, a_ = conflict_lines(F, [f[:-len("report.tsv")] + "conflicts.tsv" for f in fill_reports(w, c) + sorted(glob.glob(f"{w}/14_readfill/retry_*/fill.report.tsv"))], "14_readfill"); out += o_; al += a_
     lm = []
     for r in F:
         if r[5] == "no" and int(r[7]) >= 10 and int(r[6]) < 2 and r[4] != "array_depth": lm.append(r[0])
@@ -1546,7 +1559,8 @@ def r_raw(w, c, s):
         if G: out.append("Gaps with a raw q20 spanning read, and how well its best one matches (matching bases per aligned base; usual for reads there in brackets): "
                          + "; ".join(f"{g['t']}:{int(g['gs']) + 1} {g['raw_spanq20']} reads, {float(g['raw_spanq20_match']):.2f} ({float(g['raw_match_med']):.2f})" for g in G)
                          + ". A read far under what is usual there is not evidence for the join (D18).")
-    out += two_haplotypes([r for f in sorted(glob.glob(f"{w}/17_raw_reads/fill/fill.report.tsv") + glob.glob(f"{w}/17_raw_reads/fill/h*/fill.report.tsv")) for r in rows(f)], "17_raw_reads/fill")
+    rf = sorted(glob.glob(f"{w}/17_raw_reads/fill/fill.report.tsv") + glob.glob(f"{w}/17_raw_reads/fill/h*/fill.report.tsv")); F = [r for f in rf for r in rows(f)]; out += two_haplotypes(F, "17_raw_reads/fill")
+    o_, a_ = conflict_lines(F, [f[:-len("report.tsv")] + "conflicts.tsv" for f in rf], "17_raw_reads/fill"); out += o_; al += a_
     al += tail_alarms(f"{w}/17_raw_reads/gap_tails.tsv"); o_, a_ = end_join_lines(w); out += o_; al += a_
     o_, a_ = raw_copy_lines(w, "17_raw_reads/raw_depth.tsv", c, s); out += o_; al += a_
     ph = list(rows(f"{w}/17_raw_reads/phase_reads.tsv", "scaffold"))

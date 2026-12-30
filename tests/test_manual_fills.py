@@ -101,7 +101,8 @@ class Stage14(unittest.TestCase):
                 env = {**os.environ, "AS_WORK": w, "AS_REPO": R, "AS_SAMPLE": "x", "AS_RAW_READS": "r.fq" if israw else "", "AS_MINIMAP2": "minimap2", "AS_SAMTOOLS": ST, "AS_SEQKIT": "seqkit", "AS_COMPLEASM": "", "AS_LINEAGE": ""}
                 def go(): x = subprocess.run(["bash", f"{R}/stages/14_apply_joins.sh"], env=env, capture_output=True, text=True); self.assertEqual(x.returncode, 0, x.stderr + x.stdout); return "".join(open(f"{w}/15_final_raw/x.final.fasta").read().split("\n")[1:]) if os.path.exists(f"{w}/15_final_raw/x.final.fasta") else None
                 self.assertEqual(go(), U["a"] + "N" * 100 + U["b"] + U["c"][100:] if israw else None)      # no edits: as before
-                put(f"{w}/edits/join_decisions.tsv", "#h\ns_h1\tb\tc\ta repeat\n"); put(f"{w}/edits/manual_fills.tsv", f"#h\ns_h1\ta\tb\trf_manual_x\t{J(U["a"], F, U["b"])}\t31 reads\n"); put(f"{w}/edits/manual_fills.fasta", f">rf_manual_x\n{F}\n")
+                md5 = J(U["a"], F, U["b"])      # outside the f-string: Python 3.11 and older do not take its quotes there
+                put(f"{w}/edits/join_decisions.tsv", "#h\ns_h1\tb\tc\ta repeat\n"); put(f"{w}/edits/manual_fills.tsv", f"#h\ns_h1\ta\tb\trf_manual_x\t{md5}\t31 reads\n"); put(f"{w}/edits/manual_fills.fasta", f">rf_manual_x\n{F}\n")
                 self.assertTrue(israw is False or open(f"{w}/15_final_raw/stats.txt").read().startswith("15_final_raw/x.final.agp"))
                 want = U["a"] + F + U["b"] + "N" * 100 + U["c"]; self.assertEqual(go(), want); self.assertEqual(go(), want)      # a plain rerun keeps the fill
                 # a refused row leaves the files as they were, and nothing where there was nothing (later stages take 15_final_raw/ for the assembly)
