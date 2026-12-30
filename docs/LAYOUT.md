@@ -90,6 +90,8 @@ Symlinks to the inputs under fixed names, and two indexes. Raw reads are not lin
 
 `unitigs.fasta`, `unitigs.gfa`, `ont_corrected_reads.*`, `hic_R1.*`, `hic_R2.*`, `unitigs.fasta.fai`, `reference.fasta` and `reference.fasta.fai` **[ref]**.
 
+`links.check.tsv`: every graph link, with whether its overlap is in the sequence (`exact`, `same`, `unjudged`, `none` given, `failed`). If any failed, `unitigs.gfa` is a copy of the input without those links, not a symlink.
+
 ## `01_genes/` (stage 01) **[opt: compleasm]**
 
 compleasm's own output on the unitigs (`summary.txt`, `LINEAGE/full_table_busco_format.tsv`), and `01_genes.log` beside it: every gene copy on the unitigs, lifted onto chains by stages 05, 07 and 10. Kept by `reset` unless `--remap`. A run made elsewhere can be put in place: the step is skipped when `summary.txt` exists.

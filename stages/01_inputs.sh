@@ -22,6 +22,10 @@ for l in open("00_inputs/unitigs.gfa"):
 print(f"GFA S lines {n}, FASTA records {len(L)}, GFA records not in FASTA {bad}")
 if bad or n != len(L): raise SystemExit("unitigs.gfa does not match unitigs.fasta")
 PY
+# A link whose overlap is not in the sequence is no link: the stages after this one read the graph without it. The check is made here, once, before
+# anything joins on a link. unitigs.gfa stays a link to the input unless a link fails.
+python3 "$S/link_check.py" 00_inputs/unitigs.gfa 00_inputs/unitigs.fasta 00_inputs/links.check.tsv --out 00_inputs/unitigs.checked.gfa
+if [ -s 00_inputs/unitigs.checked.gfa ]; then mv -f 00_inputs/unitigs.checked.gfa 00_inputs/unitigs.gfa; fi
 # Gene copies on the unitigs: what the assembly could hold. Later stages lift these hits onto chains to say how many genes each
 # decision gains or loses (D04/D05 rescue, D16 tails, D13 unloc) without running compleasm again. Here, so that a wrong
 # compleasm path or lineage stops the run before hours of mapping. About 1 h at 16 threads.

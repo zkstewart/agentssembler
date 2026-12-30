@@ -26,7 +26,17 @@ def r_inputs(w, c, s):
         P = int(c["ploidy"]); norm = "at ploidy 1, most genes are S here" if P < 2 else f"at ploidy {P} with distinct haplotypes, most genes are D here"
         out.append(f"compleasm on the unitigs (01_genes): {' '.join(z)}. This is what the assembly could hold: {norm}. "
                    "Stages 05, 07 and 10 lift these hits onto chains.")
-    return out, []
+    o, al = link_check_lines(w); return out + o, al
+def link_check_lines(w):
+    """Stage 01: (lines, alarms) on the overlaps of the graph links, compared with the sequence (00_inputs/links.check.tsv, link_check.py)"""
+    f = "00_inputs/links.check.tsv"; R = list(rows(f"{w}/{f}")); C = collections.Counter(r[8] for r in R)
+    if not R: return [], []
+    bad = sorted((r for r in R if r[8] == "failed"), key=lambda r: -int(r[4])); n = len(bad); judged = C["exact"] + C["same"] + n
+    out = [f"Graph links {len(R)} ({f}): the overlap is in the sequence for {C['exact'] + C['same']} ({C['exact']} letter for letter), too short or too repetitive to judge for {C['unjudged']}, not given for {C['none']}, not in the sequence for {n}."]
+    if not n: return out, []
+    if n > 0.02 * judged: return out, [f"{n} of {judged} graph links that could be judged name an overlap that the sequence does not have ({f}). One false link in thousands is usual, so the graph and the FASTA may not belong together, or the overlaps are not in bases: check the inputs. The stages read the graph without these links."]
+    return out, [f"{n} graph link{'s name' if n > 1 else ' names'} an overlap that the sequence does not have, and {'are' if n > 1 else 'is'} left out of 00_inputs/unitigs.gfa ({f}): "
+                 + "; ".join(f"{r[0]}{r[1]} to {r[2]}{r[3]}, {int(r[4]):,} bp, {100 * float(r[7]):.0f}% of the single-copy 31-mers shared" for r in bad[:10]) + ("; ..." if n > 10 else "") + ". A join there would have cut that much off one of the two as a copy of the other. Look at these ends again at D09 and D16: another link may be the true way on."]
 def unitig_genes(w):
     """unitig -> Counter of compleasm statuses (Single, Duplicated, ...) from stage 01, or None without compleasm"""
     t = sorted(glob.glob(f"{w}/01_genes/*/full_table.tsv"))
