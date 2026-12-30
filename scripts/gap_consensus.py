@@ -16,7 +16,7 @@ With both kinds, raw reads of a molecule that is also there corrected are left o
 '''
 import argparse, collections, gzip, json, os, re, shutil, statistics, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, placed_away, homologs, PROOF
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, PROOF
 from readfill import read_agp, side_depths
 from chainlib import ChainDepth
 from apply_manual_fills import join_md5
@@ -65,7 +65,7 @@ def main():
     say("Verdict: " + verdict); open(a.out + ".txt", "w").write("\n".join(T) + "\n")
 
 def work(a, S, dep, mm, sk, tmp, say):
-    sc, lu, ru = a.scaffold, a.left, a.right; W = None; rseq, strand, kind, beside, away = {}, {}, {}, {}, {}; preset = None; nlow = collections.Counter()
+    sc, lu, ru = a.scaffold, a.left, a.right; W = None; rseq, strand, kind, beside = {}, {}, {}, {}; preset = None; nlow = collections.Counter()
     for k, (agp, fa, paf, reads, pre) in S.items():
         for f in (agp, fa, paf, reads):
             if not os.path.exists(f): sys.exit(f"missing {f}" + (" (deleted by a cleanup? clean_work.py restore remakes it)" if f.endswith("in.fasta") else ""))
@@ -82,7 +82,7 @@ def work(a, S, dep, mm, sk, tmp, say):
             with op(paf, "rt") as fh:
                 for l in fh:
                     q, _, rest = l.partition("\t")
-                    if turn and (q in near or q in by): X[q].append(parse_paf(l))
+                    if turn and q in near: X[q].append(parse_paf(l))
                     elif not turn:
                         s = l.split("\t", 9)
                         if s[5] == sc and int(s[7]) <= g1 + a.window and int(s[8]) >= g0 - a.window:
@@ -107,7 +107,7 @@ def work(a, S, dep, mm, sk, tmp, say):
             fq = o and o[0][0] == "@"
             for n, s in zip(o[::4 if fq else 2], o[1::4 if fq else 2]):
                 q = n[1:].split()[0]; s = s.upper()
-                if q in by: beside[q] = s; away[q] = placed_away(X[q], sc, g0, g1, a.window)
+                if q in by: beside[q] = s
                 if q in take and q not in rseq: st = (take[q] == "+") == fwd; rseq[q] = s if st else rc(s); strand[q] = "+" if st else "-"; kind[q] = k
     L, R = W; LL = len(L); say(f"{sc}, {lu} | {ru}: reads that anchor {a.minAnchor} bp in both flanks at MAPQ {a.minMapq}: " + ", ".join(f"{k} {sum(v == k for v in kind.values())}" + (f" (and {nlow[k]} under that MAPQ, not used)" if nlow[k] else "") for k in S))
     P, clear, vague, off, alien = place(rseq, L, R, mm, preset, tmp, a.maxTrim, a.maxOverlap, a.minAnchor, a.threads) if rseq else ({}, set(), set(), {}, set())
@@ -174,7 +174,7 @@ def work(a, S, dep, mm, sk, tmp, say):
     closed = L[:cutL] + fill + R[cutR:]; open(nf, "w").write(f">N\n{closed}\n"); open(qf, "w").write("".join(f">{q}\n{rseq[q]}\n" for q in good)); al = {}
     for x in run_minimap2(mm, preset, nf, qf, ("--eqx", *LOCAL)):
         if x.strand == "+" and (x.q not in al or x.te - x.ts > al[x.q].te - al[x.q].ts): al[x.q] = x
-    lost = unproved(closed, cutL, cutL + len(fill), al, rseq, beside, away, more, PROOF["raw" if rawmade else "corrected"], mm, preset, tmp, a.threads, homologs(Fasta(a.assembly) if a.assembly else asm, sc))
+    lost = unproved(closed, cutL, cutL + len(fill), al, rseq, beside, more, PROOF["raw" if rawmade else "corrected"], mm, preset, tmp, a.threads, homologs(Fasta(a.assembly) if a.assembly else asm, sc))
     if lost: return f"refused: ambiguous_repeat. {lost[0].upper() + lost[1:]}"
     if trimL >= nl or trimR >= nr: return "refused: the reads take off a whole unitig at the edge of the gap"
     name = a.name or f"rf_manual_{sc}_{lu}_{ru}"; tr = (f" trimLeft={trimL}" if trimL else "") + (f" trimRight={trimR}" if trimR else "")

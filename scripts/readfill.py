@@ -13,7 +13,7 @@ haplotype it matches best and its MAPQ says how uniquely. A gap is filled only f
      consistent order and orientation. Each read then gets one place across both flanks together (gaplib.py place):
      in a repeat, a read that fits several spacings has no say, and with < --minReads (or under a quarter) that know the gap stays open
      (ambiguous_repeat). So it does where the reads near the closed gap, crossing or not, do not prove its length
-     (gaplib.py unproved): some of them hold more than is written, or the join lies in a repeat whose units too few of them count;
+     (gaplib.py unproved): some of them hold more than is written, a homolog has more there and too few reads cross as written, or the join lies in a repeat whose units too few of them count;
   2. are of this haplotype, as far as differences in the flanks tell (gaplib.py sort_haplotypes): the others are left out. Where
      hardly a read has the bases of either flank the gap stays open (other_haplotype); where reads fit one flank only the note says
      two_haplotypes, and the vote decides; and
@@ -60,7 +60,7 @@ Usage: readfill.py --agp in.agp --fasta in.fasta --paf reads.paf.gz --reads read
 import os, re, sys, gzip, bisect, argparse, tempfile, statistics, subprocess, collections, concurrent.futures
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chainlib import ChainDepth
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, placed_away, homologs, PROOF, MAX_TRIM, far_ends
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, PROOF, MAX_TRIM, far_ends
 try:
     import parasail
 except ImportError:
@@ -146,7 +146,7 @@ def main():
     p.add_argument("--consensus", action="store_true", help="fill with the consensus of the reads that agree, where there are 3 or more, not with one of them (stage 13: a raw read keeps about 1%% error)")
     p.add_argument("--target", help="the FASTA the reads were mapped to (assembly + unplaced): enables excision of "
                    "segments that reads skip and that are duplicated elsewhere")
-    p.add_argument("--assembly", help="FASTA (with .fai) with the scaffolds of all haplotypes, if --fasta lacks some: a read that fits a homolog (chr_h1, chr_h2) from end to end does not speak against a closure")
+    p.add_argument("--assembly", help="FASTA (with .fai) with the scaffolds of all haplotypes, if --fasta lacks some: a read that fits a homolog (chr_h1, chr_h2) from end to end does not speak against a closure, and where a homolog has more between the same flanks, or unplaced sequence looks like the missing piece, 3 reads have to cross the place as it is closed")
     p.add_argument("--chains", help="the chain AGP of --depth (12_broken/chains.agp)"); p.add_argument("--hap", type=float, help="read depth of one haplotype, for --depth")
     p.add_argument("--depth", help="read depth in windows along the chains (11_ont_chains/depth.windows.tsv). With it, a flank overlap longer than the component at the "
                    "gap edge may remove whole components, where the reads there are one copy's; without it such a gap stays (trim_too_long)")
@@ -199,12 +199,11 @@ def main():
                 for k, (u0, u1) in enumerate((v[i][2] - w, v[i][2]) if not side else (v[i][3], v[i][3] + w) for side in (0, 1) for w in (5000, a.arrayFlank)): beside[v[i]][k] += max(0, min(u1, x.te) - max(u0, x.ts))
                 if min(x.te, v[i][3] + a.window) - max(x.ts, v[i][2] - a.window) >= 1500: near_[v[i]][x.q] = x.ql; placed[v[i]].append((x.ts, x.te, x.q))      # all reads beside the gap, for reads_against and .conflicts.tsv
                 i += 1
-    alns = collections.defaultdict(list); other_ = collections.defaultdict(list); close = { q for v in near_.values() for q in v }
+    alns = collections.defaultdict(list)
     with op(a.paf) as fh:
         for l in fh:
             q = l.split("\t", 1)[0]
             if q in touch: alns[q].append(parse_paf(l))
-            elif q in close: other_[q].append(parse_paf(l))
     print(f"# {len(touch)} reads touch a gap edge", file=sys.stderr)
 
     # classify reads per gap
@@ -414,7 +413,7 @@ def main():
                 sup.add(x.q)
         if len(sup) < a.minReads:
             return ("check_failed", f"only {len(sup)} reads align through the filled sequence", cutL, cutR, fill, len(agree), med, len(sup))
-        why = unproved(new, cutL, cutL + len(fill), best_, rseq, { q: reads.get(q) for q in beside_[g] }, { q: placed_away(alns.get(q) or other_[q], g[0], g[3], g[4], a.window) for q in beside_[g] }, more, PROOF["raw" if a.consensus else "corrected"], a.minimap2, a.preset, d, each, homologs(whole, g[0]))
+        why = unproved(new, cutL, cutL + len(fill), best_, rseq, { q: reads.get(q) for q in beside_[g] }, more, PROOF["raw" if a.consensus else "corrected"], a.minimap2, a.preset, d, each, homologs(whole, g[0]))
         if why: return ("ambiguous_repeat", why, cutL, cutR, "", len(agree), med, len(sup))
         return ("filled", note, cutL, cutR, fill, len(agree), med, len(sup))
 
