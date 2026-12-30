@@ -31,3 +31,5 @@
 - P16 and P22 lie beside the exchanges N4 and N5; their versions do not differ in a changed joint.
 
 Every locked number above stands as counted.
+
+**P07 rests on an error of the graph (found after the lock, 2026-12-30).** The link that wins it for raw C, chain0002 to chain0068, is given as an overlap of 92,304 bases that the sequence does not have: the two ends share 31% of their 31-mers, and no raw read crosses. The judge had noted that the overlap is not exact. By point 3 the count stands. Without P07 C has won 20 and lost 21 over the four diploids; without P07 and P19, 19 and 21. A, B and C all hold the same join after editing.
