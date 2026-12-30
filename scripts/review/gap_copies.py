@@ -20,16 +20,19 @@ The homologs (the same name with another _h<k>) are searched for the stretch too
   homolog_a, homolog_b   the share of each copy's non-repeat 31-mers that the homolog's copy has. The higher value over the homologs
   odd        a or b, for alike only: the copy that is the homolog's allele (0.97 or more, and the other copy under that), where the stretch is written more often
              than its reads allow (reads_all under written - 0.5). The other copy is then this haplotype's own
-  cut        where the odd copy starts on its chain, chain:position (0-based, within some kb): the place for a break (D04), the piece at the gap goes
-Usage: gap_copies.py scaffolds.agp scaffolds.fasta (with .fai) [--chains chains.agp --depth depth.windows.tsv --hap H] > gap_copies.tsv'''
+  cut        what goes with the odd copy, up to the gap or the end of the scaffold beside it: chain:from-to (0-based, within some kb), or chain:whole where under
+             5 kb of a chain would stay, for each chain
+  break_at   with --d04, the same cuts as rows of edits/chain_breaks.txt take them, chain:position on the unbroken chains of stage 08; ? if the base is not in them
+The verdict rests on depth: three real copies read as two where corrected reads run low.
+Usage: gap_copies.py scaffolds.agp scaffolds.fasta (with .fai) [--chains chains.agp --depth depth.windows.tsv --hap H] [--d04 08_final_chains/chains.agp --cuts unitig_cuts.tsv] > gap_copies.tsv'''
 import argparse, collections, os, re, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from chainlib import read_agp, ChainDepth
+from chainlib import read_agp, lift, ChainDepth, UnitigCuts
 from kmerlib import Fasta, kmers
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "agp fasta".split(): p.add_argument(x)
-for x in "chains depth".split(): p.add_argument("--" + x)
+for x in "chains depth d04 cuts".split(): p.add_argument("--" + x)
 p.add_argument("--hap", type=float); p.add_argument("--window", type=int, default=500000); p.add_argument("--minBp", type=int, default=10000)
 p.add_argument("--minLike", type=float, default=0.4); p.add_argument("--maxEdge", type=int, default=25000)
 a = p.parse_args(); K = 31
@@ -75,7 +78,7 @@ def copies(c, run, near, w, f):
             r = (np.searchsorted(rep, j) - np.searchsorted(rep, i)) * f / (j - i); n *= f; like = min(1.0, n / max(1.0, bp - (j - i) * r)); ea, eb = near(i, j), near(u, v)
             if bp >= a.minBp and n / bp >= 0.3 and like >= a.minLike and max(ea, eb) <= a.maxEdge and j <= u: mine.append((c, i, j, u, v, st, bp, "same" if like >= 0.97 else "alike", like, r, ea, eb))
     return mine, rep
-P, _ = read_agp(a.agp); CH, _ = read_agp(a.chains) if a.chains else ({}, None); S = collections.defaultdict(list); G = collections.defaultdict(list); DP = ChainDepth(a.chains, a.depth) if a.depth else None
+P, _ = read_agp(a.agp); CH, CL = read_agp(a.chains) if a.chains else ({}, {}); OLD = read_agp(a.d04)[0] if a.d04 and os.path.exists(a.d04) else None; CUT = UnitigCuts(a.cuts or ""); S = collections.defaultdict(list); G = collections.defaultdict(list); DP = ChainDepth(a.chains, a.depth) if a.depth else None
 for l in open(a.agp):
     s = l.split("\t")
     if l[0] != "#" and s[4] in "NU": G[s[0]].append((int(s[1]) - 1, int(s[2])))
@@ -102,15 +105,25 @@ def on_homologs(c, A, B):
             la, lb = (float(np.isin(X, got[i]).mean()) for X in (A, B))
             if max(la, lb) >= a.minLike: out.append((h, int(hit[i[0]]), int(hit[i[-1]]) + K, la, lb))
     return out
-def on_chain(c, x):
-    """base x of scaffold c as chain:position"""
+def leave_out(c, x, y):
+    """bases x to y of scaffold c on their chains: (cut, break_at)"""
+    part = {}                                                   # chain -> [first, last + 1]
     for s, e, u, f, t, o in S[c]:
-        if s <= x < e:
-            v = f + x - s if o == "+" else t - 1 - (x - s)
-            for h, cs, y0, y1, co in CH.get(u, ()):
-                if y0 <= v < y1: return f"{h}:{cs + (v - y0 if co == '+' else y1 - 1 - v)}"
-    return "."
-print("#scaffold\tstart_a\tend_a\tstart_b\tend_b\tstrand\tbp\tkind\talike\trepeat\tedge_a\tedge_b\tbetween\treads_a\treads_b\tchains_a\tchains_b\twritten\treads_all\thomolog_a\thomolog_b\todd\tcut"); rows = []; edges_of = {}
+        i, j = max(x, s), min(y, e)
+        if i >= j: continue
+        v, w = (f + i - s, f + j - s) if o == "+" else (t - j + s, t - i + s)
+        for h, cs, y0, y1, co in CH.get(u, ()):
+            m, n = max(v, y0), min(w, y1)
+            if m < n: q = (cs + m - y0, cs + n - y0) if co == "+" else (cs + y1 - n, cs + y1 - m); z = part.setdefault(h, [*q]); z[0] = min(z[0], q[0]); z[1] = max(z[1], q[1])
+    whole = {h for h, (m, n) in part.items() if m + CL[h] - n < 5000}      # split_unitigs.py makes no shorter piece
+    def old(h, x):                                              # base x of chain h, on the unbroken chains
+        for u, L in CH.items():
+            for k, cs, y0, y1, co in L:
+                if k == h and cs <= x < cs + y1 - y0: v = y0 + x - cs if co == "+" else y1 - 1 - x + cs; z = lift(OLD, CUT.of.get(u, (u,))[0], CUT.position(u, v)); return "?" if z[0] is None else f"{z[0]}:{z[1]}"
+        return "?"
+    at = [old(h, z) for h, (m, n) in part.items() if h not in whole for z in (m, n) if 5000 <= z <= CL[h] - 5000] if OLD is not None else []
+    return ",".join(f"{h}:whole" if h in whole else f"{h}:{m}-{n}" for h, (m, n) in part.items()) or ".", ",".join(at) or "."
+print("#scaffold\tstart_a\tend_a\tstart_b\tend_b\tstrand\tbp\tkind\talike\trepeat\tedge_a\tedge_b\tbetween\treads_a\treads_b\tchains_a\tchains_b\twritten\treads_all\thomolog_a\thomolog_b\todd\tcut\tbreak_at"); rows = []; edges_of = {}
 for c, gaps in G.items():
     gaps.sort(); run = [(x, y) for x, y in zip([0] + [e for _, e in gaps], [g for g, _ in gaps] + [size[c]]) if y > x]; mine = []; last = 0
     edges = [0, size[c]] + [z for g in gaps for z in g]; edges_of[c] = edges; near = lambda x, y: min(min(abs(z - x), abs(z - y)) for z in edges)
@@ -128,13 +141,14 @@ for c, gaps in G.items():
     rows += [(*z, z[3] - z[2] - sum(e - g for g, e in gaps if z[2] <= g and e <= z[3])) for z in mine]
 def homologs(z, ra, rb):
     c, i, j, u, v = z[:5]
-    if z[7] == "array": return (".",) * 6
-    A, B = once(get(c, i, j)), once(get(c, u, v)); H = on_homologs(c, A, B); n = 2 + len(H); la, lb = (max((h[q] for h in H), default=0) for q in (3, 4)); odd = cut = "."
+    if z[7] == "array": return (".",) * 7
+    A, B = once(get(c, i, j)), once(get(c, u, v)); H = on_homologs(c, A, B); n = 2 + len(H); la, lb = (max((h[q] for h in H), default=0) for q in (3, 4)); odd = cut = at = "."
     R = [ra, rb] + [reads(*h[:3])[0] for h in H] if DP else ["."]; total = "." if "." in R else sum(map(float, R))
     if z[7] == "alike" and total != "." and total < n - 0.5 and max(la, lb) >= 0.97 > min(la, lb):
         odd = "a" if la > lb else "b"; x, y = (i, j) if odd == "a" else (u, v)
-        cut = on_chain(c, x if min(abs(q - y) for q in edges_of[c]) <= min(abs(q - x) for q in edges_of[c]) else y - 1)     # its side away from the gap
-    return n, total if total == "." else f"{total:.2f}", f"{la:.2f}", f"{lb:.2f}", odd, cut
+        lo, hi = max(q for q in edges_of[c] if q <= x), min(q for q in edges_of[c] if q >= y)
+        cut, at = leave_out(c, x, hi) if hi - y <= x - lo else leave_out(c, lo, y)     # with what lies between it and the gap
+    return n, total if total == "." else f"{total:.2f}", f"{la:.2f}", f"{lb:.2f}", odd, cut, at
 for z in sorted(rows, key=lambda z: (z[7] == "array", -z[6])):
     (ra, ca), (rb, cb) = (reads(z[0], *z[1:3]), reads(z[0], *z[3:5])) if DP else ((".", "."), (".", "."))
     print(*z[:8], f"{z[8]:.2f}", f"{z[9]:.2f}", *z[10:], ra, rb, ca, cb, *homologs(z, ra, rb), sep="\t")
