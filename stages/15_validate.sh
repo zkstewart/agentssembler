@@ -36,6 +36,8 @@ if collapsed; then
     [ -s $V/reads/ont.$h.paf.gz ] || zcat $V/reads/all.$h.paf.gz | awk -F'\t' -v o="$other" '$6 !~ o' | gzip -1 > $V/reads/ont.$h.paf.gz; PAFS+=($V/reads/ont.$h.paf.gz); done
   rm -f $V/reads/target.h*.fasta*
   python3 "$S/validate/depth_classes.py" $AGP $V/reads/target.masked.tsv "${PAFS[@]}" $V/depth.windows.tsv --chainsAgp 12_broken/chains.agp > $V/depth_classes.log 2>&1
+  # windows at 2x that a shared chain's end or a satellite explains (the 2x alarm)
+  [ -s 10_groups/final.shared.tsv ] && python3 "$S/validate/two_x_notes.py" $V/depth.2x_chains.tsv $AGP 12_broken/chains.agp 10_groups/end_links.tsv 10_groups/final.shared.tsv $([ -s 10_groups/chain_repeat.windows.tsv ] && echo 10_groups/chain_repeat.windows.tsv) || echo "no notes on the 2x windows; only a column, so continuing"
 else
   map_paf $V/reads/ont.paf.gz -x "$AS_READ_PRESET" -t "$AS_THREADS" --secondary=no $V/reads/all.fasta "$AS_READS_LINK"; PAFS+=($V/reads/ont.paf.gz)
   "$AS_SAMTOOLS" faidx $V/reads/all.fasta

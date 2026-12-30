@@ -22,7 +22,8 @@ A junction's label records what settled its arm:
   coverage    every other path scores lower, alone and with a change at one other junction
   supported   some alternatives score the same, including exchanges of arms, and observations exceed each by >= --ratio and >= --minObs
   arbitrary   some alternative scores the same and observations do not separate them
-  edit        named in --edits (edits/arms.tsv, D15): end_a, end_b, path, as arm_report.tsv writes them. The rest is solved around it
+  edit        named in --edits (edits/arms.tsv, D15): end_a, end_b, path, as arm_report.tsv writes them. A shared chain's end may go without its copy name
+              (chain7+ for chain7.g03+) where one junction only fits. The rest is solved around it
 
 Interior depth for chains in candidate paths is written to --depth; chains that were candidates but stay unused go to --unused.
 
@@ -91,7 +92,9 @@ fixed = set()
 for l in open(a.edits) if a.edits else ():
     if l[0] == "#" or not l.strip(): continue
     x, y, *p = map(utg_resolver(a.agp), ",".join(l.rstrip("\n").split("\t")[:3]).split(",")); p = tuple(p)
-    if (y, x) in J: x, y, p = y, x, tuple(rev(list(p)))
+    fits = lambda typed, end: typed in (end, bend(end)); near = [(j, q) for j in J for q, u, v in ((p, x, y), (tuple(rev(list(p))), y, x)) if fits(u, j[0]) and fits(v, j[1])]
+    if len(near) > 1: raise SystemExit(f"arm edit {x} {y}: fits {len(near)} junctions, so name the copy: " + ", ".join(" ".join(j) for j, _ in near))
+    if near: (x, y), p = near[0]
     if (x, y) not in J: raise SystemExit(f"arm edit {x} {y}: not neighbours in the order with a bridge between them")
     if p not in J[(x, y)][1]: raise SystemExit(f"arm edit {x} {y}: {','.join(p)} is not one of its paths: " + " ".join(",".join(q) for q in J[(x, y)][1]))
     J[(x, y)] = (J[(x, y)][0], [p]); fixed.add((x, y))
