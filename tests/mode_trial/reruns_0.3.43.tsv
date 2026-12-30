@@ -1,0 +1,98 @@
+# Raw builds of the four diploids made again on 0.3.43 (PROTOCOL.md, 2026-12-30). Never pooled with scores.tsv, whose rows are 0.3.42. IP21 from stage 01; the others from stage 07 on 0.3.42 tables of stages 01 to 06.
+#genome	arm	measure	0.3.42	0.3.43
+14Q044	A	placed_Mb	613.13	613.13
+14Q044	A	scaffolds	18	18
+14Q044	A	gaps	32	32
+14Q044	A	contig_N50_Mb	18.32	18.32
+14Q044	A	unplaced_Mb	16.97	16.97
+14Q044	A	written_twice_kb	557	557
+14Q044	A	alarms_from_stage_07	14	21
+14Q044	A	pieces_put_back	156 of 180	156 of 180
+14Q044	B	placed_Mb	613.17	613.16
+14Q044	B	scaffolds	18	18
+14Q044	B	gaps	32	32
+14Q044	B	contig_N50_Mb	18.32	18.32
+14Q044	B	unplaced_Mb	16.97	16.97
+14Q044	B	written_twice_kb	538	538
+14Q044	B	alarms_from_stage_07	18	24
+14Q044	B	pieces_put_back	161 of 180	160 of 180
+14Q044	C	placed_Mb	616.21	616.25
+14Q044	C	scaffolds	18	18
+14Q044	C	gaps	35	35
+14Q044	C	contig_N50_Mb	17.5	17.5
+14Q044	C	unplaced_Mb	13.25	13.25
+14Q044	C	written_twice_kb	610	536
+14Q044	C	alarms_from_stage_07	29	33
+14Q044	C	pieces_put_back	163 of 180	159 of 180
+IrPhSD_3252	A	placed_Mb	633.34	633.34
+IrPhSD_3252	A	scaffolds	18	18
+IrPhSD_3252	A	gaps	11	11
+IrPhSD_3252	A	contig_N50_Mb	29.82	29.82
+IrPhSD_3252	A	unplaced_Mb	50.62	50.76
+IrPhSD_3252	A	written_twice_kb	0	0
+IrPhSD_3252	A	alarms_from_stage_07	17	22
+IrPhSD_3252	A	pieces_put_back	52 of 108	52 of 108
+IrPhSD_3252	B	placed_Mb	633.34	633.34
+IrPhSD_3252	B	scaffolds	18	18
+IrPhSD_3252	B	gaps	11	11
+IrPhSD_3252	B	contig_N50_Mb	29.82	29.82
+IrPhSD_3252	B	unplaced_Mb	50.62	50.76
+IrPhSD_3252	B	written_twice_kb	105	105
+IrPhSD_3252	B	alarms_from_stage_07	22	24
+IrPhSD_3252	B	pieces_put_back	72 of 108	69 of 108
+IrPhSD_3252	C	placed_Mb	632.75	632.75
+IrPhSD_3252	C	scaffolds	18	18
+IrPhSD_3252	C	gaps	15	15
+IrPhSD_3252	C	contig_N50_Mb	29.82	29.82
+IrPhSD_3252	C	unplaced_Mb	49.84	49.91
+IrPhSD_3252	C	written_twice_kb	105	105
+IrPhSD_3252	C	alarms_from_stage_07	30	32
+IrPhSD_3252	C	pieces_put_back	65 of 108	69 of 108
+minneola	A	placed_Mb	597.34	597.34
+minneola	A	scaffolds	18	18
+minneola	A	gaps	27	27
+minneola	A	contig_N50_Mb	28.68	28.68
+minneola	A	unplaced_Mb	110.88	110.69
+minneola	A	written_twice_kb	0	0
+minneola	A	alarms_from_stage_07	11	20
+minneola	A	pieces_put_back	73 of 162	73 of 162
+minneola	B	placed_Mb	597.34	597.34
+minneola	B	scaffolds	18	18
+minneola	B	gaps	27	27
+minneola	B	contig_N50_Mb	28.68	28.68
+minneola	B	unplaced_Mb	110.88	110.69
+minneola	B	written_twice_kb	0	0
+minneola	B	alarms_from_stage_07	18	28
+minneola	B	pieces_put_back	85 of 162	83 of 162
+minneola	C	placed_Mb	638.03	638.39
+minneola	C	scaffolds	19	19
+minneola	C	gaps	224	225
+minneola	C	contig_N50_Mb	29.25	29.25
+minneola	C	unplaced_Mb	66.39	66.03
+minneola	C	written_twice_kb	26	26
+minneola	C	alarms_from_stage_07	33	45
+minneola	C	pieces_put_back	86 of 162	85 of 162
+IP21	A	placed_Mb	601.16	601.16
+IP21	A	scaffolds	19	19
+IP21	A	gaps	12	12
+IP21	A	contig_N50_Mb	29.45	29.45
+IP21	A	unplaced_Mb	86.07	86.2
+IP21	A	written_twice_kb	202	202
+IP21	A	alarms_from_stage_07	19	26
+IP21	A	pieces_put_back	103 of 162	103 of 162
+IP21	B	placed_Mb	601.16	601.16
+IP21	B	scaffolds	19	19
+IP21	B	gaps	12	12
+IP21	B	contig_N50_Mb	29.45	29.45
+IP21	B	unplaced_Mb	86.07	86.2
+IP21	B	written_twice_kb	202	202
+IP21	B	alarms_from_stage_07	27	33
+IP21	B	pieces_put_back	117 of 162	118 of 162
+IP21	C	placed_Mb	637.66	636.28
+IP21	C	scaffolds	18	18
+IP21	C	gaps	26	24
+IP21	C	contig_N50_Mb	24.73	24.73
+IP21	C	unplaced_Mb	47.1	48.79
+IP21	C	written_twice_kb	202	202
+IP21	C	alarms_from_stage_07	34	37
+IP21	C	pieces_put_back	122 of 180	117 of 180
