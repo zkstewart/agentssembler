@@ -51,7 +51,7 @@ class T(unittest.TestCase):
             self.assertEqual(got["s3_h1"][12], "30000"); self.assertGreater(int(got["s2_h1"][6]), 14000)
             # with reads: the two sides of s1 at half a haplotype each
             C = [l.split("\t") for l in agp if "\tW\t" in l]; put(f"{d}/c.agp", "".join(f"c{s[5]}\t1\t{s[7]}\t1\tW\t{s[5]}\t1\t{s[7]}\t+\n" for s in C)); put(f"{d}/w.tsv", "".join(f"c{s[5]}\t0\t{s[7]}\t25\t0\t0\n" for s in C))
-            x = [x for x in table(self.ok(run("review/gap_copies.py", f"{d}/s.agp", f"{d}/s.fa", "--chains", f"{d}/c.agp", "--depth", f"{d}/w.tsv", "--hap", 50))) if x[0] == "s1_h1"][0]; self.assertEqual(x[13:], ["0.50", "0.50", "cus1_h10", "cus1_h12"])
+            x = [x for x in table(self.ok(run("review/gap_copies.py", f"{d}/s.agp", f"{d}/s.fa", "--chains", f"{d}/c.agp", "--depth", f"{d}/w.tsv", "--hap", 50))) if x[0] == "s1_h1"][0]; self.assertEqual(x[13:17], ["0.50", "0.50", "cus1_h10", "cus1_h12"])
     def test_gap_copies_longer_than_the_window(self):
         # windows of 20, 80 and 320 kb. s1: 60 kb on both sides of a gap, too long for the first. s2: 110 kb turned round, cut short by the first. s3: 90 kb, for the third.
         # s4: 12 kb at a gap that recurs 40 kb inside, so only the first window sees two of it. s5: 12 kb inside a run and 40 kb from the gap: not at a gap at any window

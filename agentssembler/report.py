@@ -26,7 +26,22 @@ def r_inputs(w, c, s):
         P = int(c["ploidy"]); norm = "at ploidy 1, most genes are S here" if P < 2 else f"at ploidy {P} with distinct haplotypes, most genes are D here"
         out.append(f"compleasm on the unitigs (01_genes): {' '.join(z)}. This is what the assembly could hold: {norm}. "
                    "Stages 05, 07 and 10 lift these hits onto chains.")
-    return out, []
+    o, al = link_check_lines(w); return out + o, al
+def unchecked_links(w):
+    """a line for a work directory whose stage 01 ran before the graph links were compared with the sequence"""
+    if os.path.exists(f"{w}/00_inputs/links.check.tsv") or not os.path.exists(f"{w}/00_inputs/unitigs.gfa"): return []
+    return ["The overlaps of the graph links were never compared with the sequence here: stage 01 ran before that check (00_inputs/links.check.tsv is missing). A join on a false link deletes the end of a unitig. To check, without a reset: "
+            "`python3 scripts/link_check.py 00_inputs/unitigs.gfa 00_inputs/unitigs.fasta links.by_hand.tsv`, paths from the repository and the work directory, some seconds. If a link fails and a chain joins on it, `reset 01_inputs` takes it out for good, and every later stage runs again."]
+def link_check_lines(w):
+    """Stage 01: (lines, alarms) on the overlaps of the graph links, compared with the sequence (00_inputs/links.check.tsv, link_check.py)"""
+    f = "00_inputs/links.check.tsv"; R = list(rows(f"{w}/{f}")); C = collections.Counter(r[8] for r in R)
+    if not R: return [], []
+    bad = sorted((r for r in R if r[8] == "failed"), key=lambda r: -int(r[4])); n = len(bad); judged = C["exact"] + C["same"] + n
+    out = [f"Graph links {len(R)} ({f}): the overlap is in the sequence for {C['exact'] + C['same']} ({C['exact']} letter for letter), too short or too repetitive to judge for {C['unjudged']}, not given for {C['none']}, not in the sequence for {n}."]
+    if not n: return out, []
+    if n > 0.02 * judged: return out, [f"{n} of {judged} graph links that could be judged name an overlap that the sequence does not have ({f}). One false link in thousands is usual, so the graph and the FASTA may not belong together, or the overlaps are not in bases: check the inputs. The stages read the graph without these links."]
+    return out, [f"{n} graph link{'s name' if n > 1 else ' names'} an overlap that the sequence does not have, and {'are' if n > 1 else 'is'} left out of 00_inputs/unitigs.gfa ({f}): "
+                 + "; ".join(f"{r[0]}{r[1]} to {r[2]}{r[3]}, {int(r[4]):,} bp, {100 * float(r[7]):.0f}% of the single-copy 31-mers in place" + (f", {100 * float(r[9]):.0f}% of it aligns, {100 * float(r[10]):.1f}% different" if len(r) > 10 and r[10] != "." else "") for r in bad[:10]) + ("; ..." if n > 10 else "") + ". A join there would have cut that much off one of the two as a copy of the other. Look at these ends again at D09 and D16: another link may be the true way on."]
 def unitig_genes(w):
     """unitig -> Counter of compleasm statuses (Single, Duplicated, ...) from stage 01, or None without compleasm"""
     t = sorted(glob.glob(f"{w}/01_genes/*/full_table.tsv"))
@@ -218,7 +233,7 @@ def phase_trial_lines(w):
                  "Check them (D04, \"joins that change haplotype\"), then add the lines you accept to edits/chain_breaks.txt. Now they cost nothing; at D06 they cost a `reset 06_evidence --remap`."]
 
 def r_chains(w, c, s):
-    out = []; al = []
+    out = unchecked_links(w); al = []
     o2, a2 = homozygosity_alarms(w, c, s); out += o2; al += a2
     for d in ("06_chains", "07_chains2", "08_final_chains"):
         L = fai(f"{w}/{d}/chains.fasta.fai")
@@ -442,14 +457,26 @@ def placed_copies_report(w, c, rel, final=False, trim=50000):
     return out, [f"{len(R)} stretch{'es are' if len(R) != 1 else ' is'} written twice in one scaffold with the reads of one copy, {bp(R)} ({rel}, call one_copy): "
                  + ", ".join(f"{r[0]}:{int(r[1]) / 1e6:.2f}-{int(r[2]) / 1e6:.2f} and {int(r[3]) / 1e6:.2f}-{int(r[4]) / 1e6:.2f} Mb ({int(r[6]) // 1000} kb, {r[8]}x + {r[9]}x)" for r in R[:8]) + (" ..." if len(R) > 8 else "")
                  + ". At ploidy 1 these are usually the two arms of a bubble. Check the graph and the reads, then unplace one arm in edits/order_edits.tsv and `reset 09_order --keepDecision` (D09)" + (", or tell the user (D13)." if final else ".")]
+def third_copy(r, ploidy):
+    """a row of gap_copies.tsv with a verdict: which copy is the homolog's allele, what goes with it, and how sure the depth is"""
+    if len(r) < 24 or r[21] == ".": return ""
+    out = f"; written {r[17]} times with the homologs, where the reads make {r[18]}: the {'first' if r[21] == 'a' else 'second'} is the homolog's allele, the other this haplotype's own"
+    L = [x.split(":") for x in r[22].split(",") if x != "."]
+    if L: out += ", so leave out " + " and ".join(f"all of {k}" if v == "whole" else f"{k} from about {int(v.split('-')[0]):,} to {int(v.split('-')[1]):,}" for k, v in L) + " (D16)"
+    B = [x.split(":") for x in r[23].split(",") if x not in ".?"]
+    if B: out += ". Break at, on the chains of stage 08: " + ", ".join(f"{k} {int(x):,}" for k, x in B) + (" (D04)" if ploidy == 2 else f" (D04; at ploidy {ploidy} only where two unitigs join, since a break inside one is for ploidy 2)")
+    elif "?" in r[23]: out += ". The place is not on the chains of stage 08, where D04 counts: find it by its unitig"
+    if float(r[9]) >= 0.1 or float(r[18]) > int(r[17]) - 0.8: out += f". Weak: {100 * float(r[9]):.0f}% of it is repeat, and corrected reads run low there and where coverage is low, so {r[17]} true copies can read like this. Tell the copies apart with raw reads first"
+    return out
 def gap_copies_report(w, c, rel, when, skip=None):
     """review/gap_copies.py: sequence one scaffold holds twice, both times at a gap. An alarm outside repeat arrays; skip: at ploidy 1, the
     placed_copies.tsv of the same build, whose one_copy rows have an alarm of their own."""
     R = [r for r in rows(f"{w}/{rel}")]; P = [r for r in rows(f"{w}/{skip}") if r[13] == "one_copy"] if skip and int(c.get("ploidy", 1)) == 1 else []
     R = [r for r in R if not any(p[0] == r[0] and int(p[1]) < int(r[2]) and int(r[1]) < int(p[2]) and int(p[3]) < int(r[4]) and int(r[3]) < int(p[4]) for p in P)]
     A = [r for r in R if r[7] != "array"]; Q = [r for r in R if r[7] == "array"]
+    third = lambda r: third_copy(r, int(c.get("ploidy", 1)))
     say = lambda r: (f"{r[0]}:{int(r[1]):,}-{int(r[2]):,} and {int(r[3]):,}-{int(r[4]):,} ({int(r[6]) / 1e3:.0f} kb, {r[7]}" + (", turned round" if r[5] == "-" else "") + (f", reads {r[13]} + {r[14]}" if r[13] != "." else "")
-                     + (f"; {r[15]} | {r[16]}" if r[15] != "." else "") + ")")
+                     + (f"; {r[15]} | {r[16]}" if r[15] != "." else "") + third(r) + ")")
     out = [f"Facing ends of a gap that agree inside a repeat array ({rel}, kind array): {len(Q)}, {sum(int(r[6]) for r in Q) / 1e3:,.0f} kb. Equal ends need not be one copy there; no alarm: "
            + "; ".join(f"{r[0]}:{int(r[2]):,} {int(r[6]) / 1e3:.0f} kb" for r in Q[:8]) + ("; ..." if len(Q) > 8 else "") + "."] if Q else []
     if not A: return out, []
@@ -953,6 +980,17 @@ def order_bonus_line(w, s):
            f"{d['source']}, H = {d['hic_density']:,.0f} pairs/Mb" if "hic_density" in d else d["source"])
     return (f"Order bonuses: link {lb:,.0f}, telomere {tb:,.0f} ({why}" + ("; tel_bonus set" if pin(s.get("tel_bonus")) else "")
             + "). They must outweigh the Hi-C differences between orders, which grow with library depth (SETTINGS, `link_bonus`).")
+def left_out_twin_lines(w):
+    """Stage 09: (lines, alarms) on chains left out whose near-identical twin is placed on one haplotype (review/left_out_twins.py). An alarm where the graph
+    leads from the gap on the other haplotype to the chain."""
+    f = "12_shared/left_out_twins.tsv"; R = list(rows(f"{w}/{f}")); sure = [r for r in R if r[11] not in (".", "none")]; rest = [r for r in R if r not in sure]; G = collections.defaultdict(list)
+    for r in sure: G[tuple(r[8:11])].append(r)
+    out = [f"Chains left out though the reads give them a copy of their own beside a near-identical twin that is placed ({f}), with no gap found that the graph leads from: {len(rest)}, {Mb(sum(int(r[1]) for r in rest))}: "
+           + ", ".join(f"{r[0]} (twin {r[3]} in {r[4]}" + (f"; perhaps the gap in {r[8]} between {r[9]} and {r[10]}" if r[8] != "." else "") + ")" for r in rest[:8]) + (", ..." if len(rest) > 8 else "") + ". D16 looks at them again."] if rest else []
+    if not G: return out, []
+    return out, [f"A gap on one haplotype where chains left out would fit, whose near-identical twins are placed on another haplotype ({f}): "
+                 + "; ".join(f"{g}, between {x} and {y}: " + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, twin of {r[3]} in {r[4]})" for r in v) for (g, x, y), v in list(G.items())[:8]) + ("; ..." if len(G) > 8 else "")
+                 + ". Hi-C has almost no unique pair to group such chains with, so the haplotype lacks the stretch and its genes. Follow the graph from the gap: it may name more chains, and a chain between the two may be in the way. Then add the chains to the group and `reset 08_bridges` (D09)."]
 def r_order(w, c, s):
     out = []; al = []
     b = None if os.path.exists(f"{w}/12_shared/order_flags.tsv") else order_bonus_line(w, s)   # count has no bonuses: links hold
@@ -964,6 +1002,7 @@ def r_order(w, c, s):
                           + ". A telomere ends an arm: the chains beyond it are misplaced, or the telomeric chain is. Check the graph links and the homolog's order there (D09).")
         gone = [x for x in raw if x[:2] not in {f[:2] for f in fin}]
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
+    o, a = left_out_twin_lines(w); out += unchecked_links(w) + o; al += a
     HL = list(rows(f"{w}/12_shared/hand_links.tsv")); bad = [r for r in HL if r[0] != "old_name"]; old = [r for r in HL if r[0] == "old_name"]
     if bad:
         say = {"gone": lambda r: f"{r[1]} names no chain here" + (f" (now {r[4]})" if r[4] != "." else "") + f", so its link to {r[2]} does nothing",
