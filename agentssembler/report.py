@@ -27,6 +27,11 @@ def r_inputs(w, c, s):
         out.append(f"compleasm on the unitigs (01_genes): {' '.join(z)}. This is what the assembly could hold: {norm}. "
                    "Stages 05, 07 and 10 lift these hits onto chains.")
     o, al = link_check_lines(w); return out + o, al
+def unchecked_links(w):
+    """a line for a work directory whose stage 01 ran before the graph links were compared with the sequence"""
+    if os.path.exists(f"{w}/00_inputs/links.check.tsv") or not os.path.exists(f"{w}/00_inputs/unitigs.gfa"): return []
+    return ["The overlaps of the graph links were never compared with the sequence here: stage 01 ran before that check (00_inputs/links.check.tsv is missing). A join on a false link deletes the end of a unitig. To check, without a reset: "
+            "`python3 scripts/link_check.py 00_inputs/unitigs.gfa 00_inputs/unitigs.fasta links.by_hand.tsv`, paths from the repository and the work directory, some seconds. If a link fails and a chain joins on it, `reset 01_inputs` takes it out for good, and every later stage runs again."]
 def link_check_lines(w):
     """Stage 01: (lines, alarms) on the overlaps of the graph links, compared with the sequence (00_inputs/links.check.tsv, link_check.py)"""
     f = "00_inputs/links.check.tsv"; R = list(rows(f"{w}/{f}")); C = collections.Counter(r[8] for r in R)
@@ -36,7 +41,7 @@ def link_check_lines(w):
     if not n: return out, []
     if n > 0.02 * judged: return out, [f"{n} of {judged} graph links that could be judged name an overlap that the sequence does not have ({f}). One false link in thousands is usual, so the graph and the FASTA may not belong together, or the overlaps are not in bases: check the inputs. The stages read the graph without these links."]
     return out, [f"{n} graph link{'s name' if n > 1 else ' names'} an overlap that the sequence does not have, and {'are' if n > 1 else 'is'} left out of 00_inputs/unitigs.gfa ({f}): "
-                 + "; ".join(f"{r[0]}{r[1]} to {r[2]}{r[3]}, {int(r[4]):,} bp, {100 * float(r[7]):.0f}% of the single-copy 31-mers shared" for r in bad[:10]) + ("; ..." if n > 10 else "") + ". A join there would have cut that much off one of the two as a copy of the other. Look at these ends again at D09 and D16: another link may be the true way on."]
+                 + "; ".join(f"{r[0]}{r[1]} to {r[2]}{r[3]}, {int(r[4]):,} bp, {100 * float(r[7]):.0f}% of the single-copy 31-mers in place" + (f", {100 * float(r[9]):.0f}% of it aligns, {100 * float(r[10]):.1f}% different" if len(r) > 10 and r[10] != "." else "") for r in bad[:10]) + ("; ..." if n > 10 else "") + ". A join there would have cut that much off one of the two as a copy of the other. Look at these ends again at D09 and D16: another link may be the true way on."]
 def unitig_genes(w):
     """unitig -> Counter of compleasm statuses (Single, Duplicated, ...) from stage 01, or None without compleasm"""
     t = sorted(glob.glob(f"{w}/01_genes/*/full_table.tsv"))
@@ -228,7 +233,7 @@ def phase_trial_lines(w):
                  "Check them (D04, \"joins that change haplotype\"), then add the lines you accept to edits/chain_breaks.txt. Now they cost nothing; at D06 they cost a `reset 06_evidence --remap`."]
 
 def r_chains(w, c, s):
-    out = []; al = []
+    out = unchecked_links(w); al = []
     o2, a2 = homozygosity_alarms(w, c, s); out += o2; al += a2
     for d in ("06_chains", "07_chains2", "08_final_chains"):
         L = fai(f"{w}/{d}/chains.fasta.fai")
@@ -997,7 +1002,7 @@ def r_order(w, c, s):
                           + ". A telomere ends an arm: the chains beyond it are misplaced, or the telomeric chain is. Check the graph links and the homolog's order there (D09).")
         gone = [x for x in raw if x[:2] not in {f[:2] for f in fin}]
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
-    o, a = left_out_twin_lines(w); out += o; al += a
+    o, a = left_out_twin_lines(w); out += unchecked_links(w) + o; al += a
     HL = list(rows(f"{w}/12_shared/hand_links.tsv")); bad = [r for r in HL if r[0] != "old_name"]; old = [r for r in HL if r[0] == "old_name"]
     if bad:
         say = {"gone": lambda r: f"{r[1]} names no chain here" + (f" (now {r[4]})" if r[4] != "." else "") + f", so its link to {r[2]} does nothing",
