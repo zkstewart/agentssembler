@@ -1,6 +1,6 @@
 # D06. Is a chain in the wrong group?
 
-**Read:** the sizes and alarms in `reports/07_group.md`, `10_groups/eval_groups.txt` (an alarm, never a reason), `scripts/review/group_profile.py` (give it `09_hic_map/pairs.tsv.gz`: with the rescue's `pairs.rescued.tsv.gz` it reports false `OTHER_CHROM` rows, 18 on one build), `scripts/review/weak_placed.py`. In `group_profile.py`, `alone` (the chain is its group's only chain with pairs) and `own_low` (no group stands above the background) are not flags; only `homolog` and `OTHER_CHROM` are.
+**Read:** the sizes and alarms in `reports/07_group.md`, `10_groups/eval_groups.txt` (an alarm, never a reason), `scripts/review/group_profile.py` (give it `09_hic_map/pairs.tsv.gz`: with the rescue's `pairs.rescued.tsv.gz` it reports false `OTHER_CHROM` rows, 18 on one build; and `--alleles 10_groups/alleles.pairs.tsv`), `scripts/review/weak_placed.py`. In `group_profile.py`, `alone` (the chain is its group's only chain with pairs), `own_low` (no group stands above the background) and `allele` (it prefers the homolog only by the pairs with its own alleles there) are not flags; only `homolog` and `OTHER_CHROM` are.
 
 **Signals:**
 
@@ -12,11 +12,15 @@
 
 1. Take its chains of 1 Mb or more, and look up the alleles of each in `10_groups/alleles.pairs.tsv`. A chain with a large allele in its own group is a suspect: on one build, an 18.6 Mb chain had 2.3 Mb of alleles at 1% with the other large chain of its group.
 2. Lay the homolog's chains along the largest chain of the group, by `10_groups/alleles.blocks.tsv`. If that chain is a whole haplotype by itself (a telomere at each end), the others belong opposite it: see whether the suspect fills a hole between the homolog's chains.
-3. Run `group_profile.py` and read `homolog` rows by `own_oe` against `best_oe`: 1.24 against 1.77 for that chain. A value for the whole homolog hides more than one for each of its chains. Follow the graph links from both ends of the suspect: they should lead to the homolog's chains.
+3. Run `group_profile.py --alleles` and read `homolog` rows by `own_oe` against `best_oe`: 1.24 against 1.77 for that chain. A value for the whole homolog hides more than one for each of its chains. Follow the graph links from both ends of the suspect: they should lead to the homolog's chains.
 
 Then move it with a `group` row (`with:` a chain of the homolog). It may share an allele with a chain there as well, as this one did (4.3 Mb): that is then a duplication on one haplotype (D12), and the edit conflict it raises is expected. `joint` listed that chain neither in its review queue nor in its log, so the size alarm is the only one.
 
-**`group_profile.py` on a flat library.** It compares observed with expected pairs, and prints how far a chain's own group stands out (`contrast`): 2.6 to 7.3 on four builds, 1.9 on a flat one. Under 2, take no `homolog` or `OTHER_CHROM` row without an allele or a graph link that agrees. Before this, it compared pairs per Mb and flagged 19 to 58 chains of 78 to 268 Mb as `OTHER_CHROM` on three builds; now 9 to 42 chains of 4 to 9 Mb.
+**What a `group_profile.py` flag is worth.** It compares observed with expected pairs. Always give it `--alleles`: reads of two near-identical alleles map to either, so a chain in its right place also meets the homolog too often. Over 12 builds that leaves 38 Mb of chains as `homolog`, against 519 Mb without it.
+
+- **The second reason for a move** is an allele in the chain's *own* group (`allele_own`), or graph links to chains of the group it prefers. **An allele in the group it prefers (`allele_best`) is no reason:** every chain in its right place has its allele on the homolog.
+- It misses some. Of 84 chains of 1.5 Mb or more put on the homolog on purpose, over seven builds, 62 were flagged. So no flag is no all-clear: look for a large `allele_own` as well (step 1).
+- It prints how far a chain's own group stands out over the others (`contrast`). Six of 12 builds are flat, at 1.6 to 1.9; the others have 2.6 to 9.6. Under 2, act on no flag without a second reason.
 
 **Coordinates for a possible break.** Read [D04](D04_chimeric_chains.md#returning-from-a-phase-switch-in-joint-grouping) and `10_groups/groups.phase_breaks.tsv`. Inspect `check_pair` rows together. `uncertain_cut` needs further localization. Use the original D04 coordinates for any confirmed edit.
 

@@ -80,4 +80,19 @@ class T(unittest.TestCase):
         P = [("big", "sat", 60), ("big", "b1", 200), ("big", "b2", 200), ("big", "c1", 180), ("big", "c2", 180), ("sat", "b1", 5), ("sat", "c1", 5), ("b1", "b2", 900), ("c1", "c2", 900), ("b1", "c1", 200), ("b2", "c2", 200)]
         g = self.put("g.tsv", *G); c = self.put("c.tsv", ("g1", "c1"), ("g2", "c2"), ("g3", "c3")); p = self.put("p.tsv.gz", *((x, 1, y, 1) for x, y, n in P for _ in range(n)))
         o = self.run_("review/group_profile.py", g, p, c, f"{self.w}/out.tsv"); r = {x[0]: x for x in self.table("out.tsv")}; self.assertLess(float(r["big"][4]), float(r["big"][8])); self.assertEqual(r["big"][10], "own"); self.assertIn("contrast: ", o); self.assertGreater(float(r["big"][13]), float(r["big"][15]))
+    def test_group_profile_leaves_out_pairs_with_alleles(self):
+        """x sits right, but meets its allele y on the homolog more than its neighbours; m sits on the homolog of its true group: no allele there, its allele n beside it"""
+        G = [(c, 5000000, g) for c, g in (("x", "g1"), ("x2", "g1"), ("n", "g1"), ("m", "g1"), ("y", "g2"), ("y2", "g2"), ("z1", "g3"), ("z2", "g3"), ("w1", "g4"), ("w2", "g4"))]
+        P = {("x", "x2"): 300, ("x", "n"): 300, ("x2", "n"): 300, ("y", "y2"): 300, ("x", "y"): 1500, ("m", "y"): 300, ("m", "y2"): 300, ("m", "n"): 60, ("m", "x"): 60, ("m", "x2"): 60, ("z1", "z2"): 300, ("w1", "w2"): 300}; N = [c for c, _, _ in G]; g_ = {c: g for c, _, g in G}
+        for i, p in enumerate(N):
+            for q in N[i + 1:]:
+                if g_[p] != g_[q] and (p, q) not in P: P[p, q] = 60
+        g = self.put("g.tsv", *G); c = self.put("c.tsv", ("g1", "c1"), ("g2", "c1"), ("g3", "c2"), ("g4", "c3")); al = self.put("al.tsv", ("x", "y", 4000000, 4000000, 0.01), ("m", "n", 4000000, 4000000, 0.01)); p = self.put("p.tsv.gz", *((q, 1, r, 1) for (q, r), n in P.items() for _ in range(n)))
+        run = lambda *k: (self.run_("review/group_profile.py", g, p, c, f"{self.w}/out.tsv", *k), {r[0]: r for r in self.table("out.tsv")})
+        o, r = run(); self.assertEqual([r[k][10] for k in "xm"], ["homolog", "homolog"]); self.assertEqual(r["x"][16:], [".", "."])
+        o, r = run("--alleles", al); self.assertEqual([r[k][10] for k in "xm"], ["allele", "homolog"]); self.assertEqual([r[k][16:] for k in "xm"], [["0", "4000000"], ["4000000", "0"]])
+    def test_flat_library_says_what_a_second_reason_is(self):
+        N = [f"{k}{i}" for i in range(1, 5) for k in "ab"]; g = self.put("g.tsv", *((c, 5000000, "g" + c[1]) for c in N)); c = self.put("c.tsv", *((f"g{i}", f"c{i}") for i in range(1, 5)))
+        p = self.put("p.tsv.gz", *((x, 1, y, 1) for i, x in enumerate(N) for y in N[i + 1:] for _ in range(60 if x[1] == y[1] else 40))); o = self.run_("review/group_profile.py", g, p, c, f"{self.w}/out.tsv")
+        self.assertIn("a flat library", o); self.assertIn("an allele in the chain's own group, or graph links to chains of the group it prefers. An allele in that group is none", o)
 if __name__ == "__main__": unittest.main()
