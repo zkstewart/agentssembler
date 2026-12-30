@@ -31,7 +31,7 @@ if collapsed; then
   for h in $HAPS; do grep -v '^#' $R/$h/fill.$h.agp; done > $R/merged.agp
   cat $R/h*/fill.h*.fills.fasta > $R/fills.fasta
   # D11: re-fill listed scaffolds at another MAPQ (a shared flank can leave anchored reads at MAPQ 0), and/or with a longer flank trim.
-  # Second column: the MAPQ, then optionally maxTrim=N, e.g. "20 maxTrim=25000". The trim applies to every gap of that scaffold.
+  # Second column: the MAPQ, then optionally maxTrim=N, e.g. "20 maxTrim=25000". The trim is tried at every gap of that scaffold, and taken only where most reads leave the flanks at one place.
   if has_rows edits/fill_retry.tsv; then
     grep -v '^#' edits/fill_retry.tsv | while IFS=$'\t' read -r sc opts why; do
       [ -n "$sc" ] || continue

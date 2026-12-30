@@ -137,7 +137,7 @@ def main():
     p.add_argument("--minMapq", type=int, default=20)
     p.add_argument("--minAnchor", type=int, default=5000)
     p.add_argument("--slack", type=int, default=1000, help="anchors must reach within this of the gap edge")
-    p.add_argument("--maxTrim", type=int, default=MAX_TRIM, help="most bp taken off a flank whose end the reads do not match. Over the default, the flanks are first cut where most of the reads leave them")
+    p.add_argument("--maxTrim", type=int, default=MAX_TRIM, help="most bp taken off a flank whose end the reads do not match. Over the default, the flanks are first cut where most of the reads leave them; a gap where they do not leave together is judged as with the default")
     p.add_argument("--maxOverlap", type=int, default=50000, help="largest flank overlap accepted from the reads")
     p.add_argument("--window", type=int, default=60000, help="flank length used for the local realignment")
     p.add_argument("--minReads", type=int, default=2)
@@ -160,6 +160,7 @@ def main():
     a = p.parse_args()
     if a.depth and not (a.chains and a.hap): p.error("--depth needs --chains and --hap")
     depth = ChainDepth(a.chains, a.depth) if a.depth else None
+    slack = a.slack
     if a.maxTrim > MAX_TRIM: a.slack = max(a.slack, a.maxTrim)      # the reads end as far from the gap as the trim that is asked for
 
     rows = read_agp(a.agp)
@@ -332,14 +333,20 @@ def main():
         '''-> (status, note, bp off the left flank, bp off the right, fill, n_agree, ident_median, n_support)'''
         sc, _, _, g0, g1 = g
         d = tempfile.mkdtemp(dir=tmp)
-        w = a.window + (a.maxTrim if a.maxTrim > MAX_TRIM else 0); Lw = asm.get(sc, max(0, g0 - w), g0); Rw = asm.get(sc, g1, g1 + w); tl = tr = 0
+        flanks = lambda w: (asm.get(sc, max(0, g0 - w), g0), asm.get(sc, g1, g1 + w)); w = a.window; tl = tr = 0
         rseq = { q: (reads.get(q) if st == "+" else rc(reads.get(q))) for q, (st, _) in span[g].items() }
         if a.maxTrim > MAX_TRIM:
-            tl, tr, n = far_ends(rseq, Lw, Rw, a.minimap2, a.preset, d, a.maxTrim, each); Lw = Lw[:len(Lw) - tl]; Rw = Rw[tr:]
+            Lw, Rw = flanks(w + a.maxTrim); tl, tr, n = far_ends(rseq, Lw, Rw, a.minimap2, a.preset, d, a.maxTrim, each)
+            if not (tl or tr):      # the trim is meant for another gap of the scaffold: this one is judged as without it
+                rseq = { q: s for q, s in rseq.items() if g in excise or (crossing(alns[q], sc, g0, g1, slack, a.minAnchor, a.maxOverlap)[2] or (0, -1))[1] >= a.minMapq }
+                if len(rseq) < a.minReads: return ("too_few_reads", f"{len(rseq)} reads reach the gap, and those that end up to {a.maxTrim} bp from it do not leave the flanks at one place", 0, 0, "", 0, 0, 0)
+        if tl or tr:
+            w += a.maxTrim; Lw = Lw[:len(Lw) - tl]; Rw = Rw[tr:]
             for h in gaps:      # the reads of what is cut away by hand do not speak against the closure without it
                 if (h[0], h[1]) in ((g[0], g[1]), (g[0], g[2])): beside_[g] -= { q for ts, te, q in placed[h] if min(te, g0) - max(ts, g0 - tl) >= 1500 or min(te, g1 + tr) - max(ts, g1) >= 1500 }
+        else: Lw, Rw = flanks(w)
         more = asm.get(sc, max(0, g0 - w - a.window), max(0, g0 - w)), asm.get(sc, g1 + w, g1 + w + a.window)
-        P, clear, vague, off, alien = place(rseq, Lw, Rw, a.minimap2, a.preset, d, MAX_TRIM if tl or tr else a.maxTrim, a.maxOverlap, a.minAnchor, each)
+        P, clear, vague, off, alien = place(rseq, Lw, Rw, a.minimap2, a.preset, d, min(a.maxTrim, MAX_TRIM), a.maxOverlap, a.minAnchor, each)
         qf = os.path.join(d, "reads.fa")
         if len(P) < a.minReads:
             obs = (f"; the reads stop matching the left flank a median {statistics.median(x for x, _ in off.values()):.0f} bp "
@@ -348,11 +355,11 @@ def main():
         if len(clear) < max(a.minReads, len(P) / 4):
             return ("ambiguous_repeat", f"{len(vague)} of {len(P)} reads fit both flanks at more than one spacing (a repeat on both sides), so they do not show the length", 0, 0, "", len(clear), 0, 0)
         cutL = min(v.L.te for v in P.values()); cutR = max(v.R.ts for v in P.values())
-        this, other, unclear, sites, shared, doubt, switch, oneside = sort_haplotypes(P, rseq, { q: v[0] for q, v in span[g].items() }, cutL, cutR)
+        this, other, unclear, sites, shared, doubt, switch, oneside = sort_haplotypes(P, rseq, { q: v[0] for q, v in span[g].items() if q in rseq }, cutL, cutR)
         note = f"reads by haplotype, from {sites} differences in the flanks: {len(this)} as the flanks, {len(other)} other, {len(unclear)} unclear" if sites else ""
         if switch or oneside: note += ("; " if note else "") + f"two_haplotypes: {switch or oneside}"
         if doubt: return ("other_haplotype", doubt, 0, 0, "", 0, 0, 0)
-        lost = len(span[g]) - len(P) - len(alien)     # reads across the gap that could not be placed: they agree with nothing
+        lost = len(rseq) - len(P) - len(alien)     # reads across the gap that could not be placed: they agree with nothing
         # reads of the other haplotype have no say; those the flanks cannot tell apart have one, unless they stand in the way of reads known to be this haplotype's
         for use in ([ set(P) - other ] + ([ this ] if unclear else [])):
             res = vote(g, { q: {"L": P[q].L, "R": P[q].R} for q in P if q in use }, clear & use, lost, rseq, Lw, Rw, more, qf, d)

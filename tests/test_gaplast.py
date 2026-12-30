@@ -136,6 +136,10 @@ class Conflict(unittest.TestCase):
             c = [l.rstrip("\n").split("\t") for l in open(f"{d}/fill.h1.conflicts.tsv")][1:]; self.assertEqual([(y[1], y[2], y[4], y[5], y[6], y[7]) for y in c], [("L", "s_h1", "same", "8", "0", "4")]); side, bp = c[0][8].split(":"); self.assertEqual(side, "right"); self.assertLess(abs(int(bp) - 45000), 50)
             a = " ".join(report.r_fill(w, {"sample": "x"}, {})[1]); self.assertIn("8 uniquely placed reads leave its left edge", a); m = a.split("maxTrim=")[1].split("`")[0]
             x, f = g.fill("--maxTrim", m); self.assertEqual((x[4], x[5], f), ("reads_overlap", "yes", ""), x); self.assertEqual(int(x[13]) + int(x[14]), 45000)
+    def test_a_trim_for_another_gap(self):
+        # maxTrim of fill_retry.tsv holds for the whole scaffold: a gap that needs no trim is judged as without it. 5 reads close this one; 4 that end 30 kb before and begin 30 kb after it are no reads across it
+        r = random.Random(36); T, X = seq(r, 80000), seq(r, 2000); rd = tile(T[22000:58000], 26000, 2500); rd.update({f"m{i}": T[300 * i:9000 + 900 * i] + X + T[71000 - 700 * i:80000 - 300 * i] for i in range(4)})
+        with tempfile.TemporaryDirectory() as d: g = Gap(d, T[:40000], T[40300:], rd); x, f = g.fill(); y, h = g.fill("--maxTrim", 44000); self.assertEqual((x[5], f), ("yes", T[40000:40300]), x); self.assertEqual((y[4:6], y[10:], h), (x[4:6], x[10:], f))
     def test_report_without_a_trim(self):
         from agentssembler import report
         with tempfile.TemporaryDirectory() as w:
