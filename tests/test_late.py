@@ -63,7 +63,7 @@ class T(unittest.TestCase):
         self.put("o.tsv", *((g, i, c, s, 9, 9, 9, 9, l) for g, i, c, s, l in [("g1", 1, "p.g1", "+", "."), ("g1", 2, "q", "+", "yes"), ("g2", 1, "p.g2", "+", "."), ("g2", 2, "r", "+", "no"), ("g2", 3, "s", "+", "no"), ("g3", 1, "t", "+", "."), ("g3", 2, "v", "+", "no")]))
         self.put("ch.tsv", ("p+", "q-", "yes", "m+,k+", 9, 9), ("s+", "zz-", "no", "e+", 9, 9)); self.put("al.tsv", ("k", "e", 200000, 200000, "0.0001", 1), ("m", "f", 50000, 50000, "0.0", 1), ("k", "h", 200000, 200000, "0.0100", 1))
         self.put("cl.tsv", *((c, 200000, d, 0, 1, 0, "specific") for c, d in (("k", cls[0]), ("m", 60), ("e", cls[1]), ("f", 60), ("h", 60), ("conn", 60)))); self.put("gc.tsv", ("g1", "c1"), ("g2", "c1"), ("g3", "c2"))
-        self.put("el.tsv", *([("p+", "f-", 0, "NA", 9000), ("f+", "e-", 0, "NA", 9000)] if link else []))
+        self.put("el.tsv", *([("p.g2+", "f-", 0, "NA", 9000), ("p.g1+", "f-", 0, "NA", 9000), ("f+", "e-", 0, "NA", 9000)] if link else []))      # as in 12_shared: one row per copy of p
         self.put("12_shared/left_out_twins.tsv", self.run_("review/left_out_twins.py", *(f"{self.w}/{x}.tsv" for x in ("o", "ch", "al", "cl", "gc")), "--hap", 60, "--endLinks", f"{self.w}/el.tsv").rstrip("\n")); return self.table("12_shared/left_out_twins.tsv")
     def test_twin_left_out(self):
         """k is on g1's bridge from p to q; its twin e is out, and g2 has no link after its copy of p. f covers too little of itself, h differs too much"""

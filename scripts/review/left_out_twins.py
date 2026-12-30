@@ -37,7 +37,7 @@ A = collections.defaultdict(dict)
 for r in rows(a.alleles): A[r[0]][r[1]] = (int(r[2]), float(r[4])); A[r[1]][r[0]] = (int(r[3]), float(r[4]))
 FLIP = {"+": "-", "-": "+"}; N = collections.defaultdict(set); placed = {base(c) for v in O.values() for c, _ in v}
 for r in rows(a.endLinks):
-    if int(r[4]) > 0: N[r[0]].add(r[1]); N[r[1]].add(r[0])
+    if int(r[4]) > 0: x, y = (base(e[:-1]) + e[-1] for e in r[:2]); N[x].add(y); N[y].add(x)     # a chain copied into several groups is chain.gNN there
 def leads(end, u):
     """does the graph lead from a chain end to u through chains in no order?"""
     seen = {end}; now = [end]
