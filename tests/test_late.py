@@ -70,4 +70,8 @@ class T(unittest.TestCase):
         self.assertEqual(self.twins(), [["e", "200000", "60.0", "k", "g1", "p.g1", "q", "0.0001", "g2", "p.g2", "r", "left"]]); out, al = report.left_out_twin_lines(self.w); self.assertEqual(out, []); self.assertIn("g2, between p.g2 and r: e (200 kb, twin of k in g1)", al[0])
         self.assertEqual(self.twins(link=False)[0][11], "none"); out, al = report.left_out_twin_lines(self.w); self.assertEqual(al, []); self.assertIn("perhaps the gap in g2 between p.g2 and r", out[0])
         self.assertEqual(self.twins(cls=(30, 30)), [])                  # one copy's reads over the two: the twin is the same copy
+    def test_gene_copies_on_one_scaffold(self):
+        """g1 is on both; g2 twice on h1; g3 once; g4 nowhere"""
+        h1 = self.put("h1.tsv", "# Busco", ("g1", "Complete", "c1_h1", 1, 9), ("g2", "Duplicated", "c1_h1", 1, 9), ("g2", "Duplicated", "c1_h1", 20, 29), ("g3", "Complete", "c1_h1", 40, 49), ("g4", "Missing")); h2 = self.put("h2.tsv", ("g1", "Complete", "c1_h2", 1, 9), ("g2", "Missing"), ("g3", "Missing"), ("g4", "Missing"))
+        o = self.run_("validate/complement_genes.py", 2, h1, h2, "--starts", 1); self.assertIn("Gene copies short of 2 per gene, on any scaffold: 4 of 8", o); self.assertIn("fewer than 2 times in all: 3 copies, in 2 genes", o); self.assertIn("more than once on one scaffold: 1 copies (genes held twice or more, by scaffold: c1_h1 1)", o)
 if __name__ == "__main__": unittest.main()
