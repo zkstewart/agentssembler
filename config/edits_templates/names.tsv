@@ -1,3 +1,5 @@
 # Stage 10. Replaces the automatic names (13_scaffold/names.tsv) when it holds any row; then every placed group needs a row.
 # name is <chrom>_h<k>. flip is `flip` to write the scaffold reversed, else `.`. Copy 13_scaffold/names.tsv here and change it, then `reset WORK 10_arms_tails`.
-#group	name	flip
+# chains and ref are optional: copy them from 13_scaffold/names.tsv and do not edit them, also where you change flip. chains: the group's longest chains as the order had them.
+# ref: the flip that the reference gave then. With both, flip follows the order when stage 09 writes it from its other end. With chains only, a flip set against the reference may not.
+#group	name	flip	chains	ref

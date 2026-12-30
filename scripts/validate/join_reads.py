@@ -5,6 +5,7 @@
 counts reads over gaps, so these joins are otherwise never checked at final coordinates. For each join, primary alignments covering
 it by --anchors bp on both sides, at any MAPQ and at MAPQ >= 20, with the median depth --flank bp either side for comparison.
 Under 3 reads at the longest anchor flags a join. Joins inside a duplicated stretch need masked PAFs: a read cannot anchor otherwise.
+Give each haplotype's PAF without the other haplotype's scaffolds (raw.hN, ont.hN): in whole ones a read over a join is there once per file, and counts twice.
 --overlaps (the builder's PREFIX.overlap_joins.tsv) with --overlapsOut: the joins made by an overlap:N row (D10). The count above cannot test
 one, since both sides of the join point lie in one chain. Had the two chains each held their own copy, reads from the far side of either
 copy would align into the overlap and stop at its edge with the rest of the read left over. So, for each: reads through the whole overlap,
@@ -28,13 +29,13 @@ for sc, r in rows.items():
 start = {sc: [j["pos"] for j in v] for sc, v in J.items()}
 OV = collections.defaultdict(list)   # scaffold -> overlap joins, each with its first and last base in the final coordinates
 if a.overlaps:
-    def where(u, c):
-        for sc, r in rows.items():
-            for x in r:
+    def where(u, c, on):
+        for sc in [on] if on in rows else rows:   # a unitig in a shared chain is on both haplotypes: the join is on the scaffold the builder names
+            for x in rows[sc]:
                 if x[4] == "W" and x[5] == u and int(x[6]) <= c <= int(x[7]): return sc, int(x[1]) + c - int(x[6]) if x[8] != "-" else int(x[2]) - (c - int(x[6]))
     for l in open(a.overlaps):
         if l[0] == "#" or not l.strip(): continue
-        s = l.rstrip("\n").split("\t"); p1, p2 = where(s[4], int(s[5])), where(s[6], int(s[7]))
+        s = l.rstrip("\n").split("\t"); p1, p2 = where(s[4], int(s[5]), s[0]), where(s[6], int(s[7]), s[0])
         if p1 and p2 and p1[0] == p2[0]: lo, hi = sorted((p1[1], p2[1])); OV[p1[0]].append({"a": s[1], "b": s[2], "n": s[3], "lo": lo - 1, "hi": hi, "thr": [0] * len(AN), "pass": [0, 0], "turn": [0, 0]})
         else: OV["."].append({"a": s[1], "b": s[2], "n": s[3], "lo": None})
 mx, F = max(AN), a.flank

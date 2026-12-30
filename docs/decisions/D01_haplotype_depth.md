@@ -9,7 +9,8 @@
 1. **Haplotype depth is the main peak of the histogram.** Do not derive it from genome size, and do not assume one peak.
 2. **Check by adding depths of near-identical copies.** Copies summing to one haplotype's depth are one haplotype represented twice, not shared sequence. Class depth, not a unitig's own depth, gives copy number.
 3. **`repeat_depth`** sits above any plausible copy number: about 4.4 x haplotype depth worked on the diploids and the triploid. Sequence at or above it is set aside as repeat and its Hi-C is dropped, so it must clear what every haplotype can share: at ploidy 4 use about 5.4 x (`ploidy` + 1.4), which is also the default when the value is not set.
-4. **`collapsed: true`** when there is real sequence near twice haplotype depth **in long unitigs**, usually with graph degree 2,2. That sequence is homozygous and merged in the graph, so it belongs in more than one haplotype. It turns on restored arms, shared copies, masked mapping and joint arm choice. There need not be a visible peak: on Busk it is about 1% of the sequence and invisible in the histogram, but 300-850 kb unitigs at 2x with bubbles on both sides are unambiguous. The report lists them.
+4. **`collapsed: true`** when there is real sequence near twice haplotype depth **in long unitigs**, usually with graph degree 2,2. That sequence is homozygous and merged in the graph, so it belongs in more than one haplotype. It turns on restored arms, shared copies, masked mapping and joint arm choice. There need not be a visible peak: on Busk it is about 1% of the sequence and invisible in the histogram, but 300-850 kb unitigs at 2x with bubbles on both sides are unambiguous. The report lists them, in two parts: unitigs at 2x over their whole length, and those at 2x only outside their graph overlaps. Reads in an overlap are split with the neighbour, so a short 2x unitig can have a median near 1x: on three builds the second list held 13 to 19 more, and about half of them ended up shared.
+   **How much is enough?** No minimum has been tested. Three builds set to true had 18 to 103 such unitigs, 4.8 to 49 Mb, both lists together; two set to false had one on the first list, of 0.2 Mb. With one or two unitigs either answer can be defended, so weigh what it costs. False puts each on one haplotype, and another lacks it: on a triploid one unitig of 199 kb cost a second haplotype about 160 kb and a telomere. True costs more mapping, and decisions at D14, D15 and D17, and above ploidy 2 it has not been tried on real data. Say in the reason which unitigs were at stake, and name them again at D13.
 5. **Genes separate collapse from repeat.** With compleasm set, the report gives each 2x candidate's genes from stage 01. With distinct haplotypes a gene is `Duplicated` on the unitigs. A 2x unitig carrying `Single` genes is genic sequence held once for both haplotypes; one with no genes at the same depth may be a tandem repeat. On 14Q046 utg000215l (461 kb, 60x) carried 13 Single genes, while utg000245l (162 kb, 58x) carried none and was a 10.5 kb tandem array. A region missing from one haplotype also carries Single genes, but at 1x, so read genes with depth, never alone.
 
 **A low shelf is not automatically low coverage.** On Busk a quarter of bases sat at 4-40x in the primary histogram, and the shelf vanished in class depth: two copies at 30x are one haplotype at 60x. Stage 04 removes them. Check the histogram for unitigs of 1 Mb or more too, since they show the peak with least of this noise.
@@ -18,18 +19,18 @@
 
 - GFA lists each link in both directions, so naive degree counts double.
 - Arms overlap flanks by much of their length, so median arm depth is depressed. Do not read arm depth without excluding overlaps.
-- Satellite arrays can sit at about 0.6 x haplotype depth. A collapsed satellite would read as 1x, so depth alone cannot find collapse there.
+- Corrected reads cannot count copies in satellite: one copy reads anything from 0.1 to 0.9 x haplotype depth, and a collapsed satellite 0.2 to 1.4 x. Raw reads can, mostly. `settings.raw_depth_early` maps them to the unitigs at stage 03 (about 1.5 h on 292), and the report then lists the long unitigs that only they show at two copies. If those are all the collapse there is, they count for `collapsed: true` like any other. Without them, name the large satellites as open.
 - A reference hit does not give copy number. On WatsonsChoice 20 unitigs of GC-rich satellite all hit one repeat window at 82% identity, and it looked like 4 copies of chr2. Check span against unitig length.
 
 **Examples:**
 
 | Sample | Reads | Peaks | `hap_depth` | `repeat_depth` | `collapsed` |
 |---|---|---|---|---|---|
-| 13Q010 (triploid) | 26.1 Gb | 27x | 27 | 120 | false |
+| a triploid | 26.1 Gb | 27x | 27 | 120 | false |
 | WatsonsChoice (diploid) | 19.15 Gb | 27-28x and 56x (the 0.3.10 rebuild: 26-30x, and a 50-58x hump in about 2% of windows from unitigs of 1 Mb or more) | 28 | 123 | true |
 | Busk (diploid) | 41.1 Gb | 62x, a shelf at 4-40x that is 1x as a class, no visible 2x peak | 62 | 273 | true |
 
-On 13Q010 I first said 28x total and 9x per haplotype. That was wrong, and it came from reasoning about coverage instead of reading the histogram.
+On that triploid I first said 28x total and 9x per haplotype. That was wrong, and it came from reasoning about coverage instead of reading the histogram.
 
 **Record:** `agentssembler decide WORK D01 --by NAME --reason "..." --set hap_depth=28 --set repeat_depth=123 --set collapsed=true`
 

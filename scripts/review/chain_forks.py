@@ -21,16 +21,23 @@ both haplotypes. On 292 (84x haploid), before any hub break: the four true colla
 HUB, the 22 other rows 25-104x and become BUBBLE; at the rebuild's stage 10, 28 of 29 rows are BUBBLE, the one left (chain0122, 155x) a true
 collapse. Without --windows, or
 with no windows over the hub, the flag stands.
+With --scaffolds (the pre-build's AGP, since the placement table names one place for an arm that both haplotypes use) and --self (the unitigs' self-alignments), a LOST row says how much of the lost chain is in the build already: on_scaffolds gives, for each scaffold with half of
+it or more (else the best one), the share of the chain that alignments of >= --sameLen bp at divergence <= --sameDe cover there; on_chains the placed chains
+that hold it; identity the mean of those alignments, by length; not_held the stretches of the chain (1-based, >= --sameLen bp) that no scaffold holds so. What every
+haplotype holds is not lost: a break would only write the same bases by another route. It gains not_held, and for a haplotype what its own scaffold lacks. A chain
+that a single haplotype holds can still be the other's.
 Usage: chain_forks.py chains.agp unitigs.gfa copy_number.tsv groups.tsv groups.chroms.tsv --hap H [--windows depth.windows.tsv]
-       [--placement pre.placement.tsv --chainClass chain_class.tsv --oneLo L --oneHi H [--tails tails.tsv]] [--minLost 50000]'''
+       [--placement pre.placement.tsv --chainClass chain_class.tsv --oneLo L --oneHi H [--tails tails.tsv] [--scaffolds pre.agp --self unitigs_self.paf.gz]] [--minLost 50000]'''
 import argparse, collections
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "agp gfa cn groups chroms".split(): p.add_argument(x)
 p.add_argument("--hap", type=float, required=True); p.add_argument("--hops", type=int, default=3)
 p.add_argument("--placement"); p.add_argument("--chainClass"); p.add_argument("--oneLo", type=float); p.add_argument("--oneHi", type=float)
-p.add_argument("--minLost", type=int, default=50000); p.add_argument("--tails"); p.add_argument("--windows"); a = p.parse_args()
+p.add_argument("--minLost", type=int, default=50000); p.add_argument("--tails"); p.add_argument("--windows")
+p.add_argument("--self", dest="selfPaf"); p.add_argument("--scaffolds"); p.add_argument("--sameDe", type=float, default=0.002); p.add_argument("--sameLen", type=int, default=5000); a = p.parse_args()
 if bool(a.placement) != bool(a.chainClass) or (a.placement and (a.oneLo is None or a.oneHi is None)):
     p.error("--placement, --chainClass, --oneLo and --oneHi go together")
+if bool(a.scaffolds) != bool(a.selfPaf): p.error("--scaffolds and --self go together")
 inv = {"+": "-", "-": "+"}
 S = {}
 for l in open(a.cn):
@@ -101,6 +108,45 @@ for c, v in parts.items():
                     tl, td = CD.get(t, (".", ".")); hd = hubdepth(c, x, y)
                     if flag != "." and hd[0] != "." and float(hd[0]) < 1.54 * a.hap: flag = "BUBBLE"
                     out.append((flag, c, gc, x, y, u, S.get(u, (0, 0))[0], S.get(u, (0, 0))[1], q, t, gt, kind, brk, tl, td) + hd)
+SAME = {}   # lost chain -> (on_scaffolds, on_chains, identity, not_held)
+if a.scaffolds and any(r[0] == "LOST" for r in out):
+    import gzip, os, sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from chainlib import read_agp, clip_blocks
+    CP, CL = read_agp(a.agp); BP, _ = read_agp(a.scaffolds); want = {r[9] for r in out if r[0] == "LOST"}; H = collections.defaultdict(list)
+    CP = {u: w for u, v in CP.items() if (w := [x for x in v if x[0] in want])}   # the lost chains' unitigs only
+    for u, v in CP.items():   # a restored connector can be written into a scaffold too
+        for c, cs, x, y, st in v:
+            for sc, _, lo, hi, _ in BP.get(u, ()):
+                lo, hi = max(x, lo), min(y, hi)
+                if hi - lo >= a.sameLen: H[c].append((cs + lo - x if st == "+" else cs + y - hi, cs + hi - x if st == "+" else cs + y - lo, 0.0, sc, u))
+    for l in gzip.open(a.selfPaf, "rt"):
+        s = l.rstrip("\n").split("\t")
+        if not (s[0] in CP or s[5] in CP) or int(s[10]) < a.sameLen: continue
+        de = next((float(x[5:]) for x in s[12:] if x.startswith("de:f:")), 1.0)
+        if de > a.sameDe: continue
+        for me, ot, k in ((s[0], s[5], 0), (s[5], s[0], 3)):
+            if me in CP and ot in BP and me != ot:
+                for b in clip_blocks({me: CP[me], ot: BP[ot]}, s):
+                    if b[k + 2] - b[k + 1] >= a.sameLen: H[b[k]].append((b[k + 1], b[k + 2], de, b[3 - k], ot))
+    def share(c, v):
+        n = e = 0
+        for x, y, *_ in sorted(v): n += max(0, y - max(x, e)); e = max(e, y)
+        return n / CL[c]
+    def shares(c, key):   # {scaffold or chain: share of the lost chain it holds}, most first
+        g = collections.defaultdict(list)
+        for z in H[c]: g[key(z)].append(z)
+        return sorted(((k, share(c, v)) for k, v in g.items()), key=lambda t: (-t[1], t[0]))
+    def holes(c):   # stretches of the lost chain that no scaffold holds, 1-based
+        e, out = 0, []
+        for x, y, *_ in sorted(H[c]) + [(CL[c], CL[c])]:
+            if x - e >= a.sameLen: out.append(f"{e + 1}-{x}")
+            e = max(e, y)
+        return ",".join(out) or "."
+    say = lambda v: ",".join(f"{k}:{x:.2f}" for k, x in v) or "."
+    for c in want:
+        S1 = shares(c, lambda z: z[3]); w = sum(z[1] - z[0] for z in H[c])
+        SAME[c] = (say([x for x in S1 if x[1] >= 0.5] or S1[:1]), say(shares(c, lambda z: U[z[4]])[:4]), f"{1 - sum((z[1] - z[0]) * z[2] for z in H[c]) / w:.4f}" if w else ".", holes(c))
 out.sort(key=lambda r: ({"LOST": 0, "HUB": 1, "BUBBLE": 2}.get(r[0], 3), -r[13] if isinstance(r[13], int) else 0))
-print("#flag\tchain\tgroup\tstart\tend\tunitig\tprimary\tclass\tvia\tto_chain\tto_group\tkind\tbreak_at\tto_length\tto_depth\thub_total\thub_unique")
-for r in out: print(*r, sep="\t")
+print("#flag\tchain\tgroup\tstart\tend\tunitig\tprimary\tclass\tvia\tto_chain\tto_group\tkind\tbreak_at\tto_length\tto_depth\thub_total\thub_unique" + ("\ton_scaffolds\ton_chains\tidentity\tnot_held" if a.scaffolds else ""))
+for r in out: print(*r, *((SAME[r[9]] if r[0] == "LOST" else (".",) * 4) if a.scaffolds else ()), sep="\t")

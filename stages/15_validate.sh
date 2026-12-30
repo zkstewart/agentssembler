@@ -11,6 +11,10 @@ python3 "$S/agp_stats.py" $AGP | tee $V/stats.txt
 if [ "$AS_PLOIDY" -eq 1 ] && [ -n "${AS_HAP:-}" ]; then
   python3 "$S/review/placed_copies.py" $AGP "$USELF" 12_broken/chains.agp 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > $V/placed_copies.tsv
 else rm -f $V/placed_copies.tsv; fi
+# The same at gaps, at any ploidy (stages 10 and 11 checked the build): what is left for D13
+DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP"); GC=(--d04 08_final_chains/chains.agp --cuts 12_broken/unitig_cuts.tsv)
+[ -s $FA.fai ] || "$AS_SAMTOOLS" faidx $FA
+python3 "$S/review/gap_copies.py" $AGP $FA "${DP[@]}" "${GC[@]}" > $V/gap_copies.tsv
 # The two tables the agent fills by hand (D12, D13, D17). Headers only; never replaced once present.
 [ -e $V/sv/sv_calls.tsv ] || cp "$AS_REPO/config/handover_templates/sv_calls.tsv" $V/sv/sv_calls.tsv
 [ -e $V/curation_targets.tsv ] || cp "$AS_REPO/config/handover_templates/curation_targets.tsv" $V/curation_targets.tsv
@@ -32,6 +36,8 @@ if collapsed; then
     [ -s $V/reads/ont.$h.paf.gz ] || zcat $V/reads/all.$h.paf.gz | awk -F'\t' -v o="$other" '$6 !~ o' | gzip -1 > $V/reads/ont.$h.paf.gz; PAFS+=($V/reads/ont.$h.paf.gz); done
   rm -f $V/reads/target.h*.fasta*
   python3 "$S/validate/depth_classes.py" $AGP $V/reads/target.masked.tsv "${PAFS[@]}" $V/depth.windows.tsv --chainsAgp 12_broken/chains.agp > $V/depth_classes.log 2>&1
+  # windows at 2x that a shared chain's end or a satellite explains (the 2x alarm)
+  [ -s 10_groups/final.shared.tsv ] && python3 "$S/validate/two_x_notes.py" $V/depth.2x_chains.tsv $AGP 12_broken/chains.agp 10_groups/end_links.tsv 10_groups/final.shared.tsv $([ -s 10_groups/chain_repeat.windows.tsv ] && echo 10_groups/chain_repeat.windows.tsv) || echo "no notes on the 2x windows; only a column, so continuing"
 else
   map_paf $V/reads/ont.paf.gz -x "$AS_READ_PRESET" -t "$AS_THREADS" --secondary=no $V/reads/all.fasta "$AS_READS_LINK"; PAFS+=($V/reads/ont.paf.gz)
   "$AS_SAMTOOLS" faidx $V/reads/all.fasta
@@ -57,7 +63,7 @@ for c, ns in H.items():
     os.remove(r)
 PY
 shopt -s nullglob; INV=($V/sv/inv/*_vs_*.paf); shopt -u nullglob   # without nullglob an unmatched pattern is passed as it stands
-python3 "$S/merge_inverted.py" ${INV[@]+"${INV[@]}"} > $V/sv/inv/merged.tsv
+python3 "$S/merge_inverted.py" --small $V/sv/inv/small.tsv ${INV[@]+"${INV[@]}"} > $V/sv/inv/merged.tsv
 if [ -s $V/sv/inv/merged.tsv ]; then
   B=$(cut -f1,2 $V/sv/inv/merged.tsv | tr '\t' ' ' | tr '\n' ' ')
   python3 "$S/inversion_test.py" $V/identity.agp $V/pairs.scaffold.tsv.gz $B > $V/sv/inversion_test.txt 2>&1 || true

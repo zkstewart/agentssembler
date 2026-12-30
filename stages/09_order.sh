@@ -19,11 +19,16 @@ PAIRS=$D/pairs.tsv.gz; [ -s $D/pairs.rescue_order.tsv.gz ] && PAIRS+=",$D/pairs.
 # settings.order_method: count (the default) runs order_count.py for every group at once, proposals from the homologs included, in place of all
 # the hic_order.py runs below (decay, cross-check, search, calibration, stage 3). What an agent has to look at is in order_flags.tsv (D09).
 CO=(--endLinks $D/order_links.tsv --telomeres $D/telomeres.tsv $KD --threads "$AS_THREADS")
+# chain ends in ribosomal DNA: two that could be the sides of one array are also tried as neighbours with 1 to 8 Mb missing between them; an order that joins them and scores higher is proposed (D09)
+if [ "${AS_ORDER_METHOD:-count}" = "count" ] && [ -s 12_broken/chains.fasta ]; then
+  python3 "$S/review/rdna_edges.py" --ends $D/groups.tsv 12_broken/chains.fasta > $D/order_rdna_ends.tsv.part && mv $D/order_rdna_ends.tsv.part $D/order_rdna_ends.tsv && CO+=(--rdnaEnds $D/order_rdna_ends.tsv --rdnaJoins $D/order_rdna_joins.tsv) || echo "rdna_edges.py --ends failed"
+fi
 if [ "${AS_ORDER_METHOD:-count}" = "count" ] && [ ! -s $D/order.raw.tsv ]; then
   [ "${AS_HOMOLOG_ORDER:-true}" = "true" ] && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ] && CO+=(--alleleBlocks 10_groups/alleles.blocks.tsv --repeat 10_groups/chain_repeat.tsv)
   python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order.raw.tsv "${CO[@]}" \
     --runsOut $D/order_runs.tsv --junctionsOut $D/order_junctions.tsv --proposalsOut $D/order_proposals.tsv --flagsOut $D/order_flags.tsv --decisionsOut $D/order_decisions.tsv > $D/order_count.log 2>&1 || { tail -5 $D/order_count.log >&2; exit 1; }
   awk -F'\t' 'BEGIN{OFS="\t"; print "#chain","action","group","where","orientation","reason"} !/^#/{print ".","order",$1,$9,".","D09: homolog proposal, moved runs "$3", homolog-supported junctions "$4" -> "$5"; created "$6}' $D/order_proposals.tsv > $D/order_proposals.edits.tsv
+  [ ! -s $D/order_rdna_joins.tsv ] || awk -F'\t' 'BEGIN{OFS="\t"} !/^#/&&$5>=10{print ".","order",$1,$6,".","D09: joins "$2" and "$3" as the two sides of one ribosomal DNA array, "$4/1e6" Mb missing between them; scores "$5" more"}' $D/order_rdna_joins.tsv >> $D/order_proposals.edits.tsv
 fi
 if [ "${AS_ORDER_METHOD:-count}" = "count" ] && [ ! -s $D/order_decisions.tsv ]; then
   echo "Missing count decisions. Reset 09_order before reusing this order." >&2
@@ -90,14 +95,21 @@ fi
 if has_rows edits/order_edits.tsv; then
   python3 "$S/apply_order_edits.py" edits/order_edits.tsv $D/order.raw.tsv $D/groups.tsv $D/order.tsv $D/groups.edited.tsv $D/order_homolog_junctions.tsv
   # what the edits did, against the search's order: links lost and gained, neighbours joined at the wrong ends, and the score change (D09)
-  python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check
+  python3 "$S/review/order_edit_check.py" $D/order.raw.tsv $D/order.tsv $D/order_links.tsv $D/groups.tsv $D/order_edit_check $([ -s $D/order_rdna_joins.tsv ] && echo $D/order_rdna_joins.tsv)
   if [ -s $D/order_edit_check.orders.tsv ] && [ "${AS_ORDER_METHOD:-count}" = "count" ]; then
-    python3 "$S/order_count.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv "${CO[@]}" --scoreOrders $D/order_edit_check.orders.tsv >> $D/order_count.log 2>&1
+    python3 "$S/order_count.py" $D/groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv "${CO[@]}" --scoreOrders $D/order_edit_check.orders.tsv >> $D/order_count.log 2>&1
   elif [ -s $D/order_edit_check.orders.tsv ]; then
     python3 "$S/hic_order.py" $D/order_edit_check.groups.tsv "$PAIRS" $D/chains.fasta.fai $D/order_edit_check.scores.tsv --endLinks $D/order_links.tsv --linkBonus "$AS_LINK_BONUS" --telBonus "$AS_TEL_BONUS" --telomeres $D/telomeres.tsv --stats $D/chain_stats.tsv --minWithin "$AS_MIN_WITHIN" --decayIn $D/by_chrom/decay.tsv $KD --scoreOrders $D/order_edit_check.orders.tsv
   fi
 else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/order_homolog_junctions.tsv $D/order_edit_check.*; fi
 has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp "$UREF" > $D/eval_order.txt || true
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv $CL > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"
-WT=(); rm -f $D/overlap_joins.edits.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
+WT=(--groups $D/groups.tsv --bridges $D/graph.bridges.tsv --turns $D/order_turns.tsv); rm -f $D/overlap_joins.edits.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT+=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
+[ -s 10_groups/unlinked_overlaps.tsv ] && WT+=(--unlinked 10_groups/unlinked_overlaps.tsv --proposals $D/overlap_joins.edits.tsv)
 python3 "$S/review/written_twice.py" $D/order.tsv $D/order_links.tsv $D/end_links.tsv $D/chains.fasta.fai "${WT[@]}" > $D/written_twice.tsv || echo "written_twice.py failed"
+# Chains left out whose near-identical twin is placed on one haplotype, with the gap on the other where they would fit (D09)
+if [ "$AS_PLOIDY" -ge 2 ] && [ -n "${AS_HAP:-}" ] && [ -s 13_scaffold/bridges/choices.tsv ]; then
+  python3 "$S/review/left_out_twins.py" $D/order.tsv 13_scaffold/bridges/choices.tsv 10_groups/alleles.pairs.tsv 11_ont_chains/chain_class.tsv 10_groups/final.chroms.tsv --hap "$AS_HAP" --connectors 12_broken/connector_chains.tsv --endLinks $D/end_links.tsv > $D/left_out_twins.tsv.part && mv $D/left_out_twins.tsv.part $D/left_out_twins.tsv || echo "left_out_twins.py failed"
+fi
+# Ribosomal DNA at both sides of a junction, or at two ends of a group that are not joined: pairs and reads mislead there (D09)
+python3 "$S/review/rdna_edges.py" $D/order.tsv 12_broken/chains.fasta > $D/order_rdna.tsv.part && mv $D/order_rdna.tsv.part $D/order_rdna.tsv || echo "rdna_edges.py failed"

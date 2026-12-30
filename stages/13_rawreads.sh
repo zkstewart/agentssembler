@@ -23,8 +23,16 @@ fi
 # which end where the chains end and so cannot turn away.
 OJ=$T/$AS_SAMPLE.graph.overlap_joins.tsv
 if has_rows $OJ && [ ! -s $A/overlap_join_reads.tsv ]; then
-  if collapsed; then for h in $(haps_of $AGP); do cat $R/$h/in.agp; done > $A/overlap_joins.agp; else cp $AGP $A/overlap_joins.agp; fi
-  python3 "$S/validate/join_reads.py" $A/overlap_joins.agp $A/overlap_joins.merged.tsv $A/raw_vs_target*.paf.gz --overlaps $OJ --overlapsOut $A/overlap_join_reads.tsv > $A/overlap_joins.log 2>&1 || echo "join_reads.py failed for the overlap joins: $A/overlap_joins.log"
+  # raw.hN: each haplotype's own scaffolds only. A read is in every raw_vs_target.hN, so there it would count once per haplotype.
+  if collapsed; then OP=($A/raw.h*.paf.gz); for h in $(haps_of $AGP); do cat $R/$h/in.agp; done > $A/overlap_joins.agp; else OP=($A/raw_vs_target.paf.gz); cp $AGP $A/overlap_joins.agp; fi
+  python3 "$S/validate/join_reads.py" $A/overlap_joins.agp $A/overlap_joins.merged.tsv "${OP[@]}" --overlaps $OJ --overlapsOut $A/overlap_join_reads.tsv > $A/overlap_joins.log 2>&1 || echo "join_reads.py failed for the overlap joins: $A/overlap_joins.log"
+fi
+# Scaffold ends, gap edges and unplaced chains that raw reads join (D18): read filling looks across one gap only, and Hi-C is too thin in satellite
+if collapsed; then EP=($A/raw.h*.paf.gz); else EP=($A/raw_vs_target.paf.gz); fi
+step $A/end_joins.tsv python3 "$S/rawreads/end_joins.py" $AGP $A/end_joins.tsv "${EP[@]}" --chains 12_shared/chains.agp --names $T/names.tsv
+# Copies of each chain by raw reads against the copies in the build (D14, D18): corrected reads cannot count them in satellite. No mapping of its own
+if [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ] && [ ! -s $A/raw_depth.tsv ]; then
+  python3 "$S/rawreads/raw_depth.py" 12_broken/chains.agp 11_ont_chains/chain_class.tsv 11_ont_chains/depth.windows.tsv $A/raw_depth "${EP[@]}" --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --scaffolds $AGP > $A/raw_depth.log || { rm -f $A/raw_depth.tsv; echo "raw_depth.py failed; only a table, so continuing"; }
 fi
 [ -s $A/cmp.by_length.tsv ] || python3 "$S/rawreads/compare_reads.py" $A/cmp $A/reads.tsv.gz $A/corrected.lens.tsv.gz "${SETS[@]}" > $A/compare.log 2>&1
 # reads near gaps only, in a small FASTA
@@ -47,9 +55,9 @@ PY
 fi
 # re-fill the current final AGP from raw reads, then map to the candidate with CIGARs for the audit
 cat $F/$AS_SAMPLE.final.fasta $F/$AS_SAMPLE.final.unplaced.fasta > $A/fill/in.fasta; "$AS_SAMTOOLS" faidx $A/fill/in.fasta
-RF=(--seqkit "$AS_SEQKIT" --minimap2 "$MM" --preset "$AS_RAW_PRESET" --fillTag raw); AUD=(); REPORTS=()
-# depth of the reads on the chains, to tell one overlap written on both sides of a gap from two copies of a repeat (readfill.py --depth)
-[ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && RF+=(--depth 11_ont_chains/depth.windows.tsv --chains 12_broken/chains.agp --hap "$AS_HAP")
+RF=(--seqkit "$AS_SEQKIT" --minimap2 "$MM" --preset "$AS_RAW_PRESET" --fillTag raw --consensus --assembly $A/fill/in.fasta); AUD=(); REPORTS=()
+# depth of the reads on the chains, as in stage 12
+[ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && RF+=(--depth 11_ont_chains/depth.windows.tsv --chains 12_broken/chains.agp --hap "$AS_HAP" --maxDepth "$(awk "BEGIN{print $AS_REPEAT/$AS_HAP}")")
 if collapsed; then
   python3 "$S/mask_shared.py" $F/$AS_SAMPLE.final.agp $A/fill/in.fasta $A/fill/target
   HAPS=$(haps_of $AGP)

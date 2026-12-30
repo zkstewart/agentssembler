@@ -5,6 +5,20 @@
 Chromosome: links from rescued pairs (hic_rescue_pairs.py) to chains already in each chromosome's groups, per Mb of those chains; the
 best chromosome needs >= --minLinks links and >= --ratio times the next, as hic_group.py's step 3. Rounds repeat with the chains placed
 so far, so a block of chains can follow its anchored end inward.
+An allele-ambiguous end lies on one of its two alleles by chance, so a pair between a chain and its own allele is mostly a pair within one
+sequence: it says where the allele was put and nothing about the chromosome. The placement counts such pairs all the same (without them
+it came out better on one genotype only, and a dozen background pairs could outvote hundreds). Column chrom_by says what the call rests
+on, from the pairs with chains that are no partner (no row in alleles.pairs.tsv, no dovetail), read alone. A lead is one beyond counting
+error (one-sided 5%):
+  hic             those pairs pass both limits too, with a lead, for the same chromosome
+  few             they do, without a lead: the next chromosome could be the right one
+  hic_leads       they lead to the same chromosome, short of the limits
+  hic_against     they pass both limits, with a lead, for ANOTHER chromosome
+  allele_follows  they lead nowhere, or elsewhere short of that: the chain follows its allele, and is right if that is
+  unit            no Hi-C: the unit of a broken chain (--breaks, below)
+Column own_allele_links counts the pairs with partners among rescued_links; graph_to names the chromosomes that the chain's graph links
+(>= 5 kb or >= 3 reads, or a dovetail) lead to, as grouping placed them, with ? for a linked chain that has none, and ?>c8 for one more step where that chain is a connector (--connectors) and
+no link leads to a chromosome directly. No column moves a chain.
 Haplotype, in this order: a group holding an allele of the chain is excluded (call allele). An allele is a block of >= --minConflict bp,
 or of >= --alleleFrac of the shorter chain when that is less: with the fixed floor alone, a chain under 50 kb could never be an allele,
 and two identical short copies could both land in one group (RECORD, 2026-12 rebuild: chain0563, 42 kb, de 0 to chain0421; chain0566, 30 kb,
@@ -22,6 +36,7 @@ haplotype). So a chain whose own call, with its shorter rescued alleles set asid
 holds, displaces that allele, provided it has another group free of its alleles: the displaced chain is placed again at once, and its
 allele call sends it to the other group. Within a round the longer chain already goes first, so this acts only across rounds. Only this
 script's calls short of hic are displaced, a chain is displaced or displaces at most once, and each displacement is printed.
+Call only_group: the chromosome has one group, so there was no haplotype to choose. It says nothing about phase, and rests on the chromosome call alone.
 Call allele_of_arbitrary: the excluding allele was itself placed arbitrarily by this script, so the call carries no phase evidence.
 Call cut_arm_arbitrary: see --breaks below; it carries no phase evidence either. Copies (below) are tested again after the last round.
 Call graph_of_arbitrary: a graph call whose links into the group are all to chains this script placed arbitrarily (arbitrary,
@@ -64,6 +79,12 @@ Two more, with --dovetails:
               two read under --copyDepth x hap together over the shared stretch (median 10 kb window depth): one haplotype's sequence
               twice, not an allele. Left unassigned. Summed near 2x it is a homozygous stretch, and the allele call stands (in a trial,
               three such pairs summed 1.55-1.85x and one duplicate 0.79x).
+--clipped (allele_table.py's clipped.tsv): alignments that end in a trimmed overlap, which --blocks leaves out. They are read for `arbitrary` calls only: where the
+group that balance chose holds a near-copy of the chain already (one chain covers >= --copyFrac of it at de <= --copyDe, both files together) and another group of
+the chromosome does not, the chain belongs in that one if the two read --copyDepth x hap or more together: prefix.near_copies.edits.tsv then has the row for
+edits/group_edits.tsv, and the call stands. --moveCopies makes the move here (call allele). It is off because a move changes the balance and the order of what is
+left: on one build of 11 the 153 kb chain went right, and count then put 3.2 Mb of its old group at the wrong end. Under --copyDepth the two are one haplotype's
+sequence twice, for group_copies.py to list.
 Pieces of a chain broken around a collapsed core (--breaks, stage 06's breaks.txt; pieces chainNNNN, chainNNNNb, ... in chain order, and the
 two sides of a unitig cut): a unit is a core (a shared piece or a hub_cores.py core) with the pieces next to it (chainlib.core_units), never
 a piece beyond a break that undid a misjoin. hifiasm walked them as one chain, so they share a chromosome, which a
@@ -82,8 +103,9 @@ grouped chain a candidate's Hi-C reaches (292 unit check: once chain0096b and ch
 chromosome, all as the reference has them; calls made before stand).
 Shared and high-repeat chains are otherwise left alone. Rewrites prefix.tsv (the original is kept as prefix.hic.tsv) and writes prefix.rescued.tsv.
 Usage: rescue_groups.py groups_prefix rescued_pairs.tsv.gz unique_pairs.tsv.gz alleles.pairs.tsv chain_repeat.tsv
-       [--breaks breaks.txt] [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv]'''
-import argparse, collections, gzip, os, shutil, sys
+       [--breaks breaks.txt] [--hubCores hub_cores.tsv] [--groupEdits group_edits.tsv] [--blocks alleles.blocks.tsv] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--dovetails alleles.dovetails.tsv] [--clipped alleles.clipped.tsv]
+       [--connectors connector_chains.tsv]'''
+import argparse, collections, gzip, math, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from chainlib import read_cut_links, is_cut, core_units
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -91,7 +113,7 @@ for x in "prefix rescued unique alleles repeat".split(): p.add_argument(x)
 p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0); p.add_argument("--rounds", type=int, default=5)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--alleleFrac", type=float, default=0.8); p.add_argument("--minConflictFrac", type=float, default=0.1); p.add_argument("--maxRepeat", type=float, default=0.5)
 p.add_argument("--breaks"); p.add_argument("--unitLinks", type=int, default=1); p.add_argument("--coreEnd", type=int, default=20000, help="--breaks with --hubCores: a `yes` core within this many bp of its piece's end reaches that end")
-p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--redundant", type=float, default=0.5)
+p.add_argument("--hubCores"); p.add_argument("--groupEdits"); p.add_argument("--blocks"); p.add_argument("--endLinks"); p.add_argument("--cutLinks"); p.add_argument("--dovetails"); p.add_argument("--clipped"); p.add_argument("--moveCopies", action="store_true"); p.add_argument("--connectors"); p.add_argument("--redundant", type=float, default=0.5)
 p.add_argument("--depthWindows"); p.add_argument("--hap", type=float); p.add_argument("--copyDe", type=float, default=0.002)
 p.add_argument("--copyFrac", type=float, default=0.8); p.add_argument("--copyDepth", type=float, default=1.25)
 a = p.parse_args()
@@ -144,6 +166,13 @@ if a.groupEdits and os.path.exists(a.groupEdits):   # chains the D14 edits make 
     for l in open(a.groupEdits):
         s = l.rstrip("\n").split("\t")
         if l[0] != "#" and len(s) > 1 and s[1] in ("shared", "shared_in"): cand.discard(s[0])
+PARTNER = collections.defaultdict(set)                       # chain -> chains that hold some of its sequence, by any length: only for the column chrom_by
+for f, k in ((a.alleles, 1), (a.dovetails, 3)):
+    for l in open(f) if f else ():
+        if l[0] != "#": s = l.split("\t"); PARTNER[s[0]].add(s[k]); PARTNER[s[k]].add(s[0])
+R = collections.defaultdict(set)                       # chain -> every chain it aligns to in alleles.pairs.tsv: what an ambiguous end's other hit can be
+for l in open(a.alleles):
+    if l[0] != "#": s = l.split("\t"); PARTNER[s[0]].add(s[1]); PARTNER[s[1]].add(s[0])
 R = collections.defaultdict(collections.Counter)            # candidate -> other chain -> rescued links
 for l in gzip.open(a.rescued, "rt"):
     s = l.split("\t"); x, y = s[0], s[2]
@@ -209,6 +238,14 @@ for f in (a.blocks, a.dovetails):
         if f == a.dovetails:
             for u, us, ue, v in ((x, xs, xe, y), (y, ys, ye, x)):
                 if u in L: TAKE[(u, "h" if us <= 1000 else "t" if ue >= L[u] - 1000 else "m")].add(v)
+NC = collections.defaultdict(lambda: collections.defaultdict(list))   # candidate -> other chain -> [(start, end, other_start, other_end)] at de <= copyDe, --blocks and --clipped
+for f in (a.blocks, a.clipped) if a.clipped else ():
+    for l in open(f) if f else ():
+        s = l.split("\t")
+        if l[0] == "#" or s[0] == s[3] or float(s[6]) > a.copyDe: continue
+        x, y = (int(s[1]), int(s[2])), (int(s[4]), int(s[5]))
+        if s[0] in cand: NC[s[0]][s[3]].append(x + y)
+        if s[3] in cand: NC[s[3]][s[0]].append(y + x)
 def taken(c, x):   # c dovetails into an end of x that another chain of x's group already continues: [those chains]
     return [y for e in "ht" if c in TAKE[(x, e)] for y in TAKE[(x, e)] if y != c and grp.get(y) == grp.get(x) and grp.get(x) != "unassigned"]
 def bubble_arm(c):   # the group chain c is the other-haplotype arm of, or None
@@ -225,6 +262,15 @@ if a.depthWindows:
 def wdepth(c, x, y):
     v = sorted(d for s, e, d in WD[c] if s < y and e > x)
     return v[len(v) // 2] if v else None
+def near_copy(c, g):   # (chain of group g that holds nearly all of c, their depth together / hap), or None
+    for o, bl in NC[c].items():
+        if grp.get(o) != g: continue
+        n = f = 0
+        for s, e, _, _ in sorted(bl): s = max(s, f); n += max(e - s, 0); f = max(f, e)
+        if n < a.copyFrac * L[c]: continue
+        d = [wdepth(c, min(b[0] for b in bl), max(b[1] for b in bl)), wdepth(o, min(b[2] for b in bl), max(b[3] for b in bl))]
+        return o, sum(d) / a.hap if a.hap and None not in d else 0
+    return None
 def copy_of(c):   # a placed chain c duplicates (one haplotype's sequence twice), or None
     if not (a.depthWindows and a.hap): return None
     by = collections.defaultdict(list)
@@ -319,7 +365,7 @@ def unit_pass(rnd):   # pieces of a broken chain (--breaks; see the docstring): 
                 gs = [g for g in groups_of[ch] if not any(grp.get(y) == g for y in allele[x])]
                 if not gs: out.append((x, L[x], ch, "unassigned", "allele_in_every_group", 0, 0.0, rnd)); blocked.add(x); changed = True; continue
                 ex = [y for y in allele[x] if grp.get(y) in groups_of[ch] and grp.get(y) not in gs]
-                call = ("allele_of_arbitrary" if ex and all(how.get(y) in ARB for y in ex) else "allele") if len(gs) < len(groups_of[ch]) else None
+                call = ("allele_of_arbitrary" if ex and all(how.get(y) in ARB for y in ex) else "allele") if len(gs) < len(groups_of[ch]) else "only_group"
                 if len(gs) > 1:
                     gs0 = gs; gs, call = pick(x, gs)
                     if call == "arbitrary":   # no fork test: the unit says which chromosome, nothing says which haplotype. Follow a placed
@@ -329,6 +375,27 @@ def unit_pass(rnd):   # pieces of a broken chain (--breaks; see the docstring): 
                 grp[x] = gs[0]; placed_bp[gs[0]] += L[x]; how[x] = call; changed = True
                 out.append((x, L[x], ch, gs[0], call, 0, 0.0, rnd))
         if not changed: break
+grouped = {**SHC, **{c: chrom[g] for c, g in grp.items() if g in chrom}}   # as grouping had them, before the rescue
+chrom_by = {}                                                 # chain -> (what its chromosome rests on, pairs with its partners there)
+def ranked(k, clen): return sorted(((n / (clen[ch] / 1e6), n, ch) for ch, n in k.items() if clen[ch]), reverse=True)
+def passes(d):   # the best chromosome's ratio to the next, or None when it falls short
+    if not d or d[0][1] < a.minLinks: return None
+    r = d[0][0] / d[1][0] if len(d) > 1 and d[1][0] > 0 else float("inf")
+    return r if r >= a.ratio else None
+def leads(d):   # is the best beyond counting error of the next? With no next, half a pair stands for it: 6 pairs against none do
+    if not d: return False
+    n = d[1][1] if len(d) > 1 else 0.5; r = d[0][0] / d[1][0] if len(d) > 1 else d[0][1] / n
+    return r >= math.exp(1.645 * math.sqrt(1 / d[0][1] + 1 / n))
+def find_chrom(c, clen):   # (chromosome, links, ratio), or None; notes in chrom_by what the call rests on
+    k = collections.Counter(); own = collections.Counter()
+    for o, n in R[c].items():
+        ch = chrom[grp[o]] if grp.get(o) in chrom else on.get(o)
+        if ch: (own if o in PARTNER[c] else k)[ch] += n
+    d = ranked(k + own, clen); r = passes(d)
+    if not r: return None
+    ch = d[0][2]; x = ranked(k, clen); same = bool(x) and x[0][2] == ch
+    by = ("hic" if leads(x) else "few") if same and passes(x) else "hic_leads" if same and leads(x) else "hic_against" if passes(x) and leads(x) else "allele_follows"
+    chrom_by[c] = (by, own[ch]); return ch, d[0][1], r
 def run_rounds(first):   # rounds from `first` until one places nothing (at most --rounds); returns the last round that placed
     global out
     for rnd in range(first, first + a.rounds):
@@ -339,15 +406,8 @@ def run_rounds(first):   # rounds from `first` until one places nothing (at most
         new = []
         for c in sorted(cand, key=lambda c: -L[c]):
             if grp[c] != "unassigned" or c in blocked or c in REPCUT: continue
-            k = collections.Counter()
-            for o, n in R[c].items():
-                if grp.get(o) in chrom: k[chrom[grp[o]]] += n
-                elif o in on: k[on[o]] += n
-            d = sorted(((n / (clen[ch] / 1e6), n, ch) for ch, n in k.items() if clen[ch]), reverse=True)
-            if not d or d[0][1] < a.minLinks: continue
-            r = d[0][0] / d[1][0] if len(d) > 1 and d[1][0] > 0 else float("inf")
-            if r < a.ratio: continue
-            new.append((c, d[0][2], d[0][1], r, rnd))
+            f = find_chrom(c, clen)
+            if f: new.append((c, *f, rnd))
         if not new: return rnd - 1
         while new:
             c, ch, n, r, rc = new.pop(0)                         # rc: the round a chain first passed (kept when it is placed again)
@@ -367,15 +427,23 @@ def run_rounds(first):   # rounds from `first` until one places nothing (at most
             gs = [g for g in groups_of[ch] if not any(grp.get(x) == g for x in allele[c])]
             if not gs: out.append((c, L[c], ch, "unassigned", "allele_in_every_group", n, r, rc)); blocked.add(c); continue
             ex = [x for x in allele[c] if grp.get(x) in groups_of[ch] and grp.get(x) not in gs]
-            call = None
+            call = "only_group"   # a chromosome of one group; pick() names the call where there are more
             if len(gs) < len(groups_of[ch]):   # allele exclusion; not independent when every excluding allele was itself placed arbitrarily here
                 call = "allele_of_arbitrary" if ex and all(how.get(x) in ARB for x in ex) else "allele"
+            open_ = gs
             if len(gs) > 1: gs, call = pick(c, gs)
             if a.dovetails and call in ("arbitrary", "allele_of_arbitrary") and all(any(grp.get(x) == g for x in GL[c]) for g in groups_of[ch]):
                 out.append((c, L[c], ch, "unassigned", "fork", n, r, rc)); blocked.add(c); on[c] = ch; continue
+            twin = near_copy(c, gs[0]) if call == "arbitrary" and NC else None
+            free = [g for g in open_ if not near_copy(c, g)] if twin and twin[1] >= a.copyDepth else []
+            if free:
+                to = min(free, key=lambda g: (placed_bp[g], g)); t = f"balance chose {gs[0]}, where {twin[0]} holds the same sequence ({twin[1]:.2f} x hap together)"
+                print(f"# rescue: {c} ({L[c]} bp): {t}: the other copy {'goes' if a.moveCopies else 'belongs'} to {to}")
+                if a.moveCopies: gs = [to]; call = "allele_of_arbitrary" if how.get(twin[0]) in ARB else "allele"
+                else: near.append((c, "group", "with:" + max((x for x in L if grp.get(x) == to), key=lambda x: L[x]), f"{t}, and {to} does not"))
             grp[c] = gs[0]; placed_bp[gs[0]] += L[c]; how[c] = call; out.append((c, L[c], ch, gs[0], call, n, r, rc))
     return first + a.rounds - 1
-last = run_rounds(1)
+near = []; last = run_rounds(1)
 if UNIT:   # the unit pass, then the rounds again for chains still unassigned: pieces it placed anchor their neighbours' calls (292:
            # chain0096b, chain0101c gave 7 chains a chromosome that the reference confirms); calls already made stand
     unit_pass(last + 1); last = run_rounds(last + 2)
@@ -417,9 +485,18 @@ if SHR and any(r[0] in SHC and r[2] != SHC[r[0]] for r in SHR if r[0][0] != "#")
 with open(a.prefix + ".tsv", "w") as o:
     for h in hdr: o.write("\t".join(h) + "\n")
     for r in rows: o.write("\t".join([r[0], r[1], grp[r[0]]] + r[3:]) + "\n")
+CON = {l.split()[0] for l in open(a.connectors) if l.strip() and l[0] != "#"} if a.connectors else set()
+def graph_to(c):
+    near = {grouped.get(y, "?") for y in GL[c]}
+    if near == {"?"}: near |= {"?>" + grouped[z] for y in GL[c] & CON for z in GA[y] if z != c and z in grouped}
+    return ",".join(sorted(near, key=lambda k: (k[0] == "?", k))) or "."
+with open(a.prefix + ".near_copies.edits.tsv", "w") as o: o.write("#chain\taction\tvalue\treason\n" + "".join("\t".join(v) + "\n" for v in near))
 with open(a.prefix + ".rescued.tsv", "w") as o:
-    o.write("#chain\tlength\tchrom\tgroup\tcall\trescued_links\tratio_to_next\tround\n")
-    for c, n, ch, g, call, k, r, rnd in out: o.write(f"{c}\t{n}\t{ch}\t{g}\t{call}\t{k}\t{r:.2f}\t{rnd}\n")
+    o.write("#chain\tlength\tchrom\tgroup\tcall\trescued_links\tratio_to_next\tround\tchrom_by\town_allele_links\tgraph_to\n")
+    for c, n, ch, g, call, k, r, rnd in out:
+        by, own = chrom_by.get(c, ("unit", 0))
+        o.write(f"{c}\t{n}\t{ch}\t{g}\t{call}\t{k}\t{r:.2f}\t{rnd}\t{by}\t{own}\t{graph_to(c)}\n")
 done = [x for x in out if x[3] != "unassigned"]
 left = collections.Counter(x[4] for x in out if x[3] == "unassigned")
-print(f"# rescue: {len(done)} chains, {sum(x[1] for x in done)/1e6:.1f} Mb placed in {last} rounds; calls {dict(collections.Counter(x[4] for x in done))}; left unassigned {dict(left) or 0}")
+by = collections.Counter(chrom_by.get(x[0], ("unit", 0))[0] for x in done)
+print(f"# rescue: {len(done)} chains, {sum(x[1] for x in done)/1e6:.1f} Mb placed in {last} rounds; calls {dict(collections.Counter(x[4] for x in done))}; chromosome by {dict(by)}; left unassigned {dict(left) or 0}")
