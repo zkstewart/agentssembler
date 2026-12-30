@@ -116,6 +116,11 @@ class T(unittest.TestCase):
         self.assertEqual(self.twins(), [["e", "200000", "60.0", "k", "g1", "p.g1", "q", "0.0001", "g2", "p.g2", "r", "left"]]); out, al = report.left_out_twin_lines(self.w); self.assertEqual(out, []); self.assertIn("g2, between p.g2 and r: e (200 kb, twin of k in g1)", al[0])
         self.assertEqual(self.twins(link=False)[0][11], "none"); out, al = report.left_out_twin_lines(self.w); self.assertEqual(al, []); self.assertIn("perhaps the gap in g2 between p.g2 and r", out[0])
         self.assertEqual(self.twins(cls=(30, 30)), [])                  # one copy's reads over the two: the twin is the same copy
+    def test_stage_09_runs_the_twins_check(self):
+        """the block of stage 09 as it stands, on a work directory with the files it names"""
+        self.twins(); w = self.w; t = open(f"{R}/stages/09_order.sh").read(); i = t.index('if [ "$AS_PLOIDY" -ge 2 ] && [ -n "${AS_HAP:-}" ] && [ -s 13_scaffold/bridges/choices.tsv ]'); block = t[i:t.index("\nfi\n", i) + 4]; os.remove(f"{w}/12_shared/left_out_twins.tsv")
+        for a, b in (("o", "12_shared/order"), ("ch", "13_scaffold/bridges/choices"), ("al", "10_groups/alleles.pairs"), ("cl", "11_ont_chains/chain_class"), ("gc", "10_groups/final.chroms"), ("el", "12_shared/end_links")): os.makedirs(os.path.dirname(f"{w}/{b}"), exist_ok=True); shutil.copy(f"{w}/{a}.tsv", f"{w}/{b}.tsv")
+        subprocess.run(["bash", "-ec", block], cwd=w, env=dict(os.environ, S=f"{R}/scripts", D="12_shared", AS_PLOIDY="2", AS_HAP="60"), check=True, capture_output=True); self.assertEqual([r[0::11] for r in self.table("12_shared/left_out_twins.tsv")], [["e", "left"]])
     def test_gene_copies_on_one_scaffold(self):
         """g1 is on both; g2 twice on h1; g3 once; g4 nowhere"""
         h1 = self.put("h1.tsv", "# Busco", ("g1", "Complete", "c1_h1", 1, 9), ("g2", "Duplicated", "c1_h1", 1, 9), ("g2", "Duplicated", "c1_h1", 20, 29), ("g3", "Complete", "c1_h1", 40, 49), ("g4", "Missing")); h2 = self.put("h2.tsv", ("g1", "Complete", "c1_h2", 1, 9), ("g2", "Missing"), ("g3", "Missing"), ("g4", "Missing"))
