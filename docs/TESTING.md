@@ -329,7 +329,27 @@ IP21 is a mixture of two cell populations, and the published Murcott is a plant 
 - **Pieces cut out and put back** (`cut_recover.py`, three sets), 0.3.42 / 0.3.43: 117 / 118 of 162 with `count` on the groups of `cluster`, 122 / 117 of 180 on those of `joint`; `search` 103 / 103 and 102 / 100. The groups of `joint` changed, so its pieces are not the same ones.
 - **What it does not test:** the rule on restored arms (IP21 keeps its two), and stages 12 to 15.
 
-Raw reruns of 14Q044, IrPhSD_3252 and minneola: to be added
+### Three more raw reruns: 14Q044, IrPhSD_3252 and minneola, stages 07 to 11
+
+On 0.3.43, from copies of the trial's finished stages 01 to 06, with no curation. The tables of stages 01 to 06 are therefore 0.3.42's, and the changes to those stages are not in this test.
+
+| 0.3.42 / 0.3.43 | Placed, Mb | Gaps | Unplaced, Mb | Written twice, kb | Same sequence at a gap |
+|---|---|---|---|---|---|
+| 14Q044 A | 613.13 / 613.13 | 32 / 32 | 16.97 / 16.97 | 557 / 557 | 10 / 10 |
+| 14Q044 B | 613.17 / 613.16 | 32 / 32 | 16.97 / 16.97 | 538 / 538 | 10 / 10 |
+| 14Q044 C | 616.21 / 616.25 | 35 / 35 | 13.25 / 13.25 | 610 / 536 | 10 / 10 |
+| IrPhSD_3252 A | 633.34 / 633.34 | 11 / 11 | 50.62 / 50.76 | 0 / 0 | 0 / 0 |
+| IrPhSD_3252 B | 633.34 / 633.34 | 11 / 11 | 50.62 / 50.76 | 105 / 105 | 1 / 1 |
+| IrPhSD_3252 C | 632.75 / 632.75 | 15 / 15 | 49.84 / 49.91 | 105 / 105 | 1 / 1 |
+| minneola A | 597.34 / 597.34 | 27 / 27 | 110.88 / 110.69 | 0 / 0 | 0 / 0 |
+| minneola B | 597.34 / 597.34 | 27 / 27 | 110.88 / 110.69 | 0 / 0 | 0 / 0 |
+| minneola C | 638.03 / 638.39 | 224 / 225 | 66.39 / 66.03 | 26 / 26 | 2 / 2 |
+
+- **Order, where it changed, against the trial's curated builds.** Better: on IrPhSD_3252 C 2.15 Mb of chr04 goes from the wrong end to the right one, the right way round. On minneola B chr05_h1 stands in the curated order and direction throughout, where 10.4 Mb was turned and out of order; chr05_h2 likewise for 1.8 Mb. On minneola C chr05_h1 is in the curated order and direction too (14 Mb was not), though it still mixes the two haplotypes, and 1.5 Mb of chr05_h2 is in its place, still turned. Worse: on 14Q044 C 4.6 Mb near the start of chr02_h1 is turned. The old order was wrong there too (2.7 Mb), the older adopted build has a third order, and the report flags the new junctions as uncertain (confidence 4.1). The curated builds are no independent truth: agents made them, with Hi-C among the evidence.
+- **Not in the right place in either version:** 1.7 Mb of chr05 on minneola B's chr04. One repeat chain of 0.36 Mb of chr05 is newly placed on minneola C's chr02_h1, wrongly.
+- **Bridge arms.** Four junctions changed by the rule on arms few reads carry. The old arms have reads at 15x and 18x (IrPhSD_3252 chr03_h2 and chr09_h1; the new ones 100x and 111x, two copies) and at 11x and 21x (minneola chr03_h2; now 56x and 62x). At the fourth, 14Q044 chr06, the reads at the arm's two ends go from 20 and 3 to 39 and 27. At three of the four the trial's curated build still holds the arm with fewer reads.
+- **Pieces cut out and put back, `count`:** 860 of 1,224 right for 871, the four genomes and both groupings together. Piece by piece, where both versions had the same piece, 30 were won and 33 lost (p 0.80); wrong at confidence 10 or more, 17 of 475 for 18 of 468. **So the gain on the twelve saved builds is not seen here, and no loss either.** `search` gives the same answer on every piece of the three genomes, as it should: nothing in it changed.
+- **The confident wrong junction on IrPhSD_3252** (g15 of its adopted groups, [RECORD](RECORD.md#what-changes-a-default-outcome)) does not turn up in these three runs.
 
 ### What each package was tested on
 
@@ -364,7 +384,7 @@ A closure in or beside a repeat, or with another gap within about 50 kb, still n
 ### Not run
 
 - **Stages 13 to 15 whole through the driver, on any real build.** The gap-fill package ran them on made-up builds of ploidy 1 to 3, before its last repair. Stage 12 has run whole on minneola's curated build: 4 min and 1.4 GB from finished mappings, 6 of 15 gaps closed, one more than with 0.3.42 (338 bp, 6 of 6 reads); the closure inside ribosomal DNA that had been undone by hand is not made.
-- **A build whose `count` orders changed, past the stage 10 pre-build,** or one with fewer restored arms, past stage 04.
+- **A build whose `count` orders changed, past stage 11,** or one with fewer restored arms, past stage 04.
 - **The homolog rule of the gap filling with more than two haplotypes.** It also needs scaffold names that end in `_hN`.
 - `cutfill.py`, one of the pass mark's two real sets, at all; `cut2.py` after c92901d. The last commit, 9eea54e, was run on the saved gaps and the array sets only: not on the cut-out places, nor on the finished builds, where the code before it closes 3 gaps at stage 13 on ten builds (1e7578c closed 9).
 - `raw_depth_early` on a real genome, and `place_cores` past the stage 10 pre-build.
