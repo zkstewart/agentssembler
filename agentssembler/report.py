@@ -965,6 +965,17 @@ def order_bonus_line(w, s):
            f"{d['source']}, H = {d['hic_density']:,.0f} pairs/Mb" if "hic_density" in d else d["source"])
     return (f"Order bonuses: link {lb:,.0f}, telomere {tb:,.0f} ({why}" + ("; tel_bonus set" if pin(s.get("tel_bonus")) else "")
             + "). They must outweigh the Hi-C differences between orders, which grow with library depth (SETTINGS, `link_bonus`).")
+def left_out_twin_lines(w):
+    """Stage 09: (lines, alarms) on chains left out whose near-identical twin is placed on one haplotype (review/left_out_twins.py). An alarm where the graph
+    leads from the gap on the other haplotype to the chain."""
+    f = "12_shared/left_out_twins.tsv"; R = list(rows(f"{w}/{f}")); sure = [r for r in R if r[11] not in (".", "none")]; rest = [r for r in R if r not in sure]; G = collections.defaultdict(list)
+    for r in sure: G[tuple(r[8:11])].append(r)
+    out = [f"Chains left out though the reads give them a copy of their own beside a near-identical twin that is placed ({f}), with no gap found that the graph leads from: {len(rest)}, {Mb(sum(int(r[1]) for r in rest))}: "
+           + ", ".join(f"{r[0]} (twin {r[3]} in {r[4]}" + (f"; perhaps the gap in {r[8]} between {r[9]} and {r[10]}" if r[8] != "." else "") + ")" for r in rest[:8]) + (", ..." if len(rest) > 8 else "") + ". D16 looks at them again."] if rest else []
+    if not G: return out, []
+    return out, [f"A gap on one haplotype where chains left out would fit, whose near-identical twins are placed on another haplotype ({f}): "
+                 + "; ".join(f"{g}, between {x} and {y}: " + ", ".join(f"{r[0]} ({int(r[1]) // 1000} kb, twin of {r[3]} in {r[4]})" for r in v) for (g, x, y), v in list(G.items())[:8]) + ("; ..." if len(G) > 8 else "")
+                 + ". Hi-C has almost no unique pair to group such chains with, so the haplotype lacks the stretch and its genes. Follow the graph from the gap: it may name more chains, and a chain between the two may be in the way. Then add the chains to the group and `reset 08_bridges` (D09)."]
 def r_order(w, c, s):
     out = []; al = []
     b = None if os.path.exists(f"{w}/12_shared/order_flags.tsv") else order_bonus_line(w, s)   # count has no bonuses: links hold
@@ -976,6 +987,7 @@ def r_order(w, c, s):
                           + ". A telomere ends an arm: the chains beyond it are misplaced, or the telomeric chain is. Check the graph links and the homolog's order there (D09).")
         gone = [x for x in raw if x[:2] not in {f[:2] for f in fin}]
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
+    o, a = left_out_twin_lines(w); out += o; al += a
     HL = list(rows(f"{w}/12_shared/hand_links.tsv")); bad = [r for r in HL if r[0] != "old_name"]; old = [r for r in HL if r[0] == "old_name"]
     if bad:
         say = {"gone": lambda r: f"{r[1]} names no chain here" + (f" (now {r[4]})" if r[4] != "." else "") + f", so its link to {r[2]} does nothing",

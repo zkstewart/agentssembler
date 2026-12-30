@@ -107,5 +107,9 @@ python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges
 WT=(--groups $D/groups.tsv --bridges $D/graph.bridges.tsv --turns $D/order_turns.tsv); rm -f $D/overlap_joins.edits.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT+=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
 [ -s 10_groups/unlinked_overlaps.tsv ] && WT+=(--unlinked 10_groups/unlinked_overlaps.tsv --proposals $D/overlap_joins.edits.tsv)
 python3 "$S/review/written_twice.py" $D/order.tsv $D/order_links.tsv $D/end_links.tsv $D/chains.fasta.fai "${WT[@]}" > $D/written_twice.tsv || echo "written_twice.py failed"
+# Chains left out whose near-identical twin is placed on one haplotype, with the gap on the other where they would fit (D09)
+if [ "$AS_PLOIDY" -ge 2 ] && [ -n "${AS_HAP:-}" ] && [ -s 13_scaffold/bridges/choices.tsv ]; then
+  python3 "$S/review/left_out_twins.py" $D/order.tsv 13_scaffold/bridges/choices.tsv 10_groups/alleles.pairs.tsv 11_ont_chains/chain_class.tsv 10_groups/final.chroms.tsv --hap "$AS_HAP" --connectors 12_broken/connector_chains.tsv --endLinks $D/end_links.tsv > $D/left_out_twins.tsv.part && mv $D/left_out_twins.tsv.part $D/left_out_twins.tsv || echo "left_out_twins.py failed"
+fi
 # Ribosomal DNA at both sides of a junction, or at two ends of a group that are not joined: pairs and reads mislead there (D09)
 python3 "$S/review/rdna_edges.py" $D/order.tsv 12_broken/chains.fasta > $D/order_rdna.tsv.part && mv $D/order_rdna.tsv.part $D/order_rdna.tsv || echo "rdna_edges.py failed"

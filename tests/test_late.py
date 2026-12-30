@@ -59,4 +59,15 @@ class T(unittest.TestCase):
     def test_no_verdict_without_the_homolog_or_with_enough_reads(self):
         g, = self.gap(True, dict(x=60, y=60, z=60)); self.assertEqual([g[17], g[21], g[22]], ["3", ".", "."])     # three copies read, three written
         g, = self.gap(False, dict(x=60, y=30, z=60)); self.assertEqual([g[17], g[21]], ["2", "."])
+    def twins(self, cls=(60, 60), link=True):
+        self.put("o.tsv", *((g, i, c, s, 9, 9, 9, 9, l) for g, i, c, s, l in [("g1", 1, "p.g1", "+", "."), ("g1", 2, "q", "+", "yes"), ("g2", 1, "p.g2", "+", "."), ("g2", 2, "r", "+", "no"), ("g2", 3, "s", "+", "no"), ("g3", 1, "t", "+", "."), ("g3", 2, "v", "+", "no")]))
+        self.put("ch.tsv", ("p+", "q-", "yes", "m+,k+", 9, 9), ("s+", "zz-", "no", "e+", 9, 9)); self.put("al.tsv", ("k", "e", 200000, 200000, "0.0001", 1), ("m", "f", 50000, 50000, "0.0", 1), ("k", "h", 200000, 200000, "0.0100", 1))
+        self.put("cl.tsv", *((c, 200000, d, 0, 1, 0, "specific") for c, d in (("k", cls[0]), ("m", 60), ("e", cls[1]), ("f", 60), ("h", 60), ("conn", 60)))); self.put("gc.tsv", ("g1", "c1"), ("g2", "c1"), ("g3", "c2"))
+        self.put("el.tsv", *([("p+", "f-", 0, "NA", 9000), ("f+", "e-", 0, "NA", 9000)] if link else []))
+        self.put("12_shared/left_out_twins.tsv", self.run_("review/left_out_twins.py", *(f"{self.w}/{x}.tsv" for x in ("o", "ch", "al", "cl", "gc")), "--hap", 60, "--endLinks", f"{self.w}/el.tsv").rstrip("\n")); return self.table("12_shared/left_out_twins.tsv")
+    def test_twin_left_out(self):
+        """k is on g1's bridge from p to q; its twin e is out, and g2 has no link after its copy of p. f covers too little of itself, h differs too much"""
+        self.assertEqual(self.twins(), [["e", "200000", "60.0", "k", "g1", "p.g1", "q", "0.0001", "g2", "p.g2", "r", "left"]]); out, al = report.left_out_twin_lines(self.w); self.assertEqual(out, []); self.assertIn("g2, between p.g2 and r: e (200 kb, twin of k in g1)", al[0])
+        self.assertEqual(self.twins(link=False)[0][11], "none"); out, al = report.left_out_twin_lines(self.w); self.assertEqual(al, []); self.assertIn("perhaps the gap in g2 between p.g2 and r", out[0])
+        self.assertEqual(self.twins(cls=(30, 30)), [])                  # one copy's reads over the two: the twin is the same copy
 if __name__ == "__main__": unittest.main()
