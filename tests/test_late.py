@@ -45,4 +45,18 @@ class T(unittest.TestCase):
         L = [l for l in open(f"{R}/stages/01_inputs.sh") if "unitigs.checked.gfa" in l]; self.assertEqual(len(L), 2)
         subprocess.run(["bash", "-ec", "".join(L)], cwd=self.w, env=dict(os.environ, S=f"{R}/scripts"), check=True, capture_output=True)
         self.assertFalse(os.path.islink(f"{self.w}/00_inputs/unitigs.gfa")); self.assertEqual(open(f"{self.w}/u.gfa").read(), before); self.assertEqual(before.count("\n") - open(f"{self.w}/00_inputs/unitigs.gfa").read().count("\n"), 2)
+    def gap(self, homolog, depth):
+        """x ends in this haplotype's allele; y, across the gap, starts with the other one, which z holds on the homolog"""
+        r = random.Random(7); own = seq(20000, r); other = mutate(own, 170, r); S = dict(x=seq(60000, r) + own, y=other + seq(60000, r), z=seq(40000, r) + (other if homolog else seq(20000, r)) + seq(40000, r))
+        self.fasta("s.fa", {"c1_h1": S["x"] + "N" * 100 + S["y"], "c1_h2": S["z"], "c2_h1": other}); W = lambda c, p, u, s, n: (c, s + 1, s + n, p, "W", u, 1, n, "+"); n = {k: len(v) for k, v in S.items()}
+        self.put("s.agp", W("c1_h1", 1, "ux", 0, n["x"]), ("c1_h1", n["x"] + 1, n["x"] + 100, 2, "U", 100, "contig", "no", "na"), W("c1_h1", 3, "uy", n["x"] + 100, n["y"]), W("c1_h2", 1, "uz", 0, n["z"]))
+        self.put("c.agp", *(W(k, 1, "u" + k, 0, v) for k, v in n.items())); self.put("d.tsv", *((k, i, i + 10000, depth[k]) for k, v in n.items() for i in range(0, v, 10000)))
+        return [l.split("\t") for l in self.run_("review/gap_copies.py", f"{self.w}/s.agp", f"{self.w}/s.fa", "--chains", f"{self.w}/c.agp", "--depth", f"{self.w}/d.tsv", "--hap", 60).splitlines()[1:]]
+    def test_wrong_allele_at_a_gap(self):
+        g, = self.gap(True, dict(x=60, y=30, z=30)); self.assertEqual(g[7], "alike"); self.assertEqual([g[17], g[18], g[21]], ["3", "2.00", "b"]); c, x = g[22].split(":"); self.assertEqual(c, "y"); self.assertLess(abs(int(x) - 20000), 300)
+        self.put("12_shared/gap_copies.tsv", "#", g); a, = report.gap_copies_report(self.w, {"ploidy": 2}, "12_shared/gap_copies.tsv", "D16")[1]; self.assertIn("written 3 times with the homologs, where the reads make 2.00: the second is the homolog's allele", a); self.assertIn("take the end of y out", a)
+        self.put("12_shared/gap_copies.tsv", "#", g[:17]); self.assertNotIn("homologs, where", report.gap_copies_report(self.w, {"ploidy": 2}, "12_shared/gap_copies.tsv", "D16")[1][0])   # a table made before this
+    def test_no_verdict_without_the_homolog_or_with_enough_reads(self):
+        g, = self.gap(True, dict(x=60, y=60, z=60)); self.assertEqual([g[17], g[21], g[22]], ["3", ".", "."])     # three copies read, three written
+        g, = self.gap(False, dict(x=60, y=30, z=60)); self.assertEqual([g[17], g[21]], ["2", "."])
 if __name__ == "__main__": unittest.main()

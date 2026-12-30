@@ -15,8 +15,14 @@ alike is the share of anchors in the non-repeat 31-mers of the first copy (0.97 
 edge_a and edge_b are bp from each copy to its nearest gap or scaffold end; between is the sequence between the copies, gaps left out.
 With --chains, --depth and --hap: the reads on each copy, as multiples of one haplotype's depth. Reads of one sequence are shared between its
 copies, so two halves are one copy; two full copies are two alleles, or a real duplication. Corrected reads run low in satellite: figures, not a verdict.
+The homologs (the same name with another _h<k>) are searched for the stretch too, for all kinds but array:
+  written    times it stands on this scaffold and its homologs; reads_all: the reads on all of them, with --depth
+  homolog_a, homolog_b   the share of each copy's non-repeat 31-mers that the homolog's copy has. The higher value over the homologs
+  odd        a or b, for alike only: the copy that is the homolog's allele (0.97 or more, and the other copy under that), where the stretch is written more often
+             than its reads allow (reads_all under written - 0.5). The other copy is then this haplotype's own
+  cut        where the odd copy starts on its chain, chain:position (0-based, within some kb): the place for a break (D04), the piece at the gap goes
 Usage: gap_copies.py scaffolds.agp scaffolds.fasta (with .fai) [--chains chains.agp --depth depth.windows.tsv --hap H] > gap_copies.tsv'''
-import argparse, collections, os, sys
+import argparse, collections, os, re, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from chainlib import read_agp, ChainDepth
@@ -69,7 +75,7 @@ def copies(c, run, near, w, f):
             r = (np.searchsorted(rep, j) - np.searchsorted(rep, i)) * f / (j - i); n *= f; like = min(1.0, n / max(1.0, bp - (j - i) * r)); ea, eb = near(i, j), near(u, v)
             if bp >= a.minBp and n / bp >= 0.3 and like >= a.minLike and max(ea, eb) <= a.maxEdge and j <= u: mine.append((c, i, j, u, v, st, bp, "same" if like >= 0.97 else "alike", like, r, ea, eb))
     return mine, rep
-P, _ = read_agp(a.agp); S = collections.defaultdict(list); G = collections.defaultdict(list); DP = ChainDepth(a.chains, a.depth) if a.depth else None
+P, _ = read_agp(a.agp); CH, _ = read_agp(a.chains) if a.chains else ({}, None); S = collections.defaultdict(list); G = collections.defaultdict(list); DP = ChainDepth(a.chains, a.depth) if a.depth else None
 for l in open(a.agp):
     s = l.split("\t")
     if l[0] != "#" and s[4] in "NU": G[s[0]].append((int(s[1]) - 1, int(s[2])))
@@ -81,10 +87,33 @@ def reads(c, x, y):
         i, j = max(x, s), min(y, e)
         if i < j: m, q, k = DP.over(u, *((f + i - s, f + j - s) if o == "+" else (t - j + s, t - i + s))); n += m; d += q; ch.update(k)
     return (f"{d / n / a.hap:.2f}" if n else "."), ",".join(k for k, m in ch.most_common() if m >= 1000) or "."
-print("#scaffold\tstart_a\tend_a\tstart_b\tend_b\tstrand\tbp\tkind\talike\trepeat\tedge_a\tedge_b\tbetween\treads_a\treads_b\tchains_a\tchains_b"); rows = []
+def once(s):
+    k, _, ok = kmers(s); k, n = np.unique(k[ok], return_counts=True); return k[n == 1]
+def on_homologs(c, A, B):
+    """copies of a stretch on the homologs of scaffold c: (scaffold, start, end, share of A's single 31-mers there, share of B's)"""
+    m = re.fullmatch(r"(.+)_h\d+", c); out = []
+    for h in (x for x in size if m and x != c and re.fullmatch(re.escape(m[1]) + r"_h\d+", x)):
+        U = np.union1d(A, B); hit = []; got = []
+        for x in range(0, size[h], 1000000):
+            k, _, ok = kmers(get(h, x, x + 1000000 + K - 1)); i = np.nonzero(ok)[0]; i = i[np.isin(k[i], U)]; hit.append(i + x); got.append(k[i])
+        hit, got = np.concatenate(hit), np.concatenate(got)
+        for i in np.split(np.arange(len(hit)), np.nonzero(np.diff(hit) > 20000)[0] + 1):
+            if not len(i): continue
+            la, lb = (float(np.isin(X, got[i]).mean()) for X in (A, B))
+            if max(la, lb) >= a.minLike: out.append((h, int(hit[i[0]]), int(hit[i[-1]]) + K, la, lb))
+    return out
+def on_chain(c, x):
+    """base x of scaffold c as chain:position"""
+    for s, e, u, f, t, o in S[c]:
+        if s <= x < e:
+            v = f + x - s if o == "+" else t - 1 - (x - s)
+            for h, cs, y0, y1, co in CH.get(u, ()):
+                if y0 <= v < y1: return f"{h}:{cs + (v - y0 if co == '+' else y1 - 1 - v)}"
+    return "."
+print("#scaffold\tstart_a\tend_a\tstart_b\tend_b\tstrand\tbp\tkind\talike\trepeat\tedge_a\tedge_b\tbetween\treads_a\treads_b\tchains_a\tchains_b\twritten\treads_all\thomolog_a\thomolog_b\todd\tcut"); rows = []; edges_of = {}
 for c, gaps in G.items():
     gaps.sort(); run = [(x, y) for x, y in zip([0] + [e for _, e in gaps], [g for g, _ in gaps] + [size[c]]) if y > x]; mine = []; last = 0
-    edges = [0, size[c]] + [z for g in gaps for z in g]; near = lambda x, y: min(min(abs(z - x), abs(z - y)) for z in edges)
+    edges = [0, size[c]] + [z for g in gaps for z in g]; edges_of[c] = edges; near = lambda x, y: min(min(abs(z - x), abs(z - y)) for z in edges)
     for w, f in ((a.window, 1), (4 * a.window, 4), (16 * a.window, 16)):    # wider windows, for longer copies only: a wide window alone would lose a short copy whose k-mers recur
         if last and max(y - x for x, y in run) <= 2 * last: break          # the window before took in the whole scaffold
         found, rp = copies(c, run, near, w, f); rep = rep if last else rp
@@ -97,6 +126,15 @@ for c, gaps in G.items():
         m, f = in_place(get(c, max(x, g - 200000), g), get(c, e, min(y, e + 200000)))
         if m: r = (np.searchsorted(rep, g) - np.searchsorted(rep, g - m)) / m; mine.append((c, g - m, g, e, e + m, "+", m, "array" if r >= 0.5 else "same", f, r, 0, 0))
     rows += [(*z, z[3] - z[2] - sum(e - g for g, e in gaps if z[2] <= g and e <= z[3])) for z in mine]
+def homologs(z, ra, rb):
+    c, i, j, u, v = z[:5]
+    if z[7] == "array": return (".",) * 6
+    A, B = once(get(c, i, j)), once(get(c, u, v)); H = on_homologs(c, A, B); n = 2 + len(H); la, lb = (max((h[q] for h in H), default=0) for q in (3, 4)); odd = cut = "."
+    R = [ra, rb] + [reads(*h[:3])[0] for h in H] if DP else ["."]; total = "." if "." in R else sum(map(float, R))
+    if z[7] == "alike" and total != "." and total < n - 0.5 and max(la, lb) >= 0.97 > min(la, lb):
+        odd = "a" if la > lb else "b"; x, y = (i, j) if odd == "a" else (u, v)
+        cut = on_chain(c, x if min(abs(q - y) for q in edges_of[c]) <= min(abs(q - x) for q in edges_of[c]) else y - 1)     # its side away from the gap
+    return n, total if total == "." else f"{total:.2f}", f"{la:.2f}", f"{lb:.2f}", odd, cut
 for z in sorted(rows, key=lambda z: (z[7] == "array", -z[6])):
     (ra, ca), (rb, cb) = (reads(z[0], *z[1:3]), reads(z[0], *z[3:5])) if DP else ((".", "."), (".", "."))
-    print(*z[:8], f"{z[8]:.2f}", f"{z[9]:.2f}", *z[10:], ra, rb, ca, cb, sep="\t")
+    print(*z[:8], f"{z[8]:.2f}", f"{z[9]:.2f}", *z[10:], ra, rb, ca, cb, *homologs(z, ra, rb), sep="\t")

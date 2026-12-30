@@ -458,8 +458,10 @@ def gap_copies_report(w, c, rel, when, skip=None):
     R = [r for r in rows(f"{w}/{rel}")]; P = [r for r in rows(f"{w}/{skip}") if r[13] == "one_copy"] if skip and int(c.get("ploidy", 1)) == 1 else []
     R = [r for r in R if not any(p[0] == r[0] and int(p[1]) < int(r[2]) and int(r[1]) < int(p[2]) and int(p[3]) < int(r[4]) and int(r[3]) < int(p[4]) for p in P)]
     A = [r for r in R if r[7] != "array"]; Q = [r for r in R if r[7] == "array"]
+    third = lambda r: "" if len(r) < 23 or r[21] == "." else (f"; written {r[17]} times with the homologs, where the reads make {r[18]}: the {'first' if r[21] == 'a' else 'second'} is the homolog's allele, the other this haplotype's own"
+                     + (f", so take the end of {r[22].split(':')[0]} out from about {int(r[22].split(':')[1]):,} to the gap (D16)" if r[22] != "." else ""))
     say = lambda r: (f"{r[0]}:{int(r[1]):,}-{int(r[2]):,} and {int(r[3]):,}-{int(r[4]):,} ({int(r[6]) / 1e3:.0f} kb, {r[7]}" + (", turned round" if r[5] == "-" else "") + (f", reads {r[13]} + {r[14]}" if r[13] != "." else "")
-                     + (f"; {r[15]} | {r[16]}" if r[15] != "." else "") + ")")
+                     + (f"; {r[15]} | {r[16]}" if r[15] != "." else "") + third(r) + ")")
     out = [f"Facing ends of a gap that agree inside a repeat array ({rel}, kind array): {len(Q)}, {sum(int(r[6]) for r in Q) / 1e3:,.0f} kb. Equal ends need not be one copy there; no alarm: "
            + "; ".join(f"{r[0]}:{int(r[2]):,} {int(r[6]) / 1e3:.0f} kb" for r in Q[:8]) + ("; ..." if len(Q) > 8 else "") + "."] if Q else []
     if not A: return out, []
