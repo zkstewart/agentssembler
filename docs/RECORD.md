@@ -681,6 +681,8 @@ What the tests need, and the regression sets, are in [`tests/grouping/`](../test
 
 ### Where they stand
 
+The figures for `count` in this section are of the version before 0.3.43, which changed how it counts chance pairs ([the trial's issue log](#what-changes-a-default-outcome)).
+
 **Ordering,** neighbours that agree with the reference, in the same groups and with the same links. Better than the search on 10 of 14 orders, equal on 2 (IrPhSD_4153, HG002 v1), worse on 2:
 
 | Build | `search` | `count` | Hand-edited |
@@ -888,6 +890,108 @@ The rule of 0.3.31 and its scores are in [TESTING](TESTING.md). It was chosen fr
 - **What failed:** a veto on allele partners during clustering (minneola 9/9 to 6/9 with 43.9 Mb wrong), masking allele partners in `refine_chroms` (17Q015 9/9 to 7/9), a split test at 1.35 x background (declined a true merge on 17Q015), and joining an unpaired group by Hi-C over background (1.01 to 1.06 on the flat builds).
 - **The fitted cut of 1.10** (own over target Hi-C) was held against 642 labelled decisions from thinned and flattened copies of 11 builds. Below it 34 moves were right and 5 wrong; from 1.10 to 1.15, 12 and 9. At full depth 1.15 adds 8 wrong moves and saves none. The D06 flag at 1.5 catches every part left in a wrong set at full depth, and 122 of 148 over all depths.
 - **Depth matters.** HG002 v2 keeps its sets at half its pairs and loses them at a quarter (16 of 23).
+
+## The mode trial's issue log (0.3.43, 2026-12)
+
+The mode trial builds the same genomes with three pairs of methods ([protocol](../tests/mode_trial/PROTOCOL.md)): run A is `cluster` and `search`, B `cluster` and `count`, C `joint` and `count`. Its agents and coordinator logged 97 faults of the pipeline, the guides and the trial's own tools, on 14Q044, IrPhSD_3252, minneola, IP21 and the start of 13Q010. The number in brackets below is the row of that log (`tests/mode_trial/issues.tsv` on the trial's branch); row 98 came from building IP21 again on the mended version ([IMPROVING](IMPROVING.md#not-yet-tried)). The scored runs on the first four genomes used a frozen 0.3.42, so none of this is in them. From 13Q010 on the trial runs on the mended version, and arms are compared within a genome only.
+
+**The rule for the mends:** a report, table or alarm may be added freely. A default outcome changes only with gains on two real genomes or more and no harm on the others that can be run. Each package was then tested by other agents, and several defaults were taken back on what they found. What was run, and what was not, is in [TESTING](TESTING.md#the-mode-trials-fixes-0343).
+
+### What changes a default outcome
+
+Five things. All else in 0.3.43 is a report, a table, an option or a guide.
+
+| Change | Why | For it | Against it, or not known |
+|---|---|---|---|
+| **`count` counts chance pairs once** (eb5ced3; 36, 71) | The contact curve is learned from pairs within chains, chance pairs included, and the background was added on top. An order gained by standing chains further apart | Cut and recover, 12 builds, three seeds: 4,496 to 4,564 of 6,048 pieces right, 142 won and 74 lost (p 0.000004). Adopted Hi-C junctions made: 287 to 300 of 443. 24 of 225 groups get another order | WatsonsChoice 407 to 403 of 486 and IrPhSD_3284 436 to 433 of 540, neither significant; IrPhSD_3252 makes 11 of 13 adopted junctions, not 12, the only build that loses one. So "no build worse" is not met to the letter. There the order the issue was about (g01) does not come right, and g15, in the adopted order before, gets a wrong junction with confidence 36.9 (5 pairs of 27.7 expected; flagged `few_pairs`, not mended) |
+| **No restored arm for a collapsed node that has its paths** (1ba5ed2; 3) | `restore_arms.py` did not ask whether the node had two kept paths already, so it added duplicates | Of 27 arms judged by hand, the 18 right ones stay and 6 of 8 wrong ones go. 10 of 14 unjudged arms that go have their sequence in kept unitigs already | 20 fewer arms on 7 of 15 builds (the commit says 21: one is on 14Q044, which never runs the script). Partly circular: the judges often counted paths too. Nothing after stage 04 has been built with fewer arms: IP21, the one build made again, keeps its two |
+| **An arm few reads carry has no weight** beside one that reads carry (d5350e2, 09f43ca; 79) | The longest arm won, whatever its depth: on IP21 one at 2x over one at 39x | Bound 0.36 x haplotype depth, as for a real allele. 11 of 4,654 junctions change on 12 builds, 10 of them to the arm with more reads at its seams. Satellite arms are exempt: correction loses reads there | In a mixture of cells it follows the majority. A satellite arm on a chain under 20 kb is not exempt: stage 06 measures repeats on longer chains only. At 24 more junctions the arm stays but its label becomes `coverage`, so the raw-read test of `arbitrary` arms skips them |
+| **A graph link whose overlap is not in the sequence is dropped at stage 01** (a6b3a63, b0cf88f; 95) | A join cuts the overlap off one unitig. On IP21 a 92,304 bp overlap between two satellite arrays was not there. Four of the six IP21 builds joined on it and lost 92 kb | 1 of 34,210 links on eight whole graphs fails, that one. None of 27,098 links between chain ends of seven more builds | Only IP21 gains, so the rule of two genomes is not met; it was taken because an overlap that is not there is no link. A true link whose stated length is off by more than about 5% would go too. A work directory begun earlier has the check only after `reset 01_inputs` |
+| **Gap filling at stages 12 and 13** (ae8e4c2 to 9eea54e; 55, 57, 63, 73 and more) | [Below](#gap-filling) | On the saved gaps of four genomes stage 12 closes 15, not 12: five new ones, and the two known false ones stay open. No wrong closure on 215 real cut-out places | More gaps stay open. The second half of its pass mark is missed. Fills in satellite take several times longer ([TESTING](TESTING.md#gap-filling)) |
+
+**Looked at for a sixth, and not found.** ab67b52 turns four rows of the stage 06 hub table from `check` to `yes`, and the Hi-C allele rescue leaves `yes` chains unplaced. With the old and the new table it gives the same calls and groups on all ten citrus diploids tried. Pinned names (83a5b6e, 045dfab) can turn a scaffold round, but only from an `edits/names.tsv` with the new `chains` column, which no saved build has.
+
+### Chains and links
+
+| Row | What was wrong, and where | Now |
+|---|---|---|
+| 67 | minneola `chain0022` was two chromosomes joined at 2,597,987, in all six builds. Stage 04 had made the join from an alignment: no graph link, no read at MAPQ 20, no Hi-C pair for 24 usual. D04 asked for two signals, and the second (`partner_cos`) read 0.95 | D04 raises such a join on its own (52b6cda, 0fba654): 20 over 15 builds. Where Hi-C is thin most cannot be tested (54 of 66 over 12 citrus builds), and the report names them |
+| 6, 7, 10 | Joins that passed a longer overlap by, because it led through a unitig dropped as redundant: IP21 `chain0034`, IrPhSD_3252 `chain0004`, minneola `chain0013` | `join_routes.py` lists them with the way Hi-C leans (dcf2c74, 5ee683d). Call `leaves`: 13 of 13 with trio truth change haplotype |
+| 5, 15 | `join_phase.py` read `no_allele` where the allele was a dropped unitig (IrPhSD_3252); two rows could rest on the same reads (13Q010) | The dropped ones are compared in columns of their own (2437a1f), and shared reads are named (51febc2). No verdict changes |
+| 71 | Joins made inside ribosomal DNA, where an alignment fits any copy | Named at D03 (c89dc50): 5 over 15 builds, 3 with no unique read. Still made, since only one is shown wrong |
+| 2, 4, 14 | Collapsed unitigs missed because the median took in the overlaps (14Q044); no word on how much is enough for `collapsed` (13Q010) | Cores listed apart (bb375d2); `phase_trial.py` goes by the windows clear of the overlaps (33b7a87, d27dda6); D01 gives what the builds had |
+
+Row 16, haplotype changes at joins on a triploid, is a limit of the data and stays.
+
+### Grouping and hubs
+
+- **Unplaced parts of the graph behind two-copy hubs (17, 87; IP21).** Runs A and B left out 71 chains (27.6 Mb) with 210 of the 211 short gene copies found on unplaced chains, behind hubs that both agents saw and no alarm named. The 07 report now gives each such part, its genes, its chromosome and ready D14 rows (77e0189, aded1a0). Over ten builds in four groupings 216 of 222 ready rows are on the reference's chromosome. What sharing the hubs did on four builds is in [D14](decisions/D14_shared_chains.md): on IP21 26.5 Mb came in, with one block the wrong way round.
+- **Short hubs read near 1x (12; five to nine a genome).** Reads in an overlap are split with the neighbour. They are listed with their core (47c3d49), and stage 07 writes ready rows for those in no group (48a80c4).
+- **Hub edges (41, 11, 78, 56; IrPhSD_3252, minneola).** The break goes beside the core where the edge's unitig only overlaps it (ab67b52: 3 of 145 breakable hubs move). Edges in satellite are marked (b26b65c): raw reads go on at two copies beyond 20 of 24. `break_holes.py` lists what a break leaves on one haplotype (d4d201a, e1c4cc7).
+- **Corrected reads cannot count copies in satellite (50; IrPhSD_3252).** On ten builds one-copy satellite reads 0.13 to 0.92 of the haplotype depth and two-copy 0.16 to 1.39. Raw reads read one level, and twice that. `raw_depth.py` counts copies from stage 13's own mapping (b26b65c, 145eff6), and raises 28 chains on ten collapsed builds.
+- **The Hi-C allele rescue (54, 61, 70, 82).** A pair between a chain and its own allele only repeats where the allele was put. Each call now says what its chromosome rests on. `allele_follows` is wrong in 25 of 97 judged calls on 12 citrus builds, `hic` in 10 of 801. Placement is as before.
+- **Another organism's chains (59, 64; minneola).** 271 loose chains, 30.9 Mb, at a median of 0.13 of one copy and with another GC. `joint` made them a tenth set. They are the first alarm of the 07 report (911a4c7, fd99000); nothing is set aside.
+- **Smaller:** a chain held twice in a group is found through alignments the allele table drops (8, 13: 0058d50). Reads without signal, called as G, are counted (69: 5d4ffa3). The word `drop` takes a chain out as a path too (88), and an edit that joins alleles is shown both depths (83: f3f42ab). `group_profile.py` compares with the expected pairs (93: 01015f8, eeb07fc): over 12 builds its `OTHER_CHROM` rows fall from about 1,776 to 52 Mb, and with `--alleles` its `homolog` rows from about 508 to 38 Mb.
+
+### Ordering
+
+- **Ribosomal DNA (71; minneola chr09, IrPhSD_3252 chr08).** Two chains that end in one array with megabases missing score as if they were not neighbours. `count` now proposes the order that joins them (01c9666), and an edit is scored with the missing megabases (d706cd4: on minneola g07, undoing a true join had scored 70 more; making it now scores 51 more). IrPhSD_3252 chr08 is not solved: the join loses at every distance.
+- **Hi-C "confirmed" junctions that fit as well turned round (43; IrPhSD_3252: 28 pairs as built, 30 turned).** A junction must now beat the turned run (cfde31b). Contradicted junctions called confirmed: 19 to 7 of 60.
+- **Scores of order edits (37; IrPhSD_3252)** were fitted on the edited groups alone, which could turn the sign: g06 read -60 and is +2 (304cf40).
+- **Ready joins that take the other haplotype's chain (27), chains the wrong way round for their neighbour (29), chains placed on density alone (66), left-out chains whose twin is placed (92)** are named at stage 09 (39d9285, 304cf40, 9ba8169, 62335c5).
+- **Paths past 12 hops (62; minneola)** are listed at stage 08 (bb149dd, 428d590). 16 hops find new pairs of ends within a group on 5 of 15 builds. The setting stays at 12.
+- **Alarms no read could answer (26, 35, 65):** the ranking alarm named up to 45 junctions, none with a read that reaches both flanks. It is raised only where there is one (bb149dd).
+
+### Arms, tails and names
+
+- **False arm conflicts (20, 42; 14Q044, IrPhSD_3252).** A read was `trans` whatever the distance to its second place. Now one molecule must fit both (9ebcc71, bca0264): 68 conflicts of 468 rows on 20 saved builds become 0, and 26 of 26 arms exchanged on purpose are still found.
+- **An arm by hand:** `edits/arms.tsv` (79: d5350e2, 0547a37).
+- **Direction and names:** stale rows of `flip.txt`, and scaffolds of mixed direction, which point to the order (40, 44: cf8061e); pinned names that turned a scaffold when the order was written from its other end (74: 83a5b6e, 045dfab).
+- **Lost chains that the build holds already (76; minneola):** LOST rows give the share held and the stretches that no scaffold has (ec6abac, 7b92731).
+
+### Doubled sequence
+
+One stretch written on both sides of a gap was in every build of 14Q044 (up to 598 kb in 10 places) and in all six of IrPhSD_3252 (198 kb on chr04), and no report named it (19, 28, 48, 49). The unitig alignment often lacks such pairs, and the one check that saw them ran at ploidy 1 only, with a verdict from corrected depth that is false in satellite (58).
+
+- **At each gap** `gap_copies.py` compares the bases themselves, at stages 10, 11 and 15 (5266d69, 56f7bfc). On 12 finished citrus builds 64 of 68 rows are surplus copies; on human_v2 only 81 of 146, so a row is no order to delete. The adopted citrus builds have 4 to 12 rows each.
+- **Before the order:** chain ends that are the same sequence with no graph link are listed at stage 06 (0bba0bd, 9d00915), and a tail's far end is compared with the chain across the gap (22: 286ce43).
+- **The other haplotype's allele at a gap (97; IP21 `chain0038`, 55 kb, 0.6% off)** is named with the cut (a2e1ac0, 1c14a90). Verdicts on 2 of 12 adopted builds: IP21, borne out by reads, and irma (`chain0035`), not checked with reads.
+- **Unplaced sequence** all has a reason now (21: 627f952).
+
+### Gap filling
+
+`readfill.py` placed a read on each flank by itself, so in satellite the wrong pair could close a gap by cutting up to 50 kb off a flank (73; minneola). Reads of the other haplotype counted in the vote (55; IrPhSD_3252 chr05_h1, 10,707 bp and two genes left out). And it closed gaps inside arrays, three times too short in one case (57; IrPhSD_3252 chr01_h1, minneola chr08_h2).
+
+- **Now** each read has one place across both flanks, reads are sorted by haplotype from the flanks, and stage 13 writes the consensus of three or more raw reads: 13 errors in 99 kb, where one read had 187 (ae8e4c2, 16a3ef4).
+- **One rule for the length** in `readfill.py` and `gap_consensus.py` (c92901d, 8cced78, 9eea54e): all reads within 60 kb are laid on the closed sequence, and a gap stays open where they show more than is written, or where too few count the units of a repeat. [D11](decisions/D11_gap_closures.md) has it in full.
+- **By hand:** `edits/manual_fills.tsv`, applied by stage 14 and tied to the flanks (23, 63: eb36d7e, 46647dd).
+- **`read_conflict` gaps** are named with their reads and the trim that would close them (80, 84, 89, 96: 6e049c4, b41ea93). 59 rows in 48 reports, 2 alarms, both the place on IP21.
+
+### Raw-read checks and reports
+
+- **Reads counted twice (31, 32, 77).** Stage 13's table of overlap joins and the join audit counted a read once for each haplotype's mapping: IP21's 90 clean reads are 45. Both count a read once now (00a863b, 3cf07e4). **A decision on 2 to 4 clean reads made with 0.3.42 or earlier on a collapsed build deserves another look.** `reads_break_here` counts reads that turn away at one place (2511777).
+- **Ends that raw reads join (72; minneola):** unplaced satellite chains lead from chr01_h2 to its missing telomere. `end_joins.py` lists such runs (f6f72b8): six chains there, 2.5 Mb.
+- **The 15 report** names weak merged joins (25), gives raw beside corrected counts (75), splits gene copies missing from copies that stand twice on one scaffold (91: IP21 A 339 = 222 + 117) and leaves the end of a shared chain out of the 2x alarm (85). Alarms over ten adopted builds and two trial runs: 130 to 77, most of it length differences already answered at D11.
+- **Answers in the guides (9, 33, 34):** guides and reports named genomes that were being built again. The guides now name none of those five, and a test holds it.
+- **Smaller repairs:** 1, 18, 24, 30, 38, 39, 45, 46, 47, 51, 52, 60, 86, 90, 94. 53 and 68 are faults of the trial's tools.
+
+### Tried and turned down
+
+| What | Commit | Why not |
+|---|---|---|
+| Classing every short hub as shared | ce64314, back in 47c3d49 | Genes gained under `cluster`, but minneola lost a 0.72 Mb chain. Under `joint` a 21 Mb block of 292 changed set and five chains of 17Q015 (10.4 Mb) changed haplotype against the Hi-C. It also broke the tail guard until 1e3bfa2 |
+| Sharing short hubs after grouping, by default (`place_cores`) | 238c458, back in 48a80c4 | One-copy sequence doubled in bridge arms on three builds (up to 0.6 Mb), more gaps on two, other chains reordered on two. An option, off |
+| Moving a chain that balance put beside its own copy (81) | a58a61b, back in 6618918 | Right for the chain on 3 of 3 builds. On irma the order of the group it left then put 3.2 Mb at the wrong end. Now a ready row; `--moveCopies` does the old thing |
+| Leaving a chain's own allele out of its chromosome call | 5a5b65d, back in 05d286e | Gained on one genotype only, and a dozen background pairs could outvote hundreds. The labels stay |
+| Setting foreign chains aside in `joint` and the rescue | 911a4c7, back in fd99000 | One genome has such chains, and with one to three chains the GC test was close to a coin flip |
+| Joining two rDNA ends without asking | a1aed5a, back in 01c9666 | Lost 12 right array junctions in 52 chains cut at two arrays |
+| An alarm for a group that scores under 0 | bb336a8 | 5 of 19 flagged groups differ from the final order, and 29 of 174 others |
+| Dropping Hi-C reads that are one base | 5d4ffa3 | Better on some builds and worse on others, as with as many pairs left out at random |
+| Special cases for arrays in read filling | 1e7578c, replaced by c92901d | 104 of 288 made-up gaps with units in turns (A-B-A-B) closed wrongly, where 0.3.42 had 14 |
+| Excusing reads whose further part maps elsewhere (`placed_away`) | c92901d, out in 8cced78 | A missing piece with a relative there maps there: 15 of 45 made-up gaps closed wrongly |
+| Excusing reads that fit the homolog, always (`of_homolog`) | c92901d, bounded in 8cced78 | Where this haplotype lost a unit they are the proof: 5 of 36 wrong. Three true closures of IrPhSD_3252 need the excuse, so it stays, unless the homolog has 2 kb or more extra there |
+
+**What it taught.** The pass mark of c92901d was first met on made-up scaffolds that stood alone, without `--assembly`, where neither excuse could do harm. And the first count of left-out twins came from another file than the one stage 09 passes. A test has to run a script as its stage does.
 
 ## Automated labels that were wrong
 

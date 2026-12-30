@@ -300,6 +300,79 @@ What the changes are for is in [RECORD](RECORD.md#an-inbred-soybean-both-alleles
 - **Whole-unitig trims** (`readfill.py`): the depth check on soy123's four refused gaps reads 0.97, 1.19, 0.99 and 1.98 copies, and 0.81 and 0.94 at two more in a trial's layout. The 1.98 is the join raw reads had shown to be wrong. No other saved build has a refused trim. The unit test runs `readfill.py` with minimap2 on a made-up overlap at one and two copies' depth, and without depth.
 - **`review/placed_copies.py`** gives its author's table for the finished build byte for byte.
 
+## The mode trial's fixes (0.3.43)
+
+What was changed, and why, is in [RECORD](RECORD.md#the-mode-trials-issue-log-0343-2026-12). The unit suite has 478 tests, and all pass.
+
+**How.** Thirteen packages, each built by one agent and tested by one or two others, who wrote their own cases; what they found was mended, and the gap filling and the unplaced components were checked once more. The inputs were saved tables of up to 15 finished builds and of the trial's runs. **Scripts were run one by one on those tables, seldom as stages.** Six of the citrus builds are one clone, so 12 citrus builds are fewer than 12 votes.
+
+### One genome made again: IP21, stages 01 to 11
+
+On commit 6618918. Nothing after it touches stages 01 to 11, so the run stands for 0.3.43. Same decisions as in the trial's shared start, then the three raw runs, with no edit after stage 06.
+
+| | A (`cluster`, `search`) | B (`cluster`, `count`) | C (`joint`, `count`) |
+|---|---|---|---|
+| Placed, 0.3.42 / 0.3.43 | 601.16 / 601.16 Mb | 601.16 / 601.16 | 637.66 / 636.28 |
+| Gaps | 12 / 12 | 12 / 12 | 26 / 24 |
+| Unplaced | 86.07 / 86.2 Mb | 86.07 / 86.2 | 47.1 / 48.79 |
+| In the wrong set or haplotype, by the published Murcott | 16.3 / 16.3 Mb | 16.3 / 16.3 | 31.9 / 28.4 |
+| Same sequence on both sides of a gap | 2 / 2 places | 2 / 2 | 4 / 2 |
+| Alarms from stage 07 on | 19 / 26 | 27 / 33 | 34 / 37 |
+
+IP21 is a mixture of two cell populations, and the published Murcott is a plant without their exchanges. About 12.8 Mb of the "wrong" sequence (`chain0022`, 8.4 Mb, and `chain0043`, 4.4 Mb) is probably right for the majority of the cells. It is the same in every arm and both versions, so the comparison stands.
+
+- **Chains:** 285 of 287 are the same, unitig for unitig. The false link is gone, so `utg000019l` now joins `utg000030l`, by an exact 95 kb overlap (3.5 Mb). One chain of 168 kb (`utg000355l`) stays in by a rounding of depth: 122.7 against a cut of 121.5, where the old mapping gave 121.4.
+- **A and B:** no chain moved. Two bridge arms changed in each, both by the rule on arms few reads carry: chr05_h1 from an arm at 17x to one at 58x, chr07_h2 from 2x to 39x. The second is the junction of issue 79.
+- **C:** an old 3.5 Mb chain of chr07 is right now. A 2.5 Mb one is left out, by a rule that did not change ([IMPROVING](IMPROVING.md#not-yet-tried), row 98 of the log). Bridge chains of 1.9 Mb on chr07_h1, 1.2 Mb of it written in the old build, are unplaced now too.
+- **The unplaced parts.** `cluster` leaves them out as before, but the 07 report of A and B now names them: 84 chains, 32.1 Mb, and 30 chains, 6.9 Mb, with ready rows for all 12 hubs, all on one chromosome set, chromosome 2. In the published Murcott the best hit of each of the 114 chains is on chromosome 2. Two satellite chains (7.6 Mb) have only about half their length there, the rest on unplaced sequence, and one of 178 kb is split with chromosome 7.
+- **The ready rows alone.** A copy of B with the 13 hub rows of its own stage 07 report as group edits, no other judgement, stages 08 to 11 with the real reads: 627.51 Mb placed for 601.16, 11 gaps for 12, 58.76 Mb unplaced for 86.2, the same two places with sequence on both sides of a gap, and the same 16.3 Mb wrong by the key. The key can say little about the 26 Mb: the two haplotypes are nearly identical there. The order inside was not checked.
+- **Pieces cut out and put back** (`cut_recover.py`, three sets), 0.3.42 / 0.3.43: 117 / 118 of 162 with `count` on the groups of `cluster`, 122 / 117 of 180 on those of `joint`; `search` 103 / 103 and 102 / 100. The groups of `joint` changed, so its pieces are not the same ones.
+- **What it does not test:** the rule on restored arms (IP21 keeps its two), and stages 12 to 15.
+
+Raw reruns of 14Q044, IrPhSD_3252 and minneola: to be added
+
+### What each package was tested on
+
+| Package | On what, and the result |
+|---|---|
+| Joins (3, 5 to 7, 10, 67) | 15 builds. Chains of two chromosomes joined on purpose are raised at 8 of 24 on minneola and 9 of 25 on IrPhSD_4346. Of joins that leave the longer overlap, 13 of 13 with trio truth change haplotype. `join_phase.py` with reads on 292 only |
+| Graph links (95) | 34,210 links of eight whole graphs: 1 fails, the known one. 27,098 between chain ends of seven more: 0. Six kinds of made-up false link: 6 of 6 fail. Made-up true overlaps in arrays: 2 of 80 fail, both 1% different |
+| Hubs and depth (4, 11, 12, 17, 41, 50, 56, 78, 79) | Ten to 15 builds. Class and shared candidates as before on 15; groups as before on WatsonsChoice, stages 06 and 07 whole. The arm rule: 4,654 junctions, 11 change |
+| Hub table and rescue (41) | Ten citrus diploids, the rescue with the old and the new table: 4 rows change, no call and no group |
+| Short hubs (12) | 40 runs of stage 07 (ten builds, both groupings, rescue off and on): every group table as before. 264 of 275 calls on the reference's chromosome |
+| Rescue and foreign chains (54, 59, 61, 64, 70) | 66 runs of stage 07, human and soybean among them: groups and placements identical |
+| Unplaced components, copies, `drop` (17, 81 to 88) | Stages 07 to 10 on 21 runs with an empty read mapping: 17 identical, and the 4 others trace to a58a61b, whose move is no default any more. Without it raw B of IP21 was built again through stage 11 (above), and the groups of irma and IrPhSD_4346 are the old ones; their stages 08 to 10 were not run again |
+| `count` (36, 71) | Cut and recover, 6,048 pieces of 12 builds: 4,496 to 4,564 right. Wrong at confidence 10 or more: 113 of 2,454 to 107 of 2,515, no clear fall. rDNA proposals: 15 of 16 right on cut chains, but 10 of 222 false pairs are proposed too |
+| Doubled sequence (19, 22, 28, 48, 49, 97) | 15 finished builds and 21 of the trial's. Surplus by corrected reads: 64 of 68 rows on citrus, 81 of 146 on human_v2, 39 of 39 on soybean |
+| Left-out twins (92) | 16 builds: 5 chains at 4 gaps. Of the three pairs of the known case two are named |
+| Raw-read checks (20, 31, 42, 72, 77) | Arms: 468 rows on 20 builds, no false conflict; 26 of 26 arms exchanged on purpose found, and of 28 with one side exchanged none is confirmed. End joins: 358 of 360 cuts in unique and 285 of 360 in low-MAPQ sequence recovered, none false. Join audit: 28 of 28 made-up misjoins keep their flag |
+| Pinned names (74) | Names of one order used on another, three genomes: 775 of 824 turned rows are turned back. Saved builds: no name or flip changes on 15 |
+
+### Gap filling
+
+**The pass mark,** fixed before the last repair. First half: on made-up arrays no more than 2% of the gaps closed wrongly, by `readfill.py` and by `gap_consensus.py`. Second half: on places cut out of real scaffolds no wrong closure, and at least 85% of the right closures of 1e7578c kept.
+
+- **First half: met.** 0 wrong of 673 gaps with corrected reads, 0 of 564 with a second haplotype, a shared flank or the missing piece as unplaced sequence added, and 0 of 250 with raw reads. The recheck then found a design that failed (an array that fills all but 3 kb between two other gaps, 7 of 18 wrong). After 9eea54e: 0 of 72 on that design with corrected reads and 0 of 72 with raw, and 0 of 361 on four of the older sets.
+- **Second half: MISSED.** No closure is wrong, but too many right ones are lost. `readfill.py` keeps 34 of 42 (81%) and `gap_consensus.py` 39 of 48 (81%); at 9 to 45 kb from another gap `readfill.py` keeps 30 of 39 (77%). 85% was asked. 8 of those 9 losses are on WatsonsChoice. The cost is gaps left open, not errors, and the rule was not loosened. Away from other gaps, with corrected reads on 292, 58 of 59 are kept.
+- **Outside the pass mark, and failed:** where the whole missing piece stands on another placed chromosome, 10 of 204 made-up gaps are closed wrongly with corrected reads and 7 of 99 with raw reads. Of 88 made-up gaps with reads of two haplotypes 13 are closed wrongly, all where only the other haplotype's reads are there and the flanks do not differ (measured on c92901d).
+- **The saved gaps of the trial's four genomes:** 15 closures at stage 12, for 12 by 0.3.42. These data hold only reads that touch a gap, and the rule wants all within 60 kb, so a run can differ.
+- **By hand:** the manual fill of IrPhSD_3252 (10,707 bp) comes out the same to the base, and stage 14 gives that build's AGP again. Its row needs a new md5.
+- **Time and memory:** a stage 13 fill on 4 threads went from 27 to 127 s on WatsonsChoice h1 and from 11 to 94 s on 292 h1, both with gaps in satellite. The homolog search came after that: IrPhSD_3252 h1, with 7 closures, went from 73 to 153 s on 3 threads. One search used up to about 1.6 GB, so a fill runs at most four at once (9eea54e). The peak of a whole fill was not measured.
+
+A closure in or beside a repeat, or with another gap within about 50 kb, still needs a look ([D11](decisions/D11_gap_closures.md)).
+
+### Not run
+
+- **Stages 13 to 15 whole through the driver, on any real build.** The gap-fill package ran them on made-up builds of ploidy 1 to 3, before its last repair. Stage 12 has run whole on minneola's curated build: 4 min and 1.4 GB from finished mappings, 6 of 15 gaps closed, one more than with 0.3.42 (338 bp, 6 of 6 reads); the closure inside ribosomal DNA that had been undone by hand is not made.
+- **A build whose `count` orders changed, past the stage 10 pre-build,** or one with fewer restored arms, past stage 04.
+- **The homolog rule of the gap filling with more than two haplotypes.** It also needs scaffold names that end in `_hN`.
+- `cutfill.py`, one of the pass mark's two real sets, at all; `cut2.py` after c92901d. The last commit, 9eea54e, was run on the saved gaps and the array sets only: not on the cut-out places, nor on the finished builds, where the code before it closes 3 gaps at stage 13 on ten builds (1e7578c closed 9).
+- `raw_depth_early` on a real genome, and `place_cores` past the stage 10 pre-build.
+- The ready rows of the 07 report with real reads on another genome than IP21: the four builds of the package had an empty read mapping.
+- Ploidy above 2 beyond single scripts on 13Q010's saved tables; collapsed builds above ploidy 2 on made-up data only.
+- The ribosomal DNA search on plants other than citrus and soybean. Its motifs say nothing about animals.
+- Whether the joins, ends and small inversions that the new alarms name are real: few were tested with reads.
+
 ## What the regressions do not show
 
 - **Seeded mappings.** Mappings were copied from saved runs, so `map_paf` was exercised on only a few mappings. On 13Q010, `06_chains` was also seeded, because the saved run predates a `build_chains.py` fix (567 chains against 568).
