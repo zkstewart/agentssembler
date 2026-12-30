@@ -8,6 +8,16 @@
 - A group far larger than its siblings. On a triploid, satellite chains (repeat fraction 0.85 and 0.69) stack on one group of a chromosome (48.2 Mb against 39.1 and 34.1). There the stack is held by graph bridges, and the build keeps it; check such a stack in Juicebox.
 - A high-copy chain passing because its density to one group is still highest. On the first WatsonsChoice build, chain0184 (262x) had 26,032 pairs inside g03 and 97,601 outside it. The 0.3.10 rebuild grouped no class `high` chain. **Read pairs outside the group as well as the best group, and check class `high` chains before ordering.**
 
+**A group that is too large need not hold satellite.** One large chain can belong to the homolog. Then the homolog is short by about as much. For each group over its siblings:
+
+1. Take its chains of 1 Mb or more, and look up the alleles of each in `10_groups/alleles.pairs.tsv`. A chain with a large allele in its own group is a suspect: on one build, an 18.6 Mb chain had 2.3 Mb of alleles at 1% with the other large chain of its group.
+2. Lay the homolog's chains along the largest chain of the group, by `10_groups/alleles.blocks.tsv`. If that chain is a whole haplotype by itself (a telomere at each end), the others belong opposite it: see whether the suspect fills a hole between the homolog's chains.
+3. Run `group_profile.py` and read `homolog` rows by `own_oe` against `best_oe`: 1.24 against 1.77 for that chain. A value for the whole homolog hides more than one for each of its chains. Follow the graph links from both ends of the suspect: they should lead to the homolog's chains.
+
+Then move it with a `group` row (`with:` a chain of the homolog). It may share an allele with a chain there as well, as this one did (4.3 Mb): that is then a duplication on one haplotype (D12), and the edit conflict it raises is expected. `joint` listed that chain neither in its review queue nor in its log, so the size alarm is the only one.
+
+**`group_profile.py` on a flat library.** It compares observed with expected pairs, and prints how far a chain's own group stands out (`contrast`): 2.6 to 7.3 on four builds, 1.9 on a flat one. Under 2, take no `homolog` or `OTHER_CHROM` row without an allele or a graph link that agrees. Before this, it compared pairs per Mb and flagged 19 to 58 chains of 78 to 268 Mb as `OTHER_CHROM` on three builds; now 9 to 42 chains of 4 to 9 Mb.
+
 **Coordinates for a possible break.** Read [D04](D04_chimeric_chains.md#returning-from-a-phase-switch-in-joint-grouping) and `10_groups/groups.phase_breaks.tsv`. Inspect `check_pair` rows together. `uncertain_cut` needs further localization. Use the original D04 coordinates for any confirmed edit.
 
 **Checking `phase_switch`.** Inspect both sides of the reported join in `12_broken/chains.agp` before moving the chain. Several nearby joins can separate the same two contact clusters. Look for competing graph paths and reads spanning unique anchors on both sides. When independent phase labels are available, examine informative sequence windows on both sides separately. A strong whole-chain majority can hide a switched end. Return to [D04](D04_chimeric_chains.md) for a supported break, then rerun grouping. Keep unresolved joins and placements that depend on them open for review.

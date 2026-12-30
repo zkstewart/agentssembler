@@ -74,4 +74,10 @@ class T(unittest.TestCase):
         """g1 is on both; g2 twice on h1; g3 once; g4 nowhere"""
         h1 = self.put("h1.tsv", "# Busco", ("g1", "Complete", "c1_h1", 1, 9), ("g2", "Duplicated", "c1_h1", 1, 9), ("g2", "Duplicated", "c1_h1", 20, 29), ("g3", "Complete", "c1_h1", 40, 49), ("g4", "Missing")); h2 = self.put("h2.tsv", ("g1", "Complete", "c1_h2", 1, 9), ("g2", "Missing"), ("g3", "Missing"), ("g4", "Missing"))
         o = self.run_("validate/complement_genes.py", 2, h1, h2, "--starts", 1); self.assertIn("Gene copies short of 2 per gene, on any scaffold: 4 of 8", o); self.assertIn("fewer than 2 times in all: 3 copies, in 2 genes", o); self.assertIn("more than once on one scaffold: 1 copies (genes held twice or more, by scaffold: c1_h1 1)", o)
+    def test_group_profile_by_expected_pairs(self):
+        """big's own group holds little else, with few pairs in all: per Mb it looks empty beside g2, which meets every chain often. Against the pairs expected, big is at home"""
+        G = [("big", 20000000, "g1"), ("sat", 10000000, "g1"), ("b1", 9000000, "g2"), ("b2", 9000000, "g2"), ("c1", 9000000, "g3"), ("c2", 9000000, "g3")]
+        P = [("big", "sat", 60), ("big", "b1", 200), ("big", "b2", 200), ("big", "c1", 180), ("big", "c2", 180), ("sat", "b1", 5), ("sat", "c1", 5), ("b1", "b2", 900), ("c1", "c2", 900), ("b1", "c1", 200), ("b2", "c2", 200)]
+        g = self.put("g.tsv", *G); c = self.put("c.tsv", ("g1", "c1"), ("g2", "c2"), ("g3", "c3")); p = self.put("p.tsv.gz", *((x, 1, y, 1) for x, y, n in P for _ in range(n)))
+        o = self.run_("review/group_profile.py", g, p, c, f"{self.w}/out.tsv"); r = {x[0]: x for x in self.table("out.tsv")}; self.assertLess(float(r["big"][4]), float(r["big"][8])); self.assertEqual(r["big"][10], "own"); self.assertIn("contrast: ", o); self.assertGreater(float(r["big"][13]), float(r["big"][15]))
 if __name__ == "__main__": unittest.main()
