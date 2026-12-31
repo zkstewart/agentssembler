@@ -8,6 +8,7 @@ With --forks (stage 07 unless settings.place_cores is off) the chains at a fork 
 row (below), and
   fork   at one and the same end it overlaps (--minOverlap) chains of both haplotypes of the row's chromosome, which has exactly two groups, and at neither end a chain of
          another chromosome. Only chains in a group count, by the groups as they stood before this step: a shared chain cannot tell haplotypes apart
+  and it is not over --maxRepeat repeated: corrected reads do not count the copies of such a chain (D14)
   and, for a chain that was in no group, so that nothing else has said where it belongs: Hi-C leans to the same chromosome, and its other end has a link too (--minOverlap or --minReads reads)
 A chain with a row in --edits, or named in one, is left to it. Each chain is judged against the finished groups and shared chains, never against another short hub, so no call made before can move and their order does not matter.
 The rules are those of hic_group.py for shared chains:
@@ -29,7 +30,7 @@ chains: groups with a graph link to it first (a linked shared chain counts for t
 links, lead: to the chromosome with most Hi-C links per read end, and over the next; leans: that chromosome, given --minLinks. A chain placed by the graph alone whose
 Hi-C leans elsewhere follows its neighbours, and is right if grouping has those right.
 fork: for a chain that --forks shared, or would, the end and the chains it overlaps there, as in +:chain0004,chain0010. For any other with a ready row, what is missing: no_fork, other_chrom
-(it overlaps a chain of another chromosome), lean, open_end, groups (the chromosome has not two), edit. was: the group that a chain now shared was in.
+(it overlaps a chain of another chromosome), repeat, lean, open_end, groups (the chromosome has not two), edit. was: the group that a chain now shared was in.
 Usage: place_cores.py PREFIX links.tsv end_links.tsv shared.core.tsv chain_repeat.tsv [--alleles alleles.pairs.tsv] [--cutLinks cut_links.tsv] [--propose] [--forks [--edits group_edits.tsv --agp chains.agp]]'''
 import argparse, collections, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -92,13 +93,14 @@ def fork(c, k, best):
     L, R = over[c + "-"], over[c + "+"]; two = set(haps[k])
     if c in mine: return False, "edit"
     if len(two) != 2: return False, "groups"
+    if rep.get(c, 0) > a.maxRepeat: return False, "repeat"
     if (set(L.values()) | set(R.values())) - two: return False, "other_chrom"
     at = [s for s, v in (("-", L), ("+", R)) if set(v.values()) == two]
     if not at: return False, "no_fork"
     if grp[c] == "unassigned" and best != k: return False, "lean"
     if grp[c] == "unassigned" and not {c + "-", c + "+"} <= tied: return False, "open_end"
     return True, ";".join(f"{s}:{','.join(sorted(over[c + s]))}" for s in at)
-MISS = dict(no_fork="at neither end does it overlap chains of both haplotypes", other_chrom="it overlaps a chain of another chromosome", lean="it was in no group, and Hi-C does not lean to this chromosome", open_end="it was in no group, and one end has no link",
+MISS = dict(no_fork="at neither end does it overlap chains of both haplotypes", other_chrom="it overlaps a chain of another chromosome", repeat="it is mostly repeat, where corrected reads do not count copies", lean="it was in no group, and Hi-C does not lean to this chromosome", open_end="it was in no group, and one end has no link",
             groups="its chromosome has not two groups", edit="edits/group_edits.tsv names it")
 size = {r[0]: int(r[1]) for r in rows(a.prefix + ".tsv")}; prop = []
 rep = {r[0]: float(r[2]) for r in some(a.repeat)}; new = {}; out = []; dos = []

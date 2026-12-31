@@ -91,6 +91,9 @@ class Forks(Tables):
             if row[0] == "u": continue
             self.go(self.FORK, at=at); self.assertEqual(self.calls()["x"][0], "placed"); self.script("apply_group_edits.py", self.p, e, f"{self.w}/final", agp); self.assertEqual({r[0]: r[2] for r in self.table(f"{self.w}/final.tsv")}["x"], out)
             S = {r[0]: r[2] for r in self.table(f"{self.w}/final.shared.tsv")}; self.assertEqual(S.get("x"), {"c1": "c1", "g01": "c0"}.get(row[2]))
+    def test_repeat(self):
+        """a chain that is mostly repeat is not shared by itself, as in no group: corrected reads cannot count it (D14)"""
+        self.assertEqual(self.go(self.FORK, at=dict(x="g01"), repeat=[("x", 200000, .51)])["x"][0::3], ("one", "repeat")); self.assertIn("mostly repeat", self.ready()["x"][2]); self.assertEqual(self.go(self.FORK, at=dict(x="g01"), repeat=[("x", 200000, .5)])["x"][0::3], ("placed", "+:a,b"))
     def test_groups(self):
         """a chromosome of one group or of three is left alone"""
         self.build(["x"], [], self.ends(self.FORK), extra=dict(x=("g01", 200000))); self.put("10_groups/groups.chroms.tsv", ("g01", "c0"), ("g02", "c0"), ("g03", "c0"), ("g04", "c1")); self.again(); self.assertEqual(self.calls()["x"][0::3], ("one", "groups"))

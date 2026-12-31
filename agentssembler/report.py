@@ -351,7 +351,7 @@ def r_evidence(w, c, s):
     if CL: out.append(f"Alignments between chains that the allele table leaves out because they end in a trimmed overlap: {len(CL)} (10_groups/alleles.clipped.tsv). Grouping does not see them; the check for a chain held twice in one group does (group_copies.tsv).")
     out += unitig_cut_lines(w); al += new_hub_alarms(w) + hub_edge_alarms(w) + break_hole_lines(w)
     return out, al
-FORK_MISS = dict(no_fork="no end overlaps chains of both haplotypes", other_chrom="an end overlaps a chain of another chromosome", lean="in no group, and Hi-C does not lean to the same chromosome", open_end="in no group, and one end has no link",
+FORK_MISS = dict(no_fork="no end overlaps chains of both haplotypes", other_chrom="an end overlaps a chain of another chromosome", repeat="mostly repeat, so its copies are to be counted with raw reads", lean="in no group, and Hi-C does not lean to the same chromosome", open_end="in no group, and one end has no link",
                  groups="the chromosome has not two groups", edit="named in edits/group_edits.tsv")   # place_cores.py, column fork
 def core_class_lines(w, s, grouped=False, ploidy=2):
     """chains that read two copies between their graph overlaps, though the median of all their windows says one (chain_class.py --coreOut): stage 06
