@@ -60,7 +60,7 @@ Usage: readfill.py --agp in.agp --fasta in.fasta --paf reads.paf.gz --reads read
 import os, re, sys, gzip, bisect, argparse, tempfile, statistics, subprocess, collections, concurrent.futures
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chainlib import ChainDepth
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, PROOF, MAX_TRIM, far_ends
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, PROOF, MAX_TRIM, far_ends, say_lengths
 try:
     import parasail
 except ImportError:
@@ -375,12 +375,12 @@ def main():
         cutL = min(v["L"].te for v in ok.values()); cutR = max(v["R"].ts for v in ok.values())
         qa = { q: q_at(v["L"], cutL) for q, v in ok.items() }
         qb = { q: q_at(v["R"], cutR) for q, v in ok.items() }
-        note = ""
+        note = ""; between = "; bp between the flanks (reads): " + say_lengths(qb[q] - qa[q] for q in ok)
         # 3 bases either way are read errors: such a read goes with the others
         if statistics.median_low(qb[q] - qa[q] for q in sorted(clear)) < 0:
             over = [ q for q in ok if qb[q] - qa[q] <= 3 ]
             if len(over) < n * a.minAgree:
-                return ("inconsistent", f"{len(over)} of {n} reads overlap the flanks", cutL, cutR, "", 0, 0, 0)
+                return ("inconsistent", f"{len(over)} of {n} reads overlap the flanks{between}", cutL, cutR, "", 0, 0, 0)
             ts_ = sorted(t_at(ok[q]["R"], qa[q]) for q in over)
             cutR = max(0, ts_[len(ts_) // 2]) # median position in R that follows the left cut
             if cutR > 0:
@@ -403,7 +403,7 @@ def main():
             others = [ M[(best, j)] for j in qs_ if j != best ]
             med = statistics.median(others) if others else 1.0
         if len(clear & set(agree)) < a.minReads or len(agree) < n * a.minAgree:
-            return ("inconsistent", f"{len(agree)} of {n} reads agree with the medoid fill", cutL, cutR, "", len(agree), med, 0)
+            return ("inconsistent", f"{len(agree)} of {n} reads agree with the medoid fill{between}", cutL, cutR, "", len(agree), med, 0)
         fill = fills[best] if best else ""
         if a.consensus and fill and len(agree) > 2:
             lf, rf_ = Lw[max(0, cutL - 1000):cutL], Rw[cutR:cutR + 1000]

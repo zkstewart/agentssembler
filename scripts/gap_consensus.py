@@ -16,7 +16,7 @@ With both kinds, raw reads of a molecule that is also there corrected are left o
 '''
 import argparse, collections, gzip, json, os, re, shutil, statistics, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, PROOF
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, PROOF, say_lengths
 from readfill import read_agp, side_depths
 from chainlib import ChainDepth
 from apply_manual_fills import join_md5
@@ -126,7 +126,7 @@ def work(a, S, dep, mm, sk, tmp, say):
     corr = [ q for q in use if kind[q] == "corrected" ]; make = corr if len(corr) >= 3 else use; rawmade = any(kind[q] == "raw" for q in make); minReads = a.minReads or (5 if rawmade else 3); minId = a.minIdentity or (0.95 if rawmade else 0.98)
     if len(make) < 2: return f"refused: too_few_reads. {len(use)} reads of this haplotype reach both flank ends"
     cutL, cutR, D = LL - mL, mR, 1000; gapbp = { q: q_at(P[q].R, cutR) - q_at(P[q].L, cutL) for q in use }; m = statistics.median_low(gapbp[q] for q in make)
-    say(f"Read bases between the flanks: median {m}, range {min(gapbp.values())} to {max(gapbp.values())}")
+    say(f"Read bases between the flanks: median {m}, range {min(gapbp.values())} to {max(gapbp.values())}; by length (reads): {say_lengths(gapbp.values())}")
     if m < 0: cutR = statistics.median_low(t_at(P[q].R, q_at(P[q].L, cutL)) for q in make)
     if cutR < 0: return "refused: inconsistent. Some reads overlap the flanks and others put bases between them"
     if cutR >= len(R) - D: return "refused: the overlap is as long as the window"
