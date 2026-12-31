@@ -873,7 +873,7 @@ def r_group(w, c, s):
         if m and int(m.group(1)) >= max(10, 0.1 * int(m.group(2))):
             al.append(f"The Hi-C allele rescue would make {m.group(1)} of {m.group(2)} short genes whole (10_groups/genes_placed.txt). If D04 did not settle it, decide now: "
                       "record D05 with `--set hic_allele_rescue=true` and `reset 07_group --keepDecision`, which keeps that setting (stages 05-06 already made its pairs). Later, it costs everything from here.")
-    if os.path.exists(f"{w}/10_groups/eval_groups.txt"): out.append("Reference alarm table: 10_groups/eval_groups.txt. It says where to look, never what to change.")
+    if os.path.exists(f"{w}/10_groups/eval_groups.txt"): out.append("Reference alarm table: 10_groups/eval_groups.txt. It says where to look, never what to change." if os.path.getsize(f"{w}/10_groups/eval_groups.txt") else "Reference alarm table: none, as eval_groups.py failed (logs/07_group.log); the groups do not rest on it.")
     return out, al
 def r_bridges(w, c, s):
     B = list(rows(f"{w}/12_shared/graph.bridges.tsv")); y = sum(r[2] == "yes" for r in B); T = list(rows(f"{w}/12_shared/graph.tips.tsv"))
@@ -1079,7 +1079,7 @@ def r_order(w, c, s):
                   + ". After a D04 break the old name is the first piece alone. Correct or drop each row, then `reset 09_order --keepDecision` (D09).")
     if old: out.append("Hand-made links at the right end of a broken chain's first piece, with no graph link to say which end was meant (12_shared/hand_links.tsv): " + ", ".join(f"{r[1]} to {r[2]} (or {r[4]})" for r in old[:6]) + ". Right if written since the break.")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
-        if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
+        if os.path.exists(f): out.append(f"{lab}: " + (open(f).read().splitlines() or ["none, as eval_order.py failed (logs/09_order.log); the order does not rest on it"])[-1])
     o2, a2 = unassigned_paths(w); out += o2; al += a2
     WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3])); SQ = [r for r in WT if r[6:] == ["sequence"]]; WT = [r for r in WT if r not in SQ]
     tw = lambda v: "; ".join(f"{r[0]} {r[1]}|{r[2]} {int(r[3]) / 1e3:.0f} kb" + (f" ({r[4]} between, {int(r[5]) / 1e3:.0f} kb)" if r[4] != "0" else "") for r in v[:10]) + ("; ..." if len(v) > 10 else "")

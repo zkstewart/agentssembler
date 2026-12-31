@@ -113,7 +113,7 @@ else cp $D/order.raw.tsv $D/order.tsv; rm -f $D/groups.edited.tsv $D/order_homol
 # Which chains the builder will leave out of this order, by its own rules (D09); stages 10 and 11 say it again of the build
 LO=(--order $D/order.tsv --agp $D/chains.agp --links $D/end_links.tsv --choices $D/graph.bridges.tsv --stats $D/chain_stats.tsv --telomeres $D/telomeres.tsv --minWithin "$AS_MIN_WITHIN" $CL); [ "${AS_ORDER_METHOD:-count}" = "count" ] && LO+=(--minConf 20)
 python3 "$S/build_scaffolds.py" "${LO[@]}" --curated $D/order_links.tsv --leftOutOnly $D/order.left_out.tsv.part && mv $D/order.left_out.tsv.part $D/order.left_out.tsv || { rm -f $D/order.left_out.tsv*; echo "the list of chains left out failed"; }
-has_ref && python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp "$UREF" > $D/eval_order.txt || true
+if has_ref; then python3 "$S/eval_order.py" $D/order.tsv $D/chains.agp "$UREF" > $D/eval_order.txt || { : > $D/eval_order.txt; echo "eval_order.py failed; only an alarm, so continuing"; }; fi   # empty: the report says so
 python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges.tsv $D/telomeres.tsv 10_groups/final.chroms.tsv $CL > $D/unhonoured.txt 2>&1 || echo "unhonoured.py failed: see $D/unhonoured.txt"
 WT=(--groups $D/groups.tsv --bridges $D/graph.bridges.tsv --turns $D/order_turns.tsv); rm -f $D/overlap_joins.edits.tsv $D/short_links.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT+=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
 [ -s 10_groups/unlinked_overlaps.tsv ] && WT+=(--unlinked 10_groups/unlinked_overlaps.tsv --proposals $D/overlap_joins.edits.tsv)
