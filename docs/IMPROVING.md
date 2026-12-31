@@ -22,7 +22,6 @@ The user's decisions, so that nobody re-proposes them as next steps:
 | A rescued chain placed by Hi-C alone holding a link end, checked by re-scoring without it | Runs locked backwards by a copy's graph link (14Q044 chr4) found before D13 | Low |
 | Weighing each graph link in joint grouping by whether its overlap tells the haplotypes apart | Chains pulled onto the wrong haplotype by a link that either haplotype fits | Low |
 | Two-colouring the allele-conflict graph of a set with four or more groups | `_h3`/`_h4` copies of a diploid set merged when the alleles decide | Low |
-| Testing a large chain again without the small uncertain one beside it, before it is left out (98) | Megabases left out by `--minConf`: IP21 `chain0057`, 2.49 Mb, has confidence 1.8 beside a 222 kb chain with 4 Hi-C pairs, and had 35.8 where that chain stood elsewhere. The small one has `inf` only because telomeres at both ends of the group leave its position no other place (read from the code and tables, not run); by Hi-C alone it has 0.5. The large one is the chain Hi-C hardly sees, and was put in last | Low |
 | A search at stage 05 for a one-copy end on a shared chain, with a break for D04 (48) | An arm written on both haplotypes (IrPhSD_3252 chr04, 198 kb) prevented; now D16 only catches it | Low |
 | An alarm, or a rule, for a bridge without reads that puts a one-copy chain on both haplotypes | The largest harm of `place_cores`, which could then be judged again (IP21 `chain0081`, 784 kb) | Low |
 | Before a gap closes, looking for the missing piece on other placed chromosomes | The false closures that are left: 10 of 204 made-up gaps of that kind | 40 s or more and over 1 GB a gap |
@@ -145,10 +144,20 @@ Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto
 - **How much is enough for `collapsed: true`?** (14) No build has been run both ways.
 - **Finished builds to look at again:** sequence twice at a gap, 4 to 12 places a citrus build, and 20 stretches of 270 kb or more on human_v2, where both copies have reads; IrPhSD_3284 chr02_h1, the gaps at 4,880,026 and 5,706,651 (97 of 97 raw reads join them); WatsonsChoice chr9_h1:17,606,090-17,617,078 (about 20 raw reads jump back 11 kb); IrPhSD_3252 chr08_h1:43,899,391 (no corrected read across); IP21 `chain0122`, a collapse or not (85).
 
+**From the third round (0.3.44):**
+
+- **Joining short graph links by default** (103): right on HG002 (27 of 27), but 5 of 18 pairs of uncurated orders are not neighbours in the finished build. It would need stages 09 to 15 on two genomes, with and without.
+- **A direct link of 5 kb or more is taken before the path stage 08 ranked first** (107), whatever the reads say. On 13Q010 chr06_h3 about 55 kb may be left out so. First count such pairs on every build.
+- **An audit that sees arrays too short:** `audit_joins.py` passes a closure in an array when reads cross it, also where several kb of each read are left over (106). A check for reads clipped inside an array near the join would have caught the known one. Count its rows first.
+- **A higher limit for `count` on chains of few pairs:** between 20 and 200 32 of 114 cut pieces were right, from 200 on 9 of 10, and with inf 70 of 70.
+- **A genome with nothing unplaced:** stages 10 and 12 no longer stop on the empty file; stage 15 with one was not run.
+- **Bases lost or doubled at joins of the finished builds** (105): the count is in [TESTING](TESTING.md#the-third-round-0344). Mending one means building it again from stage 04.
+
 ## Tested, and what it showed
 
 One line each: what was decided. The numbers are in [RECORD](RECORD.md), under the section named.
 
+- **Ordering without the Hi-C pairs that the allele rescue brings in** (`pairs.rescue_order.tsv.gz` left out of stage 09; four citrus diploids against their best-effort builds): not taken. On the right groups nothing changes on three genomes and `count` gets a little worse on the fourth (0.2 Mb put right, 2.8 made wrong). On automatic groups `count` gets better on some and worse on others (14Q044 with `cluster` 3.3 to 16.3, IP21 with `joint` 13.9 to 3.3). The gain on IP21 is in groups that hold a 3.5 Mb chain which the rescue had put on the wrong chromosome.
 - **Order bonuses scaled down for shallow libraries:** no gain when pairs were thinned to 1/2, 1/4 and 1/8 on four citrus builds, and closer to the edge where orders break. 0.3.24 scales them up only. The report's run-flip alarm and `--blindLLR` follow depth since 0.3.25 (SETTINGS). Not done: the decay model's 50-pair floor per bin, which may make LLRs fall slightly faster than depth (0.21 at 1/4, 0.033 at 1/25 on soy123).
 
 - **Shared-shared Hi-C pairs at 1/ploidy weight in ordering:** no better than weight 1 on three builds and clearly worse on 292 (10 of 223 junctions). Kept as the cross-check, now with an alarm. RECORD: "The order cross-check's disagreements".

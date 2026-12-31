@@ -51,7 +51,8 @@ fi
 agp2fa $F/$AS_SAMPLE.final.agp "$UFA",$R/fills.fasta $F/$AS_SAMPLE.final.fasta
 # D-names trap: a stale direction flag leaves a scaffold reversed against its homolog; list it in edits/flip.txt
 if has_rows edits/flip.txt; then python3 "$S/flip_scaffold.py" $F/$AS_SAMPLE.final.agp $F/$AS_SAMPLE.final.fasta $F/flip.agp $F/flip.fasta $(grep -v '^#' edits/flip.txt | cut -f1); mv $F/flip.agp $F/$AS_SAMPLE.final.agp; mv $F/flip.fasta $F/$AS_SAMPLE.final.fasta; "$AS_SAMTOOLS" faidx $F/$AS_SAMPLE.final.fasta; fi
-cp $T/$AS_SAMPLE.graph.unplaced.fasta $F/$AS_SAMPLE.final.unplaced.fasta; "$AS_SAMTOOLS" faidx $F/$AS_SAMPLE.final.unplaced.fasta
+cp $T/$AS_SAMPLE.graph.unplaced.fasta $F/$AS_SAMPLE.final.unplaced.fasta; UNP=$F/$AS_SAMPLE.final.unplaced.fasta
+if [ -s $UNP ]; then "$AS_SAMTOOLS" faidx $UNP; else : > $UNP.fai; fi   # samtools fails on an empty file, and all may be placed
 python3 "$S/agp_stats.py" $F/$AS_SAMPLE.final.agp | tee $F/stats.txt
 # Where reads go past each gap edge, for D11. Candidates only.
 if collapsed; then TP=($R/ont_vs_target.h*.paf.gz); else TP=($R/ont_vs_target.paf.gz); fi

@@ -993,6 +993,21 @@ One stretch written on both sides of a gap was in every build of 14Q044 (up to 5
 
 **What it taught.** The pass mark of c92901d was first met on made-up scaffolds that stood alone, without `--assembly`, where neither excuse could do harm. And the first count of left-out twins came from another file than the one stage 09 passes. A test has to run a script as its stage does.
 
+## Third round of the trial's issue log (0.3.44, 2026-12)
+
+Rows 98 to 106 of the log, met while IP21, minneola and the triploid 13Q010 were built on 0.3.43. The rule for the mends is that of the section before. What was run is in [TESTING](TESTING.md#the-third-round-0344).
+
+**What changes a default outcome**
+
+- **Overlaps come off by sequence (105).** An overlap can have two lengths, one on each unitig, where one side has an indel. The builders took the graph's number for the wrong side, or the longer one, so 1 to 4% of the joins of finished citrus builds lost or repeated bases: mostly 1 to 3 bp, 911 bp lost at one join of minneola, 168 bp twice at one of WatsonsChoice. Now `chainlib.overlap_cut` looks where the written end lies in the next piece and goes on from the base after it (98a784b, fc2d6c8, b2fc8ae). Every chain can shift by a few bases, so positions noted under an older version are off after a reset to stage 04 (TRAPS T26). `join_bases.py` counts such joins at stage 15.
+- **A chain taken out by `order_edits.tsv` is out before the search (104).** It used to be placed and then removed, and the confidence of its neighbour had fallen with it: on 13Q010 a chain of 1.45 Mb dropped out without a word.
+- **Chains that Hi-C hardly sees (98, 104)** are judged without the shorter ones of their kind, and in `count` such a chain has no confidence at all where the rest is one run with a telomere at both ends. On cuts made after the rule was fixed, `count` kept 289 right and 164 wrong for 288 and 174: a small gain. `search` kept 51 right and 11 wrong for 17 and 11. On IrPhSD_3284 three chains come in and three go out with `count`, and nothing shows which are right.
+- **`joint` and identical chains (102).** A chain identical to a longer one goes to a haplotype that lacks the sequence only if the reads make half a copy more than the haplotypes that hold it. It had placed 8 on 13Q010 that their agent took off again; 6 of them are now left out.
+
+**What stops or is named now:** a `shared` or `shared_in` row with `collapsed: false` stops stage 08 (101); a `keep` row in `join_breaks.txt` holds a join (100); a join decision for a gap that is open already is passed over (99); neighbours joined by a graph link under 5 kb get a ready row at stage 09 (103); each chain left out is named with the rule; a reset is compared by the unitigs a chain holds, not by its name.
+
+**Row 106 was no fault.** The log had it that 0.3.43 refused two right closures of the adopted 13Q010 build. One of them, 235 bp at chr05_h3:36,871,652, is about 25.8 kb short: the gap lies in an array with units of 8.3 kb, correction had cut the reads there, and the one raw read from unique sequence shows 26.0 kb. The raw-read audit had passed it. The other, chr02_h2:25,630,988, is not proved. So an audit `pass` does not prove a length in an array (D18), and the notes of open gaps now give the lengths the reads show.
+
 ## Automated labels that were wrong
 
 | Label | What happened |

@@ -24,18 +24,28 @@ N bp match at >= 99.8% identity, an indel counted as one difference per 100 bp; 
 The overlap is written from the row's first chain. Up to --endFree bp at either chain's end may lie outside it (stray bases at a unitig
 end): they are left out, whichever way the scaffold runs. PREFIX.overlap_joins.tsv says where each joined overlap lies, for the read check.
 
+An overlap can be longer on one side than on the other. What is written already stays whole, and the next chain begins with the base after the place where
+the written end lies in it (chainlib.overlap_cut).
+
 Names and direction are conventions only: names come from the table given with --names, and a pseudochromosome is
 written in the direction of its name's reference when --flip lists it.
 
 --tails adds one-sided graph paths from make_tails.py beside the chain end they link to, at a Hi-C gap or a scaffold end. A tail is cut
 before the first chain the order already places, so no chain is placed twice.
 
+PREFIX.left_out.tsv lists each chain that has a group and no place in the build, with the rule: too_few_pairs (the order left it out) or
+hic_not_decisive, with its position confidence, the least that is enough, its density and --minWithin, and how many chains are linked to it. --leftOutOnly FILE
+writes that table alone, before there are names or an arm choice (stage 09): give graph.bridges.tsv for --choices. Curated overlaps then count as joined, unchecked.
+
 Usage: build_scaffolds.py --order order.tsv --agp chains.agp --links end_links.tsv --choices choices.tsv
          --stats chain_stats.tsv --names names.tsv --unitigs unitigs.fasta --out prefix [--extraUnplaced fasta]
 '''
 import argparse, collections
+from chainlib import TIP, cut_reach, overlap_cut
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-for x in ("order", "agp", "links", "choices", "stats", "names", "unitigs", "out"): p.add_argument("--" + x, required=True)
+for x in ("order", "agp", "links", "choices", "stats"): p.add_argument("--" + x, required=True)
+for x in ("names", "unitigs", "out"): p.add_argument("--" + x)
+p.add_argument("--leftOutOnly", help="write the table of chains left out here and stop")
 p.add_argument("--minWithin", type=float, default=700); p.add_argument("--minLLR", type=float, default=500)
 p.add_argument("--minConf", type=float, help="instead of --minLLR: the order is order_count.py's, and a piece with a position confidence this high stays")
 p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--minReads", type=int, default=3)
@@ -51,6 +61,7 @@ p.add_argument("--homologJunctions", help="order_homolog_junctions.tsv (apply_or
                "stage 3 proposal, so from the homologs' graph joins: a Hi-C gap at either end of one has AGP linkage evidence unspecified, "
                "not proximity_ligation")
 a = p.parse_args()
+if not a.leftOutOnly and not (a.names and a.unitigs and a.out): p.error("--names, --unitigs and --out are needed, or --leftOutOnly")
 fl = {"+": "-", "-": "+"}
 
 rows = collections.defaultdict(list); clen = {}
@@ -61,7 +72,7 @@ for l in open(a.agp):
     clen[s[0]] = max(clen.get(s[0], 0), int(s[2]))
 within = {l.split("\t")[0]: float(l.split("\t")[2]) for l in open(a.stats) if l[0] != "#"}
 names = {}; flips = set()
-for l in open(a.names):
+for l in open(a.names) if a.names else ():
     if l[0] == "#": continue
     g, n, f = l.rstrip().split("\t")[:3]; names[g] = n
     if f == "flip": flips.add(g)
@@ -114,7 +125,7 @@ def tel_out(x, xs):
     if x is xs[0] and (call[0] if x["o"] == "+" else call[1]) == "T": return True
     return x is xs[-1] and (call[1] if x["o"] == "+" else call[0]) == "T"
 U = {}; n = None
-for l in open(a.unitigs):
+for l in open(a.unitigs) if not a.leftOutOnly else ():
     if l[0] == ">": n = l[1:].split()[0]; U[n] = []
     else: U[n].append(l.strip())
 for k in U: U[k] = "".join(U[k])
@@ -163,6 +174,7 @@ if a.curated:
         if len(s) < 3 or not s[2].startswith("overlap:"): continue
         x, y, n = s[0], s[1], int(s[2].split(":")[1]); k = frozenset((x, y))
         if ov.get(k, -1) >= a.minOverlap: continue
+        if a.leftOutOnly: ov[k] = n; curated.add(k); continue
         free = min(a.endFree, n // 20); left = chain_seq(x[:-1], x[-1])[-n:].upper(); right = chain_seq(y[:-1], fl[y[-1]])[:n + n // 50 + 100 + free].upper()
         hit = end_align(left, right, n // 500, max(300, n // 100), free) if len(left) == n else None
         if hit:
@@ -193,7 +205,7 @@ def trim(rs, k, what):
     return rs
 
 # Keep linked components that contain a chain placed with confidence
-plan = {}; by_conf = []
+plan = {}; by_conf = []; moved = []; left_out = [[c, clen[c], group_of[c], "too_few_pairs", ".", ".", f"{within.get(c, 0):.0f}", f"{a.minWithin:g}", 0] for c, x in status.items()]
 for g, xs in order.items():
     comp = []; cur = [xs[0]]
     for u, v in zip(xs, xs[1:]):
@@ -208,8 +220,15 @@ for g, xs in order.items():
         for x in cp:
             status[x["c"]] = "placed" if ok else "unplaced:hic_not_decisive"
             if ok: keep.append(x)
+            else: left_out.append([x["c"], clen[x["c"]], g, "hic_not_decisive", f"{x['pllr']:g}", f"{a.minConf:g}" if a.minConf is not None else f"{a.minLLR:g}" if len(cp) == 1 else ".", f"{within.get(x['c'], 0):.0f}", f"{a.minWithin:g}", len(cp) - 1])
     plan[g] = keep
-
+def write_left_out(path):
+    with open(path, "w") as o:
+        o.write("#chain\tlength\tgroup\trule\tposition_confidence\tneeded\tpairs_per_Mb\tmin_within\tlinked_chains\n")
+        for r in sorted(left_out, key=lambda r: (-r[1], r[0])):
+            if r[0] not in used_in_bridge: o.write("\t".join(map(str, r)) + "\n")
+used_in_bridge = {}
+if a.leftOutOnly: write_left_out(a.leftOutOnly); raise SystemExit
 
 tails = {}
 if a.tails:
@@ -229,7 +248,6 @@ def tail_path(end):
 agp = open(a.out + ".agp", "w"); agp.write("##agp-version 2.1\n"); fa = open(a.out + ".fasta", "w")
 oj = open(a.out + ".overlap_joins.tsv", "w"); oj.write("#scaffold\tend_a\tend_b\toverlap\tfirst_unitig\tfirst_base\tlast_unitig\tlast_base\n")
 jt = open(a.out + ".junctions.tsv", "w"); jt.write("#scaffold\tpos\tleft\tright\tkind\toverlap\tspanning_reads\tpath\tleft_join_reads\tright_join_reads\talternatives\n")
-used_in_bridge = {}
 out = {}
 for g in sorted(plan, key=lambda g: names[g]):
     xs = plan[g]; name = names[g]; els = []
@@ -242,12 +260,25 @@ for g in sorted(plan, key=lambda g: names[g]):
             m = r[2] - r[1] + 1; part += 1
             agp.write(f"{name}\t{pos+1}\t{pos+m}\t{part}\tW\t{r[0]}\t{r[1]}\t{r[2]}\t{r[3]}\n"); pos += m
             x = U[r[0]][r[1] - 1:r[2]]; pieces.append(x if r[3] == "+" else rc(x))
+    def lay(rs, n):
+        '''add a chain that overlaps what is written by about n bp, from its first new base on'''
+        if n:
+            tip = ""; i = len(pieces)
+            while i and len(tip) < TIP and "N" not in tip: i -= 1; tip = pieces[i][-TIP:] + tip
+            head = ""
+            for r in rs:
+                if len(head) >= n + cut_reach(n): break
+                x = U[r[0]][r[1] - 1:r[2]]; head += x if r[3] == "+" else rc(x)
+            k = overlap_cut(tip[-TIP:].upper().rpartition("N")[2], head[:n + cut_reach(n)], n)
+            if k != n: moved.append(abs(k - n))
+            n = k
+        add(trim(rs, n, None))
     def tail_out(end):
         '''scaffold runs out of this end: add its tail in the path's own direction'''
         prev = end
         for z in tail_path(end):
             c_, s_ = z[:-1], z[-1]; o_ = max(ov.get(frozenset((prev, c_ + fl[s_])), 0), 0)
-            add(trim(oriented(c_, s_), o_, None)); prev = c_ + s_; used_in_bridge[c_] = name; tail_used[end] += 1
+            lay(oriented(c_, s_), o_); prev = c_ + s_; used_in_bridge[c_] = name; tail_used[end] += 1
     def tail_in(end, c, o):
         '''scaffold runs into this end of (c, o): add its tail reversed, then the chain with the last overlap removed'''
         path = tail_path(end)
@@ -256,9 +287,9 @@ for g in sorted(plan, key=lambda g: names[g]):
         add(oriented(*rp[0])); used_in_bridge[rp[0][0]] = name
         for (c0, s0), (c_, s_) in zip(rp, rp[1:]):
             o_ = max(ov.get(frozenset((c0 + s0, c_ + fl[s_])), 0), 0)
-            add(trim(oriented(c_, s_), o_, None)); used_in_bridge[c_] = name
+            lay(oriented(c_, s_), o_); used_in_bridge[c_] = name
         c0, s0 = rp[-1]; o_ = max(ov.get(frozenset((c0 + s0, end)), 0), 0)
-        add(trim(own(c, o), o_, None)); tail_used[end] += len(path)
+        lay(own(c, o), o_); tail_used[end] += len(path)
     endcut = {}   # chain -> bp off its far end, where the next chain joins it by a curated overlap
     for (c1, o1), (c2, o2) in zip(seq, seq[1:]):
         k = frozenset((c1 + o1, c2 + fl[o2]))
@@ -269,7 +300,8 @@ for g in sorted(plan, key=lambda g: names[g]):
         kind, pth = junction(c1, o1, c2, o2); e1 = c1 + o1; e2 = c2 + fl[o2]; k = frozenset((e1, e2))
         if kind == "direct":
             jt.write(f"{name}\t{pos}\t{c1}{o1}\t{c2}{o2}\tdirect\t{ov[k]}\t{rd.get(k, 0)}\t.\t.\t.\t.\n")
-            add(trim(own(c2, o2), cut_at[e2].get(k, ov[k]), k))
+            if k in cut_at[e2]: add(trim(own(c2, o2), cut_at[e2][k], k))
+            else: lay(own(c2, o2), ov[k])
             if k in curated:   # where the overlap lies, as two bases of the chain it is written from, for the read check on the final files (join_reads.py)
                 x = order_of[k][0]; rs = oriented(x[:-1], x[-1]); n = sum(r[2] - r[1] + 1 for r in rs)
                 def base(off):
@@ -282,9 +314,9 @@ for g in sorted(plan, key=lambda g: names[g]):
             jt.write(f"{name}\t{pos}\t{c1}{o1}\t{c2}{o2}\tbridge\t.\t.\t{','.join(z + s for z, s in pth)}\t{info[4]}\t{info[5]}\t{info[8]}\n")
             for z, s in pth:
                 entry = z + fl[s]; o_ = max(ov.get(frozenset((prev, entry)), 0), 0)
-                add(trim(oriented(z, s), o_, None)); prev = z + s; used_in_bridge[z] = name
+                lay(oriented(z, s), o_); prev = z + s; used_in_bridge[z] = name
             o_ = max(ov.get(frozenset((prev, e2)), 0), 0)
-            add(trim(own(c2, o2), o_, None))
+            lay(own(c2, o2), o_)
         else:
             if kind == "hic": tail_out(e1)
             part += 1
@@ -297,7 +329,7 @@ for g in sorted(plan, key=lambda g: names[g]):
     tail_out(seq[-1][0] + seq[-1][1])
     fa.write(f">{name}\n{''.join(pieces)}\n")
     out[name] = pos
-fa.close(); agp.close(); jt.close(); oj.close()
+fa.close(); agp.close(); jt.close(); oj.close(); write_left_out(a.out + ".left_out.tsv")
 
 placed = {x["c"] for xs in plan.values() for x in xs}
 connectors = {l.split("\t")[0] for l in open(a.connectors)} if a.connectors else set()
@@ -322,6 +354,7 @@ with open(a.out + ".unplaced.fasta", "w") as o, open(a.out + ".placement.tsv", "
 if a.tails:
     miss = [e for e in tails if not tail_used[e]]
     print("tails placed:", len(tails) - len(miss), "not placed:", miss)
+print(f"overlap edges moved by sequence against the graph's length: {len(moved)}" + (f", {min(moved)} to {max(moved)} bp" if moved else ""))
 if by_conf: print(f"# placed on the order's confidence, with few pairs, no overlap with a better placed chain and no telomere (about 1 in 8 is misplaced; inf is a hand-made link or a telomere further on; D09): {', '.join(by_conf)}")
 print("pseudochromosomes:", len(out), f"{sum(out.values())/1e6:.1f} Mb")
 for n_ in sorted(out): print(f"  {n_}\t{out[n_]/1e6:.2f}")

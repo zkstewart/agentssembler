@@ -16,7 +16,7 @@ mkdir -p $O
 if has_rows $J; then
   # a join may be reversed against the pre-fill AGP when closed in an earlier step, or the current final AGP
   { grep -v '^#' 13_scaffold/$AS_SAMPLE.graph.agp; } > $O/pre.agp
-  python3 "$S/apply_join_decisions.py" $C $O/pre.agp $J $O/$AS_SAMPLE.final.agp; rm -f $O/pre.agp
+  python3 "$S/apply_join_decisions.py" $C $O/pre.agp $J $O/$AS_SAMPLE.final.agp $O/join_decisions.applied.tsv; rm -f $O/pre.agp
 else cp $C $O/$AS_SAMPLE.final.agp; fi
 if has_rows $M; then
   [ -s $MF ] && SEQ=$SEQ,$MF

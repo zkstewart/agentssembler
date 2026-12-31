@@ -1,6 +1,13 @@
 # D14. Is a chain shared between haplotypes?
 
-**Only for `collapsed: true`.** A shared chain is collapsed sequence that belongs in more than one haplotype of its chromosome: in both at ploidy 2, and in 2 to `ploidy` of them above that ("Dosage" below). `make_shared_copies.py` writes a copy `<chain>.<group>` for each haplotype that carries it.
+**Only for `collapsed: true`.** With `collapsed: false` no shared copies are made, and stage 08 refuses a `shared` or `shared_in` row. One or two chains at two copies are not a reason to change that:
+
+- **Linked in the graph at both ends:** leave it `unassigned`. Stage 08 can use it as the path between two chains in each haplotype, and it is then written in each. A `group` row takes it out of every path: on one build it removed all four bridges through such a chain, two of them in use.
+- **Linked at one end, such as a telomeric tip:** it is written once. Give it to the haplotype that its graph link, a missing telomere or Hi-C points to (a `group` row), and say at D13 what the other lacks.
+
+The 07 report sorts them so. If they come to megabases, go back to D01.
+
+A shared chain is collapsed sequence that belongs in more than one haplotype of its chromosome: in both at ploidy 2, and in 2 to `ploidy` of them above that ("Dosage" below). `make_shared_copies.py` writes a copy `<chain>.<group>` for each haplotype that carries it.
 
 **Read:** `11_ont_chains/chain_class.tsv` (`core_kb` and `core_depth`: the sequence clear of the graph overlaps at both ends, and its median depth), `10_groups/shared.candidates.txt`, `10_groups/groups.shared.tsv`, and `scripts/review/hub_depth.py`, `scripts/review/reused_depth.py`.
 
