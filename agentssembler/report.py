@@ -1574,8 +1574,12 @@ def manual_fills(w):
     R = list(rows(f"{w}/15_final_raw/manual_fills.applied.tsv"))
     return [f"Gaps closed by hand (edits/manual_fills.tsv), {len(R)}; name each to the user with its evidence (D13): "
             + "; ".join(f"{r[0]}:{r[1]}-{r[2]} {r[3]}|{r[4]}, " + (f"{r[6]} bp put in" if r[5] != "none" else "nothing put in") + (f", {r[7]} and {r[8]} bp of the flanks trimmed" if r[7] != "0" or r[8] != "0" else "") + f": {r[10]}" for r in R)] if R else []
+def join_rows(w):
+    """stage 14: what each row of edits/join_decisions.tsv did (apply_join_decisions.py)"""
+    R = list(rows(f"{w}/15_final_raw/join_decisions.applied.tsv")); idle = [r for r in R if r[3] == "open_already"]
+    return ([f"Joins reopened by edits/join_decisions.tsv: {len(R) - len(idle)} of {len(R)} rows."] if R else []) + ([f"The other {len(idle)} did nothing, since the join is not made any more and the gap is open: " + "; ".join(f"{r[0]} {r[1]}|{r[2]}" for r in idle) + ". Such a row can be taken out."] if idle else [])
 def r_apply(w, c, s):
-    f = f"{w}/15_final_raw/stats.txt"; return ([open(f).read().strip()] if os.path.exists(f) else ["Final files unchanged."]) + manual_fills(w), []
+    f = f"{w}/15_final_raw/stats.txt"; return ([open(f).read().strip()] if os.path.exists(f) else ["Final files unchanged."]) + join_rows(w) + manual_fills(w), []
 def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
     """Low gene completeness on the placed scaffolds, and gene copies that unplaced sequence could add: a placement problem, not a sequence one."""
     al = []; bus = c.get("compleasm") or {}; lo = float(bus.get("min_complete", minComplete))

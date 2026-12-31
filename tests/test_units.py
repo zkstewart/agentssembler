@@ -671,7 +671,8 @@ class T(unittest.TestCase):
             for mid in ([], [W("rf_raw_s_1", 1, 7)]):
                 r, o = go(pre, [W("a", 1, 50), W("x", 1, 90), W("a", 1, 95)] + mid + [W("d", 11, 88, "-"), W("e", 1, 80)]); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(o, back)
             pre = [W("a", 1, 100), G, W("b", 1, 30), W("c", 1, 20), G, W("d", 1, 100)]; r, o = go(pre, [W("a", 1, 100), G, W("d", 5, 100)]); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual([x[0] for x in o], ["a", "10", "b", "c", "10", "d"]); self.assertEqual(o[-1][1:], ("1", "100"))
-            r, _ = go(pre, pre); self.assertNotEqual(r.returncode, 0); self.assertIn("meet at 0 places", r.stderr)      # nothing was removed there
+            r, o = go(pre, pre); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("open already", r.stderr); self.assertEqual([x[0] for x in o], ["a", "10", "b", "c", "10", "d"])      # nothing was removed there: the join is not made any more
+            r, _ = go(pre, [W("a", 1, 100), G, W("b", 1, 30), W("c", 1, 20), W("d", 1, 100)]); self.assertNotEqual(r.returncode, 0); self.assertIn("meet at 0 places", r.stderr)      # one of its gaps is closed: not the same thing
             r, _ = go([W("a", 1, 100), W("d", 1, 100)], [W("a", 1, 100), W("d", 1, 100)]); self.assertIn("no gap between", r.stderr)
     @unittest.skipUnless((os.environ.get("MINIMAP2") or shutil.which("minimap2")) and (os.environ.get("SEQKIT") or shutil.which("seqkit")), "needs minimap2 and seqkit")
     def test_readfill_whole_components(self):

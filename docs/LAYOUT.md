@@ -224,7 +224,7 @@ A fill writes seven files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`
 - **[C]** `fill/target.masked.tsv`, `fill/raw.hK.paf.gz`, `fill/hK/` (as in `14_readfill/hK/`, with `raw.paf.gz` and `fill.*`), `fill/audit.masked.tsv`, `fill/audit.hK.paf.gz`.
 - `audit.tsv` (read at D18), `end_joins.tsv` (scaffold ends, gap edges and unplaced chains that raw reads join, D18), `raw_depth.tsv` and `raw_depth.windows.tsv` (copies of each chain by raw reads, and how many haplotypes hold it, D14), `gap_tails.tsv`, `phase_reads.tsv` **[C]**.
 
-`15_final_raw/`: the same six files as `15_final/`. It appears whole, once the stage has succeeded. **This is the assembly when there are raw reads**, and also without them once `edits/join_decisions.tsv` or `edits/manual_fills.tsv` has rows. `15_final/` stays as it was. `manual_fills.applied.tsv` **[edit: manual_fills]**: each fill with its place in the final coordinates.
+`15_final_raw/`: the same six files as `15_final/`. It appears whole, once the stage has succeeded. **This is the assembly when there are raw reads**, and also without them once `edits/join_decisions.tsv` or `edits/manual_fills.tsv` has rows. `15_final/` stays as it was. `manual_fills.applied.tsv` **[edit: manual_fills]**: each fill with its place in the final coordinates. `join_decisions.applied.tsv` **[edit: join_decisions]**: each row, `reopened` or `open_already` (the join is not made any more, so the row did nothing).
 
 ## `16_validate/` (stage 15, and one file from stage 06)
 

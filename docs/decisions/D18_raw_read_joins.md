@@ -46,7 +46,7 @@ Corrected reads remain first choice for fills, because single raw reads are nois
 
 **Correction behaviour to expect:** it loses and shortens reads near gaps, and it does not move reads between haplotypes. See "Read correction" in [RECORD](../RECORD.md).
 
-**Edit:** `edits/join_decisions.tsv`: `scaffold, left_unitig, right_unitig, reason`, with unitig names without orientation, for every join to reverse or reject. It works on corrected joins as well as raw ones, and brings back what the join took out: whole unitigs, or an excised run with its gaps. Give the two unitigs that meet in the candidate. Then `run`.
+**Edit:** `edits/join_decisions.tsv`: `scaffold, left_unitig, right_unitig, reason`, with unitig names without orientation, for every join to reverse or reject. It works on corrected joins as well as raw ones, and brings back what the join took out: whole unitigs, or an excised run with its gaps. Give the two unitigs that meet in the candidate. Then `run`. A row can outlive its join, when stage 12 or 13 is run again and leaves that gap open: it then does nothing, and the 14 report names it, so check that it is not a slip in a name. A row whose unitigs meet nowhere, with a gap or without, still stops the stage.
 
 ## A fill made by hand
 
