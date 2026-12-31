@@ -98,4 +98,19 @@ class OverlapCopies(T):
             os.mkdir(f"{d}/12_shared"); put(f"{d}/12_shared/overlap_copies.tsv", "#h\n" + "\t".join(t) + "\n" + "\t".join(same) + "\n"); out, al = report.overlap_copy_lines(d); self.assertIn("1 of 2", out[0]); self.assertIn("turn the row round", al[0])
         self.assertEqual([O.call(*x) for x in ((5, 5), (0, 6), (0, 7), (6, 13), (7, 25))], ["written", "unsure", "second", "unsure", "second"])
 
+class Organelles(T):
+    def test_table(self):
+        # a plastid of 120 kb (38% gc) in 6 pieces and a plant mitochondrion of 250 kb (45%) in 9, one of which is a stretch of plastid; an array; a nuclear stretch of the same gc written once
+        r = random.Random(5); g = lambda n, gc: "".join(r.choices("ACGT", [1 - gc, gc, gc, 1 - gc], k=n)); P, M, u = g(120000, 0.38), g(250000, 0.45), g(900, 0.5); S = {}; dep = {}
+        ring = lambda s, a, n: (s + s)[a:a + n]
+        for i in range(6): S[f"p{i}"] = ring(P, i * 23000, 60000) if i % 2 else rc(ring(P, i * 23000, 60000))
+        for i in range(9): S[f"m{i}"] = ring(M, i * 29000, 90000)
+        S["m9"] = ring(P, 5000, 9000) + ring(M, 0, 14000); S["s0"], S["s1"] = u * 60, u * 50; S["n0"] = g(130000, 0.38); dep = {c: 40 for c in S}; gone = S.copy(); near = {"unplaced_c1": ring(M, 40000, 30000), "unplaced_c2": g(30000, 0.45), "repeat_p0": S["p0"]}
+        with tempfile.TemporaryDirectory() as d:
+            fasta(f"{d}/c.fa", S); fasta(f"{d}/u.fa", near); put(f"{d}/r", "".join(f"{c}\t{len(s)}\tu{c}\n" for c, s in S.items())); put(f"{d}/w", "#h\n" + "".join(f"u{c}\t{len(S[c])}\t{x}\n" for c, x in dep.items())); put(f"{d}/g", "L\tup0\t+\tup1\t+\t9M\nL\tum0\t+\tux\t+\t9M\n"); put(f"{d}/o.fa", f">plastid_of_x\n{mutate(r, P, 0.005)}\n")
+            x = ("review/organelles.py", f"{d}/r", f"{d}/c.fa", f"{d}/w", f"{d}/g", "--hap", 20, "--ploidy", 2, "--unplaced", f"{d}/u.fa"); t = {v[0]: v for v in table(self.ok(run(*x)))}; f = {v[0]: v for v in table(self.ok(run(*x, "--fasta", f"{d}/o.fa")))}
+            look = lambda k: {v[3] for c, v in t.items() if c.startswith(k)}; self.assertEqual([look(k) for k in ("repeat_p", "repeat_m", "repeat_s", "repeat_n", "unplaced_c1")], [{"plastid"}, {"mitochondrion"}, {"."}, {"."}, {"mitochondrion"}]); self.assertNotIn("unplaced_c2", t)
+            self.assertAlmostEqual(int(t["repeat_p0"][6]), 120000, delta=6000); self.assertEqual((t["repeat_p0"][10], t["repeat_m0"][10], t["repeat_p0"][11]), ("0", "1", ".")); self.assertEqual({v[11] for c, v in f.items() if c.startswith("repeat_p")}, {"plastid_of_x"}); self.assertEqual(f["repeat_n0"][11], ".")
+            os.mkdir(f"{d}/16_validate"); put(f"{d}/16_validate/organelles.tsv", "#h\n" + "".join("\t".join(v) + "\n" for v in t.values())); o = report.organelle_lines(d)[0]; self.assertIn("plastid 6, 0.4 Mb", o); self.assertIn("looks like", o); self.assertEqual(report.organelle_lines(f"{d}/none"), [])
+
 if __name__ == "__main__": unittest.main()

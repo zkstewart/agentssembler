@@ -231,7 +231,7 @@ A fill writes seven files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`
 ## `16_validate/` (stage 15, and one file from stage 06)
 
 - `telomeres.chains.tsv` (stage 06), `telomeres.final.tsv`, `stats.txt`.
-- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`, `join_bases.tsv` (joins without a gap where bases are missing or written twice; the first line says how many were compared), `gap_copies.tsv`.
+- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`, `join_bases.tsv` (joins without a gap where bases are missing or written twice; the first line says how many were compared), `gap_copies.tsv`, `organelles.tsv` (repeat unitigs that look like a plastid or a plant mitochondrion, or match `inputs.organelles`, D13).
 - `dosage.txt`, `sv_candidates.tsv` **[ref]**.
 - `tail_joins.tsv`, `tail_joins.log` **[edit: accepted_tails]**.
 - `maps/specific/` and `maps/scaffold/`, each with `crosstalk.tsv` and `chrN.png`; `maps/specific.log`, `maps/scaffold.log` **[opt: plot_python]**.

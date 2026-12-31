@@ -159,6 +159,7 @@ Two thresholds in stage 09's reports are Hi-C log-likelihood differences too, so
 |---|---|
 | `compleasm.min_complete` | Validation alarm when a haplotype, with its unlocalized scaffolds, is less complete than this (%). Default 95 |
 | `inputs.baseline_agp` | Optional: an earlier build's AGP, for the reference alarm table of stage 07 (`eval_groups.txt`) to compare against |
+| `inputs.organelles` | Optional: a FASTA with organelle genomes of the species or a relative. Stage 15 then says which unplaced unitigs match which of them (`16_validate/organelles.tsv`); without it the table goes by size, GC and depth alone |
 
 ## Compute
 
