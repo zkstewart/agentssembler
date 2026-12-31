@@ -12,7 +12,7 @@ if [ "$AS_PLOIDY" -eq 1 ] && [ -n "${AS_HAP:-}" ]; then
   python3 "$S/review/placed_copies.py" $AGP "$USELF" 12_broken/chains.agp 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > $V/placed_copies.tsv
 else rm -f $V/placed_copies.tsv; fi
 # The same at gaps, at any ploidy (stages 10 and 11 checked the build): what is left for D13
-DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP"); GC=(--d04 08_final_chains/chains.agp --cuts 12_broken/unitig_cuts.tsv)
+DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP"); { [ -z "${DP[*]}" ] || [ ! -s 17_raw_reads/raw_depth.windows.tsv ]; } || DP+=(--rawDepth 17_raw_reads/raw_depth.windows.tsv); GC=(--d04 08_final_chains/chains.agp --cuts 12_broken/unitig_cuts.tsv)
 [ -s $FA.fai ] || "$AS_SAMTOOLS" faidx $FA
 python3 "$S/review/gap_copies.py" $AGP $FA "${DP[@]}" "${GC[@]}" > $V/gap_copies.tsv
 # The two tables the agent fills by hand (D12, D13, D17). Headers only; never replaced once present.

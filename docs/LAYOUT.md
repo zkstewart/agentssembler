@@ -178,6 +178,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 | `rescue_swaps.tsv`: Hi-C gaps of the pre-build that swapping two chains between homologs would close; a swap is a group edit and `reset 08_bridges` | 10, read at D16 |
 | `placed_copies.tsv` (ploidy 1): sequence written twice in one scaffold, with the reads on each side; `one_copy` is one copy's reads (D09). Stage 15 repeats it as `16_validate/placed_copies.tsv` | 10, read at D16 |
 | `gap_copies.tsv`: sequence one scaffold holds twice, both times at a gap, at any ploidy. Stages 11 and 15 repeat it as `13_scaffold/gap_copies.tsv` and `16_validate/gap_copies.tsv` | 10, read at D16 |
+| `ring_chains.tsv`: chains whose end the graph links to their own start, with their place in the order (D09) | 09 |
 | `homolog_direction.tsv`: the pre-build's scaffolds against their first homolog, bp forward and reversed; an `inverted` one goes in `edits/flip.txt`, which stage 12 applies | 10, read at D16 |
 | `names.check.tsv`: with names in `edits/names.tsv`, whether each still fits the order and the groups (`ok`, `turned`, `moved`, `unclear`, `gone`, `against`) | 10 |
 

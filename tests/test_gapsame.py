@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""The same sequence on both sides of a gap, chains that are rings, reads of low MAPQ at a gap, the two copies of a joined overlap, organelle unitigs. Made-up data only. Run: python3 tests/test_gapsame.py"""
+import os, random, subprocess, sys, tempfile, unittest
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts", f"{R}/scripts/review"]
+from test_gapfill import MM, SK, Gap, gaplib, mutate, put, raw, rc, run, seq
+from test_manual_fills import cons
+from agentssembler import report
+def fasta(p, S):
+    with open(p, "w") as o, open(p + ".fai", "w") as f:
+        for n, s in S.items(): o.write(f">{n}\n"); f.write(f"{n}\t{len(s)}\t{o.tell()}\t{len(s)}\t{len(s) + 1}\n"); o.write(s + "\n")
+def table(t): return [l.split("\t") for l in t.splitlines() if l and l[0] != "#"]
+class T(unittest.TestCase):
+    def ok(self, r): self.assertEqual(r.returncode, 0, r.stderr); return r.stdout
+
+class Copies(T):
+    def build(self, d, S):
+        fa = {}; rows = []
+        for n, v in S.items():
+            p = 0; fa[n] = ""
+            for i, x in enumerate(v): m = len(x) if x else 100; rows.append(f"{n}\t{p + 1}\t{p + m}\t{i + 1}\t" + (f"W\tu{n}{i}\t1\t{m}\t+" if x else "U\t100\tscaffold\tyes\tx")); p += m; fa[n] += x or "N" * 100
+        fasta(f"{d}/s.fa", fa); put(f"{d}/s.agp", "\n".join(rows) + "\n"); W = [l.split("\t") for l in rows if "\tW\t" in l]
+        put(f"{d}/c.agp", "".join(f"c{s[5]}\t1\t{s[7]}\t1\tW\t{s[5]}\t1\t{s[7]}\t+\n" for s in W)); return W
+    def test_in_a_repeat(self):
+        # units of 700 bp, over 3% apart: the overlap of 14 kb is all repeat. s1: 0.5% apart, seen at one length. s2: 4% apart: another stretch. s3: units alike to 0.4%: they fit at many lengths.
+        # s4: a run whose two ends are the same 12 kb. s5: nothing
+        r = random.Random(1); m = seq(r, 700); arr = lambda n, p: "".join(mutate(r, m, p) for _ in range(n)); u = lambda n: seq(r, n); a, b, e = arr(20, 0.017), arr(20, 0.017), u(12000)
+        with tempfile.TemporaryDirectory() as d:
+            W = self.build(d, {"s1_h1": [u(20000) + arr(20, 0.017) + a, None, mutate(r, a, 0.005) + arr(20, 0.017) + u(20000)], "s2_h1": [u(20000) + b, None, mutate(r, b, 0.04) + u(20000)], "s3_h1": [u(9000) + arr(40, 0.002), None, arr(40, 0.002) + u(9000)],
+                               "s4_h1": [u(20000), None, e + u(40000) + e, None, u(20000)], "s5_h1": [u(20000), None, u(20000)]})
+            put(f"{d}/w", "".join(f"c{s[5]}\t0\t{s[7]}\t{5 if s[5] in ('us1_h10', 'us1_h12') else 25}\t0\t0\n" for s in W) + "cz\t0\t10000\t50\t0\t0\n"); put(f"{d}/raw", "".join(f"c{s[5]}\t0\t{s[7]}\t30\t0\t0\n" for s in W) + "cz\t0\t10000\t60\t0\t0\n")
+            x = (f"{d}/s.agp", f"{d}/s.fa", "--chains", f"{d}/c.agp", "--depth", f"{d}/w", "--hap", 50); go = lambda *y: {v[0]: v for v in table(self.ok(run("review/gap_copies.py", *x, *y)))}; g = go(); h = go("--rawDepth", f"{d}/raw")
+        self.assertEqual({k: v[7] for k, v in g.items()}, {"s1_h1": "array", "s3_h1": "array", "s4_h1": "ring"})
+        self.assertAlmostEqual(float(g["s1_h1"][24]), 0.5, delta=0.2); self.assertAlmostEqual(int(g["s1_h1"][6]), 14000, delta=50); self.assertEqual(g["s1_h1"][25], "1"); self.assertGreater(int(g["s3_h1"][25]), 5)
+        self.assertEqual((g["s4_h1"][1:5], g["s4_h1"][6]), (["20100", "32100", "72100", "84100"], "12000"))
+        # corrected reads cannot show one copy in a repeat; raw ones can, on their own scale: 60 where the corrected reads show one copy
+        self.assertEqual((g["s1_h1"][13], g["s1_h1"][28], h["s1_h1"][26], h["s1_h1"][28]), ("0.10", "not_told", "0.50", "one_copy"))
+    def test_report(self):
+        row = lambda s, k, n, says=".": "\t".join(map(str, (s, 1000, 9000, 9100, 17100, "+", 8000, k, "1.00", "0.00", 0, 0, 0, "0.50", "0.50", "c1", "c2", *["."] * 7, 0.4, n, 0.5, 0.6, says))) + "\n"
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/g", "#h\n" + row("s1", "array", 1, "one_copy") + row("s2", "array", 30) + row("s3", "ring", 1, "one_copy")); out, al = report.gap_copies_report(d, {"ploidy": 2}, "g", "D16")
+            self.assertIn("s1:9,000 8 kb, 0.4% apart, raw reads 0.5 + 0.6, one_copy", out[0]); self.assertIn("gap_consensus.py", out[0]); self.assertNotIn("s2", out[0]); self.assertIn("1 gap in arrays", out[1]); self.assertEqual(len(al), 1); self.assertIn("s3:1,000-17,100 (c1)", al[0])
+
+class Rings(T):
+    def test_ring_chains(self):
+        # c1: u1+ u2-, whose end runs into its start. c2: a chain with a link to another. c3: one unitig that closes on itself, left out. c4: closed, in no group
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/a", "".join(f"{c}\t{x}\t{y}\t1\tW\t{u}\t1\t9\t{o}\n" for c, x, y, u, o in (("c1", 1, 60000, "u1", "+"), ("c1", 60001, 90000, "u2", "-"), ("c2", 1, 80000, "u3", "+"), ("c3", 1, 70000, "u4", "+"), ("c4", 1, 65000, "u5", "-"), ("c5", 1, 900, "u6", "+"))))
+            put(f"{d}/g", "S\tu1\t*\nL\tu1\t-\tu2\t+\t5000M\nL\tu2\t-\tu3\t+\t700M\nL\tu3\t+\tu9\t+\t10M\nL\tu4\t+\tu4\t+\t800M\nL\tu5\t+\tu5\t+\t900M\nL\tu6\t+\tu6\t+\t9M\n")
+            put(f"{d}/o", "#h\ng1\t1\tc2\t+\t80000\t9\t9\t50\t.\ng1\t2\tc1\t-\t90000\t9\t9\t22.7\t.\ng1\t3\tc3\t+\t70000\t1\t1\t3\t.\n"); put(f"{d}/l", "#h\nc3\t70000\n")
+            t = {v[0]: v for v in table(self.ok(run("review/ring_chains.py", f"{d}/a", f"{d}/g", f"{d}/o", "--left_out", f"{d}/l")))}
+            self.assertEqual(sorted(t), ["c1", "c3", "c4"]); self.assertEqual(t["c1"][1:], ["90000", "5000", "u2-,u1+", "u3", "g1", "2 of 3", "c2+", "c3+", "22.7"]); self.assertEqual((t["c3"][6], t["c4"][6]), ("left_out", "no_group"))
+            os.mkdir(f"{d}/12_shared"); put(f"{d}/12_shared/ring_chains.tsv", "#h\n" + "".join("\t".join(v) + "\n" for v in t.values())); out, al = report.ring_lines(d)
+            self.assertIn("1 place in the order is held", al[0]); self.assertIn("c1 (0.09 Mb, 5 kb shared) in g1, 2 of 3, between c2+ and c3+, confidence 22.7", al[0]); self.assertIn("c3", out[0]); self.assertNotIn("c1", out[0]); self.assertEqual(report.ring_lines(f"{d}/none"), ([], []))
+
+if __name__ == "__main__": unittest.main()
