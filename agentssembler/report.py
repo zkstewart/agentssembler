@@ -1081,6 +1081,11 @@ def r_order(w, c, s):
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
         if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
     o2, a2 = unassigned_paths(w); out += o2; al += a2
+    N = collections.defaultdict(list)
+    for r in rows(f"{w}/12_shared/order.tsv"): N[r[0]].append(r)
+    N = {g: v for g, v in N.items() if all(r[1] == "." for r in v)}
+    if N: al.append(f"{len(N)} group{'s have' if len(N) != 1 else ' has'} no chain that can be ordered, for want of a link, a telomere and Hi-C pairs, and will have no scaffold: " + "; ".join(f"{g} ({len(v)} chain{'s' if len(v) != 1 else ''}, {Mb(sum(int(r[4]) for r in v))})" for g, v in N.items())
+                    + ". It is no haplotype of its own: look at what grouping made it from (D05), or leave its chains unplaced (D09).")
     WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3])); SQ = [r for r in WT if r[6:] == ["sequence"]]; WT = [r for r in WT if r not in SQ]
     tw = lambda v: "; ".join(f"{r[0]} {r[1]}|{r[2]} {int(r[3]) / 1e3:.0f} kb" + (f" ({r[4]} between, {int(r[5]) / 1e3:.0f} kb)" if r[4] != "0" else "") for r in v[:10]) + ("; ..." if len(v) > 10 else "")
     if WT:
