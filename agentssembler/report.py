@@ -898,6 +898,30 @@ def r_group(w, c, s):
                       "record D05 with `--set hic_allele_rescue=true` and `reset 07_group --keepDecision`, which keeps that setting (stages 05-06 already made its pairs). Later, it costs everything from here.")
     if os.path.exists(f"{w}/10_groups/eval_groups.txt"): out.append("Reference alarm table: 10_groups/eval_groups.txt. It says where to look, never what to change." if os.path.getsize(f"{w}/10_groups/eval_groups.txt") else "Reference alarm table: none, as eval_groups.py failed (logs/07_group.log); the groups do not rest on it.")
     return out, al
+def arm_versions(w, collapsed, built=False):
+    """Paths between two chain ends that differ by an insert (13_scaffold/bridges/arms.tsv, bubble_arms.py), with the reads over it. Stage 08: against the first-ranked
+    path. built, stage 10 of a collapsed sample: against the arm that assign_arms2.py took; one chosen by hand is no alarm. Listed: 1 kb or more, or more reads on the path not taken. Returns lines and alarms."""
+    f = "13_scaffold/bridges/arms.tsv"; bare = lambda e: e[:-1].split(".g")[0] + e[-1]; J = collections.OrderedDict(); show = collections.OrderedDict(); bad = []
+    for r in rows(f"{w}/{f}"):
+        if len(r) > 9: J.setdefault((r[0], r[1]), []).append(r)
+    took = [((bare(r[0]), bare(r[1])), r[3], r) for r in rows(f"{w}/12_shared/choices.tsv")] if built else [(k, v[0][2], v[0]) for k, v in J.items()]
+    for k, path, row in took:
+        v = J.get(k)
+        if not v: continue
+        if path == v[0][2]: K = [(r[2], r[3], r[4], r[5], float(r[7]), float(r[8])) for r in v]
+        else: K = [(r[3], r[2], r[5], r[4], float(r[8]), float(r[7])) for r in v if r[3] == path]   # another version than the first: only their pair was compared
+        for mine, other, a, b, x, y in K:
+            t = f"{row[0]} to {row[1]}: {mine} ({int(a):,} bp of its own, {x:g} reads) taken, {other} ({int(b):,} bp, {y:g} reads) not"
+            if max(int(a), int(b)) >= 1000 or y > x and y >= 3: show.setdefault((row[0], row[1], a, b, x, y), []).append(t)   # in a tangle many paths differ in the same way
+            if y >= 3 and y >= 2 * x and not (built and (row[8].startswith("edit:") or any(p == other and r is not row for q, p, r in took if q == k))): bad.append((t, row, mine, other))
+    if not show: return [], []
+    show = [v[0] + (f"; {len(v) - 1} more paths differ in the same way" if len(v) > 1 else "") for k, v in sorted(show.items(), key=lambda kv: -max(int(kv[0][2]), int(kv[0][3])))]
+    out = [f"Paths between the same two ends that differ by an insert of 1 kb or more, or where the one not taken has more reads over the difference ({f}): {len(show)}. Reads are those over the edges of what differs, not at the seams:"] + [f"- {t}" for t in show[:15]]
+    if len(show) > 15: out.append(f"- ... and {len(show) - 15} more in the table")
+    if collapsed: how = "To take the other one, give the junction a row in edits/arms.tsv: end_a, end_b, path, reason; stage 10 reads it (D15)."
+    else: how = "To take the other one, give a chain that only the taken path has a row `<chain><TAB>drop<TAB>.<TAB>reason` in edits/group_edits.tsv, then `reset 08_bridges`: no other junction can use that chain then (D07)."
+    out.append(how)
+    return out, [f"{len(bad)} junction{'s' if len(bad) > 1 else ''} where the path not taken has at least twice the reads over what differs: " + "; ".join(t for t, *_ in bad[:8]) + (" ..." if len(bad) > 8 else "") + ". " + how] if bad else []
 def r_bridges(w, c, s):
     B = list(rows(f"{w}/12_shared/graph.bridges.tsv")); y = sum(r[2] == "yes" for r in B); T = list(rows(f"{w}/12_shared/graph.tips.tsv"))
     al = []; cl = f"{w}/12_shared/copies.log"; wn = [l for l in open(cl) if l.startswith("# WARNING")] if os.path.exists(cl) else []
@@ -927,7 +951,8 @@ def r_bridges(w, c, s):
     notes = [f"Bridges: {len(B)}, within a group {y}. Tips: {len(T)} (12_shared/graph.tips.tsv). {tt}A telomeric tip needs a graph link and a free end: add it to edits/group_edits.tsv and edits/order_links.tsv, then `reset 08_bridges`."]
     CB = [r for r in rows(f"{w}/13_scaffold/bridges/choices.tsv") if len(r) > 8 and r[8] != "."]; weak = [r for r in CB if r[6] == "0"]
     if weak: notes.append(f"Junctions with more than one path: {len(CB)}. At {len(weak)} of them no read runs through the whole of the first-ranked path (full_reads 0 in 13_scaffold/bridges/choices.tsv). "
-                          "The rank there rests on reads across one seam or the other, and can change between runs whose paths there are the same, as reads are mapped to all paths together. Do not take it as evidence for a path.")
+                          "Paths are ranked by the reads over the places where they differ, and paths that differ by a few bases by unitig name unless one has twice the reads. The seam counts in the table change from run to run: do not take them as evidence for a path.")
+    vo, va = arm_versions(w, isinstance(s, dict) and str(s.get("collapsed", "false")).lower() == "true"); notes += vo; al += va
     bp = f"{w}/12_shared/graph.beyond.tsv"; far = [r for r in rows(bp) if r[2] == "yes" and r[6] != "0"]   # ends both joined already need no longer path
     for l in open(bp) if os.path.exists(bp) else ():
         if l.startswith("# not searched"): notes.append(f"Paths longer than `hops` were {l[2:].split(' (')[0]}: the graph is too tangled there, and 12_shared/graph.beyond.tsv may lack pairs of ends (D07).")
@@ -1489,6 +1514,7 @@ def r_arms(w, c, s):
     out += thin_arm_lines(w, s)
     if A: out.append("Arm labels: " + str(dict(collections.Counter(r[3] for r in A if len(r) > 3))))
     al = direction_alarms(w, "12_shared/homolog_direction.tsv"); no, na = pinned_names(w); out += no; al += na
+    if A: vo, va = arm_versions(w, True, built=True); out += vo; al += va
     po, pa = placed_copies_report(w, c, "12_shared/placed_copies.tsv"); out += po; al += pa
     go, ga = gap_copies_report(w, c, "12_shared/gap_copies.tsv", "D16: fix it now, before the build is mapped", "12_shared/placed_copies.tsv"); out += go; al += ga
     far = [r for r in C if "far_end_repeats_next_chain" in r[-1]]
