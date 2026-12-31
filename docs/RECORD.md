@@ -980,7 +980,7 @@ One stretch written on both sides of a gap was in every build of 14Q044 (up to 5
 | What | Commit | Why not |
 |---|---|---|
 | Classing every short hub as shared | ce64314, back in 47c3d49 | Genes gained under `cluster`, but minneola lost a 0.72 Mb chain. Under `joint` a 21 Mb block of 292 changed set and five chains of 17Q015 (10.4 Mb) changed haplotype against the Hi-C. It also broke the tail guard until 1e3bfa2 |
-| Sharing short hubs after grouping, by default (`place_cores`) | 238c458, back in 48a80c4 | One-copy sequence doubled in bridge arms on three builds (up to 0.6 Mb), more gaps on two, other chains reordered on two. An option, off |
+| Sharing short hubs after grouping, by default (`place_cores`) | 238c458, back in 48a80c4 | One-copy sequence doubled in bridge arms on three builds (up to 0.6 Mb), more gaps on two, other chains reordered on two. An option, off; since 0.3.45 hubs at a fork of the graph are shared by default ([below](#fourth-and-fifth-rounds-of-the-trials-issue-log-0345-2027-01)) |
 | Moving a chain that balance put beside its own copy (81) | a58a61b, back in 6618918 | Right for the chain on 3 of 3 builds. On irma the order of the group it left then put 3.2 Mb at the wrong end. Now a ready row; `--moveCopies` does the old thing |
 | Leaving a chain's own allele out of its chromosome call | 5a5b65d, back in 05d286e | Gained on one genotype only, and a dozen background pairs could outvote hundreds. The labels stay |
 | Setting foreign chains aside in `joint` and the rescue | 911a4c7, back in fd99000 | One genome has such chains, and with one to three chains the GC test was close to a coin flip |
@@ -1007,6 +1007,24 @@ Rows 98 to 106 of the log, met while IP21, minneola and the triploid 13Q010 were
 **What stops or is named now:** a `shared` or `shared_in` row with `collapsed: false` stops stage 08 (101); a `keep` row in `join_breaks.txt` holds a join (100); a join decision for a gap that is open already is passed over (99); neighbours joined by a graph link under 5 kb get a ready row at stage 09 (103); each chain left out is named with the rule; a reset is compared by the unitigs a chain holds, not by its name.
 
 **Row 106 was no fault.** The log had it that 0.3.43 refused two right closures of the adopted 13Q010 build. One of them, 235 bp at chr05_h3:36,871,652, is about 25.8 kb short: the gap lies in an array with units of 8.3 kb, correction had cut the reads there, and the one raw read from unique sequence shows 26.0 kb. The raw-read audit had passed it. The other, chr02_h2:25,630,988, is not proved. So an audit `pass` does not prove a length in an array (D18), and the notes of open gaps now give the lengths the reads show.
+
+## Fourth and fifth rounds of the trial's issue log (0.3.45, 2027-01)
+
+Rows 107 to 114, met while 13Q010 was built, and a rule for shared hubs from an outside review of grouping and ordering. The rule for the mends is that of the two sections before. What was run is in [TESTING](TESTING.md#the-fourth-and-fifth-rounds-0345).
+
+**What changes a default outcome**
+
+- **Hubs at a fork of the graph are shared (`place_cores: forks`, 52769c7, b9e17ed).** `place_cores` had shared every short two-copy hub, or none; it doubled one-copy sequence, so it was off. Now a hub is shared where one of its ends overlaps chains of both haplotypes of one chromosome. An overlap, reads or a unitig cut to another chromosome stop it, and so do repeats over half of it and any edit that names it; a hub in no group also needs Hi-C that leans the same way and a link at its other end ([D14](decisions/D14_shared_chains.md)). Collapsed diploids only. On the benchmark's four diploids 18 of the 18 chains it shares are on both haplotypes in the finished builds, and no neighbour that was right is lost. `place_cores: all` is the old rule.
+- **Two ways round a bubble are ranked by the reads over what differs (110; 4887ba8, afc2c85, d0af026).** The rank was the read count of the weaker seam, and seams mostly lie in sequence that both ways share, so near-identical arms got their reads by chance: between three passes on the same reads of 13Q010 the first path changed at 8 to 10 of 30 junctions, once by an insert of 10.9 kb. Now 1 to 3 change, all between arms a few bases apart. Under 10 bases of difference the unitig names decide unless one way has twice the reads, so the rarer version can be taken knowingly, at up to 9 bases. The seams still decide where another junction can take the same arm: there they are what links an arm to its haplotype. The first version did without that, and gave one arm to both homologs on 14Q044 (1.0 Mb of arms in no scaffold). In collapsed samples stage 10 deals out the arms as before.
+- **`gap_consensus.py` counts reads under MAPQ 20 (112; fa8771f, 086055b)** in a second round, where no other place in the build fits them as well. Near-identical haplotypes seldom give MAPQ 20. A gap whose homolog is open at the same place stays open (`homolog_open`): the first version closed 11 of 212 such made-up gaps with the other haplotype's sequence.
+
+**What stops or is named now**
+
+- `order_count.py` no longer stops at a group without a usable chain (109), nor the 09 report at an empty `eval_order.txt` (108).
+- **A direct link taken before the path the reads prefer (107)** is listed at stage 08 with the reads for each (`bridges/direct.tsv`). On 15 finished builds there are 17 such pairs. The reads favour the path at 8, the link at 1 and both at 5; 3 cannot be counted. The builder still takes the link.
+- **Arms that differ by 1 kb or more** are listed at stage 08 with their reads, and at stage 10 where a collapsed build takes the one with half the reads or fewer (3 on 9 builds) (110).
+- **A join on a short overlap that skips what a dropped unitig holds (111)** is an alarm at D04. Three on 12 builds of ploidy 2 and 3; two are proved by raw reads (13Q010, 5,325 and 1,811 bp missing), the third is IrPhSD_3252 chr07_h1:35,842,728 (3,231 bp; 7 corrected reads for the join as built, 55 for the other length). On soybean at ploidy 1 it names 74.
+- **The same sequence on both sides of a gap** is found in repeats too, and chains that are rings are named at stage 09 (112). **Which copy an overlap row writes** is said in D09, and stage 10 counts the reads for each copy (113). **Unplaced unitigs that look like an organelle** are listed at stage 15 (114).
 
 ## Automated labels that were wrong
 
