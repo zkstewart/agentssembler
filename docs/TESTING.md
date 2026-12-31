@@ -393,6 +393,19 @@ A closure in or beside a repeat, or with another gap within about 50 kb, still n
 - The ribosomal DNA search on plants other than citrus and soybean. Its motifs say nothing about animals.
 - Whether the joins, ends and small inversions that the new alarms name are real: few were tested with reads.
 
+## The third round (0.3.44)
+
+What was changed, and why, is in [RECORD](RECORD.md#third-round-of-the-trials-issue-log-0344-2026-12). Three packages, each built by one agent and tested by others; the merged branch was checked by two more. The unit suite has 513 tests, and all pass.
+
+- **Joins (105),** counted by `join_bases.py`, joins off / joins compared in finished builds: 13Q010 16/1,195, 17Q015 21/502, 292 22/709, WatsonsChoice 23/820, minneola 16/824, soybean 220/6,761. Stage 04 made again from the saved inputs of five of them (not minneola): 0 off of 1,032, 266, 461, 192 and 3,793, with 0 to 20 that cannot be told; the same unitigs, order and names. Builder on saved chains, six builds: placement as before. Made-up overlaps with an indel of 21 to 290 bp near the end: 240 of 240 right.
+- **Where it can still go wrong:** in arrays of near-identical units (1 to 2% apart) an edge near an indel can move by one unit: 24 of 4,500 made-up cases newly wrong for 1,798 newly right. `join_bases.py` cannot see those.
+- **Short links (103):** 27 rows on human_v2, 0 to 9 on each of 14 other builds. All 27 on HG002 are joined so in the separate human build. On uncurated orders 5 of 18 pairs are not neighbours in the finished build, so nothing is joined by default.
+- **Orders (98, 104):** on 12 adopted builds `count` gives the same order on all, and other chains pass its limit on one (IrPhSD_3284).
+- **Joint (102):** ten diploids and 13Q010: 9 chains of 11 builds are left out more. minneola's g04 and g05 change numbers.
+- **Gap filling (106):** no rule changed; 152 gap rows on five genomes have the same outcome. Made-up triploid gaps: 214 closed of 360, 0 wrong.
+- **The merged branch** gives the builder's output of the joins package byte for byte on 22 sets of inputs. A made-up diploid went through stages 04 and 07 to 11 by the driver, with and without edits and after resets.
+- **Not run:** a real build through stages 04 to 15 on this version; joint grouping on a second genome above ploidy 2; the new cutting on 14Q044, IP21 and the four IrPhSD builds. Row 107 of the log (a direct link taken before the path that the reads prefer) is open.
+
 ## What the regressions do not show
 
 - **Seeded mappings.** Mappings were copied from saved runs, so `map_paf` was exercised on only a few mappings. On 13Q010, `06_chains` was also seeded, because the saved run predates a `build_chains.py` fix (567 chains against 568).
