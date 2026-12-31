@@ -10,7 +10,8 @@ row (below), and
          another chromosome. Only chains in a group count, by the groups as they stood before this step: a shared chain cannot tell haplotypes apart
   and it is not over --maxRepeat repeated: corrected reads do not count the copies of such a chain (D14)
   and, for a chain that was in no group, so that nothing else has said where it belongs: Hi-C leans to the same chromosome, and its other end has a link too (--minOverlap or --minReads reads)
-A chain with a row in --edits, or named in one, is left to it. Each chain is judged against the finished groups and shared chains, never against another short hub, so no call made before can move and their order does not matter.
+A chain with a row in --edits, or named in one, is left to it. So is one that --orderEdits, --orderLinks or --tails name without the suffix of a copy (chain, not chain.gNN), and one whose
+chromosome has a group with an `order` row that names no copy of it: such rows were written with the chain as it stood, and stage 09 would stop at them if it were shared. Each chain is judged against the finished groups and shared chains, never against another short hub, so no call made before can move and their order does not matter.
 The rules are those of hic_group.py for shared chains:
   graph  every grouped or shared chain at the nearest hop, up to --graphHops, is on one chromosome (overlaps of --minOverlap or more, or a unitig cut)
   hic    --minLinks links or more to a chromosome, and --ratio times the next by links per read end
@@ -31,7 +32,7 @@ links, lead: to the chromosome with most Hi-C links per read end, and over the n
 Hi-C leans elsewhere follows its neighbours, and is right if grouping has those right.
 fork: for a chain that --forks shared, or would, the end and the chains it overlaps there, as in +:chain0004,chain0010. For any other with a ready row, what is missing: no_fork, other_chrom
 (it overlaps a chain of another chromosome), repeat, lean, open_end, groups (the chromosome has not two), edit. was: the group that a chain now shared was in.
-Usage: place_cores.py PREFIX links.tsv end_links.tsv shared.core.tsv chain_repeat.tsv [--alleles alleles.pairs.tsv] [--cutLinks cut_links.tsv] [--propose] [--forks [--edits group_edits.tsv --agp chains.agp]]'''
+Usage: place_cores.py PREFIX links.tsv end_links.tsv shared.core.tsv chain_repeat.tsv [--alleles alleles.pairs.tsv] [--cutLinks cut_links.tsv] [--propose] [--forks [--edits group_edits.tsv] [--orderEdits order_edits.tsv] [--orderLinks order_links.tsv] [--tails accepted_tails.tsv] [--agp chains.agp]]'''
 import argparse, collections, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chainlib import read_cut_links, utg_resolver
@@ -39,7 +40,8 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 for x in "prefix links endLinks cores repeat".split(): p.add_argument(x)
 p.add_argument("--alleles"); p.add_argument("--propose", action="store_true", help="change no group: write the placements as edit rows"); p.add_argument("--cutLinks"); p.add_argument("--minLinks", type=int, default=10); p.add_argument("--ratio", type=float, default=2.0)
 p.add_argument("--graphHops", type=int, default=3); p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--maxRepeat", type=float, default=0.5)
-p.add_argument("--forks", action="store_true", help="share the chains at a fork of the graph"); p.add_argument("--edits", help="group_edits.tsv: a chain that it names is not shared by --forks"); p.add_argument("--agp", help="for the utg: names in --edits"); p.add_argument("--minReads", type=int, default=3)
+p.add_argument("--forks", action="store_true", help="share the chains at a fork of the graph"); p.add_argument("--edits", help="group_edits.tsv: a chain that it names is not shared by --forks"); p.add_argument("--agp", help="for the utg: names in the edits")
+p.add_argument("--orderEdits", help="order_edits.tsv"); p.add_argument("--orderLinks", help="order_links.tsv"); p.add_argument("--tails", help="accepted_tails.tsv"); p.add_argument("--minReads", type=int, default=3)
 p.add_argument("--minConflict", type=int, default=50000); p.add_argument("--minConflictFrac", type=float, default=0.1)
 a = p.parse_args()
 def rows(f): return [l.rstrip("\n").split("\t") for l in open(f) if l[0] != "#" and l.strip()]
@@ -85,13 +87,18 @@ def own_lead(c, g):
     o = max((lk[c][h] / max(ends[h], 1) for h in haps[chrom[g]] if h != g), default=0); n = sum(lk[c][h] for h in haps[chrom[g]])
     return min(lk[c][g] / max(ends[g], 1) / o, 999.0) if o else 999.0 if n else 0.0, n
 mine = set()                                           # chains that the user's edits name
-U = utg_resolver(a.agp) if a.edits and a.agp else str
+U = utg_resolver(a.agp) if a.agp else str
 for r in some(a.edits):
     mine |= {U(r[0]), *(U(v[5:]) for v in r[2].split(",") if v[:5] == "with:")}
+copied = set(); whole = {}                             # chains that they name as copies (chain.gNN); group -> the names in its `order` row
+for f, cols in ((a.orderEdits, (0, 3)), (a.orderLinks, (0, 1)), (a.tails, (0, 2))):
+    for r in some(f):
+        v = {U(x).rstrip("+-") for i in cols if i < len(r) for x in r[i].split(",")}
+        mine |= v; copied |= {x.rsplit(".g", 1)[0] for x in v if ".g" in x}
+        if f == a.orderEdits and r[1] == "order": whole[r[2]] = v
 def fork(c, k, best):
     """(True, the end and its neighbours) if chain c is shared by the graph on chromosome k, or (False, what is missing); best: where Hi-C leans, or None"""
     L, R = over[c + "-"], over[c + "+"]; two = set(haps[k])
-    if c in mine: return False, "edit"
     if len(two) != 2: return False, "groups"
     if rep.get(c, 0) > a.maxRepeat: return False, "repeat"
     if (set(L.values()) | set(R.values())) - two: return False, "other_chrom"
@@ -99,9 +106,10 @@ def fork(c, k, best):
     if not at: return False, "no_fork"
     if grp[c] == "unassigned" and best != k: return False, "lean"
     if grp[c] == "unassigned" and not {c + "-", c + "+"} <= tied: return False, "open_end"
+    if c in mine or c not in copied and two & set(whole): return False, "edit"   # last: only where the rule would have shared it
     return True, ";".join(f"{s}:{','.join(sorted(over[c + s]))}" for s in at)
 MISS = dict(no_fork="at neither end does it overlap chains of both haplotypes", other_chrom="it overlaps a chain of another chromosome", repeat="it is mostly repeat, where corrected reads do not count copies", lean="it was in no group, and Hi-C does not lean to this chromosome", open_end="it was in no group, and one end has no link",
-            groups="its chromosome has not two groups", edit="edits/group_edits.tsv names it")
+            groups="its chromosome has not two groups", edit="your edits name it, or set the whole order of a group that would get a copy")
 size = {r[0]: int(r[1]) for r in rows(a.prefix + ".tsv")}; prop = []
 rep = {r[0]: float(r[2]) for r in some(a.repeat)}; new = {}; out = []; dos = []
 held = collections.defaultdict(set)                    # chain -> groups that hold an allele of it

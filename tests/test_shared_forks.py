@@ -91,6 +91,18 @@ class Forks(Tables):
             if row[0] == "u": continue
             self.go(self.FORK, at=at); self.assertEqual(self.calls()["x"][0], "placed"); self.script("apply_group_edits.py", self.p, e, f"{self.w}/final", agp); self.assertEqual({r[0]: r[2] for r in self.table(f"{self.w}/final.tsv")}["x"], out)
             S = {r[0]: r[2] for r in self.table(f"{self.w}/final.shared.tsv")}; self.assertEqual(S.get("x"), {"c1": "c1", "g01": "c0"}.get(row[2]))
+    def test_order_edits(self):
+        """a chain that an order, link or tail row names without the suffix of a copy was placed there as it stood, and so was every chain of a group whose `order` row names no copy of it: neither is shared.
+        A row that names a copy was written with the chain shared, and then it is shared again. Reasons are not read"""
+        agp = self.put("agp", *((c, 1, 9, 1, "W", "u" + c, 1, 9, "+") for c in "abdesux")); at = dict(x="g01"); O = lambda g, w: ("--orderEdits", (".", "order", g, w, ".", "x+"))
+        for o, row, got in ((*O("g01", "a+,x-"), "edit"), (*O("g02", "b+"), "edit"), (*O("g02", "b+,x.g02-"), "+:a,b"), (*O("g01", "x.g01+,a-"), "+:a,b"), (*O("g03", "d+"), "+:a,b"), ("--orderEdits", ("x", "unplace", ".", ".", ".", "why"), "edit"),
+                            ("--orderEdits", ("a", "unplace", ".", ".", ".", "x"), "+:a,b"), ("--orderLinks", ("u-", "x+", "telomere_tip", "why"), "edit"), ("--orderLinks", ("utg:ux-", "a+", "curated", "why"), "edit"), ("--orderLinks", ("x.g01-", "a+", "curated", "x-"), "+:a,b"),
+                            ("--tails", ("a+", "g01", "u-,x+", "only", 4, 9), "edit"), ("--tails", ("x.g01+", "g01", "u-", "only", 4, 9), "+:a,b")):
+            self.assertEqual(self.go(self.FORK, o, self.put("rows", "#c", row), "--agp", agp, at=at)["x"][3], got, (o, row))
+    def test_order_row_still_fits(self):
+        """the row for a group's whole order, written before stage 07 ran again, can still be applied"""
+        e = self.put("oe", "#c", (".", "order", "g01", "x+,a+", ".", "mine")); self.go(self.FORK, "--orderEdits", e, at=dict(x="g01")); G = [r for r in self.table(self.p + ".tsv") if r[2] == "g01"]; self.assertEqual({r[0] for r in G}, {"a", "x"})
+        self.script("apply_order_edits.py", e, self.put("od", "#", *(("g01", i, r[0], "+", r[1], 9, 9, 9, ".") for i, r in enumerate(G, 1))), self.put("gr", *G), f"{self.w}/oo", f"{self.w}/go"); self.assertEqual([r[2] for r in self.table(f"{self.w}/oo")], ["x", "a"])
     def test_repeat(self):
         """a chain that is mostly repeat is not shared by itself, as in no group: corrected reads cannot count it (D14)"""
         self.assertEqual(self.go(self.FORK, at=dict(x="g01"), repeat=[("x", 200000, .51)])["x"][0::3], ("one", "repeat")); self.assertIn("mostly repeat", self.ready()["x"][2]); self.assertEqual(self.go(self.FORK, at=dict(x="g01"), repeat=[("x", 200000, .5)])["x"][0::3], ("placed", "+:a,b"))
@@ -131,6 +143,8 @@ class Forks(Tables):
         for e in (dict(AS_PLOIDY="1"), dict(AS_PLOIDY="3"), dict(AS_COLLAPSED="false")): self.assertIsNone(self.stage(**e)); self.assertEqual(open(self.p + ".tsv").read(), self.before["tsv"])
         for v, x in (("off", ("one", "proposed")), ("forks", ("placed", "proposed")), ("all", ("placed", "placed"))): c = self.stage(AS_PLACE_CORES=v); self.assertEqual((c["x"][0], c["y"][0]), x, v)
         self.put("edits/group_edits.tsv", ("x", "group", "g01", "mine")); self.assertEqual(self.stage(AS_PLACE_CORES="forks")["x"][3], "edit"); self.assertEqual(self.stage(AS_PLACE_CORES="forks")["y"][0], "proposed"); os.remove(f"{self.w}/edits/group_edits.tsv")
+        for f, r in (("order_edits", (".", "order", "g02", "b+", ".", "mine")), ("order_links", ("a+", "x-", "curated", "mine")), ("accepted_tails", ("a+", "g01", "x-", "only", 4, 9))):
+            self.put(f"edits/{f}.tsv", r); self.assertEqual(self.stage(AS_PLACE_CORES="forks")["x"][3], "edit", f); os.remove(f"{self.w}/edits/{f}.tsv")
         self.stage(AS_PLACE_CORES="off"); was = [open(f"{self.p}.{f}").read() for f in ("tsv", "cores.tsv")]; self.stage(keep=True); self.assertEqual([open(f"{self.p}.{f}").read() for f in ("tsv", "cores.tsv")], was)      # a step that ran before the rule is not run again
         for f, x in (("alleles.pairs.tsv", "placed"), ("chain_repeat.tsv", "placed"), ("end_links.tsv", "one")): os.remove(f"{self.w}/10_groups/{f}"); self.assertEqual(self.stage(AS_PLACE_CORES="forks")["x"][0], x, f)
         os.remove(f"{self.w}/10_groups/shared.core.tsv"); self.assertIsNone(self.stage())
