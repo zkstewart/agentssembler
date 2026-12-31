@@ -896,7 +896,7 @@ def r_group(w, c, s):
         if m and int(m.group(1)) >= max(10, 0.1 * int(m.group(2))):
             al.append(f"The Hi-C allele rescue would make {m.group(1)} of {m.group(2)} short genes whole (10_groups/genes_placed.txt). If D04 did not settle it, decide now: "
                       "record D05 with `--set hic_allele_rescue=true` and `reset 07_group --keepDecision`, which keeps that setting (stages 05-06 already made its pairs). Later, it costs everything from here.")
-    if os.path.exists(f"{w}/10_groups/eval_groups.txt"): out.append("Reference alarm table: 10_groups/eval_groups.txt. It says where to look, never what to change.")
+    if os.path.exists(f"{w}/10_groups/eval_groups.txt"): out.append("Reference alarm table: 10_groups/eval_groups.txt. It says where to look, never what to change." if os.path.getsize(f"{w}/10_groups/eval_groups.txt") else "Reference alarm table: none, as eval_groups.py failed (logs/07_group.log); the groups do not rest on it.")
     return out, al
 def r_bridges(w, c, s):
     B = list(rows(f"{w}/12_shared/graph.bridges.tsv")); y = sum(r[2] == "yes" for r in B); T = list(rows(f"{w}/12_shared/graph.tips.tsv"))
@@ -1102,13 +1102,14 @@ def r_order(w, c, s):
                   + ". After a D04 break the old name is the first piece alone. Correct or drop each row, then `reset 09_order --keepDecision` (D09).")
     if old: out.append("Hand-made links at the right end of a broken chain's first piece, with no graph link to say which end was meant (12_shared/hand_links.tsv): " + ", ".join(f"{r[1]} to {r[2]} (or {r[4]})" for r in old[:6]) + ". Right if written since the break.")
     for f, lab in ((f"{w}/12_shared/eval_order.txt", "Reference alarm"),):
-        if os.path.exists(f): out.append(f"{lab}: " + open(f).read().splitlines()[-1])
+        if os.path.exists(f): out.append(f"{lab}: " + (open(f).read().splitlines() or ["none, as eval_order.py failed (logs/09_order.log); the order does not rest on it"])[-1])
     o2, a2 = unassigned_paths(w); out += o2; al += a2
     N = collections.defaultdict(list)
     for r in rows(f"{w}/12_shared/order.tsv"): N[r[0]].append(r)
     N = {g: v for g, v in N.items() if all(r[1] == "." for r in v)}
     if N: al.append(f"{len(N)} group{'s have' if len(N) != 1 else ' has'} no chain that can be ordered, for want of a link, a telomere and Hi-C pairs, and will have no scaffold: " + "; ".join(f"{g} ({len(v)} chain{'s' if len(v) != 1 else ''}, {Mb(sum(int(r[4]) for r in v))})" for g, v in N.items())
                     + ". It is no haplotype of its own: look at what grouping made it from (D05), or leave its chains unplaced (D09).")
+    o2, a2 = passed_paths(w); out += o2; al += a2
     WT = sorted(rows(f"{w}/12_shared/written_twice.tsv"), key=lambda r: -int(r[3])); SQ = [r for r in WT if r[6:] == ["sequence"]]; WT = [r for r in WT if r not in SQ]
     tw = lambda v: "; ".join(f"{r[0]} {r[1]}|{r[2]} {int(r[3]) / 1e3:.0f} kb" + (f" ({r[4]} between, {int(r[5]) / 1e3:.0f} kb)" if r[4] != "0" else "") for r in v[:10]) + ("; ..." if len(v) > 10 else "")
     if WT:
@@ -1414,6 +1415,46 @@ def unplaced_paths(w):
         prev[r[0]] = r[2] + r[3]
     return [f"Chains that edits/order_edits.tsv unplaces and that the graph links to both neighbours of the gap they leave: {'; '.join(v)}. `unplace` leaves the gap. If the chain is the way through, give it an `unassigned` row in edits/group_edits.tsv in its place, "
             "and `reset 08_bridges`: stage 08 can then use it as the path (D09)."] if v else []
+def joined_ends(w, build=None):
+    """{two chain ends: the groups or scaffolds that join them}: neighbours in the order that the builder keeps (stage 09), or the direct joins of a build (its junctions.tsv)"""
+    fl = {"+": "-", "-": "+"}; J = collections.defaultdict(list); prev = {}; out = {r[0] for r in rows(f"{w}/12_shared/order.left_out.tsv")}
+    if build:
+        for r in rows(build):
+            if r[4] == "direct": J[frozenset((r[2], r[3][:-1] + fl[r[3][-1]]))].append(r[0])
+        return J
+    for r in rows(f"{w}/12_shared/order.tsv"):
+        if r[1] == "." or r[2] in out: continue
+        if r[0] in prev: J[frozenset((prev[r[0]], r[2] + fl[r[3]]))].append(r[0])
+        prev[r[0]] = r[2] + r[3]
+    return J
+def passed_paths(w, build=None, told=None):
+    """Stages 09 to 11: neighbours the builder joins by their graph link although a path through further chains joins them too, with the reads for each way
+    (13_scaffold/bridges/direct.tsv, direct_or_path.py). An alarm where the reads favour the path; the others in a line. told: the stage before, whose pairs are not named again.
+    A hand-made link (overlap:N) over a path that stage 08 ranked first is taken too: a line of its own, without a count for the link"""
+    f = "13_scaffold/bridges/direct.tsv"; base = lambda e: e[:-1].split(".g")[0] + e[-1]; T = {frozenset(r[:2]): r for r in rows(f"{w}/{f}") if len(r) > 12}
+    C = {frozenset(r[:2]): r for r in rows(f"{w}/13_scaffold/bridges/choices.tsv") if r[2] == "yes"}
+    H = {q: int(r[2][8:]) for r in rows(f"{w}/12_shared/order_links.tsv") if len(r) > 2 and r[2].startswith("overlap:") and (q := frozenset(map(base, r[:2]))) in C and q not in T}
+    if not T and not H: return [], []
+    at = lambda b: {k: v for k, v in joined_ends(w, b).items() if frozenset(map(base, k)) in T or frozenset(map(base, k)) in H}
+    had = {frozenset(map(base, k)) for k in at(told if told != "09_order" else None)} if told else set(); P = {}
+    for k, v in at(build).items():
+        q = frozenset(map(base, k))
+        if q not in had: P.setdefault(q, []).extend((g, k) for g in v)
+    def one(q):
+        r = T[q]; n = "not counted" if r[12] == "." else f"{r[6]} over the link, {r[7]} and {r[8]} on the path where the first chain stops and where the last begins" + (f" ({r[9]}, {r[10]} and {r[11]} with those that fit both)" if r[6:9] != r[9:12] else "")
+        return f"{r[0]} to {r[1]} in {' and '.join(sorted(g for g, _ in P[q]))}: link {int(r[2]):,} bp, path {r[3]} ({int(r[4]) / 1e3:.0f} kb), which makes the scaffold {abs(int(r[5])) / 1e3:.1f} kb {'longer' if int(r[5]) >= 0 else 'shorter'}; reads {n}"
+    G, was = ({r[0]: r[2] for r in rows(f"{w}/{d}/groups.tsv")} for d in ("12_shared", "10_groups"))
+    def edit(q):
+        ends = [next(x for x in k if base(x) == T[q][0])[:-1] for _, k in P[q]]; to = sorted({G.get(e, "?") for e in ends})
+        stay = [e[:-1] for e in sorted(P[q][0][1], key=lambda x: base(x) != T[q][0]) if was.get(e[:-1]) == to[0]]   # with: is the group at stage 07, so an end that an edit moved will not do
+        where = f"shared_in<TAB>{','.join(to)}" if len(to) > 1 else f"group<TAB>{'with:' + stay[0] if stay else to[0]}"
+        return [f"`{c[:-1]}<TAB>{where}<TAB>reason`" for c in T[q][3].split(",")]
+    hand = [q for q in P if q in H]; al = [q for q in P if q in T and T[q][12] == "path"]; rest = [q for q in P if q in T and q not in al]; s = lambda v: "s" if len(v) != 1 else ""
+    out = [f"Neighbours joined by a graph link where a path through further chains joins them too, {len(rest)} that the reads do not settle for the path ({f}): " + "; ".join(map(one, rest[:10])) + (" ..." if len(rest) > 10 else "") + ". The builder takes the link (D09)."] if rest else []
+    if hand: out.append(f"Overlap rows in edits/order_links.tsv that join two ends which a path joins too, {len(hand)}: " + "; ".join(f"{C[q][0]} to {C[q][1]} in {' and '.join(sorted(g for g, _ in P[q]))}: overlap {H[q]:,} bp, path {C[q][3]} ({int(C[q][7]) / 1e3:.0f} kb) with {C[q][4]} and {C[q][5]} reads at its two ends" for q in hand[:10])
+                        + (" ..." if len(hand) > 10 else "") + " (13_scaffold/bridges/choices.tsv). The builder takes the row, and the reads over it are not counted. Without the row it takes the path (D09).")
+    return out, [f"{len(al)} pair{s(al)} of neighbours that the builder joins by a graph link, passing over a path that the reads favour ({f}): " + "; ".join(map(one, al[:10])) + (" ..." if len(al) > 10 else "")
+                 + ". Counted are reads that fit one way only. The link wins in the builder whatever the reads say. To put the path in, give each of its chains a row in edits/group_edits.tsv, here " + ", ".join(x for q in al[:10] for x in edit(q)) + ", and `reset 08_bridges`: in the group, it is ordered between the two. First look at what it holds: a second copy in tandem that this haplotype has, or another haplotype's version (D09)."] if al else []
 def thin_arm_lines(w, s):
     """stage 10: arms that assign_arms2.py gave no weight because few reads carry them, with how near the bound each is"""
     U = sorted((r for r in rows(f"{w}/12_shared/arm_usage.tsv") if r[-1] == "thin"), key=lambda r: -float(r[3])); h = float(s.get("hap_depth") or 0) if isinstance(s, dict) else 0
@@ -1454,6 +1495,7 @@ def r_arms(w, c, s):
     if far: al.append(f"{len(far)} tail{'s end' if len(far) != 1 else ' ends'} in the sequence that starts the chain across the gap: " + ", ".join(f"{r[0]} {r[3]} into {r[-3]} ({int(r[-2]) / 1e3:.0f} kb)" for r in far)
                       + ". Placed as it is, the build holds that stretch on both sides of the gap. The tail may be the piece that closes it: order it there as a chain, with an overlap:N row for the far end (D16, D10); or leave it out.")
     lo, la = left_out(w, f"12_shared/pre/{c['sample']}.left_out.tsv", c["sample"]); out += lo; al += la
+    po, pa = passed_paths(w, f"{w}/12_shared/pre/{c['sample']}.junctions.tsv", "09_order"); out += po; al += pa
     al += swap_alarms(f"{w}/12_shared/rescue_swaps.tsv", pre=True)
     al += [f"{r[0]}:{r[1]}: arm phase conflict by raw reads, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (12_shared/phase_reads.pre.tsv). "
            "Look before D15: the arm's choice may be the other haplotype's." for r in PH if r[-1] == "conflict"]
@@ -1477,6 +1519,7 @@ def r_build(w, c, s):
     al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); co, ca = cut_link_alarms(w, p + ".junctions.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.left_out.tsv", c["sample"])
     cur = [l.strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("curated overlap")]; no = [l for l in cur if "not joined" in l]
     if no: al.append(f"{len(no)} overlap:N row{'s' if len(no) != 1 else ''} in edits/order_links.tsv did not pass the sequence check, and the junction is a gap with the overlap on both sides: " + "; ".join(" ".join(l.split()[2:6]) for l in no) + ". Measure N again or take the row out (D10).")
+    po, pa = passed_paths(w, p + ".junctions.tsv", f"{w}/12_shared/pre/{c['sample']}.junctions.tsv"); co += po; ca += pa
     tc, ta = tail_cut_alarms(w); go, ga = gap_copies_report(w, c, "13_scaffold/gap_copies.tsv", "D16, D10; after stage 12 the same edit costs a second mapping"); ta += ga; tc += go
     return [f"Scaffolds {len(L)}, {Mb(sum(L.values()))}. Junction types: {dict(J)}."] + co + ["Build log: 13_scaffold/build.log."] + ([f"Overlap joins (edits/order_links.tsv, D10): {len(cur) - len(no)} of {len(cur)} joined."] if cur else []) + [l[2:].strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("# placed on")] + lo + tc + rdna_gaps(w), al + ca + la + ta + swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
 def tail_cut_alarms(w):

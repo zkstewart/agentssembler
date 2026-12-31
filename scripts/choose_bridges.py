@@ -61,7 +61,13 @@ def build_targets(args, paths):
     return targets, ends, lengths
 
 
-def map_reads(args, ends):
+def pipe(first, second, log):
+    with log.open("w") as err:
+        subprocess.run(["bash", "-o", "pipefail", "-c", first+" | "+second], check=True, stderr=err)
+
+
+def recruit(args, ends):
+    """The reads that touch the given stretches of the chains, to reads.fasta; False if there are none"""
     out = args.out
     ids = set()
     if ends:
@@ -77,21 +83,24 @@ def map_reads(args, ends):
             print(read, file=f)
     print(len(ids), "local reads", flush=True)
     if not ids:
-        return
+        return False
     # Always extract from the current IDs. A previous failed mapping may
     # have left a different path panel in the output directory.
-    def pipe(first, second, log):
-        with (out/log).open("w") as err:
-            subprocess.run(["bash", "-o", "pipefail", "-c", first+" | "+second], check=True, stderr=err)
-
     part = out/"reads.fasta.part"
     pipe(shlex.join([args.seqkit, "grep", "-f", str(out/"ids.txt"), args.reads]),
-         shlex.join([args.seqkit, "fq2fa", "-w", "0", "-o", str(part)]), "seqkit.log")
+         shlex.join([args.seqkit, "fq2fa", "-w", "0", "-o", str(part)]), out/"seqkit.log")
     os.replace(part, out/"reads.fasta")
+    return True
+
+
+def map_reads(args, ends):
+    if not recruit(args, ends):
+        return
+    out = args.out
     paf = out/"reads.paf.gz"
     pipe(shlex.join([args.minimap2, "-I", "1000G", "-x", args.preset, "-c", "--secondary=no", "-t", str(args.threads),
                      str(out/"targets.fasta"), str(out/"reads.fasta")]),
-         "gzip -1 > "+shlex.quote(str(paf)+".part"), "mm2.log")
+         "gzip -1 > "+shlex.quote(str(paf)+".part"), out/"mm2.log")
     os.replace(str(paf)+".part", paf)
     with gzip.open(paf, "rt") as f:
         yield from f

@@ -43,3 +43,8 @@ if [ "${AS_GROUP_METHOD:-cluster}" = joint ] || [ "${AS_ORDER_METHOD:-count}" = 
   step "$BR/outer/anchors.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR/outer" "${BR_TOOLS[@]}" --auditChoices "$BR/choices.tsv"
   rm -f "$BR/outer/reads.fasta"
 fi
+# Two ends with a graph link of 5 kb or more and a path too: the builder takes the link. The reads for each way, for the reports of stages 09 to 11 (D09)
+if [ ! -s "$BR/direct.tsv" ]; then
+  python3 "$S/direct_or_path.py" "${BR_INPUTS[@]}" "$BR/direct" --ranked "$BR/choices.tsv" --out "$BR/direct.tsv" $CL "${BR_TOOLS[@]}" || echo "direct_or_path.py failed: $BR/direct.tsv, if there, names the pairs without their reads"
+  rm -f "$BR/direct/reads.fasta"
+fi
