@@ -489,7 +489,7 @@ def unproved(new, j0, j1, al, seqs, near, more, need, mm2, preset, tmp, threads=
     if v:
         t = v[0] - o; at = f"{(j0 - t) / 1000:.1f} kb before the join" if t < j0 - 50 else f"{(t - j1) / 1000:.1f} kb after the join" if t > j1 + 50 else "at the join"
         if at != "at the join": return (f"closed like this, {v[1]} reads near the gap fit the closed sequence nowhere well from end to end: they hold other sequence {at} than is written, where most of them leave it, and {v[2]} go on as written. "
-            "That place is in the sequence of the flank, not made by the closure: units of a repeat or other sequence may be missing there or at the join")
+            "That place is in a flank, which does not say where the fault is: sequence may be missing there, or, in an array, the closure may be short by whole units")
         return f"closed like this, {v[1]} reads hold other sequence {at} than is written, and {v[2]} go on as written: units of a repeat or other sequence may be missing"
     for p, q, e in apart:
         for c0, c1 in ((p, p + e - q), (q, e)):
