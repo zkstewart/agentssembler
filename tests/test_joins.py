@@ -35,6 +35,9 @@ class T(unittest.TestCase):
                     for n in (8000, len(right)): self.assertEqual(overlap_cut(s[-1000:], (right + on)[:n + cut_reach(n)], n, fit=True), (len(right), 0), (k, far, n))
         for n, more in ((600, 40), (150, 40), (150, 3), (600, 200)): self.assertEqual(overlap_cut(s, s[-n:] + on, n + more), n)
         far = seq(8100, r) + s[-300:] + on; self.assertEqual(overlap_cut(s, far, 8300, fit=True), (8300, None))   # only the last 300 bp are here, with other sequence before them: a repeat, not this overlap
+        long = seq(90000, r); tail = "".join(c if r.random() > 0.1 else "ACGT"[("ACGT".index(c) + 1) % 4] for c in long[-320:])                       # a repeat of 320 bp: 10% off at the edge, exact again 450 to 850 bp on. So far a shift is no licence for a tip that differs all along
+        for d in (450, 700, 850): self.assertEqual(overlap_cut(long, long[:-320] + tail + seq(d - 320, r) + long[-320:] + on, 90000), 90000, d)
+        self.assertEqual(overlap_cut(s, s[-600:] + on, 900), 600)                                      # 300 bp of the tip lie before the start of the piece entered
         dirty = "".join(c if r.random() > 0.04 else "ACGT"[("ACGT".index(c) + 1) % 4] for c in s); self.assertEqual(overlap_cut(s, dirty + on, 8000), 8000)
         unit = seq(170, r); t = unit * 60; self.assertEqual(overlap_cut(t[:8160], t[:7600] + seq(30, r) + t[7600:], 8160), 8190)          # an array with 30 bp more on one side: the place where its units are in step
     def test_build_chains(self):

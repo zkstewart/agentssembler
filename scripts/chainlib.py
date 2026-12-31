@@ -210,7 +210,8 @@ def overlap_cut(tip, y, n, fit=False):
     there, or if y (at least n + cut_reach(n) bp, or all there is) has no place within cut_reach(n) that fits the tip at 98% and better than n does by as many
     differences as the two are bases apart (20 at most). So in a tandem repeat or a run of one base, where several places fit alike, n stands, and else the place nearest to n.
     An indel of over 20 bp inside the tip, or an n longer than a short overlap, keeps the whole tip from fitting anywhere. Then its last 300 bp are tried, and its last 100, at
-    places where the whole tip differs by no more than that one indel. With fit, also the differences of the tip there (None if no length of it fits, or it is too short to compare).'''
+    places where the whole tip differs by no more than that one indel, and by less than unrelated sequence before those last bases would (half of them; two fifths is the limit): a far shift
+    would allow that much, and a short repeat could then take the edge. With fit, also the differences of the tip there (None if no length of it fits, or it is too short to compare).'''
     r = cut_reach(n); whole = None
     for m in sorted({min(TIP, n, len(tip)), 300, 100}, reverse=True) if 0 < n <= len(y) else ():
         t = tip[-m:].upper(); lo = max(0, n - m - r); w = y[lo:n + r].upper()
@@ -223,10 +224,10 @@ def overlap_cut(tip, y, n, fit=False):
             ph = mv | (~(xh | pv) & mask); mh = pv & xh; score += 1 if ph & top else -1 if mh & top else 0
             ph = (ph << 1) & mask; mh = (mh << 1) & mask; pv = mh | (~(xv | ph) & mask); mv = ph & xv
             if i >= n - r: D[i] = score
-        whole = whole or (D, m // 50); p = min(D, key=lambda i: (D[i], abs(i - n), i))
+        whole = whole or (D, m // 50, m); p = min(D, key=lambda i: (D[i], abs(i - n), i))
         if D[p] > m // 50: continue
         if D[n] - D[p] < min(abs(p - n), 20): p = n
-        if D[p] <= m // 50 and (p == n or whole[0][p] <= whole[1] + abs(p - n)): return (p, D[p]) if fit else p
+        if D[p] <= m // 50 and (p == n or whole[0][p] <= whole[1] + min(abs(p - n), max(whole[2] - p, 2 * (whole[2] - m) // 5))): return (p, D[p]) if fit else p
     return (n, None) if fit else n
 def link_ends(gfa):
     '''L lines of a GFA -> [frozenset of the two (unitig, end) that meet], in order; end "+" is the 3' end'''
