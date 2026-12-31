@@ -131,4 +131,29 @@ class LeftOut(Base):
         self.put("12_shared/end_links.tsv", ("a+", "p-", 0, 0, 9000), ("b+", "p+", 0, 0, 9000), ("a+", "q-", 0, 0, 9000), ("b-", "q+", 0, 0, 9000)); l, = report.unplaced_paths(self.w); self.assertIn("p between a+ and b+", l); self.assertNotIn("q between", l)
 
 
+class IdenticalCopies(Base):
+    """102: one stretch assembled twice is not two haplotypes' copies"""
+    def test_copies(self):
+        """depth is added over every place that holds the stretch, each place once, and only the part that is shared counts"""
+        import identical_copies as ic
+        L = dict(a=1000000, b=100000, n=300000, u=1000000); w = lambda c, d: [(c, k * 10000, k * 10000 + 10000, d(k)) for k in range(L[c] // 10000)]
+        self.put("w", *w("a", lambda k: 20 if 50 <= k < 60 else 30), *w("b", lambda k: 5 if k < 7 else 3), *w("n", lambda k: 2 if k >= 27 else 30), *w("u", lambda k: 30)); self.put("bl", ("a", 500000, 600000, "b", 0, 100000, "0.0", "-"), ("b", 0, 100000, "u", 0, 100000, "0.01", "+")); self.put("cl", ("a", 505000, 600000, "b", 0, 95000, "0.0", "-", "allele"))
+        self.put("e", ("n+", "b+", 0, "NA", 30000)); go = lambda want, *f: ic.copies(want, L, f"{self.w}/w", f"{self.w}/e", 30.0, [f"{self.w}/{x}" for x in f])
+        self.assertAlmostEqual(go({"b": {"a"}}, "bl")["b"], 25 / 30); self.assertEqual(go({"b": {"a"}}, "bl", "cl"), go({"b": {"a"}}, "bl"))      # u differs by 1%: another haplotype, whose reads are its own
+        self.assertAlmostEqual(go({"a": {"b"}}, "bl")["a"], 25 / 30); self.assertEqual(go({"b": {"u"}}, "bl"), {})
+    def test_joint(self):
+        """a chain identical to a longer one of its haplotype goes to the haplotype that lacks the sequence with two copies' reads, or no depth given, and to none with one copy's"""
+        import test_units
+        spans = [(k, h, 10.0 * x, 10.0 * x + 10) for k in range(4) for h in (0, 1) for x in range(5) if (k, h, x) != (0, 1, 2)] + [(0, 0, 20.0, 23.0)]; last = f"c{len(spans) - 1:03d}"; d = self.w
+        host = next(c for c in vars(test_units).values() if isinstance(c, type) and "test_group_joint_identical_copies" in vars(c)); C = host("test_group_joint_identical_copies").model(d, spans, 100, extra=f"c002\t{last}\t2700000\t2700000\t0.00001\n")
+        self.put("e", "#"); self.put("bl", ("c002", 0, 2700000, last, 0, 2700000, "0.0", "+")); n = lambda c: next(int(l.split("\t")[1]) for l in open(f"{d}/fai") if l.startswith(c + "\t"))
+        for dep, want in ((15, "one_copy"), (30, "identical"), (None, "identical")):
+            if dep: self.put("w", *((c, k * 10000, k * 10000 + 10000, dep) for c in ("c002", last) for k in range(n(c) // 10000)))
+            r = script("group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 2, "--endLinks", f"{d}/e", *(["--copyDepth", f"{d}/w", f"{d}/bl", "--hap", 30] if dep else [])); self.assertEqual(r.returncode, 0, r.stderr[-900:])
+            G = {x[0]: x[2] for x in self.rows("g.tsv")}; self.assertEqual({x[0]: x[6] for x in self.rows("g.margins.tsv")}[last], want, r.stdout); self.assertEqual(G[last] == "unassigned", want == "one_copy")
+            if dep == 15: self.assertEqual([x[:3] + x[6:] for x in self.rows("g.one_copy.tsv")], [[last, str(n(last)), "1.00", "left_out"]])
+    def test_report(self):
+        self.put("10_groups/groups.one_copy.tsv", ("a", 120000, "0.90", "unassigned", "b", "g02", "left_out"), ("c", 90000, "1.10", "g03", "d", "g01", "placed")); x, y = report.one_copy_lines(self.w); self.assertIn("a (120 kb, 0.90 copies, the same as b in g02)", x); self.assertIn("now in g03", y); self.assertNotIn("a (", y)
+
+
 if __name__ == "__main__": unittest.main()

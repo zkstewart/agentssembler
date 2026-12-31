@@ -761,6 +761,13 @@ def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
         v = [r for r in R if r[8] == k]
         if v: al.append(f"{len(v)} chain{a if len(v) == 1 else b}, {Mb(sum(int(r[1]) for r in v))} ({t}, chrom_by {k}): " + ", ".join(map(one, v[:10])) + (" ..." if len(v) > 10 else "") + f". {c}: check the chain and its allele by graph links and genes (D06).")
     return al
+def one_copy_lines(w):
+    """group_joint.py --copyDepth: a stretch that two chains hold and of which the reads make one copy. Left out where joint would have put it on a haplotype only
+    because that lacks the sequence; placed where other evidence did, and then to be looked at"""
+    f = "10_groups/groups.one_copy.tsv"; R = list(rows(f"{w}/{f}")); say = lambda v: ", ".join(f"{r[0]} ({int(r[1]) / 1e3:.0f} kb, {r[2]} copies" + (f", the same as {r[4]}" + (f" in {r[5]}" if r[5] != "." else "") if r[4] != "." else "") + (f"; now in {r[3]}" if r[6] == "placed" else "") + ")" for r in v[:12]) + (", ..." if len(v) > 12 else "")
+    L, P = ([r for r in R if r[6] == k] for k in ("left_out", "placed"))
+    return ([f"Left in no group, since a longer chain holds the same sequence and the reads of all its places together make one copy ({f}): {len(L)}: {say(L)}. The haplotypes without it lack it."] if L else []) \
+        + ([f"On another haplotype than a chain with the same sequence, though the reads make one copy of the two ({f}): {len(P)}: {say(P)}. One of the two is probably spare. Look at the graph links of both, and unassign the one that adds nothing (D06)."] if P else [])
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
@@ -772,7 +779,7 @@ def r_group(w, c, s):
     if sizes and max(sizes) > 1.4 * st.median(sizes): al.append("A group is more than 1.4 x the median size: look for satellite chains stacked on it (D06).")
     al += grouping_log_alarms(w, want)
     notes, alarms = group_cases(w)
-    out += notes
+    out += notes + one_copy_lines(w)
     al += alarms
     o2, a2 = shared_unassigned(w); out += o2; al += a2
     o2, a2 = unplaced_hub_lines(w); out += o2; al += a2

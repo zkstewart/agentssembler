@@ -86,7 +86,7 @@ turn_margin rows say where that is open), and anything for a chromosome present 
 Chains under --coreLen, satellite chains (--repeat) and the ones with least Hi-C when there are over --maxCore are placed at the end against the
 finished sets: they follow the grouping and cannot change it.
 
-Usage: group_joint.py links.tsv alleles.pairs.tsv chains.fai OUT --chroms N --ploidy P [--shared shared.txt] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--repeat chain_repeat.tsv] [--alleleBlocks BLOCKS] [--classDepth chain_class.tsv --hap DEPTH]
+Usage: group_joint.py links.tsv alleles.pairs.tsv chains.fai OUT --chroms N --ploidy P [--shared shared.txt] [--endLinks end_links.tsv] [--cutLinks cut_links.tsv] [--repeat chain_repeat.tsv] [--alleleBlocks BLOCKS] [--copyDepth depth.windows.tsv BLOCKS --hap DEPTH] [--classDepth chain_class.tsv --hap DEPTH]
 Review includes reciprocal phase exchanges without disputed core anchors and placements that rely on one allele partner alone.
 For late placements, recheck phase without graph or read links supported only at branched ends.
 With repeat information and ploidy above one, OUT.repeat_phase.tsv shows the effect of ignoring absent contacts for accepted late repeats.
@@ -798,7 +798,8 @@ def main():
     p.add_argument("--phaseJoins", nargs=2, metavar=("CHAIN_AGP", "PAIRS_GZ"),
                    help="check for opposing haplotype contacts across graph joins")
     p.add_argument("--alleleBlocks", help="aligned intervals for a physical crossing check")
-    p.add_argument("--classDepth", help="chain_class.tsv: median depth per chain, for the dosage of shared chains above ploidy 2, and at ploidy 1 to know a satellite chain's allele"); p.add_argument("--hap", type=float, help="haplotype depth, with --classDepth")
+    p.add_argument("--copyDepth", nargs="+", metavar="FILE", help="depth.windows.tsv alleles.blocks.tsv [alleles.clipped.tsv], with --hap and --endLinks: a chain identical to a longer one of its haplotype goes to the haplotype that lacks the sequence only where the reads make two copies")
+    p.add_argument("--classDepth", help="chain_class.tsv: median depth per chain, for the dosage of shared chains above ploidy 2, and at ploidy 1 to know a satellite chain's allele"); p.add_argument("--hap", type=float, help="haplotype depth, with --classDepth or --copyDepth")
     a = p.parse_args(); t0 = time.time(); P = a.ploidy
     if a.phaseBreaks and not a.phaseJoins: p.error("--phaseBreaks needs --phaseJoins")
     if P < 1: p.error("--ploidy must be 1 or more")
@@ -1188,15 +1189,26 @@ def main():
     # a chain that aligns as an allele to longer chains of its own haplotype would put the same sequence there twice: it is left out, and named
     # (or, where the copies are identical and the other haplotype lacks the sequence, put there: reads of identical copies fall on either, so Hi-C
     # cannot tell them apart, and one copy for each haplotype is what a homozygous stretch looks like. At ploidy 1
-    # there is no other haplotype, so the copy is left out like any other allele)
+    # there is no other haplotype, so the copy is left out like any other allele. Nor does it go there where the reads make one copy (--copyDepth): then
+    # one stretch was assembled twice, and the haplotype that lacks it does lack it)
     own = collections.Counter(); twice = {}; diff = collections.Counter(); near = collections.defaultdict(list); swapped = {}
     for i, j, bp, f, de in al:
         if i in assigned and j in assigned and assigned[i] == assigned[j] and not shared[i] and not shared[j] and assigned[i][0] not in hemi and de <= lo: own[max(i, j)] += bp; diff[max(i, j)] += bp * de   # chains are numbered by length
         near[i].append((j, bp)); near[j].append((i, bp))
+    twin = {}                                                                                  # chain -> the longest near-identical chain that holds most of it
+    for i, j, bp, f, de in al:
+        if de <= 0.002 and bp >= 0.8 * ln[max(i, j)] and max(i, j) not in twin and not shared[i] and not shared[j]: twin[max(i, j)] = min(i, j)
+    held = {}; single = {}
+    if a.copyDepth and a.hap and a.endLinks and a.ploidy > 1:
+        from identical_copies import copies
+        mates = {u: {twin[u]} for u in twin if u in assigned and not sat[u] and not (own[u] and twin[u] in assigned and assigned[twin[u]] == assigned[u])}
+        for u in own: mates[u] = {w for w, _ in near[u] if w in assigned and assigned[w] == assigned[u] and not shared[w]}
+        held = copies({names[u]: {names[w] for w in v} for u, v in mates.items()}, L, a.copyDepth[0], a.endLinks, a.hap, a.copyDepth[1:])
     for u, bp in sorted(own.items()):
         if bp < a.ownAllele * ln[u]: continue
         k, y = assigned[u]; there, y2 = min((sum(b for x, b in near[u] if x in assigned and assigned[x][0] == k and (shared[x] or assigned[x][1] == t)), t) for t in range(max(P, 2)) if t != y)   # the haplotype with least of it
-        if a.ploidy > 1 and diff[u] < 0.001 * bp and there < a.ownAllele * ln[u]: assigned[u] = (k, y2); row[u] = (k, y2, row[u][2], -row[u][3]); swapped[u] = bp
+        if a.ploidy > 1 and diff[u] < 0.001 * bp and there < a.ownAllele * ln[u] and held.get(names[u], 2) < 1.5: single[u] = (k, y); del assigned[u]
+        elif a.ploidy > 1 and diff[u] < 0.001 * bp and there < a.ownAllele * ln[u]: assigned[u] = (k, y2); row[u] = (k, y2, row[u][2], -row[u][3]); swapped[u] = bp
         else: twice[u] = bp; del assigned[u]
     # At ploidy 1 the same for satellite chains, whose alleles count for nothing above: two arrays that merely look alike have their own reads each,
     # so where the two chains' depths add up to one copy (--classDepth, --hap) the shorter is the other haplotype's
@@ -1268,7 +1280,14 @@ def main():
         o.write("#chain\tlength\tgroup\tleans_to\tset_margin\thaplotype_margin\tplaced\tturn_margin\n"); f1 = lambda v: "." if not math.isfinite(v) else f"{v:.1f}"
         for u in range(N):
             if u not in row: o.write(f"{names[u]}\t{int(ln[u])}\tunassigned\t.\t.\t.\t{'connector' if conn[u] else 'no Hi-C'}\t.\n"); continue
-            k, y, s, t = row[u]; lean = cid.get(k, "small_set") + ("" if shared[u] else f":{gid.get((k, y), '.')}"); o.write(f"{names[u]}\t{int(ln[u])}\t{('shared' if shared[u] else gid[(k, y)]) if u in assigned else 'unassigned'}\t{lean}\t{f1(s)}\t{f1(t)}\t{'own_allele' if u in twice else 'identical' if u in swapped else 'by_shared' if u in by_shared else 'core' if pos[u] >= 0 else 'after'}\t{f1(sw[pos[u]]) if pos[u] >= 0 else '.'}\n")
+            k, y, s, t = row[u]; lean = cid.get(k, "small_set") + ("" if shared[u] else f":{gid.get((k, y), '.')}"); o.write(f"{names[u]}\t{int(ln[u])}\t{('shared' if shared[u] else gid[(k, y)]) if u in assigned else 'unassigned'}\t{lean}\t{f1(s)}\t{f1(t)}\t{'own_allele' if u in twice else 'one_copy' if u in single else 'identical' if u in swapped else 'by_shared' if u in by_shared else 'core' if pos[u] >= 0 else 'after'}\t{f1(sw[pos[u]]) if pos[u] >= 0 else '.'}\n")
+    if held:                                                                                   # one copy by the reads, held by two chains: left out here, or on two haplotypes by other evidence (D06)
+        with open(a.out + ".one_copy.tsv", "w") as o:
+            o.write("#chain\tlength\tcopies\tgroup\tsame_as\tits_group\tstate\n")
+            for u in range(N):
+                w = twin.get(u); v = held.get(names[u], 2)
+                if v >= 1.5 or (u not in single and not (u in assigned and w in assigned and assigned[u][0] == assigned[w][0] and assigned[u] != assigned[w])): continue
+                o.write(f"{names[u]}\t{int(ln[u])}\t{v:.2f}\t{gid[assigned[u]] if u in assigned else 'unassigned'}\t{names[w] if w is not None else '.'}\t{gid.get(assigned[w], '.') if w in assigned else '.'}\t{'left_out' if u in single else 'placed'}\n")
     # The placement tables are proposals. Only the decisions table marks a
     # proposal accepted. This audit cannot change the fit or remove evidence.
     from count_decisions import GroupReview, sole_allele
@@ -1380,6 +1399,7 @@ def main():
             if v < a.minMargin: warn("D06", f"{cid[k]}: which haplotype {mb:.1f} Mb belongs to is not known: turning it over together would lose only {v:.1f} ({nm(m)})")
     if by_links: print(f"# {by_links} chains have graph links but no Hi-C and no allele: unassigned, for the bridges")
     if swapped: print(f"# {len(swapped)} chains, {sum(ln[u] for u in swapped) / 1e6:.1f} Mb, are identical to a longer chain of the haplotype Hi-C gave them, and the other haplotype lacks their sequence: put there ('identical' in {a.out}.margins.tsv)")
+    if single: print(f"# {len(single)} chains, {sum(ln[u] for u in single) / 1e6:.1f} Mb, are identical to a longer chain of the haplotype Hi-C gave them, and the reads make one copy of the two: left unassigned ('one_copy' in {a.out}.margins.tsv, and {a.out}.one_copy.tsv)")
     if twice: warn("D06", f"{len(twice)} chains, {sum(ln[u] for u in twice) / 1e6:.1f} Mb, align as alleles to longer chains of the haplotype they were placed on and are left unassigned (own_allele in {a.out}.margins.tsv): a duplication, alleles on both haplotypes, or a longer chain on the wrong one: " + ", ".join(f"{names[u]} {ln[u] / 1e6:.1f} Mb" for u in sorted(twice)[:8]))
     # alleles in another set
     hit = collections.Counter()
