@@ -7,7 +7,7 @@ mkdir -p 05_nonredundant 06_chains 07_chains2 08_final_chains
 U=00_inputs/unitigs.fasta; F=00_inputs/unitigs.fasta.fai; G=00_inputs/unitigs.gfa; R="$AS_READS_LINK"
 step 04_copynumber/copy_number.tsv python3 "$S/copy_number.py" 04_copynumber/class_depth.tsv 03_unitig_align/unitigs_self.paf.gz 04_copynumber/copy_number --fai "$F" --hap "$AS_HAP" --repeat "$AS_REPEAT"
 [ -s 05_nonredundant/kept.txt ] || awk -F'\t' '!/^#/ && $10=="keep"{print $1}' 04_copynumber/copy_number.tsv > 05_nonredundant/kept.txt
-step 06_chains/chains.agp python3 "$S/build_chains.py" --keep 05_nonredundant/kept.txt --gfa "$G" --fai "$F" --out 06_chains/chains
+step 06_chains/chains.agp python3 "$S/build_chains.py" --keep 05_nonredundant/kept.txt --gfa "$G" --fai "$F" --out 06_chains/chains --unitigs "$U"
 [ -s 06_chains/chains.fasta ] || agp2fa 06_chains/chains.agp "$U" 06_chains/chains.fasta
 [ -s 06_chains/chains.fasta.fai ] || "$AS_SAMTOOLS" faidx 06_chains/chains.fasta
 map_paf 06_chains/chains_self.paf.gz -x asm5 -c -t "$AS_THREADS" -K 200M -D --dual=no --secondary=yes -N 20 -p 0.3 06_chains/chains.fasta 06_chains/chains.fasta
@@ -15,7 +15,7 @@ map_paf 06_chains/ont_vs_chains.paf.gz -x "$AS_READ_PRESET" -t "$AS_THREADS" --s
 step 06_chains/depth.windows.tsv python3 "$S/unitig_depth.py" 06_chains/ont_vs_chains.paf.gz 06_chains/chains.fasta.fai 06_chains/depth
 step 07_chains2/kept2.txt python3 "$S/round2.py" 06_chains/chains.agp 06_chains/chains.fasta.fai 06_chains/depth.windows.tsv 06_chains/chains_self.paf.gz 05_nonredundant/kept.txt 07_chains2 --hap "$AS_HAP" --repeat "$AS_REPEAT"
 [ -s 07_chains2/links.gfa ] || cat <(grep '^L' "$G") 07_chains2/dovetails.gfa > 07_chains2/links.gfa
-step 07_chains2/chains.agp python3 "$S/build_chains.py" --keep 07_chains2/kept2.txt --gfa 07_chains2/links.gfa --fai "$F" --out 07_chains2/chains
+step 07_chains2/chains.agp python3 "$S/build_chains.py" --keep 07_chains2/kept2.txt --gfa 07_chains2/links.gfa --fai "$F" --out 07_chains2/chains --unitigs "$U"
 [ -s 07_chains2/chains.fasta ] || agp2fa 07_chains2/chains.agp "$U" 07_chains2/chains.fasta
 [ -s 07_chains2/chains.fasta.fai ] || "$AS_SAMTOOLS" faidx 07_chains2/chains.fasta
 map_paf 07_chains2/ont_vs_chains.paf.gz -x "$AS_READ_PRESET" -c -t "$AS_THREADS" --secondary=no 07_chains2/chains.fasta "$R"
@@ -43,6 +43,6 @@ if has_rows edits/join_breaks.txt && [ ! -s 08_final_chains/chains.agp ]; then
     END {if (bad) exit 1; for (i=1; i<=n; i++) if (!seen[B[i]]++) print B[i]; for (x in K) if (!(x in used)) print "edits/join_breaks.txt: the rule breaks no such join, so this row does nothing: " K[x] > "/dev/stderr"}' edits/join_breaks.txt 08_final_chains/breaks.txt > 08_final_chains/breaks.txt.part
   mv 08_final_chains/breaks.txt.part 08_final_chains/breaks.txt
 fi
-step 08_final_chains/chains.agp python3 "$S/build_chains.py" --keep 07_chains2/kept2.txt --gfa 07_chains2/links.gfa --fai "$F" --out 08_final_chains/chains --breaks 08_final_chains/breaks.txt
+step 08_final_chains/chains.agp python3 "$S/build_chains.py" --keep 07_chains2/kept2.txt --gfa 07_chains2/links.gfa --fai "$F" --out 08_final_chains/chains --breaks 08_final_chains/breaks.txt --unitigs "$U"
 [ -s 08_final_chains/chains.fasta ] || agp2fa 08_final_chains/chains.agp "$U" 08_final_chains/chains.fasta
 [ -s 08_final_chains/chains.fasta.fai ] || "$AS_SAMTOOLS" faidx 08_final_chains/chains.fasta
