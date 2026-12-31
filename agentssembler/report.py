@@ -351,6 +351,8 @@ def r_evidence(w, c, s):
     if CL: out.append(f"Alignments between chains that the allele table leaves out because they end in a trimmed overlap: {len(CL)} (10_groups/alleles.clipped.tsv). Grouping does not see them; the check for a chain held twice in one group does (group_copies.tsv).")
     out += unitig_cut_lines(w); al += new_hub_alarms(w) + hub_edge_alarms(w) + break_hole_lines(w)
     return out, al
+FORK_MISS = dict(no_fork="no end overlaps chains of both haplotypes", other_chrom="an end overlaps a chain of another chromosome", lean="in no group, and Hi-C does not lean to the same chromosome", open_end="in no group, and one end has no link",
+                 groups="the chromosome has not two groups", edit="named in edits/group_edits.tsv")   # place_cores.py, column fork
 def core_class_lines(w, s, grouped=False, ploidy=2):
     """chains that read two copies between their graph overlaps, though the median of all their windows says one (chain_class.py --coreOut): stage 06
     lists them, stage 07 says where grouping put them. The class does not follow the core: it helped most builds and harmed three (D14)"""
@@ -362,8 +364,10 @@ def core_class_lines(w, s, grouped=False, ploidy=2):
                          + (f", {r[6]} kb of it under 2x" if int(r[6]) >= 50 else "") + (", hub table: " + "/".join(sorted(H[r[0]])) if H[r[0]] - {"share"} else "") + ")" for r in v[:n]) + (", ..." if len(v) > n else "")
     t = f"{len(C)} chains, {Mb(sum(int(r[1]) for r in C))}"
     if not grouped:
+        from .cli import PLACE_CORES, DEFAULTS
+        pc = PLACE_CORES.get(str(s.get("place_cores", DEFAULTS["place_cores"])).lower(), "off")
         return [f"Two copies by the core alone (10_groups/shared.core.tsv): {t}. Their ends read near 1x because neighbours overlap them; between the overlaps they read 2x: {say(C)}. "
-                + ("Classed specific, and no shared candidates: grouping puts each on one haplotype or none. " + ("Stage 07 then makes those in no group shared, where graph links or Hi-C name the chromosome (place_cores); D14 decides the rest." if str(s.get("place_cores", "false")).lower() == "true" and int(ploidy) == 2 else "D14 decides" + (", with ready rows from stage 07." if int(ploidy) == 2 else ".")) if str(s.get("collapsed", "false")).lower() == "true" else "Not used, since collapsed is false: each goes on one haplotype at most (D01).")]
+                + ("Classed specific, and no shared candidates: grouping puts each on one haplotype or none. " + ({"all": "Stage 07 then makes those in no group shared, where graph links or Hi-C name the chromosome, and those where the graph forks to both haplotypes (place_cores); D14 decides the rest.", "forks": "Stage 07 then shares those where the graph forks to both haplotypes (place_cores), and D14 decides the rest, with ready rows."}[pc] if pc != "off" and int(ploidy) == 2 else "D14 decides" + (", with ready rows from stage 07." if int(ploidy) == 2 else ".")) if str(s.get("collapsed", "false")).lower() == "true" else "Not used, since collapsed is false: each goes on one haplotype at most (D01).")]
     of = {r[0]: r[2] for r in rows(f"{w}/10_groups/groups.tsv")}; S = {r[0] for r in rows(f"{w}/10_groups/groups.shared.tsv")}
     un = [r for r in C if of.get(r[0], "unassigned") == "unassigned"]; one = [r for r in C if r not in un and r[0] not in S and of[r[0]] != "shared"]
     P = {r[0]: r for r in rows(f"{w}/10_groups/groups.cores.tsv") if r[6] == "placed"}; pl = [r for r in C if r[0] in P]; out = []; wh = lambda v: ", ".join(f"{r[0]} to {P[r[0]][7]}" for r in v)
@@ -371,12 +375,17 @@ def core_class_lines(w, s, grouped=False, ploidy=2):
     rdy = lambda v: (lambda k: f" ({k} of them have a ready row in 10_groups/groups.cores.edits.tsv, to copy into edits/group_edits.tsv)" if k else "")(sum(r[0] in ed for r in v))
     if pl:   # place_cores.py; `leans` is empty for a chain with few Hi-C links
         K = collections.Counter(r[1] for r in rows(f"{w}/10_groups/groups.chroms.tsv")); lone = [r for r in pl if K[P[r[0]][7]] == 1]
-        side = [r for r in pl if P[r[0]][8] == "graph" and P[r[0]][11] not in (".", P[r[0]][7])]; arm = [r for r in pl if int(r[6]) >= 50 or H[r[0]] & {"yes", "check"}]
+        fk = [P[r[0]] for r in pl if P[r[0]][8] == "fork"]; side = [r for r in pl if P[r[0]][8] in ("graph", "fork") and P[r[0]][11] not in (".", P[r[0]][7])]; arm = [r for r in pl if int(r[6]) >= 50 or H[r[0]] & {"yes", "check"}]
         out = [f"Two copies by the core alone (10_groups/shared.core.tsv, D14): {t}. Made shared after grouping, " + ("on both haplotypes now" if not lone else "a copy for each group of their chromosome") + f" (10_groups/groups.cores.tsv): {len(pl)}, {Mb(sum(int(r[1]) for r in pl))}: {say(pl)}."
+               + (f" At a fork of the graph, where one end overlaps chains of both haplotypes: " + "; ".join(f"{r[0]} to {r[7]} ({r[13]}" + (f"; was in {r[14]} alone" if r[14] != "." else "") + ")" for r in fk[:12]) + (" ..." if len(fk) > 12 else "") + ". To undo one, give it an `unassigned` or a `group` row (D14)." if fk else "")
                + (f" Still one copy, since the chromosome has a single group (D05): {wh(lone)}." if lone else "")
                + (f" Placed by graph links while their Hi-C leans to another chromosome: {wh(side)}. Each is right if its neighbours are: check them together (D06)." if side else "")
                + (f" With a stretch of one copy, which is on both haplotypes too now: {', '.join(r[0] for r in arm)}. To keep it on one, break it off (D04, D14)." if arm else "")]
-    return out + [f"Two copies by the core alone (10_groups/shared.core.tsv, D14): {t}. {n}: {len(v)}, {Mb(sum(int(r[1]) for r in v))}: {say(v)}." for n, v in (("In no group, so missing from both haplotypes" + rdy(un), un), ("On one haplotype, so missing from the other" + rdy(one), one)) if v]
+    why = collections.defaultdict(list)
+    for r in rows(f"{w}/10_groups/groups.cores.tsv"):
+        if r[0] in ed and len(r) > 13 and r[6] != "placed": why[r[13] if r[13] in FORK_MISS else "yes"].append(r[0])
+    tail = ["Ready rows of 10_groups/groups.cores.edits.tsv that are yours to judge, by what the fork rule found (D14): " + "; ".join(f"{FORK_MISS.get(k, 'the graph forks to both haplotypes, and place_cores is off')}: {', '.join(v[:12])}" + (" ..." if len(v) > 12 else "") for k, v in why.items()) + "."] if why else []
+    return out + [f"Two copies by the core alone (10_groups/shared.core.tsv, D14): {t}. {n}: {len(v)}, {Mb(sum(int(r[1]) for r in v))}: {say(v)}." for n, v in (("In no group, so missing from both haplotypes" + rdy(un), un), ("On one haplotype, so missing from the other" + rdy(one), one)) if v] + tail
 def hub_edge_alarms(w, part=""):
     """stages 05 and 06: proposed hub breaks with satellite beyond the edge, where corrected reads cannot show that two copies end (hub_edges.py)"""
     E = [r for r in rows(f"{w}/10_groups/hub_edges{part}.tsv") if r[4] == "yes" and r[8] != "ends"]; raw = [r for r in E if r[7] != "."]; f = f"10_groups/hub_edges{part}.tsv"
@@ -689,6 +698,18 @@ def group_cases(w):
                    "Check the partner and independent physical evidence for each sole_allele case.")
     if not cases:
         return out, alarms
+    # place_cores.py runs after these tables were written: an overlap between two haplotypes is no conflict once one of the two chains is on both
+    late = {r[0] for r in rows(f"{w}/10_groups/groups.cores.tsv") if r[6] == "placed" and r[8] == "fork"}
+    shared_now = lambda affected: sorted(late & {x.split("=")[0] for x in affected.split()})
+    done = collections.defaultdict(set)
+    for case, v in cases.items():
+        for reason, affected, *_ in v:
+            if reason == "direct_phase":
+                done[case].update(shared_now(affected))
+    done = {case: v for case, v in done.items() if v}
+    if done:
+        out.append("Direct links between haplotypes that are no conflict any more, since one of the two chains was shared at a fork of the graph (direct_phase rows of groups.review.tsv): "
+                   + "; ".join(f"{case} {', '.join(sorted(v))}" for case, v in list(done.items())[:12]) + (" ..." if len(done) > 12 else "") + ".")
     queue_path = f"{w}/10_groups/groups.queue.tsv"
     if os.path.exists(queue_path):
         queue = list(rows(queue_path))
@@ -724,6 +745,8 @@ def group_cases(w):
         line = f"{case} {reason} {show(affected)}. {show(evidence) if len(evidence) > 250 else evidence}."
         if alternatives != ".":
             line += f" Compare {show(alternatives)}."
+        if reason == "direct_phase" and shared_now(affected):
+            line += f" No conflict any more: {', '.join(shared_now(affected))} is on both haplotypes now."
         alarms.append(line)
     return out, alarms
 

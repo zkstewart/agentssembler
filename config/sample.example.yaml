@@ -26,6 +26,7 @@ settings:
   # length_scale: 1     # measured from the chains when left out; 1 fixes the citrus windows
   # min_within: 700     # measured as 0.13 x the library's Hi-C density when left out; 700 fixes the citrus value
   # refine_chroms: false   # grouping (hap_first): re-score oversized or unpaired groups by Hi-C O/E; the 07 report says when (D05)
+  # place_cores: off       # grouping (collapsed, ploidy 2): share short two-copy chains where the graph forks to both haplotypes (forks), or give ready rows only (off) (D14)
   # hemizygous_density: 5  # grouping: dense unique Hi-C and no alleles (X/Z outside the PAR) gets its excess depth cancelled; 0 turns it off
   # read_preset: lr:hq  # minimap2 preset for corrected_reads; map-hifi for HiFi reads in FASTA
   # raw_preset: lr:hq   # minimap2 preset for raw_reads
