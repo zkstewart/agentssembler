@@ -100,6 +100,17 @@ class T(unittest.TestCase):
             self.assertIn("by itself; 4 reads with 5 kb on each chain cross. FOR: T", go("A+ B-")[1][0][3]); self.assertIn("(4 reads with 5 kb", report.short_link_alarm(d)[0]); put(f"{d}/e", e)
             self.assertEqual(go("A+ B-", "A+\tB+\tbridge\n"), ([], [])); self.assertEqual(go("A+ B-", "B+\tA+\toverlap:3000\n"), ([], [])); self.assertEqual(report.short_link_alarm(d), []); self.assertEqual(len(go("A+ B-", "A+\tB+\tdirect\n")[0]), 1)
             self.assertEqual(go("A+ B+"), ([], [])); s, p = go("A+ C+"); self.assertEqual((len(s), p), (1, [])); self.assertIn("too many to join: no row", report.short_link_alarm(d)[0])
+    def test_no_repeat_chains(self):
+        """stage 10 on a genome where no chain was set aside as a repeat: an empty file, not a missing one; a failed step still stops it"""
+        import subprocess
+        with open(f"{R}/stages/10_arms_tails.sh") as f: line = next(l for l in f if "extract_repeat_chains.py" in l)
+        with tempfile.TemporaryDirectory() as d:
+            for x in ("07_chains2", "06_chains", "13_scaffold"): os.mkdir(f"{d}/{x}")
+            fasta(f"{d}/06_chains/chains.fasta", {"c1": "ACGT", "c2": "GGCC"}); f = f"{d}/13_scaffold/repeat_chains.fasta"
+            go = lambda: subprocess.run(["bash", "-c", f"source {R}/stages/lib.sh; T=13_scaffold\n{line}\necho ok"], capture_output=True, text=True, env=dict(os.environ, AS_WORK=d, AS_REPO=R, AS_MINIMAP2="/bin/true", AS_SAMTOOLS="/bin/true", AS_SEQKIT="/bin/true"))
+            r = go(); self.assertNotEqual(r.returncode, 0); self.assertFalse(os.path.exists(f))                    # the list is not there
+            put(f"{d}/07_chains2/repeat_chains.txt", ""); r = go(); self.assertEqual(r.stdout.strip()[-2:], "ok", r.stderr); self.assertEqual(get(f), "")
+            os.remove(f); put(f"{d}/07_chains2/repeat_chains.txt", "c2\t4\tu+\n"); go(); self.assertEqual(get(f), ">repeat_c2\nGGCC\n")
     def test_old_mapping(self):
         """a mapping without a checksum, made before there were any: chains that have changed length since stop the stage, where they were passed without a word"""
         import gzip, subprocess
