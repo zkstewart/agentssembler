@@ -7,7 +7,7 @@ With --propose (stage 07 unless settings.place_cores is all) those calls are mad
 With --forks (stage 07 unless settings.place_cores is off) the chains at a fork of the graph are shared, whether they were in no group or on one haplotype. Each has a ready
 row (below), and
   fork   at one and the same end it overlaps (--minOverlap) chains of both haplotypes of the row's chromosome, which has exactly two groups, and at neither end a chain of
-         another chromosome. Only chains in a group count, by the groups as they stood before this step: a shared chain cannot tell haplotypes apart
+         another chromosome, nor has it a link of --minReads reads or a unitig cut to one. Only chains in a group count, by the groups as they stood before this step: a shared chain cannot tell haplotypes apart
   and it is not over --maxRepeat repeated: corrected reads do not count the copies of such a chain (D14)
   and, for a chain that was in no group, so that nothing else has said where it belongs: Hi-C leans to the same chromosome, and its other end has a link too (--minOverlap or --minReads reads)
 A chain with a row in --edits, or named in one, is left to it. So is one that --orderEdits, --orderLinks or --tails name without the suffix of a copy (chain, not chain.gNN), and one whose
@@ -31,7 +31,7 @@ chains: groups with a graph link to it first (a linked shared chain counts for t
 links, lead: to the chromosome with most Hi-C links per read end, and over the next; leans: that chromosome, given --minLinks. A chain placed by the graph alone whose
 Hi-C leans elsewhere follows its neighbours, and is right if grouping has those right.
 fork: for a chain that --forks shared, or would, the end and the chains it overlaps there, as in +:chain0004,chain0010. For any other with a ready row, what is missing: no_fork, other_chrom
-(it overlaps a chain of another chromosome), repeat, lean, open_end, groups (the chromosome has not two), edit. was: the group that a chain now shared was in.
+(an overlap, a read link or a unitig cut to a chain of another chromosome), repeat, lean, open_end, groups (the chromosome has not two), edit. was: the group that a chain now shared was in.
 Usage: place_cores.py PREFIX links.tsv end_links.tsv shared.core.tsv chain_repeat.tsv [--alleles alleles.pairs.tsv] [--cutLinks cut_links.tsv] [--propose] [--forks [--edits group_edits.tsv] [--orderEdits order_edits.tsv] [--orderLinks order_links.tsv] [--tails accepted_tails.tsv] [--agp chains.agp]]'''
 import argparse, collections, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -63,15 +63,16 @@ for x, y, n in rows(a.links):
         continue
     for u, v in ((x, y), (y, x)):
         for k in at(v): lk[u][k] += int(n)
-nbr = collections.defaultdict(set); over = collections.defaultdict(dict); tied = set()   # over: chain end -> the grouped chains it overlaps there, and their groups; tied: ends with any link
+nbr = collections.defaultdict(set); over = collections.defaultdict(dict); tied = set(); near = collections.defaultdict(set)   # near: chain -> groups of the grouped chains that an overlap, reads or a unitig cut tie to either end; over: chain end -> the grouped chains it overlaps there, and their groups; tied: ends with any link
 for x, y, n, _, bp in (r[:5] for r in some(a.endLinks)):
     if x[:-1] == y[:-1]: continue
-    if int(bp) >= a.minOverlap or int(n) >= a.minReads: tied |= {x, y}
+    if int(bp) >= a.minOverlap or int(n) >= a.minReads: tied |= {x, y}; near[x[:-1]].add(grp.get(y[:-1])); near[y[:-1]].add(grp.get(x[:-1]))
     if int(bp) >= a.minOverlap:
         for u, v in ((x, y), (y, x)):
             if grp.get(v[:-1]) in chrom: over[u][v[:-1]] = grp[v[:-1]]
 for x, y in [r[:2] for r in some(a.endLinks) if int(r[4]) >= a.minOverlap] + [tuple(e) for e in read_cut_links(a.cutLinks) if len(e) == 2]:
     if x[:-1] != y[:-1]: nbr[x[:-1]].add(y[:-1]); nbr[y[:-1]].add(x[:-1])
+for x, y in (tuple(e) for e in read_cut_links(a.cutLinks) if len(e) == 2): near[x[:-1]].add(grp.get(y[:-1])); near[y[:-1]].add(grp.get(x[:-1]))
 def by_graph(c):
     seen = front = {c}
     for _ in range(a.graphHops):
@@ -101,14 +102,14 @@ def fork(c, k, best):
     L, R = over[c + "-"], over[c + "+"]; two = set(haps[k])
     if len(two) != 2: return False, "groups"
     if rep.get(c, 0) > a.maxRepeat: return False, "repeat"
-    if (set(L.values()) | set(R.values())) - two: return False, "other_chrom"
+    if near[c] & set(chrom) - two: return False, "other_chrom"
     at = [s for s, v in (("-", L), ("+", R)) if set(v.values()) == two]
     if not at: return False, "no_fork"
     if grp[c] == "unassigned" and best != k: return False, "lean"
     if grp[c] == "unassigned" and not {c + "-", c + "+"} <= tied: return False, "open_end"
     if c in mine or c not in copied and two & set(whole): return False, "edit"   # last: only where the rule would have shared it
     return True, ";".join(f"{s}:{','.join(sorted(over[c + s]))}" for s in at)
-MISS = dict(no_fork="at neither end does it overlap chains of both haplotypes", other_chrom="it overlaps a chain of another chromosome", repeat="it is mostly repeat, where corrected reads do not count copies", lean="it was in no group, and Hi-C does not lean to this chromosome", open_end="it was in no group, and one end has no link",
+MISS = dict(no_fork="at neither end does it overlap chains of both haplotypes", other_chrom="an overlap, reads or a unitig cut tie it to a chain of another chromosome", repeat="it is mostly repeat, where corrected reads do not count copies", lean="it was in no group, and Hi-C does not lean to this chromosome", open_end="it was in no group, and one end has no link",
             groups="its chromosome has not two groups", edit="your edits name it, or set the whole order of a group that would get a copy")
 size = {r[0]: int(r[1]) for r in rows(a.prefix + ".tsv")}; prop = []
 rep = {r[0]: float(r[2]) for r in some(a.repeat)}; new = {}; out = []; dos = []

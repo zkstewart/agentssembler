@@ -58,11 +58,14 @@ class Forks(Tables):
             self.assertEqual({r[0]: r[2] for r in self.table(self.p + ".tsv")}["x"], "shared"); self.assertEqual({r[0]: (r[2], r[4]) for r in self.table(self.p + ".shared.tsv")}["x"], ("c0", "g01,g02"))
         self.assertIn("1 of 1, 0.2 Mb, 1 of them at a fork", self.log); G = {r[0]: r[2] for r in self.table(self.p + ".tsv")}; self.assertEqual((G["a"], G["b"], G["u"], G["s"]), ("g01", "g02", "unassigned", "shared"))
     def test_each_condition(self):
-        """what stops a chain on one haplotype: overlaps short of 5 kb, however many reads; both haplotypes but at two ends; a chain of another chromosome at either end; shared chains and chains in no group, which do not vote"""
+        """what stops a chain on one haplotype: overlaps short of 5 kb, however many reads; both haplotypes but at two ends; an overlap, a link of 3 reads or a unitig cut to a chain of another chromosome at either end; shared chains and chains in no group, which do not vote"""
         at = dict(x="g01"); no = lambda E, **k: self.go(E, at=at, **k)["x"][0::3]
         self.assertEqual(no([self.FORK[0], ("x+", "b-", 50, 0, 4999)]), ("one", "no_fork")); self.assertEqual(no([("x+", "a-"), ("x-", "b-")]), ("one", "no_fork"))
         for e in ("x+", "x-"): self.assertEqual(no([*self.FORK, (e, "d-")]), ("one", "other_chrom"))
-        self.assertEqual(no([*self.FORK, ("x-", "d-", 50, 0, 4000)]), ("placed", "+:a,b"))      # too short to count against it, as for it
+        for e in ("x+", "x-"):      # against it a link counts by its reads as well, and so does a unitig cut; on its own chromosome neither matters
+            self.assertEqual(no([*self.FORK, (e, "d-", 3, 0, 0)]), ("one", "other_chrom")); self.assertEqual(no([*self.FORK, (e, "d-", 2, 0, 4999)]), ("placed", "+:a,b")); self.assertEqual(no([*self.FORK, (e, "a+", 50, 0, 0), (e, "s-", 50, 0, 0)]), ("placed", "+:a,b"))
+            self.assertEqual(no(self.FORK, cut=[(e, "d-", "p|q")]), ("one", "other_chrom")); self.assertEqual(no(self.FORK, cut=[(e, "a+", "p|q")]), ("placed", "+:a,b"))
+        self.assertEqual(no([("x+", "a-")], cut=[("x+", "b-", "p|q")]), ("one", "no_fork"))      # for it only overlaps do
         self.assertEqual(no([("x+", "a-"), ("x+", "s-")]), ("one", "no_fork")); self.assertEqual(no([("x+", "a-"), ("x+", "u-")]), ("one", "no_fork")); self.assertEqual(no([*self.FORK, ("x-", "s-"), ("x-", "t-"), ("x-", "u-")]), ("placed", "+:a,b"))
         self.assertEqual(self.ready(), {}); self.go([("x+", "a-")], at=at); self.assertIn("not shared by itself: at neither end", self.ready()["x"][2])
     def test_guards(self):
