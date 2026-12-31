@@ -80,6 +80,10 @@ The search looks for three exact gene motifs of plants. It finds nothing in huma
 - Then look at the gap that is left: its two neighbours may overlap.
 - Rare: 9 on 15 finished builds, 3 of them with a place in the order.
 
+**Which copy an `overlap:N` row writes.** The builder writes the overlap from the chain of the row's **first** end. `A+ B-` keeps A's copy, `B- A+` keeps B's, and the join is the same. It matters only where the copies differ: of 1,382 overlaps between chains that the graph links, on 13 finished builds, one differed at 3 or more single bases; inside chains 11 of 1,674, on three builds. Rows made by hand can differ more: one of 50 kb had 82, and the reads fitted the copy that was not written, 25 to 7.
+- Stage 10 counts the corrected reads for each copy (`12_shared/overlap_copies.tsv`). An alarm names each row to turn round. Turn it in `edits/order_links.tsv`, then `reset 09_order --keepDecision`.
+- `unsure`, or reads for both: both copies can be real, two haplotypes or two versions. Leave the row.
+
 **Sequence written twice** (`12_shared/written_twice.tsv`, raised as an alarm, either order method). Two chains whose facing ends overlap in the graph are neighbours. Where the order has a chain between them, or only a Hi-C gap, the build holds the overlap twice: genes count as duplicated, and size and gaps are too high, while every other check passes. Most orders have none or one. This table predicts from the order; `12_shared/gap_copies.tsv` (stage 10, [D16](D16_tails.md#sequence-written-twice-at-a-gap)) reads the built scaffolds, and a row here that it does not repeat was trimmed in the build.
 - *A chain between:* usually the other arm of a bubble, or a chain that belongs elsewhere. If it has few pairs, unplace it; or join the two in `edits/order_links.tsv`.
 - *Nothing between:* the bridge is missing. Look for a connector, or another short chain with no Hi-C, that was put in one haplotype's group (D05).

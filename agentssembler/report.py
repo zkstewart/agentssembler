@@ -1495,6 +1495,7 @@ def r_arms(w, c, s):
     al = direction_alarms(w, "12_shared/homolog_direction.tsv"); no, na = pinned_names(w); out += no; al += na
     po, pa = placed_copies_report(w, c, "12_shared/placed_copies.tsv"); out += po; al += pa
     go, ga = gap_copies_report(w, c, "12_shared/gap_copies.tsv", "D16: fix it now, before the build is mapped", "12_shared/placed_copies.tsv"); out += go; al += ga
+    oo, oa = overlap_copy_lines(w); out += oo; al += oa
     far = [r for r in C if "far_end_repeats_next_chain" in r[-1]]
     if far: al.append(f"{len(far)} tail{'s end' if len(far) != 1 else ' ends'} in the sequence that starts the chain across the gap: " + ", ".join(f"{r[0]} {r[3]} into {r[-3]} ({int(r[-2]) / 1e3:.0f} kb)" for r in far)
                       + ". Placed as it is, the build holds that stretch on both sides of the gap. The tail may be the piece that closes it: order it there as a chain, with an overlap:N row for the far end (D16, D10); or leave it out.")
@@ -1517,6 +1518,12 @@ def ring_lines(w):
     out = [f"Chains that close on themselves in the graph and have no place in the order ({f}): " + ", ".join(kb(r) + ")" for r in off[:8]) + (" ..." if len(off) > 8 else "") + "."] if off else []
     return out, [f"{len(at)} place{'s' if len(at) != 1 else ''} in the order {'are' if len(at) != 1 else 'is'} held by a chain that closes on itself in the graph ({f}): " + "; ".join(f"{kb(r)}) in {r[5]}, {r[6]}, between {r[7]} and {r[8]}, confidence {r[9]}" for r in at[:8]) + ("; ..." if len(at) > 8 else "")
                  + ". Such a ring was cut open anywhere: it has no ends to be joined by, its direction means nothing, and the shared stretch is written twice. Hi-C can name its chromosome, seldom its place. Unplace it unless reads or a link in other_links tie it to a neighbour; its two neighbours may then join each other (D09)."] if at else []
+def overlap_copy_lines(w):
+    """Stage 10: the copies of the overlap that an overlap:N row joins, where they differ, and the reads for each (12_shared/overlap_copies.tsv)"""
+    f = "12_shared/overlap_copies.tsv"; R = list(rows(f"{w}/{f}")); D = [r for r in R if r[4].isdigit() and r[5] != "."]; T = [r for r in D if r[8] == "second"]
+    say = lambda r: f"{r[0]} {r[1]} ({int(r[2]) / 1e3:.0f} kb, {r[3]} differences): {r[5]} reads fit the copy that is written, {r[6]} the other"
+    out = [f"Overlaps joined by an overlap:N row whose two copies differ ({f}): {len(D)} of {len(R)}. " + "; ".join(map(say, D[:8])) + ("; ..." if len(D) > 8 else "") + "."] if D else []
+    return out, [f"The reads fit the copy that is not written at {len(T)} joined overlap{'s' if len(T) != 1 else ''} ({f}): " + "; ".join(map(say, T)) + ". The builder writes the copy of the row's first chain: turn the row round in edits/order_links.tsv (second end first) and `reset 09_order --keepDecision` (D09, D10)."] if T else []
 def lost_same(r, ploidy, whole=0.8):
     """a LOST row of chain_forks.tsv: who holds the lost chain already, with the shares, and how much of it no scaffold holds"""
     if len(r) < 21: return ""

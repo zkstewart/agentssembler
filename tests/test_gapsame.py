@@ -83,4 +83,19 @@ class LowMapq(T):
             out = gaplib.nowhere_else(q, [T], ("c_h1", 0, 18100), f"{d}/b.fa", MM, "lr:hq", d); self.assertEqual(sorted(out), ["q1"]); self.assertGreater(out["q1"], 100)
             fasta(f"{d}/b.fa", {"c_h1": L + "N" * 100 + Q, "c_h2": mutate(r, T, 0.0003)}); self.assertEqual(gaplib.nowhere_else({"q2": s(T, 1000, 18000)}, [T], ("c_h1", 0, 18100), f"{d}/b.fa", MM, "lr:hq", d), {})
 
+@unittest.skipUnless(MM and SK, "needs minimap2 and seqkit")
+class OverlapCopies(T):
+    def test_which_copy(self):
+        # x+ and y- hold 12 kb each at the join, 0.2% apart. The reads have y's bases; those of a second case both; a third pair differs nowhere
+        import overlap_copies as O
+        r = random.Random(3); A = seq(r, 12000); B = mutate(r, A, 0.002); C = seq(r, 11000); S = {"x": seq(r, 9000) + A, "y": seq(r, 9000) + rc(B), "v": C + seq(r, 9000), "w": seq(r, 9000) + C}
+        rd = {f"r{i}": (seq(r, 1500) + B if i % 2 else rc(B) + seq(r, 900))[:9000 + 100 * i] for i in range(10)}
+        with tempfile.TemporaryDirectory() as d:
+            fasta(f"{d}/c.fa", S); put(f"{d}/r.fa", "".join(f">{q}\n{s}\n" for q, s in rd.items())); put(f"{d}/p", subprocess.run([MM, "-x", "lr:hq", "--secondary=no", f"{d}/c.fa", f"{d}/r.fa"], capture_output=True, text=True).stdout)
+            go = lambda a, b, n: table(self.ok(run("review/overlap_copies.py", f"{d}/j", f"{d}/c.fa", f"{d}/p", f"{d}/r.fa", "--minimap2", MM, "--seqkit", SK))) if put(f"{d}/j", f"#h\ns\t{a}\t{b}\t{n}\tu\t1\tu\t2\ns\tw+\tv-\t11000\tu\t1\tu\t2\n") is None else 0
+            t, same = go("x+", "y+", 12000); self.assertEqual((t[:3], t[5], t[6], t[8]), (["x+", "y+", "12000"], "0", "10", "second")); self.assertGreater(int(t[4]), 10); self.assertEqual((same[3], same[8]), ("0", "same"))
+            u = go("y+", "x+", 12000)[0]; self.assertEqual((u[5], u[6], u[8]), ("10", "0", "written"))
+            os.mkdir(f"{d}/12_shared"); put(f"{d}/12_shared/overlap_copies.tsv", "#h\n" + "\t".join(t) + "\n" + "\t".join(same) + "\n"); out, al = report.overlap_copy_lines(d); self.assertIn("1 of 2", out[0]); self.assertIn("turn the row round", al[0])
+        self.assertEqual([O.call(*x) for x in ((5, 5), (0, 6), (0, 7), (6, 13), (7, 25))], ["written", "unsure", "second", "unsure", "second"])
+
 if __name__ == "__main__": unittest.main()
