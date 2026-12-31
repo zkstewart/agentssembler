@@ -925,6 +925,7 @@ def arm_versions(w, collapsed, built=False):
         for mine, other, a, b, x, y in K:
             t = f"{row[0]} to {row[1]}: {mine} ({int(a):,} bp of its own, {x:g} reads) taken, {other} ({int(b):,} bp, {y:g} reads) not"; twice = not built and v[0][9] == "shared"
             if twice: t += "; another junction can take the same arm, so some of these reads may be its own"
+            if not collapsed and not {e[:-1] for e in mine.split(",")} - {e[:-1] for e in other.split(",")}: t += "; the taken path has no chain of its own"
             if max(int(a), int(b)) >= 1000 or y > x and y >= 3: show.setdefault((row[0], row[1], a, b, x, y), []).append(t)   # in a tangle many paths differ in the same way
             if y >= 3 and y >= 2 * x and not twice and not (built and (row[8].startswith("edit:") or any(p == other and r is not row for q, p, r in took if q == k))): bad.append((t, row, mine, other))
     if not show: return [], []
@@ -932,7 +933,7 @@ def arm_versions(w, collapsed, built=False):
     out = [f"Paths between the same two ends that differ by an insert of 1 kb or more, or where the one not taken has more reads over the difference ({f}): {len(show)}. Reads are those over the edges of what differs, not at the seams:"] + [f"- {t}" for t in show[:15]]
     if len(show) > 15: out.append(f"- ... and {len(show) - 15} more in the table")
     if collapsed: how = "To take the other one, give the junction a row in edits/arms.tsv: end_a, end_b, path, reason; stage 10 reads it (D15)."
-    else: how = "To take the other one, give a chain that only the taken path has a row `<chain><TAB>drop<TAB>.<TAB>reason` in edits/group_edits.tsv, then `reset 08_bridges`: no other junction can use that chain then (D07)."
+    else: how = "To take the other one, give a chain that only the taken path has a row `<chain><TAB>drop<TAB>.<TAB>reason` in edits/group_edits.tsv, then `reset 08_bridges`: no other junction can use that chain then (D07). A taken path with no chain of its own cannot be exchanged this way."
     out.append(how)
     return out, [f"{len(bad)} junction{'s' if len(bad) > 1 else ''} where the path not taken has at least twice the reads over what differs: " + "; ".join(t for t, *_ in bad[:8]) + (" ..." if len(bad) > 8 else "") + ". " + how] if bad else []
 def r_bridges(w, c, s):

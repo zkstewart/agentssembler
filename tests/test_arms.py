@@ -168,7 +168,7 @@ class Reports(Base):
         self.put("13_scaffold/bridges/arms.tsv", ("a+", "b-", "m+", "n+", 0, 5000, 1, "22", "7.5", "first"), ("c+", "d-", "p+", "q+", 60, 0, 1, "9", "8", "both"))
         L, al = report.arm_versions(self.w, False); self.assertEqual(al, []); self.assertIn("m+ (0 bp of its own, 22 reads) taken, n+ (5,000 bp, 7.5 reads) not", L[1]); self.assertNotIn("p+", " ".join(L)); self.assertIn("<TAB>drop<TAB>", L[-1])
         self.put("13_scaffold/bridges/arms.tsv", ("a+", "b-", "m+", "m+,n+", 0, 5000, 1, "5", "22", "other"), ("c+", "d-", "p+", "q+", 0, 5000, 1, "5", "22", "shared"))
-        L, (x,) = report.arm_versions(self.w, False); self.assertNotIn("p+", x); self.assertIn("p+ (0 bp of its own, 5 reads) taken, q+ (5,000 bp, 22 reads) not; another junction can take the same arm", " ".join(L))
+        L, (x,) = report.arm_versions(self.w, False); self.assertIn("no chain of its own", x); self.assertNotIn("p+", x); self.assertIn("p+ (0 bp of its own, 5 reads) taken, q+ (5,000 bp, 22 reads) not; another junction can take the same arm", " ".join(L))
         self.put("13_scaffold/bridges/arms.tsv", ("a+", "b-", "m+", "n+", 0, 5000, 1, "22", "7.5", "first"))
         ch = lambda *r, how="coverage": self.put("12_shared/choices.tsv", *((x, y, "yes", p, 1, 1, 0, 9, how + ":.") for x, y, p in r)); ch(("a.g01+", "b.g01-", "n+"))
         _, (x,) = report.arm_versions(self.w, True, built=True); self.assertIn("a.g01+ to b.g01-: n+ (5,000 bp of its own, 7.5 reads) taken, m+ (0 bp, 22 reads) not", x); self.assertIn("edits/arms.tsv", x)
