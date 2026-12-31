@@ -48,13 +48,14 @@ Two paths are compared by the reads over the places where their sequences differ
 
 - **50 bases or more apart:** the path with more reads there comes first. A long insert counts by the mean of its two edges.
 - **Fewer:** the path with 3 reads or more and twice the other's. Otherwise, and where the sequences are the same, the first by unitig name, so that a rerun gives the same path.
+- **An arm that another junction can take too:** by the weaker seam, as up to 0.3.44. This is mostly the junction of the homolog. Only reads that reach an outer chain tell which haplotype an arm goes with; those inside the arms do not, and both haplotypes would get the same arm. Two such junctions can still take one arm, and the choice between near-identical arms can still change in a rerun. If a large chain is in two scaffolds and its rival in none, look here.
 - **More than 24 paths** at one junction, a tangle: by the weaker seam, as up to 0.3.44. Do not lean on the choice there.
 
 The old rule took the path with more reads at its weaker seam. Over three runs of stage 08 on one build it changed its mind at 8 to 10 of 30 junctions, once for an insert of 10.9 kb that a quarter of the reads have. The new one changed at 1 to 3, all by a few bases.
 
 **Paths that differ by an insert** are in `13_scaffold/bridges/arms.tsv`, each against the first: bases that only one has, and the reads for each. The report lists those of 1 kb or more. Both versions can be true: two haplotypes above ploidy 2, two cell populations, or a copy elsewhere. So the commoner one is the default, not a proof. To take the other:
 
-- **Not collapsed:** give a chain that only the taken path has a `drop` row in `edits/group_edits.tsv` ([D06](D06_wrong_group.md)), then `reset 08_bridges`. No other junction can use that chain then.
+- **Not collapsed:** give a chain that only the taken path has a `drop` row in `edits/group_edits.tsv` ([D06](D06_wrong_group.md)), then `reset 08_bridges`. No other junction can use that chain then. Where `favours` is `shared`, another junction can take the same arm: some of the reads may be its own, and there is no alarm. Do not drop a chain there before you know that the other haplotype does not need it.
 - **Collapsed:** a row in `edits/arms.tsv`. Stage 10 chooses the arms there, and its report raises an arm with half the other's reads or fewer ([D15](D15_arm_phase.md)).
 
 The second pass uses extra mapping time and temporary space. It leaves the original ranking and the stage 10 inputs intact. For an older build, run the second pass alone, with `OUT` a new directory outside the build. `WORK/12_shared/base.bridges.tsv` stands in for `graph.bridges.tsv` where it exists:

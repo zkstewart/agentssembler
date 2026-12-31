@@ -923,9 +923,10 @@ def arm_versions(w, collapsed, built=False):
         if path == v[0][2]: K = [(r[2], r[3], r[4], r[5], float(r[7]), float(r[8])) for r in v]
         else: K = [(r[3], r[2], r[5], r[4], float(r[8]), float(r[7])) for r in v if r[3] == path]   # another version than the first: only their pair was compared
         for mine, other, a, b, x, y in K:
-            t = f"{row[0]} to {row[1]}: {mine} ({int(a):,} bp of its own, {x:g} reads) taken, {other} ({int(b):,} bp, {y:g} reads) not"
+            t = f"{row[0]} to {row[1]}: {mine} ({int(a):,} bp of its own, {x:g} reads) taken, {other} ({int(b):,} bp, {y:g} reads) not"; twice = not built and v[0][9] == "shared"
+            if twice: t += "; another junction can take the same arm, so some of these reads may be its own"
             if max(int(a), int(b)) >= 1000 or y > x and y >= 3: show.setdefault((row[0], row[1], a, b, x, y), []).append(t)   # in a tangle many paths differ in the same way
-            if y >= 3 and y >= 2 * x and not (built and (row[8].startswith("edit:") or any(p == other and r is not row for q, p, r in took if q == k))): bad.append((t, row, mine, other))
+            if y >= 3 and y >= 2 * x and not twice and not (built and (row[8].startswith("edit:") or any(p == other and r is not row for q, p, r in took if q == k))): bad.append((t, row, mine, other))
     if not show: return [], []
     show = [v[0] + (f"; {len(v) - 1} more paths differ in the same way" if len(v) > 1 else "") for k, v in sorted(show.items(), key=lambda kv: -max(int(kv[0][2]), int(kv[0][3])))]
     out = [f"Paths between the same two ends that differ by an insert of 1 kb or more, or where the one not taken has more reads over the difference ({f}): {len(show)}. Reads are those over the edges of what differs, not at the seams:"] + [f"- {t}" for t in show[:15]]

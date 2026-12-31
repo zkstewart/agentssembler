@@ -5,7 +5,7 @@
 import os, random, shutil, unittest
 from test_chains import Base, R
 from agentssembler import report
-import bubble_arms as ba, join_skips as js
+import bubble_arms as ba, choose_bridges as cb, join_skips as js
 MM = os.environ.get("MINIMAP2") or shutil.which("minimap2"); SK = os.environ.get("SEQKIT") or shutil.which("seqkit")
 TR = str.maketrans("ACGT", "TGCA")
 
@@ -26,6 +26,11 @@ class Rank(unittest.TestCase):
         self.assertEqual(self.go(snp, {(0, 1): 12, (1, 0): 9}, [5, 9], "ab"), [0, 1]); self.assertEqual(self.go(snp, {(0, 1): 9, (1, 0): 12}, [5, 9], "ab"), [0, 1])
         self.assertEqual(self.go(snp, {(0, 1): 2, (1, 0): 15}, [9, 5], "ab"), [1, 0])
         self.assertEqual(self.go({(0, 1): []}, {(0, 1): 0, (1, 0): 0}, [9, 5], "ba"), [1, 0])
+
+    def test_shared(self):
+        """a junction whose rival arm another junction with two other ends can take too; not one that shares an end, nor for a chain that all its paths have"""
+        P = {("a+", "b-"): [["m+"], ["n+"]], ("c+", "d-"): [["n+"]], ("e+", "f-"): [["p+", "q+"], ["p+", "r+"]], ("g+", "h-"): [["p-"]], ("e+", "i-"): [["r+"]]}
+        self.assertEqual(cb.shared(P), {("a+", "b-")})
 
     def test_edges(self):
         """an insert counts by its two edges; a read with a deletion there holds neither, and one that ends short of side bases does not count"""
@@ -81,6 +86,22 @@ class Bubbles(Base):
         """the same sequence twice: always the first by unitig name, whatever the reads, the chain names and the end it is written from"""
         m = dna(4000, 13)
         for names, seed, turn in ((["m5", "m2"], 1, False), (["m2", "m5"], 2, False), (["m5", "m2"], 3, True)): self.assertEqual(self.bubble([m, m], [14, 14], names, seed, turn)[0], names[0])
+
+
+@unittest.skipUnless(MM and SK, "needs minimap2 and seqkit")
+class Homologs(Base):
+    """a1 - m - b1 and a2 - n - b2: the ends of both haplotypes link to both arms, which are alike near the seams"""
+    def test_own_arm(self):
+        F, M, O = 36000, 40000, 3000; many = lambda s, n, seed, lo, hi: (lambda t: [t.__setitem__(i, "CATG"["ACGT".index(t[i])]) for i in random.Random(seed).sample(range(lo, hi), n)] and "".join(t))(list(s))
+        a, b, m = dna(F, 1), dna(F, 2), dna(M, 3); n = many(m, 160, 7, 0, M); n = n[:M // 2] + dna(60, 8) + n[M // 2:]; a2, b2 = many(a, 140, 5, 0, F - O), many(b, 140, 6, O, F)
+        C = {"a1": a, "b1": b, "a2": a2, "b2": b2, "m": a[-O:] + m + b[:O], "n": a[-O:] + n + b[:O]}; w = self.w; fa = lambda name, d: self.put(name, *(f">{k}\n{s}" for k, s in d.items()))
+        self.put("p", *((f"a{i}+", f"b{i}-", "yes", c + "+", 9, 9) for i in (1, 2) for c in "mn")); self.put("l", *(x for i in (1, 2) for c in "mn" for x in ((f"a{i}+", c + "-", 0, "NA", O), (c + "+", f"b{i}-", 0, "NA", O))))
+        self.put("agp", *((k, 1, len(s), 1, "W", "u" + k, 1, len(s), "+") for k, s in C.items())); fa("c.fa", C)
+        for seed in (1, 2):
+            rnd = random.Random(seed); reads = [s[p:p + 16000] for s in (a + m + b, a2 + n + b2) for p in (rnd.randrange(len(s) - 16000) for _ in range(25 * len(s) // 16000))]
+            fa("r.fa", {f"r{i}": s for i, s in enumerate(reads)}); self.put("z.gz", *((f"r{i}", 16000, 0, 9, "+", "a1", F, 0, F, 9, 9, 60) for i in range(len(reads))))
+            self.script("choose_bridges.py", f"{w}/p", f"{w}/l", f"{w}/c.fa", f"{w}/z.gz", f"{w}/r.fa", f"{w}/o", "--minimap2", MM, "--seqkit", SK, "--threads", 2, "--agp", f"{w}/agp")
+            self.assertEqual({r[0]: r[3] for r in self.table(f"{w}/o/choices.tsv")}, {"a1+": "m+", "a2+": "n+"}); self.assertEqual({r[9] for r in self.table(f"{w}/o/arms.tsv")}, {"shared"})
 
 
 class Skips(Base):
@@ -144,6 +165,9 @@ class Reports(Base):
         """named from 1 kb, or with more reads on the other path; an alarm from twice the reads; none where another junction of the two ends takes the other path"""
         self.put("13_scaffold/bridges/arms.tsv", ("a+", "b-", "m+", "n+", 0, 5000, 1, "22", "7.5", "first"), ("c+", "d-", "p+", "q+", 60, 0, 1, "9", "8", "both"))
         L, al = report.arm_versions(self.w, False); self.assertEqual(al, []); self.assertIn("m+ (0 bp of its own, 22 reads) taken, n+ (5,000 bp, 7.5 reads) not", L[1]); self.assertNotIn("p+", " ".join(L)); self.assertIn("<TAB>drop<TAB>", L[-1])
+        self.put("13_scaffold/bridges/arms.tsv", ("a+", "b-", "m+", "m+,n+", 0, 5000, 1, "5", "22", "other"), ("c+", "d-", "p+", "q+", 0, 5000, 1, "5", "22", "shared"))
+        L, (x,) = report.arm_versions(self.w, False); self.assertNotIn("p+", x); self.assertIn("p+ (0 bp of its own, 5 reads) taken, q+ (5,000 bp, 22 reads) not; another junction can take the same arm", " ".join(L))
+        self.put("13_scaffold/bridges/arms.tsv", ("a+", "b-", "m+", "n+", 0, 5000, 1, "22", "7.5", "first"))
         ch = lambda *r, how="coverage": self.put("12_shared/choices.tsv", *((x, y, "yes", p, 1, 1, 0, 9, how + ":.") for x, y, p in r)); ch(("a.g01+", "b.g01-", "n+"))
         _, (x,) = report.arm_versions(self.w, True, built=True); self.assertIn("a.g01+ to b.g01-: n+ (5,000 bp of its own, 7.5 reads) taken, m+ (0 bp, 22 reads) not", x); self.assertIn("edits/arms.tsv", x)
         ch(("a.g01+", "b.g01-", "n+"), ("a.g02+", "b.g02-", "m+")); self.assertEqual(report.arm_versions(self.w, True, built=True)[1], [])

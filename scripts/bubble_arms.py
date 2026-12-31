@@ -5,7 +5,8 @@
 The reads are mapped to all paths at once. A read over a stretch that two paths share falls to either by chance, and the seams mostly lie in
 such stretches. So a path is judged against another by the reads over the places where the two differ, --minSide bp on both sides, and
 none elsewhere. A long insert counts by the mean of its two edges, or its length would favour it. A third path that is like one of the two at
-that place lends it its reads.
+that place lends it its reads. These reads do not say which haplotype an arm belongs to, so choose_bridges.py keeps the seams where another
+junction can take the same arm.
   50 bases or more apart  the path with more reads there comes first; at a tie, the one with more at its weaker seam, as before
   fewer                   the path with 3 reads or more and twice the other's; otherwise neither
 Paths go by wins less losses, then by their unitig names (chainlib.stable_key): a rerun with the same evidence gives the same path.
