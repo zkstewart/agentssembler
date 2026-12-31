@@ -47,7 +47,8 @@ fewer than --minPairs links to the group are appended unordered as 'unplaced_in_
 
 Output columns: group, rank, chain, orientation, length, links to group, orientation_llr, position_llr,
 end_link (whether the junction with the previous chain has a link). The LLRs are the best alternative's
-loss in log-likelihood: small values mean Hi-C does not settle that chain's orientation or position.
+loss in log-likelihood: small values mean Hi-C does not settle that chain's orientation or position. They hold the bonuses of every link and telomere
+the alternative would break, a neighbour's too, so one more link in the group can raise a chain's LLR from hundreds to tens of thousands.
 
 --sharedPairWeight w scales pairs between two shared copies (chains whose base name, before the `.gNN` suffix, is in more than one group).
 Stage 09 runs it only as a cross-check, a second search at 0.5 beside the real one, never as the order: in collapsed groups such pairs
@@ -916,13 +917,20 @@ def main():
         if len(res) > 1: fresh()
         order = final[g]; rest = res[g]["rest"]; cs = res[g]["cs"]; cur = total(order); n = len(order)
         alt = K.llr(order, stage2[0]) if K else None
+        # a low-information chain that no link joins to a neighbour, and with no telomere, is also judged without the shorter ones of its kind: a swap with one of
+        # those says nothing about where it lies, and the builder would leave it out for a small chain beside it. Taken only where any other place
+        # then costs a link or a telomere. A larger figure from Hi-C alone is no proof: of made-up chains with 5 or 10% of their pairs left, 27 of 129 were in the right place at 500 or more
+        def llr(v, q, alt=None):
+            c, o = v[q]; t = total(v)
+            if alt is None and K: alt = K.llr(v, stage2[0])
+            if alt: return t - alt[q][1], t - alt[q][0]
+            rest_ = v[:q] + v[q + 1:]
+            return t - total(v[:q] + [(c, "-" if o == "+" else "+")] + v[q + 1:]), t - max((total(rest_[:x] + [(c, o2)] + rest_[x:]) for x in range(len(v)) if x != q for o2 in "+-"), default=float("-inf"))
+        tied = {c for x, y in zip(order, order[1:]) if joined(x, y) for c in (x[0], y[0])}; dim = {c for c, _ in order if c in lowinfo and c not in tied and "T" not in tel.get(c, "")}
         for r, (c, o) in enumerate(order):
-            if alt: pbest, fscore = alt[r]
-            else:
-                fscore = total(order[:r] + [(c, "-" if o == "+" else "+")] + order[r + 1:])
-                base_ = order[:r] + order[r + 1:]
-                pbest = max((total(base_[:q] + [(c, o2)] + base_[q:]) for q in range(n) if q != r for o2 in "+-"), default=float("-inf"))
-            ollr = cur - fscore; pllr = cur - pbest
+            ollr, pllr = llr(order, r, alt)
+            v = [x for x in order if x[0] == c or x[0] not in dim or (L[x[0]], x[0]) > (L[c], c)] if c in dim else order
+            if len(v) < n and pllr < min(a.linkBonus, a.telBonus) / 2 and (p2 := llr(v, v.index((c, o)))[1]) >= min(a.linkBonus, a.telBonus) / 2: pllr = p2
             el = "."
             if r:
                 pc_, po = order[r - 1]

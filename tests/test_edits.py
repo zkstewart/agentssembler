@@ -170,5 +170,14 @@ class FaintBesideFaint(Base):
         j = {(r[1][:-1], r[2][:-1]): float(r[6]) for r in self.rows("d") if r[6] != "."}; self.assertTrue(all(v < 20 for k, v in j.items() if "small" in k), j)
         q = conf(); self.assertTrue(all(v >= 0 for v in q.values()), q)
 
+    def test_search(self):
+        """the same for hic_order.py, with the kernel and without: taken only where every other place would cost a telomere or a link"""
+        import random
+        lay = [[("a", "+", 7, 0), ("big", "+", 1.4, 0), ("small", "+", 1.0, 0), ("b", "+", 7, 0)]]; rr = random.Random(1); keep = dict(big=.01, small=.05); L = {c: int(m * 1e6) for v in lay for c, _, m, _ in v}; P = [r for r in draw(lay, .05, 1, 1) if rr.random() < min(keep.get(r[0], 1), keep.get(r[2], 1))]
+        self.put("p.gz", *P); self.put("g", *((c, L[c], "g0") for c in L)); self.put("fai", *L.items()); self.put("s", *((c, L[c], 10 if c in keep else 5000) for c in L)); a, b = ("a", 1, 90, 0, "T-"), ("b", 1, 0, 90, "-T")
+        def conf(tel, *more):
+            self.put("t", *tel); r = script("hic_order.py", *(f"{self.w}/{x}" for x in ("g", "p.gz", "fai", "o")), "--telomeres", f"{self.w}/t", "--stats", f"{self.w}/s", "--minWithin", 700, *more); self.assertEqual(r.returncode, 0, r.stderr[-900:]); return {r[2]: float(r[7]) for r in self.rows("o") if r[1] != "."}
+        q = conf((a, b)); self.assertGreater(q["big"], 15000, q); self.assertLess(q["small"], 500); self.assertEqual(q, conf((a, b), "--noKernel")); q = conf(()); self.assertLess(q["big"], 10000, q)
+
 
 if __name__ == "__main__": unittest.main()
