@@ -46,8 +46,8 @@ With joint grouping or count ordering, stage 08 also writes `13_scaffold/bridges
 
 Two paths are compared by the reads over the places where their sequences differ, 2 kb on both sides, and by no others (`scripts/bubble_arms.py`).
 
-- **50 bases or more apart:** the path with more reads there comes first. A long insert counts by the mean of its two edges.
-- **Fewer:** the path with 3 reads or more and twice the other's. Otherwise, and where the sequences are the same, the first by unitig name, so that a rerun gives the same path.
+- **10 bases or more apart:** the path with more reads there comes first. A long insert counts by the mean of its two edges.
+- **Fewer:** the path with 3 reads or more and twice the other's. Otherwise, and where the sequences are the same, the first by unitig name, so that a rerun gives the same path. So the path with fewer reads can be taken knowingly, at a cost of 9 bases at most.
 - **An arm that another junction can take too:** by the weaker seam, as up to 0.3.44. This is mostly the junction of the homolog. Only reads that reach an outer chain tell which haplotype an arm goes with; those inside the arms do not, and both haplotypes would get the same arm. Two such junctions can still take one arm, and the choice between near-identical arms can still change in a rerun. If a large chain is in two scaffolds and its rival in none, look here.
 - **More than 24 paths** at one junction, a tangle: by the weaker seam, as up to 0.3.44. Do not lean on the choice there.
 

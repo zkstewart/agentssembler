@@ -7,7 +7,7 @@ such stretches. So a path is judged against another by the reads over the places
 none elsewhere. A long insert counts by the mean of its two edges, or its length would favour it. A third path that is like one of the two at
 that place lends it its reads. These reads do not say which haplotype an arm belongs to, so choose_bridges.py keeps the seams where another
 junction can take the same arm.
-  50 bases or more apart  the path with more reads there comes first; at a tie, the one with more at its weaker seam, as before
+  10 bases or more apart  the path with more reads there comes first; at a tie, the one with more at its weaker seam, as before
   fewer                   the path with 3 reads or more and twice the other's; otherwise neither
 Paths go by wins less losses, then by their unitig names (chainlib.stable_key): a rerun with the same evidence gives the same path.
 """
@@ -20,7 +20,8 @@ import subprocess
 import tempfile
 
 OPS = re.compile(r"(\d+)([M=XID])")
-SAME = 50          # bases: paths that differ by fewer in all are one version
+SAME = 50          # bases: an indel this long is named, and a read with one there holds neither path
+FEW = 10           # bases: paths that differ by fewer in all can swap places between two mappings of the same reads, so the names decide
 PAD = 2000         # bases kept on both sides of what differs, for the alignment
 MOST = 24          # paths: with more at one junction (a tangle) the seams decide, as every two have to be aligned
 
@@ -139,7 +140,7 @@ def order(found, votes, seams, names):
     won = [0]*len(names)
     for i, j in combinations(range(len(names)), 2):
         a, b = votes[i, j], votes[j, i]
-        if sum(map(size, found[i, j])) >= SAME:
+        if sum(map(size, found[i, j])) >= FEW:
             a, b = (a, b) if a != b else (seams[i], seams[j])
             d = (a > b)-(a < b)
         else:

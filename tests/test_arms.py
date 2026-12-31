@@ -25,6 +25,8 @@ class Rank(unittest.TestCase):
         self.assertEqual(self.go(big, {(0, 1): 0, (1, 0): 0}, [4, 5], "ab"), [1, 0])           # no read there: the seams, as before
         self.assertEqual(self.go(snp, {(0, 1): 12, (1, 0): 9}, [5, 9], "ab"), [0, 1]); self.assertEqual(self.go(snp, {(0, 1): 9, (1, 0): 12}, [5, 9], "ab"), [0, 1])
         self.assertEqual(self.go(snp, {(0, 1): 2, (1, 0): 15}, [9, 5], "ab"), [1, 0])
+        for bases, first in ((9, 0), (10, 1), (45, 1)):      # some bases apart: more reads win; a few apart: the names, unless one has twice the reads
+            self.assertEqual(self.go({(0, 1): [(9 * k, 9 * k + 1, 9 * k, 9 * k + 1) for k in range(bases)]}, {(0, 1): 9, (1, 0): 14}, [5, 4], "ab")[0], first)
         self.assertEqual(self.go({(0, 1): []}, {(0, 1): 0, (1, 0): 0}, [9, 5], "ba"), [1, 0])
 
     def test_shared(self):
