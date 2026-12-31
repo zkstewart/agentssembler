@@ -210,16 +210,17 @@ def put_faint(S, tb, order, faint, R):
 
 def faint_sure(S, tb, order, faint, R):
     """How sure the place and the turn of each unit of `faint` are in the whole order, for R of put_faint. Each is judged without the faint units shorter than it: Hi-C
-    hardly sees those either, so a swap with one of them says nothing about where the longer one lies, and it would be left out for it. A junction
+    hardly sees those either, so a swap with one of them says nothing about where the longer one lies, and it would be left out for it. Where the
+    rest is one run with a telomere at both ends there is no place for them (put_faint puts them beyond a telomere): that place is worth 0. A junction
     beside faint units is as sure as the least sure of them."""
-    u, o = order; jl, hu, ul, ties = R; f = np.isin(u, list(faint)); L = S.keep[1][u]
+    u, o = order; jl, hu, ul, ties = R; f = np.isin(u, list(faint)); L = S.keep[1][u]; r = np.flatnonzero(~f); shut = len(r) == 1 and min(tb[2 * u[r[0]]], tb[2 * u[r[0]] + 1]) > 0
     for q in np.flatnonzero(f).tolist():
         keep = ~f | (L > L[q]) | ((L == L[q]) & (u < u[q])); keep[q] = False; x, t = I_(u[keep]), I_(o[keep]); p = int(keep[:q].sum()); n = len(x); own, shift = S.places((x, t), u[q]); val = own + np.minimum(shift, 0.0)[:, None]; here = val[p, o[q]]; turned = val[p, 1 - o[q]]
         if n and tb[2 * x[0] + t[0]] > 0: val[0] = -np.inf
         if n and tb[2 * x[-1] + 1 - t[-1]] > 0: val[n] = -np.inf
         val[p] = -np.inf
         if n and p in (0, n): val[n - p, 1 - o[q]] = -np.inf                                    # the others turned as one, not a move
-        hu[q] = ul[q] = max(here - turned, 0.0), max(here - val.max(), 0.0)
+        hu[q] = ul[q] = max(here - turned, 0.0), 0.0 if shut else max(here - val.max(), 0.0)
     for m in range(1, len(u)):
         if f[m - 1] or f[m]: jl[m] = min(ul[q][1] for q in (m - 1, m) if f[q])
     return jl, hu, ul, ties

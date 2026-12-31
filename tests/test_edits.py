@@ -172,6 +172,15 @@ class FaintBesideFaint(Base):
         j = {(r[1][:-1], r[2][:-1]): float(r[6]) for r in self.rows("d") if r[6] != "."}; self.assertTrue(all(v < 20 for k, v in j.items() if "small" in k), j)
         q = conf(); self.assertTrue(all(v >= 0 for v in q.values()), q)
 
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_no_place(self):
+        """a group that is one run with a telomere at both ends has no place for such a chain: whatever stands beyond a telomere is not sure of it, and is left out"""
+        import random
+        lay = [[("a", "+", 9, 0), ("f0", "+", 1.4, 0), ("f1", "+", 1.0, 0)], [("x", "+", 8, 0), ("y", "+", 7, 0)]]; rr = random.Random(1); keep = dict(f0=.01, f1=.02); L = {c: int(m * 1e6) for v in lay for c, _, m, _ in v}
+        self.put("p.gz", *(r for r in draw(lay, .05, 2, 1) if rr.random() < min(keep.get(r[0], 1), keep.get(r[2], 1)))); self.put("g", *((c, L[c], f"g{k}") for k, v in enumerate(lay) for c, *_ in v)); self.put("fai", *L.items()); self.put("l", "#"); self.put("t", ("a", 1, 90, 90, "TT"))
+        r = script("order_count.py", *(f"{self.w}/{x}" for x in ("g", "p.gz", "fai", "o")), "--endLinks", f"{self.w}/l", "--telomeres", f"{self.w}/t", "--kernelDir", self.w, "--decisionsOut", f"{self.w}/d"); self.assertEqual(r.returncode, 0, r.stderr[-900:])
+        q = {r[2]: float(r[7]) for r in self.rows("o") if r[1] != "."}; self.assertEqual((q["f0"], q["f1"]), (0, 0), q); self.assertEqual({float(r[6]) for r in self.rows("d") if r[0] == "g0" and r[6] != "."}, {0.0})
+
     def test_search(self):
         """the same for hic_order.py, with the kernel and without: taken only where every other place would cost a telomere or a link"""
         import random
