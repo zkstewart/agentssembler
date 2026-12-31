@@ -1070,6 +1070,7 @@ def r_order(w, c, s):
     ch = [r for r in rows(f"{w}/12_shared/overlap_joins.edits.tsv") if "CHECK: " in r[-1]]
     if ch: al.append(f"{len(ch)} of the ready-made rows in 12_shared/overlap_joins.edits.tsv may take the other haplotype's chain: " + "; ".join(f"{r[0]} {r[1]}: {r[3].split('CHECK: ')[1]}" for r in ch[:6])
                      + ". The end named there has no neighbour in its own group. Compare the two arrangements before copying the row (D10).")
+    al += short_link_alarm(w)
     tu = list(rows(f"{w}/12_shared/order_turns.tsv"))
     if tu: al.append(f"Neighbours whose ends would be the same sequence if one lay the other way round (12_shared/order_turns.tsv): " + "; ".join(f"{r[0]} {r[1]}|{r[2]}, {int(r[3]) / 1e3:.0f} kb with {r[4].replace('+', ' and ')} turned" for r in tu[:6])
                      + ". Hi-C often cannot tell which way a short chain lies; the sequence can. Check the orientation, and join the two in edits/order_links.tsv if it holds (D09, D10).")
@@ -1596,6 +1597,13 @@ def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
             al.append(f"{m.group(1)} gene copies ({m.group(3)}%) short on the scaffolds, in {m.group(4)} genes; {m.group(5)} of those genes are complete in unplaced sequence. "
                       "Find which unplaced chains carry them (compleasm/unplaced) and why they were not placed: Hi-C rescue, tails (D16), tangles, or unloc/.")
     return al
+def short_link_alarm(w):
+    """Stage 09: neighbours that a graph link shorter than the builder's minimum joins (written_twice.py --short), with the ready-made row's reasons for and against"""
+    S = list(rows(f"{w}/12_shared/short_links.tsv")); why = {(r[0], r[1]): r[3].partition(" reads cross")[2].lstrip(". ") for r in rows(f"{w}/12_shared/overlap_joins.edits.tsv") if len(r) > 3}
+    if not S: return []
+    one = lambda r: f"{r[0]} {r[1]}|{r[2]} {int(r[3]):,} bp" + (f" ({why[r[1], r[2]] or 'nothing for or against but the link'})" if (r[1], r[2]) in why else f" ({r[4]} differences, too many to join: no row)")
+    return [f"{len(S)} pair{'s' if len(S) != 1 else ''} of neighbours {'have' if len(S) != 1 else 'has'} a graph overlap under 5 kb, which the builder does not join (12_shared/short_links.tsv): " + "; ".join(map(one, S[:15])) + (f" and {len(S) - 15} more" if len(S) > 15 else "")
+            + ". Left so, there is a gap with the overlap on both sides of it, and stage 10 may offer a third chain that runs through as a tail. Most such pairs are true neighbours. 12_shared/overlap_joins.edits.tsv has the rows: check, and copy into edits/order_links.tsv now, since after stage 10 it costs a reset (D10)."]
 def join_base_lines(w):
     """Stage 15: joins without a gap where bases are missing or stand twice (16_validate/join_bases.tsv, join_bases.py)"""
     f = "16_validate/join_bases.tsv"

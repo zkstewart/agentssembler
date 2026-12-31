@@ -62,4 +62,20 @@ class T(unittest.TestCase):
             t = self.ok(run("validate/join_bases.py", f"{d}/a", f"{d}/u.fa")); self.assertEqual([x[0:1] + x[4:] for x in table(t)], [["lost", "lost", "90"], ["lost2", "lost", "90"], ["twice", "twice", "10"], ["other", "differs", "."]]); self.assertTrue(t.startswith("# 7 joins"), t)
             self.assertEqual(report.join_base_lines(d), ([], [])); put(f"{d}/16_validate/join_bases.tsv", t); o, al = report.join_base_lines(d); self.assertIn("missing at 2 of 7 joins without a gap (180 bp) and written twice at 1 (10 bp", al[0]); self.assertIn("at 1 the two sides differ", o[0])
             put(f"{d}/16_validate/join_bases.tsv", "# 5 joins looked at\n#h\n"); o, al = report.join_base_lines(d); self.assertEqual(al, []); self.assertIn("5, none with", o[0])
+    def test_short_links(self):
+        """neighbours with a graph link under 5 kb: a row for each that fits, what speaks for it and against; none for a bridge, for ends that differ, or for chains that are no neighbours"""
+        from agentssembler import report
+        r = random.Random(5); x, sh, y, q = seq(20000, r), seq(3000, r), seq(20000, r), seq(6000, r); bad = "".join(c if r.random() > 0.03 else "ACGT"[("ACGT".index(c) + 1) % 4] for c in sh)
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(f"{d}/12_shared"); w = f"{d}/12_shared"; S = {"A": x + sh, "B": rc(sh + y), "C": bad + y[::-1], "T": x[-6000:] + sh + y[:6000], "Q": q + x[-7000:] + sh}; fasta(f"{d}/c.fa", S)
+            put(f"{d}/e", "#h\nA+\tB+\t0\tNA\t3000\nA+\tT-\t0\tNA\t9000\nA+\tQ+\t0\tNA\t10000\nA+\tC-\t0\tNA\t3000\nA-\tC+\t1\t5\t0\n"); put(f"{d}/g", "#h\n" + "".join(f"{c}\t9\tg{'2' if c == 'Q' else '1'}\n" for c in S)); put(f"{d}/b", "#h\n"); put(f"{d}/k", "#h\n")
+            def go(order, links="#h\n"):
+                put(f"{d}/o", "#\n" + "".join(f"g1\t{i + 1}\t{c[0]}\t{c[1]}\t1\n" for i, c in enumerate(order.split())) + "g2\t1\tQ\t+\t1\n"); put(f"{d}/n", links)
+                self.ok(run("review/written_twice.py", f"{d}/o", f"{d}/n", f"{d}/e", f"{d}/c.fa.fai", "--groups", f"{d}/g", "--bridges", f"{d}/b", "--proposals", f"{w}/overlap_joins.edits.tsv", "--short", f"{w}/short_links.tsv", "--fasta", f"{d}/c.fa"))
+                return table(get(f"{w}/short_links.tsv")), table(get(f"{w}/overlap_joins.edits.tsv"))
+            for order, ends in (("A+ B-", ["A+", "B+"]), ("B+ A-", ["B+", "A+"])):
+                s, p = go(order); self.assertEqual([z[1:6] for z in s], [ends + ["3000", "0", "0.00"]]); self.assertEqual([z[:3] for z in p], [ends + ["overlap:3000"]]); self.assertIn("FOR: T runs through this join. AGAINST: ", p[0][3]); self.assertIn("A+ also joins Q+ (10,000 bp; in g2)", p[0][3])
+            al = report.short_link_alarm(d); self.assertEqual(len(al), 1); self.assertIn("1 pair of neighbours has a graph overlap under 5 kb", al[0]); self.assertIn("B+|A+ 3,000 bp (FOR: T runs", al[0])
+            self.assertEqual(go("A+ B-", "A+\tB+\tbridge\n"), ([], [])); self.assertEqual(go("A+ B-", "B+\tA+\toverlap:3000\n"), ([], [])); self.assertEqual(report.short_link_alarm(d), []); self.assertEqual(len(go("A+ B-", "A+\tB+\tdirect\n")[0]), 1)
+            self.assertEqual(go("A+ B+"), ([], [])); s, p = go("A+ C+"); self.assertEqual((len(s), p), (1, [])); self.assertIn("too many to join: no row", report.short_link_alarm(d)[0])
 if __name__ == "__main__": unittest.main()
