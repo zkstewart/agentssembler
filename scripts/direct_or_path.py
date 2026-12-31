@@ -6,7 +6,8 @@
 build_scaffolds.py takes the link before the path, whatever the reads say. The read column of end_links.tsv cannot judge it: a read over a
 graph overlap fits one of the two chains whole, so that column is 0 at good links as well. Here both ways are written out with the same flanks,
 the reads near them are mapped to each by itself, and a read counts for a way if it crosses a seam there with --side bp on each side and its alignment
-scores over --margin more than on the other way (two differences). MAPQ would not do: with a copy in tandem, reads that fit one way better still get a low one. The path is the one that choose_bridges.py ranked first. The two sides of a unitig cut (--cutLinks) were one unitig, and are passed over.
+scores over --margin more than on the other way (two differences). MAPQ would not do: with a copy in tandem, reads that fit one way better still get a low one. The path is the one that choose_bridges.py ranked first. The two sides of a unitig cut (--cutLinks) were one unitig, and are passed over. A link given by hand (overlap:N) is
+not in end_links.tsv and so not here: the report lists those over a ranked path.
 
 Output: end_a end_b link_bp path path_bp added_bp link_reads left_reads right_reads link_all left_all right_all favours
   added_bp   how much longer the scaffold is by the path

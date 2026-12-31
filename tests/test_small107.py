@@ -80,6 +80,13 @@ class Reports(Base):
                 self.table(self.ROW); self.O(("g04", "chain2", "-"), ("g04", "chain1", "+")); a = report.passed_paths(self.w)[1][0]; self.assertIn(f"`chain3<TAB>group<TAB>{want}<TAB>reason`", a)
                 e = self.put("e.tsv", *E, *(x.replace("<TAB>", "\t") for x in a.split("`") if "<TAB>group<TAB>" in x)); r = subprocess.run([sys.executable, f"{R}/scripts/apply_group_edits.py", f"{self.w}/10_groups/groups", e, f"{self.w}/final"], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual({x[0]: x[2] for x in self.rows("final.tsv")}, dict.fromkeys(L, "g04")); self.assertEqual(self.rows("final.with_moved.tsv"), [])
+    def test_a_hand_made_link_over_a_ranked_path_is_listed(self):
+        self.put("13_scaffold/bridges/choices.tsv", ("chain1-", "chain2-", "yes", "chain3-", 27, 8, 8, 67288, "."), ("chain1-", "chain2-", "no", "chain4-", 1, 0, 0, 9, ".")); self.O(("g04", "chain2", "-"), ("g04", "chain1", "+"))
+        self.put("12_shared/order_links.tsv", ("chain1-", "chain2-", "bridge")); self.assertEqual(report.passed_paths(self.w), ([], []))
+        self.put("12_shared/order_links.tsv", ("chain1-", "chain2-", "bridge"), ("chain2-", "chain1-", "overlap:4396")); o, a = report.passed_paths(self.w); self.assertEqual((len(o), a), (1, []))
+        for x in ("chain1- to chain2- in g04", "4,396 bp", "path chain3- (67 kb)", "27 and 8 reads"): self.assertIn(x, o[0])
+        J = self.put("j.tsv", ("chr1_h1", 5, "chain2-", "chain1+", "direct", 4396, 0, ".", ".", ".", ".")); self.assertEqual(report.passed_paths(self.w, J, "09_order"), ([], []))
+        self.table(self.ROW); o, a = report.passed_paths(self.w); self.assertEqual((o, len(a)), ([], 1))   # the graph has the link too: counted, and named once
     def test_only_neighbours_joined_there(self):
         self.table(self.ROW)
         for v in ([("g04", "chain2", "+"), ("g04", "chain1", "+")], [("g04", "chain2", "-"), ("g04", "chain9", "+"), ("g04", "chain1", "+")], [("g04", "chain2", "-"), ("g05", "chain1", "+")]):

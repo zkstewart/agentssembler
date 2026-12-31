@@ -1401,10 +1401,13 @@ def joined_ends(w, build=None):
     return J
 def passed_paths(w, build=None, told=None):
     """Stages 09 to 11: neighbours the builder joins by their graph link although a path through further chains joins them too, with the reads for each way
-    (13_scaffold/bridges/direct.tsv, direct_or_path.py). An alarm where the reads favour the path; the others in a line. told: the stage before, whose pairs are not named again"""
+    (13_scaffold/bridges/direct.tsv, direct_or_path.py). An alarm where the reads favour the path; the others in a line. told: the stage before, whose pairs are not named again.
+    A hand-made link (overlap:N) over a path that stage 08 ranked first is taken too: a line of its own, without a count for the link"""
     f = "13_scaffold/bridges/direct.tsv"; base = lambda e: e[:-1].split(".g")[0] + e[-1]; T = {frozenset(r[:2]): r for r in rows(f"{w}/{f}") if len(r) > 12}
-    if not T: return [], []
-    at = lambda b: {k: v for k, v in joined_ends(w, b).items() if frozenset(map(base, k)) in T}
+    C = {frozenset(r[:2]): r for r in rows(f"{w}/13_scaffold/bridges/choices.tsv") if r[2] == "yes"}
+    H = {q: int(r[2][8:]) for r in rows(f"{w}/12_shared/order_links.tsv") if len(r) > 2 and r[2].startswith("overlap:") and (q := frozenset(map(base, r[:2]))) in C and q not in T}
+    if not T and not H: return [], []
+    at = lambda b: {k: v for k, v in joined_ends(w, b).items() if frozenset(map(base, k)) in T or frozenset(map(base, k)) in H}
     had = {frozenset(map(base, k)) for k in at(told if told != "09_order" else None)} if told else set(); P = {}
     for k, v in at(build).items():
         q = frozenset(map(base, k))
@@ -1418,8 +1421,10 @@ def passed_paths(w, build=None, told=None):
         stay = [e[:-1] for e in sorted(P[q][0][1], key=lambda x: base(x) != T[q][0]) if was.get(e[:-1]) == to[0]]   # with: is the group at stage 07, so an end that an edit moved will not do
         where = f"shared_in<TAB>{','.join(to)}" if len(to) > 1 else f"group<TAB>{'with:' + stay[0] if stay else to[0]}"
         return [f"`{c[:-1]}<TAB>{where}<TAB>reason`" for c in T[q][3].split(",")]
-    al = [q for q in P if T[q][12] == "path"]; rest = [q for q in P if q not in al]; s = lambda v: "s" if len(v) != 1 else ""
+    hand = [q for q in P if q in H]; al = [q for q in P if q in T and T[q][12] == "path"]; rest = [q for q in P if q in T and q not in al]; s = lambda v: "s" if len(v) != 1 else ""
     out = [f"Neighbours joined by a graph link where a path through further chains joins them too, {len(rest)} that the reads do not settle for the path ({f}): " + "; ".join(map(one, rest[:10])) + (" ..." if len(rest) > 10 else "") + ". The builder takes the link (D09)."] if rest else []
+    if hand: out.append(f"Overlap rows in edits/order_links.tsv that join two ends which a path joins too, {len(hand)}: " + "; ".join(f"{C[q][0]} to {C[q][1]} in {' and '.join(sorted(g for g, _ in P[q]))}: overlap {H[q]:,} bp, path {C[q][3]} ({int(C[q][7]) / 1e3:.0f} kb) with {C[q][4]} and {C[q][5]} reads at its two ends" for q in hand[:10])
+                        + (" ..." if len(hand) > 10 else "") + " (13_scaffold/bridges/choices.tsv). The builder takes the row, and the reads over it are not counted. Without the row it takes the path (D09).")
     return out, [f"{len(al)} pair{s(al)} of neighbours that the builder joins by a graph link, passing over a path that the reads favour ({f}): " + "; ".join(map(one, al[:10])) + (" ..." if len(al) > 10 else "")
                  + ". Counted are reads that fit one way only. The link wins in the builder whatever the reads say. To put the path in, give each of its chains a row in edits/group_edits.tsv, here " + ", ".join(x for q in al[:10] for x in edit(q)) + ", and `reset 08_bridges`: in the group, it is ordered between the two. First look at what it holds: a second copy in tandem that this haplotype has, or another haplotype's version (D09)."] if al else []
 def thin_arm_lines(w, s):
