@@ -184,7 +184,7 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 ## `13_scaffold/` (stages 08, 10, 11)
 
 - `bridges/outer/` contains the separate stage 08 remap for joint grouping or count ordering. `anchors.tsv` covers every candidate at a same-group junction. `target` identifies the sequence in this directory's `targets.fasta` and alignments in `reads.paf.gz` when reads were mapped. Use [D07](decisions/D07_telomere_tips.md) to compare it with the original ranking.
-- `bridges/`: `choices.tsv`, `ids.txt`, `targets.fasta`, `reads.paf.gz`, `mm2.log`, `seqkit.log` (stage 08).
+- `bridges/`: `choices.tsv`, `ids.txt`, `targets.fasta`, `reads.paf.gz`, `mm2.log`, `seqkit.log` (stage 08). `direct.tsv`: pairs of ends with a graph link of 5 kb or more and a path too, and the reads for each way (D09); `direct/` holds what it was counted from.
 - `names.tsv`, `repeat_chains.fasta` (stage 10).
 - `S.graph.agp`, `S.graph.fasta`, `S.graph.fasta.fai`, `S.graph.junctions.tsv`, `S.graph.placement.tsv`, `S.graph.left_out.tsv` (chains in a group and not in the build, with the rule), `S.graph.unplaced.fasta`, `target.fasta` (scaffolds plus unplaced), `target.fasta.fai`, `build.log` (stage 11).
 - `rescue_swaps.tsv` (stage 11): the same test as stage 10's on the final scaffolds, read at D13.

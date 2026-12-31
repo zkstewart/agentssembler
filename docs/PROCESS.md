@@ -87,7 +87,7 @@ Hi-C clustering under the allele-conflict constraint: two chains that are allele
 
 ## 08_bridges, then D07
 
-Applies group edits. If collapsed, writes one copy of each shared chain per haplotype and rewrites groups, AGP, pairs, links, stats and telomeres. Finds graph paths between group ends, up to `hops` steps (12 by default), and ranks them with read support.
+Applies group edits. If collapsed, writes one copy of each shared chain per haplotype and rewrites groups, AGP, pairs, links, stats and telomeres. Finds graph paths between group ends, up to `hops` steps (12 by default), and ranks them with read support. Where two ends have both a path and a graph link the builder would take first, the reads for each are counted (`13_scaffold/bridges/direct.tsv`, [D09](decisions/D09_order.md)); most builds have no such pair, and then no read is mapped.
 
 **`group_method: joint`** replaces this step's `hic_group.py` with `group_joint.py` ([SETTINGS](SETTINGS.md), [D05](decisions/D05_group_count.md)). It needs no seeds, thresholds on flatness, or repairs: sets and haplotypes are the grouping with the best total of pairwise log-odds, shared chains included from the start. Above ploidy 2 the number of haplotypes in a set comes from its alleles, and a shared chain's haplotypes from its depth and the score (`groups.dosage.tsv`). The first has run on one real build, a triploid; the dosage on made-up genomes only. Build with `cluster` there ([D05](decisions/D05_group_count.md)).
 
