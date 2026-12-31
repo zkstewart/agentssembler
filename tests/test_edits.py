@@ -136,6 +136,17 @@ class LeftOut(Base):
         self.put(A + "order.tsv", *order(("big", 1450000, 5412), ("small", 50000, 900), ("spare", 150000, 900), ("back", 200000, 5))); self.put(A + "order.left_out.tsv", out("back", 200000, 5))
         o, a = say(); t = " ".join(o); self.assertEqual(len(a), 1); self.assertIn("big 1.45 Mb", a[0]); self.assertNotIn("small", a[0]); self.assertIn("in no group's order now: spare 0.15 Mb", t); self.assertIn("placed now: back 0.20 Mb", t)
         self.put("13_scaffold/s.graph.left_out.tsv", out("big", 1450000, 2.6)); o, a = report.left_out(self.w, "13_scaffold/s.graph.left_out.tsv", "s"); self.assertEqual(a, []); self.assertIn("as the 09 report says: big", " ".join(o))      # raised once
+    def test_renumbered(self):
+        """a reset to stage 04 or 06 gives chains other names: the run before is compared by the unitigs a chain holds, whichever way it is written"""
+        def agp(f, **C): self.put(f, *((c, k * 200000 + 1, k * 200000 + 200000, 2 * k + 1, "W", u[:-1], 1, 200000, u[-1]) for c, v in C.items() for k, u in enumerate(v.split())))
+        order = lambda *v: [("g1", k + 1, c, "+", n, 9, 50, 900, "no") for k, (c, n) in enumerate(v)]; out = lambda c, n: (c, n, "g1", "hic_not_decisive", 5, 500, 25, 727, 0); A = "archive/20260101_000000/"; B = "archive/20260102_000000/"
+        agp("12_broken/chains.agp", c1="u1+ u2+", c1b="u3+", c2="u5-", c3="u4+", c4="u6+", c5="u7-"); self.put("12_shared/groups.tsv", *((c, n, "g1") for c, n in (("c1", 400000), ("c1b", 200000), ("c2", 200000), ("c3", 200000), ("c4", 200000), ("c5", 200000))))
+        self.put("12_shared/order.tsv", *order(("c1", 400000), ("c1b", 200000), ("c2", 200000), ("c3", 200000), ("c5", 200000))); self.put("12_shared/order.left_out.tsv", out("c2", 200000), out("c5", 200000))
+        old = dict(c1="u1+ u2+ u3+", c2="u4-", c3="u5+", c4="u6-", c5="u7+"); P = (A + "13_scaffold/s.graph.placement.tsv", *((c, 1, "g1", "n", w) for c, w in (("c1", "placed"), ("c2", "placed"), ("c3", "unplaced:hic_not_decisive"), ("c4", "placed"), ("c5", "placed")))); self.put(*P)
+        for f in (A, B):                                                                                 # the chains are in the archive of that reset, or of a later one to an earlier stage
+            agp(f + "12_broken/chains.agp", **old); o, a = report.left_out(self.w, "12_shared/order.left_out.tsv", "s"); t = " ".join(o); self.assertEqual(len(a), 1, a); self.assertIn("1 chain that", a[0]); self.assertIn("c5 0.20 Mb", a[0]); self.assertNotIn("c2", a[0])      # c2 was left out before too, as c3
+            self.assertIn("in no group's order now: c4 0.20 Mb.", t); self.assertNotIn("placed now", t); self.assertIn("1 chain of 0.1 Mb or more (0.6 Mb) that it had in the build is made of other unitigs now", t); os.remove(f"{self.w}/{f}12_broken/chains.agp")
+        a = report.left_out(self.w, "12_shared/order.left_out.tsv", "s")[1]; self.assertIn("2 chains that", a[0])                             # no chains in the archive: the same chains, by name
     def test_path(self):
         """an unplaced chain that is the way between its two neighbours"""
         self.put("edits/order_edits.tsv", "#", ("p", "unplace", "g1", ".", ".", "why"), ("q", "unplace", "g1", ".", ".", "why")); self.put("12_shared/order.tsv", ("g1", 1, "a", "+", 9, 9, 9, 9, "."), ("g1", 2, "b", "-", 9, 9, 9, 9, "no"))

@@ -1289,15 +1289,36 @@ def stage3_report(w):
     if seen: out.append("Junctions Hi-C confirms that a homolog contradicts (SV candidates for D12, no order change): " + "; ".join(seen) + ".")
     if gated: out.append("Not proposed because a moved run is one Hi-C can see (--maxInformative): " + "; ".join(gated) + ".")
     return out, al
+def remade(w, a):
+    """{chain of the run whose outputs are in archive a: the chain that holds the same unitigs now, or None}. A reset to stage 04 or 06 renumbers chains, so one name can be two
+    chains. That run's chains are in a, or in the first later archive that has them; None when they are the present ones"""
+    f = next((x for x in sorted(glob.glob(f"{w}/archive/*/12_broken/chains.agp")) if x >= a), None); now = f"{w}/12_broken/chains.agp"
+    if not f or not os.path.exists(now): return None
+    def held(p):
+        U = collections.defaultdict(set); n = {}
+        for r in rows(p):
+            n[r[0]] = max(n.get(r[0], 0), int(r[2]))
+            if r[4] not in "NU": U[r[0]].add(r[5])
+        return {c: frozenset(u) for c, u in U.items()}, n
+    (old, m), (new, n) = held(f), held(now); by = collections.defaultdict(list)
+    for c, u in new.items(): by[u].append(c)
+    same = lambda c: [x for x in by.get(old[c], ()) if abs(n[x] - m[c]) <= max(2000, m[c] // 100)]      # pieces of a cut unitig (D04) keep their names when the cut moves; an overlap can move a length a little (T26)
+    return {c: (c if c in v else v[0]) if (v := same(c)) else None for c in old}, m
 def run_before(w, sample):
-    """(chains in the build, {chain: group}) of the last run before a reset, from archive/: its placement table (stage 11's, or the pre-build's), or stage 09's order less
-    the chains it left out. None when no archive has one"""
+    """(chains in the build, {chain: group}, bp of each chain of 100 kb or more in it that no chain is now) of the last run before a reset, from archive/: its placement table (stage 11's, or the pre-build's), or stage 09's order less
+    the chains it left out. Chains by their present names. None when no archive has one"""
+    def named(a, built, group):
+        M = remade(w, a)
+        if not M: return built, group, []
+        M, n = M; base = lambda c: c.partition(".g")[0]                                             # a shared chain's copy is CHAIN.gNN
+        new = {c: M.get(base(c), base(c)) and M.get(base(c), base(c)) + c[len(base(c)):] for c in set(group) | built}
+        return {new[c] for c in built if new[c]}, {new[c]: g for c, g in group.items() if new[c]}, [n[b] for b in {base(c) for c in built if not new[c]} if n[b] >= 100000]
     for a in sorted(glob.glob(f"{w}/archive/*/"), reverse=True):
         for f in (f"13_scaffold/{sample}.graph.placement.tsv", f"12_shared/pre/{sample}.placement.tsv"):
             P = list(rows(a + f))
-            if P: return {r[0] for r in P if r[4] == "placed"}, {r[0]: r[2] for r in P}
+            if P: return named(a, {r[0] for r in P if r[4] == "placed"}, {r[0]: r[2] for r in P})
         O = list(rows(f"{a}12_shared/order.tsv"))
-        if O and os.path.exists(f"{a}12_shared/order.left_out.tsv"): return {r[2] for r in O} - {r[0] for r in rows(f"{a}12_shared/order.left_out.tsv")}, {r[2]: r[0] for r in O}
+        if O and os.path.exists(f"{a}12_shared/order.left_out.tsv"): return named(a, {r[2] for r in O} - {r[0] for r in rows(f"{a}12_shared/order.left_out.tsv")}, {r[2]: r[0] for r in O})
     return None
 def left_out(w, p, sample, minBp=100000):
     """Chains that are in a group and that the builder leaves out (build_scaffolds.py, Placement; p: its left_out.tsv), each with the rule, and what changed against the run
@@ -1321,6 +1342,7 @@ def left_out(w, p, sample, minBp=100000):
         L = {r[2]: int(r[4]) for r in O.values()} | {r[0]: int(r[1]) for r in rows(f"{w}/12_shared/groups.tsv")}; now = set(O) - set(T); size = lambda v: sorted((c for c in v if L.get(c, 0) >= minBp), key=lambda c: -L[c])
         lost = size(c for c in B[0] & set(T) if c not in by_hand); gone = size(B[0] - set(O)); came = size(c for c in now - B[0] if c in B[1]); say = lambda v: ", ".join(f"{c} {L[c] / 1e6:.2f} Mb" for c in v[:12]) + (", ..." if len(v) > 12 else "")
         if gone: out.append(f"In the build of the run before the last reset, and in no group's order now: {say(gone)}. Edits took them out, or grouping changed; as a path between two chains one can still be in the build.")
+        if B[2]: out.append(f"Not compared with the run before the last reset: {len(B[2])} chain{'s' if len(B[2]) != 1 else ''} of 0.1 Mb or more ({Mb(sum(B[2]))}) that it had in the build {'are' if len(B[2]) != 1 else 'is'} made of other unitigs now.")
         if came: out.append(f"Left out in the run before the last reset, and placed now: {say(came)}.")
         old = [c for c in lost if c in told]; lost = [c for c in lost if c not in told]
         if old: out.append(f"In the build of the run before the last reset, and left out now, as the 09 report says: {say(old)}.")
