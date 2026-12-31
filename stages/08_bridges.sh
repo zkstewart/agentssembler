@@ -6,7 +6,7 @@ source "$AS_REPO/stages/lib.sh"
 D=12_shared; mkdir -p "$D" 13_scaffold/bridges
 # only a collapsed sample gets shared copies: without them such a row would take the chain out of every group
 if ! collapsed && has_rows edits/group_edits.tsv && awk -F'\t' '!/^#/ && ($2=="shared" || $2=="shared_in") {print "  " $1 "\t" $2 "\t" $3; e=1} END{exit !e}' edits/group_edits.tsv >&2; then
-  echo "ERROR: edits/group_edits.tsv: these rows share a chain, and collapsed is false (D01), so no chain can be written for more than one haplotype. Give each chain to one haplotype with a \`group\` row, or leave it out; the other haplotype lacks it (D14)" >&2; exit 1
+  echo "ERROR: edits/group_edits.tsv: these rows share a chain, and collapsed is false (D01), so no shared copies are made. Leave a chain with graph links at both ends unassigned: this stage can use it as the path in each haplotype. Give one linked at one end, such as a telomeric tip, to one haplotype with a \`group\` row; the other lacks it (D14)" >&2; exit 1
 fi
 if has_rows edits/group_edits.tsv; then python3 "$S/apply_group_edits.py" 10_groups/groups edits/group_edits.tsv 10_groups/final 12_broken/chains.agp --alleles 10_groups/alleles.pairs.tsv --repeat 10_groups/chain_repeat.tsv --depth 10_groups/alleles.blocks.tsv 11_ont_chains/depth.windows.tsv $CL; else for x in tsv chroms.tsv; do cp 10_groups/groups.$x 10_groups/final.$x; done; for x in shared dosage; do [ -s 10_groups/groups.$x.tsv ] && cp 10_groups/groups.$x.tsv 10_groups/final.$x.tsv || true; done; rm -f 10_groups/final.edit_conflicts.tsv 10_groups/final.with_moved.tsv 10_groups/final.edit_cores.tsv 10_groups/final.dropped.txt; fi
 if collapsed; then

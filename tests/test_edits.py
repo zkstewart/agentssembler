@@ -67,9 +67,11 @@ class SharedRows(Base):
         for c, v, ok in (("false", (a, b), 0), ("true", (a, b), 1), ("false", (b,), 1), ("false", (), 1)): r = go(c, *v); self.assertEqual((r.returncode == 0, "on" in r.stdout), (bool(ok),) * 2)
         r = go("false", a, b); self.assertIn("chain1", r.stderr); self.assertNotIn("chain2", r.stderr); self.assertIn("`group` row", r.stderr)
     def test_report07(self):
-        self.put("10_groups/groups.tsv", ("a", 900000, "g01"), ("b", 90000, "unassigned")); self.put("11_ont_chains/depth.windows.tsv", *(("b", k * 10000, k * 10000 + 10000, 60) for k in range(9)))
+        self.put("10_groups/groups.tsv", ("a", 900000, "g01"), ("b", 90000, "unassigned"), ("p", 90000, "unassigned"), ("t", 90000, "unassigned")); self.put("11_ont_chains/depth.windows.tsv", *((c, k * 10000, k * 10000 + 10000, 60) for c in "bpt" for k in range(9)))
+        self.put("10_groups/end_links.tsv", ("a+", "b-", 0, "NA", 9000), ("b+", "a-", 1, "NA", 800), ("a+", "p-", 0, "NA", 9000), ("a-", "p+", 4, "NA", 0), ("a+", "t-", 0, "NA", 9000), ("a-", "t+", 0, "NA", 9000)); self.put("16_validate/telomeres.chains.tsv", ("t", 90000, 0, 9, "-T"))
         for c, want, no in (("false", "is refused", "hub_depth.py"), ("true", "hub_depth.py", "is refused")):
             t = " ".join(report.r_group(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), dict(hap_depth=30, collapsed=c))[0]); self.assertIn("b (60x)", t); self.assertIn(want, t); self.assertNotIn(no, t)
+            if c == "false": self.assertIn("leave these unassigned: p (60x).", t); self.assertIn("with a `group` row: b (60x), t (60x).", t)      # a path is written in every haplotype it joins; a tip or a telomere's end is not one
 
 
 class OutBeforeTheSearch(Base):

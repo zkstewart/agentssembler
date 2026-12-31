@@ -816,8 +816,11 @@ def r_group(w, c, s):
         for r in rows(f"{w}/11_ont_chains/depth.windows.tsv"): W[r[0]].append(float(r[3]))
         hub = [f"{u} ({st.median(W[u][len(W[u]) // 3:2 * len(W[u]) // 3]):.0f}x)" for u in Un if u not in core and len(W[u]) >= 6 and 1.54 * h <= st.median(W[u][len(W[u]) // 3:2 * len(W[u]) // 3]) <= (max(int(c["ploidy"]), 2) + 0.68) * h]
         shares = isinstance(s, dict) and str(s.get("collapsed", "false")).lower() == "true"
-        if hub and not shares: out.append(f"Unassigned with {'2x' if int(c['ploidy']) <= 2 else '2x or more'} depth in their middle third: {', '.join(hub)}. With collapsed false a chain is written once: a `shared` or `shared_in` row is refused (D14). "
-                                          "Give such a chain to the one haplotype that its graph links, a missing telomere or Hi-C point to, with a `group` row, and name what the others lack at D13. If such chains come to much, see D01.")
+        if hub and not shares:                                                                 # linked at both ends and with no telomere: a path that stage 08 can write in each haplotype it joins
+            ends = {e for r in rows(f"{w}/10_groups/end_links.tsv") if int(r[4]) >= 5000 or int(r[2]) >= 3 for e in r[:2]}; way = [x for x in hub if {(u := x.split()[0]) + "+", u + "-"} <= ends and "T" not in tel.get(u, "--")]; tip = [x for x in hub if x not in way]
+            out.append(f"Unassigned with {'2x' if int(c['ploidy']) <= 2 else '2x or more'} depth in their middle third: {len(hub)}. With collapsed false a `shared` or `shared_in` row is refused (D14)."
+                       + (f" Linked in the graph at both ends, so stage 08 can use it as the path in each haplotype that it joins, and a `group` row would take that away; leave these unassigned: {', '.join(way)}." if way else "")
+                       + (f" Not linked at both ends, or with a telomere, so written once at most; if its graph link, a missing telomere or Hi-C points to a haplotype, give it to that one with a `group` row: {', '.join(tip)}. Name what the others lack at D13." if tip else "") + " If such chains come to much, see D01.")
         elif hub: out.append(f"Unassigned with {'2x' if int(c['ploidy']) <= 2 else '2x or more'} depth in their middle third, candidates only; test each with review/hub_depth.py (D14): {', '.join(hub)}.")
         # a rescue fork sits where the haplotypes meet; read near 2x it is collapsed shared sequence (WatsonsChoice: 9 of 11 at >= 1.2x ended shared)
         fk = [(r[0], st.median(W[r[0]]) / h) for r in rows(f"{w}/10_groups/groups.rescued.tsv") if r[4] == "fork" and W[r[0]] and of.get(r[0], none)[0] != "shared"]
