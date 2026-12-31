@@ -64,12 +64,12 @@ class Rings(T):
 
 @unittest.skipUnless(MM and SK, "needs minimap2 and seqkit")
 class LowMapq(T):
-    def gap(self, d, others, own=True):
-        """a gap of 3 kb between flanks whose last 9 kb stand elsewhere in the build too (d_h1: alike to 0.05%), raw reads across it. others: a second haplotype with the place whole, `far` apart, and its reads. own: this one's reads are there"""
+    def gap(self, d, others, own=True, brief=0):
+        """a gap of 3 kb between flanks whose last 9 kb stand elsewhere in the build too (d_h1: alike to 0.05%), raw reads across it. others: a second haplotype with the place whole, `far` apart, and its reads. own: this one's reads are there. brief: so many reads that end 1.5 kb after the gap"""
         r = random.Random(7); F1, A, M, B, F2 = seq(r, 12000), seq(r, 9000), seq(r, 3000), seq(r, 9000), seq(r, 12000); T = F1 + A + M + B + F2; H = mutate(r, T, others) if others else ""
         rd = {}
         for t, s in (("o", T if own else ""), ("h", H)): rd.update({f"{t}{i}": raw(r, s[a:a + 16500]) if i % 2 else rc(raw(r, s[a:a + 16500])) for i, a in enumerate(range(13500, 16500, 375)) if s})
-        g = Gap(d, F1 + A, B + F2, rd); S = {"s_h1": F1 + A + "N" * 100 + B + F2, "d_h1": seq(r, 3000) + mutate(r, A, 0.0005) + seq(r, 100) + mutate(r, B, 0.0005) + seq(r, 3000)}
+        rd.update({f"b{i}": raw(r, T[9000 + 100 * i:25500 + 20 * i]) for i in range(brief)}); g = Gap(d, F1 + A, B + F2, rd); S = {"s_h1": F1 + A + "N" * 100 + B + F2, "d_h1": seq(r, 3000) + mutate(r, A, 0.0005) + seq(r, 100) + mutate(r, B, 0.0005) + seq(r, 3000)}
         fasta(f"{d}/s.fa", S); put(f"{d}/r.paf", subprocess.run([MM, "-x", "lr:hq", "--secondary=no", f"{d}/s.fa", f"{d}/r.fa"], capture_output=True, text=True).stdout)
         if H: fasta(f"{d}/s.fa", S | {"s_h2": H})      # as if the mapping had not found the homolog: the worst it can do
         return g, M
@@ -78,6 +78,9 @@ class LowMapq(T):
         with tempfile.TemporaryDirectory() as d:
             g, M = self.gap(d, 0); o, f = cons(g, "raw"); self.assertIn("With reads anchored at MAPQ 20: refused: too_few_reads", o); self.assertIn("8 others that fit it better than any other place", o); self.assertIn("Verdict: fill", o); self.assertLess(gaplib.edit_distance(f, M), 15)
             self.assertIn("under MAPQ 20, which fit the closed gap better", open(f"{d}/c.row.tsv").read())
+    def test_reads_that_are_not_counted(self):
+        # reads that lie whole on the closed gap but show no length are left out of the agreement: the row says so
+        with tempfile.TemporaryDirectory() as d: g, M = self.gap(d, 0, brief=4); o, f = cons(g, "raw"); self.assertIn("Not counted: 3 reads", o); self.assertIn("8 of 11 agree", o); self.assertIn("Verdict: fill", o); self.assertIn("; 3 of those that do not agree lie whole on the closed gap", open(f"{d}/c.row.tsv").read())
     def test_reads_of_the_homolog(self):
         # the fault to fear: all reads across the gap are the homolog's, 0.3% apart, and have their place there, but were mapped here
         with tempfile.TemporaryDirectory() as d: g, M = self.gap(d, 0.003, own=False); o, f = cons(g, "raw")
@@ -90,6 +93,30 @@ class LowMapq(T):
             q = {"q1": s(T, 500, 5000) + s(T, 5000, 19500), "q3": s(far, 1000, 18000), "q4": rc(s(T, 3000, 13000)), "q5": mutate(r, s(T, 1000, 19000), 0.12)}
             out = gaplib.nowhere_else(q, [T], ("c_h1", 0, 18100), f"{d}/b.fa", MM, "lr:hq", d); self.assertEqual(sorted(out), ["q1"]); self.assertGreater(out["q1"], 100)
             fasta(f"{d}/b.fa", {"c_h1": L + "N" * 100 + Q, "c_h2": mutate(r, T, 0.0003)}); self.assertEqual(gaplib.nowhere_else({"q2": s(T, 1000, 18000)}, [T], ("c_h1", 0, 18100), f"{d}/b.fa", MM, "lr:hq", d), {})
+
+    def test_homolog_open_at_the_same_place(self):
+        # the homolog has a gap there too. minimap2 lays its reads straight over the 100 N, which must not count against it: flanks 0.01% apart tell nothing, whatever the reads have in the gap. Flanks 1% apart do
+        r = random.Random(4)
+        for n, apart, want in ((3000, 0.0001, []), (14000, 0.0001, []), (3000, 0.01, ["o0", "o1"])):
+            L, M, Q = seq(r, 20000), seq(r, n), seq(r, 20000); T = L + M + Q; l, m, q_ = mutate(r, L, apart), mutate(r, M, 0.01), mutate(r, Q, apart); H = l + m + q_
+            rd = {f"o{i}": T[a:a + n + 13000] for i, a in enumerate((13000, 14500))} | {f"h{i}": f(H[a:a + n + 13000]) for i, (a, f) in enumerate(((13000, str), (14500, rc)))}
+            with tempfile.TemporaryDirectory() as d:
+                fasta(f"{d}/b.fa", {"c_h1": L + "N" * 100 + Q, "c_h2": l + "N" * 100 + q_})
+                for shut in ([T], [L + m + Q]): self.assertEqual(sorted(gaplib.nowhere_else(rd, shut, ("c_h1", 0, 40100), f"{d}/b.fa", MM, "lr:hq", d)), want, (n, apart))
+    def test_homolog_that_lacks_the_place(self):
+        # a homolog that is open there, with or without the inner flanks, sends its reads here: what the second round would close stays refused, with the length. Whole on either strand, or whole and built otherwise, it keeps them
+        with tempfile.TemporaryDirectory() as d:
+            g, M = self.gap(d, 0); r = random.Random(8); s = gaplib.Fasta(f"{d}/s.fa"); S = {n: s.get(n) for n in s.idx}; T = S["s_h1"].replace("N" * 100, M); H = mutate(r, T, 0.02); at = S["s_h1"].index("N")
+            for h, want in ((H[:at - 5000] + "N" * 100 + H[at + 8000:], ["s_h2"]), (H[:at - 12000] + "N" * 100 + H[at + 3000 + 12000:], ["s_h2"]), (seq(r, 20000) + "N" * 100 + seq(r, 20000), ["s_h2"]), (H, []), (rc(H), []), (seq(r, 40000), []), (seq(r, 25000) + H[:at] + seq(r, 60000) + rc(H[at:]) + seq(r, 25000), [])):
+                fasta(f"{d}/s.fa", S | {"s_h2": h}); self.assertEqual(gaplib.open_homologs(T, at, at + 3000, gaplib.homologs(gaplib.Fasta(f"{d}/s.fa"), "s_h1"), MM, d), want)
+            fasta(f"{d}/s.fa", S | {"s_h2": H[:at - 5000] + "N" * 100 + H[at + 8000:]}); o, f = cons(g, "raw"); self.assertRegex(o, r"Verdict: refused: homolog_open\. (29|30)\d\d bp by these reads, but s_h2 is open at this place"); self.assertIsNone(f)
+    def test_off_gaps(self):
+        # 3 kb of read, 2 bp and 500 bp more where the place has 100 N, on the - strand of nothing: parts, coordinates and the gap's name
+        A = gaplib.LAln; r = random.Random(2)
+        with tempfile.TemporaryDirectory() as d:
+            fasta(f"{d}/b.fa", {"c": seq(r, 2000) + "N" * 100 + seq(r, 3000)}); F = gaplib.Fasta(f"{d}/b.fa"); x = A("q", 0, 4510, "+", "c", 1000, 5100, [(998, "="), (510, "I"), (2, "="), (100, "X"), (7, "D"), (2993, "=")]); v = gaplib.off_gaps(x, x, F)
+            self.assertEqual([(z.qs, z.qe, z.ts, z.te, z.cigar, l, g) for z, l, g in v], [(0, 998, 1000, 1998, [(998, "=")], None, ("c", 2000)), (1610, 4603, 2107, 5100, [(2993, "=")], ("c", 2000), None)])
+            y = A("q", 0, 900, "+", "c", 1000, 1900, [(900, "=")]); self.assertEqual(gaplib.off_gaps(y, y, F), [(y, None, ("c", 2000))])
 
 @unittest.skipUnless(MM and SK, "needs minimap2 and seqkit")
 class OverlapCopies(T):

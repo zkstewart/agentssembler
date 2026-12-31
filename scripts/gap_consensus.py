@@ -10,7 +10,7 @@ The sequence of one gap from the reads that cross it, with its evidence and its 
 Verdict: `fill`, `none` (the flanks meet or overlap; the row then holds the trims), or `refused` with the reason: too few reads (under --minReads), under 75% agree, a repeat in which the
 reads do not show the length (or how many units it has), an array (--maxDepth), flanks that overlap but differ, reads of another haplotype than the flanks', or flanks of two haplotypes. A refusal is a result: leave the gap.
 A gap that too few reads of MAPQ --minMapq show is tried once more with all reads that come up to it, whatever their MAPQ, if they fit it, closed, better than any other place in the build (gaplib.py nowhere_else;
-the numbers of reads that are asked for stay). That needs --assembly, all haplotypes and the unplaced sequence; 13_scaffold/target.fasta is taken by itself. About a minute and 4 GB for 1 Gb.
+the numbers of reads that are asked for stay), and if no homolog in the build is open at this place: the reads of one that is would pass for this haplotype's (homolog_open). That needs --assembly, all haplotypes and the unplaced sequence; 13_scaffold/target.fasta is taken by itself. About a minute and 4 GB for 1 Gb.
 Writes PREFIX.txt (evidence), PREFIX.reads.tsv (a line per read) and, unless refused, PREFIX.row.tsv and PREFIX.fasta. Before copying the row, put your own reason in front of its last column.
 Usage: gap_consensus.py WORK SCAFFOLD LEFT_UNITIG RIGHT_UNITIG --out PREFIX [--reads corrected|raw|both]
        gap_consensus.py - SCAFFOLD LEFT_UNITIG RIGHT_UNITIG --out PREFIX --set corrected=in.agp,in.fasta,reads.paf.gz,reads.fasta [--set raw=...] [--depth W --chains C --hap H]
@@ -18,7 +18,7 @@ With both kinds, raw reads of a molecule that is also there corrected are left o
 '''
 import argparse, collections, gzip, json, os, re, shutil, statistics, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, nowhere_else, PROOF, say_lengths, same_d
+from gaplib import LOCAL, Fasta, parse_paf, crossing, rc, run_minimap2, q_at, t_at, max_indel, edit_distance, overlap_identity, place, sort_haplotypes, consensus_fill, unproved, homologs, nowhere_else, open_homologs, PROOF, say_lengths, same_d
 from readfill import read_agp, side_depths
 from chainlib import ChainDepth
 from apply_manual_fills import join_md5
@@ -211,7 +211,7 @@ def work(a, S, dep, mm, sk, tmp, say, wide=False):
         q_ = (set(off) | clear & this) - agree - sure; open(nf, "w").write(f">N\n{closed}\n"); open(qf, "w").write("".join(f">{q}\n{rseq[q]}\n" for q in q_))
         quiet = { x.q for x in (run_minimap2(mm, preset, nf, qf, ("--eqx", *LOCAL)) if q_ else ()) if x.strand == "+" and min(x.qs, x.ts) + min(len(rseq[x.q]) - x.qe, len(closed) - x.te) < 500 and max_indel(x, 0, len(closed)) <= 50 }
     n = len(clear & this) + len(off) - len(quiet)     # reads that stop short of a flank end, or find no place, agree with nothing
-    if quiet: say(f"Not counted: {len(quiet)} reads that lie on the closed sequence from end to end, but do not reach far enough over the gap to show its length")
+    if quiet: ev += f"; {len(quiet)} of those that do not agree lie whole on the closed gap without showing its length, and are not counted against it"; say(f"Not counted: {len(quiet)} reads that lie on the closed sequence from end to end, but do not reach far enough over the gap to show its length")
     if len(agree) < a.minAgree * n: return f"refused: inconsistent. {len(agree)} of {n} reads agree with the consensus"
     if len(good) < minReads: return f"refused: too_few_reads. {len(good)} agree, {minReads} are needed"
     open(nf, "w").write(f">N\n{closed}\n"); open(qf, "w").write("".join(f">{q}\n{rseq[q]}\n" for q in good)); al = {}
@@ -219,6 +219,8 @@ def work(a, S, dep, mm, sk, tmp, say, wide=False):
         if x.strand == "+" and (x.q not in al or x.te - x.ts > al[x.q].te - al[x.q].ts): al[x.q] = x
     lost = unproved(closed, cutL, cutL + len(fill), al, rseq, beside, more, PROOF["raw" if rawmade else "corrected"], mm, preset, tmp, a.threads, homologs(Fasta(a.assembly) if a.assembly else asm, sc))
     if lost: return f"refused: ambiguous_repeat. {lost[0].upper() + lost[1:]}"
+    gone = open_homologs(closed, cutL, cutL + len(fill), homologs(Fasta(a.assembly) if a.assembly else asm, sc), mm, tmp) if wide else ()
+    if gone: return f"refused: homolog_open. {len(fill) if fill or not cutR else -cutR} bp by these reads, but {' and '.join(gone)} {'is' if len(gone) == 1 else 'are'} open at this place too: reads of low MAPQ can be that haplotype's, with no place of their own to go to"
     if trimL >= nl or trimR >= nr: return "refused: the reads take off a whole unitig at the edge of the gap"
     name = a.name or f"rf_manual_{sc}_{lu}_{ru}"; tr = (f" trimLeft={trimL}" if trimL else "") + (f" trimRight={trimR}" if trimR else "")
     if fill: open(a.out + ".fasta", "w").write(f">{name}\n{fill}\n")
