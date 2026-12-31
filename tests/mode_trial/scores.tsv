@@ -752,3 +752,58 @@ IP21	guided	C vs B	.	disputes_won_near_exact	2	blind judge; tests/mode_trial/dis
 IP21	guided	C vs B	.	disputes_lost_near_exact	0	blind judge; tests/mode_trial/disputes/IP21/near_exact
 IP21	guided	C vs B	.	disputes_won_without_layer_places	2	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
 IP21	guided	C vs B	.	disputes_lost_without_layer_places	0	blind judge; tests/mode_trial/disputes/IP21/COUNTING.md
+13Q010	raw	A	.	placed_Mb	936.91	13_scaffold/13Q010.graph.agp
+13Q010	raw	A	.	scaffolds	27	13_scaffold/13Q010.graph.agp
+13Q010	raw	A	.	gaps	35	13_scaffold/13Q010.graph.agp
+13Q010	raw	A	.	contig_N50_Mb	24.49	13_scaffold/13Q010.graph.agp
+13Q010	raw	A	.	unplaced_Mb	25.13	13_scaffold/13Q010.graph.unplaced.fasta
+13Q010	raw	A	.	written_twice_kb	292	12_shared/written_twice.tsv
+13Q010	raw	A	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+13Q010	raw	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+13Q010	raw	A	.	edits:order_links.tsv	0	edits/order_links.tsv
+13Q010	raw	A	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+13Q010	raw	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+13Q010	raw	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+13Q010	raw	A	.	edits:flip.txt	0	edits/flip.txt
+13Q010	raw	A	.	alarms_from_stage_07	10	reports
+13Q010	raw	A	.	resets	0	archive
+13Q010	raw	A	.	gaps_same_sequence_both_sides	5	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.raw_A.txt
+13Q010	raw	A	.	gaps_same_sequence_kb	263	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.raw_A.txt
+13Q010	raw	B	.	placed_Mb	938.36	13_scaffold/13Q010.graph.agp
+13Q010	raw	B	.	scaffolds	27	13_scaffold/13Q010.graph.agp
+13Q010	raw	B	.	gaps	36	13_scaffold/13Q010.graph.agp
+13Q010	raw	B	.	contig_N50_Mb	24.49	13_scaffold/13Q010.graph.agp
+13Q010	raw	B	.	unplaced_Mb	23.67	13_scaffold/13Q010.graph.unplaced.fasta
+13Q010	raw	B	.	written_twice_kb	292	12_shared/written_twice.tsv
+13Q010	raw	B	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+13Q010	raw	B	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+13Q010	raw	B	.	edits:order_links.tsv	0	edits/order_links.tsv
+13Q010	raw	B	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+13Q010	raw	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+13Q010	raw	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+13Q010	raw	B	.	edits:flip.txt	0	edits/flip.txt
+13Q010	raw	B	.	alarms_from_stage_07	13	reports
+13Q010	raw	B	.	resets	0	archive
+13Q010	raw	B	.	gaps_same_sequence_both_sides	5	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.raw_B.txt
+13Q010	raw	B	.	gaps_same_sequence_kb	263	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.raw_B.txt
+13Q010	raw	C	.	placed_Mb	933.54	13_scaffold/13Q010.graph.agp
+13Q010	raw	C	.	scaffolds	27	13_scaffold/13Q010.graph.agp
+13Q010	raw	C	.	gaps	38	13_scaffold/13Q010.graph.agp
+13Q010	raw	C	.	contig_N50_Mb	24.46	13_scaffold/13Q010.graph.agp
+13Q010	raw	C	.	unplaced_Mb	28.26	13_scaffold/13Q010.graph.unplaced.fasta
+13Q010	raw	C	.	written_twice_kb	799	12_shared/written_twice.tsv
+13Q010	raw	C	.	edits:group_edits.tsv	0	edits/group_edits.tsv
+13Q010	raw	C	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+13Q010	raw	C	.	edits:order_links.tsv	0	edits/order_links.tsv
+13Q010	raw	C	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+13Q010	raw	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+13Q010	raw	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+13Q010	raw	C	.	edits:flip.txt	0	edits/flip.txt
+13Q010	raw	C	.	alarms_from_stage_07	26	reports
+13Q010	raw	C	.	resets	0	archive
+13Q010	raw	C	.	gaps_same_sequence_both_sides	11	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.raw_C.txt
+13Q010	raw	C	.	gaps_same_sequence_kb	734	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.raw_C.txt
+13Q010	raw	A	.	pieces_put_back	224 of 252	cut_recover.py, cluster groups; 13Q010/modes_trial/orch/hpc/cut_cluster/summary.tsv
+13Q010	raw	B	.	pieces_put_back	238 of 252	cut_recover.py, cluster groups; 13Q010/modes_trial/orch/hpc/cut_cluster/summary.tsv
+13Q010	raw	C	.	pieces_put_back	230 of 252	cut_recover.py, joint groups; 13Q010/modes_trial/orch/hpc/cut_joint/summary.tsv
+13Q010	raw	C	.	pieces_put_back_by_search	212 of 252	cut_recover.py, joint groups; 13Q010/modes_trial/orch/hpc/cut_joint/summary.tsv
