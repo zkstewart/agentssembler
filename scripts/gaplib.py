@@ -172,6 +172,15 @@ def readings(ql, As, LL, LR, maxTrim, maxOverlap, minAnchor):
 
 def same_d(x, y): return abs(x - y) <= max(50, 0.01 * abs(y))
 
+def say_lengths(ds):
+    '''what each read puts between the flanks, for a note: like lengths together, most reads first. Lengths that lie a unit apart are an array's'''
+    out = []
+    for d in sorted(ds):
+        if out and same_d(d, out[-1][0]): out[-1].append(d)
+        else: out.append([d])
+    out.sort(key=lambda v: -len(v)); say = [ f"{f'an overlap of {-m}' if m < 0 else m} ({len(v)})" for v in out for m in [statistics.median_low(v)] ]
+    return ", ".join(say[:6]) + (f" and {len(say) - 6} more lengths" if len(say) > 6 else "")
+
 def far_ends(rseq, Lw, Rw, mm2, preset, tmp, maxTrim, threads=1):
     '''For a trim longer than the default (--maxTrim over MAX_TRIM), asked for by hand: where most reads leave the left flank and enter the right one, where that is further than MAX_TRIM
     from the gap: (bp to take off the left flank, bp off the right, reads that agree on both within 500 bp). A read's part on each flank is the pair of alignments that explains most of it.'''
@@ -479,6 +488,8 @@ def unproved(new, j0, j1, al, seqs, near, more, need, mm2, preset, tmp, threads=
     v, fit = reads_against(s, j0 + o, j1 + o, near, mm2, preset, tmp, threads, [ t for p, q, e in apart for t in (p, p + e - q, q, e) if j0 + o - 1.5 * NEAR <= t <= j1 + o + 1.5 * NEAR ], homolog)     # further out hardly a read near the gap reaches
     if v:
         t = v[0] - o; at = f"{(j0 - t) / 1000:.1f} kb before the join" if t < j0 - 50 else f"{(t - j1) / 1000:.1f} kb after the join" if t > j1 + 50 else "at the join"
+        if at != "at the join": return (f"closed like this, {v[1]} reads near the gap fit the closed sequence nowhere well from end to end: they hold other sequence {at} than is written, where most of them leave it, and {v[2]} go on as written. "
+            "That place is in the sequence of the flank, not made by the closure: units of a repeat or other sequence may be missing there or at the join")
         return f"closed like this, {v[1]} reads hold other sequence {at} than is written, and {v[2]} go on as written: units of a repeat or other sequence may be missing"
     for p, q, e in apart:
         for c0, c1 in ((p, p + e - q), (q, e)):
