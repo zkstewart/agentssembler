@@ -13,11 +13,12 @@ Column looks_like:
   mitochondrion  distinct 180 kb to 3 Mb, gc 0.42 to 0.48, own 0.8 or more: a land plant's
   both only where the set is written twice over or more (set_bp over distinct) and its coverage is over --ploidy, more than one copy on every haplotype could read
   .              neither. Animal and fungal mitochondria, and what else has no such size, are not told from nuclear repeats this way
-It is a likeness, not a proof: nothing here reads a gene. A bacterium or a plasmid of that size and gc looks the same. Only --fasta names an organelle: with the genomes of a relative, `match` is the sequence there that
+It is a likeness, not a proof: nothing here reads a gene. A bacterium or a plasmid of that size and gc looks the same, and so does a nuclear repeat of a hundred kb or more, or a family
+of them that share sequence. Such a repeat has graph links to the sequence around it. But true sets have some too (0 to 52 on 15 builds, as many as they have sequences), so for a mitochondrion `outside` is told, not judged. Only --fasta names an organelle: with the genomes of a relative, `match` is the sequence there that
 holds the most of the unitig's 31-mers and `share` how many (half or more: it is that organelle, or a piece of it that was copied into the nucleus; a relative's 31-mers are lost quickly in plastid spacers, so under half is no verdict against).
 With --unplaced, the other sequences of the unplaced file that share half of their 31-mers or more with a set are listed under it too: the same genome, below the depth of a repeat.
-Usage: organelles.py repeat_chains.txt chains.fasta (with .fai) depth.unitigs.tsv links.gfa --hap H --ploidy P [--unplaced unplaced.fasta (with .fai)] [--fasta organelles.fasta] > organelles.tsv'''
-import argparse, collections, os, sys
+Usage: organelles.py repeat_chains.txt chains.fasta (with .fai) depth.unitigs.tsv links.gfa --hap H --ploidy P [--unplaced unplaced.fasta (with .fai)] [--fasta organelles.fasta, gzipped or not] > organelles.tsv'''
+import argparse, collections, gzip, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kmerlib import Fasta, kmers
@@ -58,10 +59,12 @@ def main():
     ref = {}
     if a.fasta:
         n = None; seq = collections.defaultdict(list)
-        for l in open(a.fasta, "rb"):
-            if l[:1] == b">": n = l[1:].split()[0].decode()
-            else: seq[n].append(l.strip().upper())
-        ref = {n: some(b"".join(v)) for n, v in seq.items()}
+        with open(a.fasta, "rb") as f: z = f.read(2) == b"\x1f\x8b"
+        for l in (gzip.open if z else open)(a.fasta, "rb"):
+            if l[:1] == b">": n = (l[1:].split() or [b"unnamed"])[0].decode()
+            elif n: seq[n].append(l.strip().upper())
+        ref = {n: k for n, v in seq.items() for k in [some(b"".join(v))] if len(k)}
+        if not ref: sys.exit(f"no sequence in {a.fasta}: is it a FASTA, gzipped or not?")
     X = Fasta(a.unplaced) if a.unplaced else None; more = {c: some(X.get(c, 0, n)) for c, n in X.size.items() if not c.startswith("repeat_")} if X else {}
     away = {u for v in U.values() for u in v}
     print("#sequence\tlength\tset\tlooks_like\tset_sequences\tset_bp\tdistinct\town\tgc\tcoverage\toutside\tmatch\tshare")

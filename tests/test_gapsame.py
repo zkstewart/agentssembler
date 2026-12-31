@@ -2,7 +2,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """The same sequence on both sides of a gap, chains that are rings, reads of low MAPQ at a gap, the two copies of a joined overlap, organelle unitigs. Made-up data only. Run: python3 tests/test_gapsame.py"""
-import os, random, subprocess, sys, tempfile, unittest
+import gzip, os, random, subprocess, sys, tempfile, unittest
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts", f"{R}/scripts/review"]
 from test_gapfill import MM, SK, Gap, gaplib, mutate, put, raw, rc, run, seq
 from test_manual_fills import cons
@@ -120,5 +120,8 @@ class Organelles(T):
             look = lambda k: {v[3] for c, v in t.items() if c.startswith(k)}; self.assertEqual([look(k) for k in ("repeat_p", "repeat_m", "repeat_s", "repeat_n", "unplaced_c1")], [{"plastid"}, {"mitochondrion"}, {"."}, {"."}, {"mitochondrion"}]); self.assertNotIn("unplaced_c2", t)
             self.assertAlmostEqual(int(t["repeat_p0"][6]), 120000, delta=6000); self.assertEqual((t["repeat_p0"][10], t["repeat_m0"][10], t["repeat_p0"][11]), ("0", "1", ".")); self.assertEqual({v[11] for c, v in f.items() if c.startswith("repeat_p")}, {"plastid_of_x"}); self.assertEqual(f["repeat_n0"][11], ".")
             os.mkdir(f"{d}/16_validate"); put(f"{d}/16_validate/organelles.tsv", "#h\n" + "".join("\t".join(v) + "\n" for v in t.values())); o = report.organelle_lines(d)[0]; self.assertIn("plastid 6, 0.4 Mb", o); self.assertIn("looks like", o); self.assertEqual(report.organelle_lines(f"{d}/none"), [])
+            self.assertIn("linked in the graph to 1 other unitig)", o); self.assertIn("nuclear repeat", o); self.assertIn("made no table", report.organelle_lines(f"{d}/none", True)[0])
+            with gzip.open(f"{d}/o.fa.gz", "wt") as z: z.write(open(f"{d}/o.fa").read())
+            self.assertEqual({v[0]: v for v in table(self.ok(run(*x, "--fasta", f"{d}/o.fa.gz")))}, f); put(f"{d}/no.fa", "not a fasta\n"); e = run(*x, "--fasta", f"{d}/no.fa"); self.assertNotEqual(e.returncode, 0); self.assertIn("no sequence in", e.stderr)
 
 if __name__ == "__main__": unittest.main()

@@ -1820,18 +1820,18 @@ def join_base_lines(w):
     L, T = ([r for r in R if r[4] == k] for k in ("lost", "twice"))
     return out, [f"Bases missing at {len(L)} of {n} joins without a gap ({sum(int(r[5]) for r in L):,} bp) and written twice at {len(T)} ({sum(int(r[5]) for r in T):,} bp; {f}): " + "; ".join(f"{at(r)} {r[5]} bp {r[4]}" for r in R[:6]) + (f" and {len(R) - 6} more" if len(R) > 6 else "")
                  + ". The overlap was taken off at the wrong length. Chains built by an older version have such joins; elsewhere read filling made them. A join inside a gene matters most; name them to the user (D13)."] if R else []
-def organelle_lines(w):
+def organelle_lines(w, given=False):
     """Stage 15: unplaced sequences that look like an organelle's genome, by review/organelles.py; a likeness unless a FASTA was given (inputs.organelles)"""
     f = "16_validate/organelles.tsv"; R = list(rows(f"{w}/{f}")); K = collections.defaultdict(list); M = collections.defaultdict(list)
-    if not R: return []
+    if not R: return ["inputs.organelles is given, but organelles.py made no table: the stage's log says why."] if given and not os.path.exists(f"{w}/{f}") else []
     for r in R:
         if r[3] != ".": K[r[3]].append(r)
         if r[11] != "." and float(r[12]) >= 0.5: M[r[11]].append(r)
     bp = lambda v: Mb(sum(int(r[1]) for r in v)); rest = [r for r in R if r[3] == "." and r not in [x for v in M.values() for x in v]]
-    size = lambda v: " and ".join(f"{int(x[6]) / 1e3:.0f} kb at {float(x[8]):.0%} GC" for x in {r[2]: r for r in v}.values())
+    size = lambda v: " and ".join(f"{int(x[6]) / 1e3:.0f} kb at {float(x[8]):.0%} GC" + (f", linked in the graph to {x[10]} other unitig{'s' if x[10] != '1' else ''}" if int(x[10]) else "") for x in {r[2]: r for r in v}.values())
     out = f"Unplaced sequences that look like an organelle ({f}): " + ("; ".join(f"{k} {len(v)}, {bp(v)} (one genome written many times: {size(v)})" for k, v in sorted(K.items())) or "none") + "."
     if M: out += " By the FASTA of inputs.organelles: " + "; ".join(f"{k} {len(v)}, {bp(v)}" for k, v in sorted(M.items())) + "."
-    elif K: out += " By size, GC and depth, with no gene looked at: say `looks like` in the hand-over. A FASTA in inputs.organelles names them."
+    elif K: out += " By size, GC and depth, with no gene looked at: say `looks like` in the hand-over: a large nuclear repeat, which has graph links to other unitigs, or a bacterium of that size and GC reads the same (D13). " + ("No sequence matches the FASTA of inputs.organelles." if given else "A FASTA in inputs.organelles names them.")
     return [out + (f" Other repeat unitigs: {len(rest)}, {bp(rest)}." if rest else "") + (" If they are, they are no part of the nuclear genome: tell the user, who may want them in a file of their own (D13)." if K or M else "")]
 def weak_join_lines(w):
     """Stage 15: merged joins with too few corrected reads across (16_validate/join_reads.tsv, flag weak: under 3 with 10 kb on each side). An alarm where
@@ -1915,7 +1915,7 @@ def r_validate(w, c, s):
     ln = homolog_lengths(f"{w}/{F}/{c['sample']}.final.fasta.fai", f"{w}/{F}/{c['sample']}.final.agp"); d11 = {homolog_short(x) for x in homolog_lengths(f"{w}/15_final/{c['sample']}.final.fasta.fai", "")}
     old = [x for x in ln if homolog_short(x) in d11]; al += [x for x in ln if x not in old]   # stage 12 raised these, and D11 answered them
     if old: out.append(f"Scaffolds much shorter than their longest homolog, as at stage 12 and answered at D11, {len(old)}: " + ", ".join(f"{a} by {b}" for a, b in map(homolog_short, old)) + ". For the hand-over (D13).")
-    al += component_alarms(f"{V}/unplaced_components.txt"); out += organelle_lines(w)
+    al += component_alarms(f"{V}/unplaced_components.txt"); out += organelle_lines(w, bool((c.get("inputs") or {}).get("organelles")))
     # Hand tables set aside by a reset. Coordinates and haplotype numbers can change in a re-run, so these are lists to re-check, never rows to copy back.
     old = [os.path.relpath(f, w) for pat in ("16_validate/sv/sv_calls.tsv", "16_validate/curation_targets.tsv") for f in sorted(glob.glob(f"{w}/archive/*/{pat}")) if any(True for _ in rows(f))]
     if old: al.append("Hand tables from before a reset: " + ", ".join(old) + ". Re-test each row against this build and write the result in the new tables. Do not copy rows across: scaffold names and coordinates may have changed (D12, D13).")
