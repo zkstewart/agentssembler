@@ -209,21 +209,25 @@ def overlap_cut(tip, y, n, fit=False):
     (its last TIP bp) ends in y with the fewest differences, so that y goes on with the very next base. The graph's length n stands if the tip ends
     there, or if y (at least n + cut_reach(n) bp, or all there is) has no place within cut_reach(n) that fits the tip at 98% and better than n does by as many
     differences as the two are bases apart (20 at most). So in a tandem repeat or a run of one base, where several places fit alike, n stands, and else the place nearest to n.
-    With fit, also the differences of the tip there (None if it was too short to compare).'''
-    t = tip[-min(TIP, n):].upper(); m = len(t); r = cut_reach(n)
-    if n <= 0 or m < 100 or n > len(y): return (n, None) if fit else n
-    lo = max(0, n - m - r); w = y[lo:n + r].upper()
-    if w[n - m - lo:n - lo] == t: return (n, 0) if fit else n
-    peq = {c: int("".join("1" if x == c else "0" for x in t[::-1]), 2) for c in set(t)}
-    mask = (1 << m) - 1; top = 1 << (m - 1); pv, mv, score = mask, 0, m; D = {}      # Myers 1999, t against every end in w, its start free
-    for i, c in enumerate(w, lo + 1):
-        eq = peq.get(c, 0); xv = eq | mv; xh = (((eq & pv) + pv) ^ pv) | eq
-        ph = mv | (~(xh | pv) & mask); mh = pv & xh; score += 1 if ph & top else -1 if mh & top else 0
-        ph = (ph << 1) & mask; mh = (mh << 1) & mask; pv = mh | (~(xv | ph) & mask); mv = ph & xv
-        if i >= n - r: D[i] = score
-    p = min(D, key=lambda i: (D[i], abs(i - n), i))
-    if D[p] > m // 50 or D[n] - D[p] < min(abs(p - n), 20): p = n
-    return (p, D[p]) if fit else p
+    An indel of over 20 bp inside the tip, or an n longer than a short overlap, keeps the whole tip from fitting anywhere. Then its last 300 bp are tried, and its last 100, at
+    places where the whole tip differs by no more than that one indel. With fit, also the differences of the tip there (None if no length of it fits, or it is too short to compare).'''
+    r = cut_reach(n); whole = None
+    for m in sorted({min(TIP, n, len(tip)), 300, 100}, reverse=True) if 0 < n <= len(y) else ():
+        t = tip[-m:].upper(); lo = max(0, n - m - r); w = y[lo:n + r].upper()
+        if m < 100 or m > min(n, len(tip)): continue
+        if w[n - m - lo:n - lo] == t: return (n, 0) if fit else n
+        peq = {c: int("".join("1" if x == c else "0" for x in t[::-1]), 2) for c in set(t)}
+        mask = (1 << m) - 1; top = 1 << (m - 1); pv, mv, score = mask, 0, m; D = {}      # Myers 1999, t against every end in w, its start free
+        for i, c in enumerate(w, lo + 1):
+            eq = peq.get(c, 0); xv = eq | mv; xh = (((eq & pv) + pv) ^ pv) | eq
+            ph = mv | (~(xh | pv) & mask); mh = pv & xh; score += 1 if ph & top else -1 if mh & top else 0
+            ph = (ph << 1) & mask; mh = (mh << 1) & mask; pv = mh | (~(xv | ph) & mask); mv = ph & xv
+            if i >= n - r: D[i] = score
+        whole = whole or (D, m // 50); p = min(D, key=lambda i: (D[i], abs(i - n), i))
+        if D[p] > m // 50: continue
+        if D[n] - D[p] < min(abs(p - n), 20): p = n
+        if D[p] <= m // 50 and (p == n or whole[0][p] <= whole[1] + abs(p - n)): return (p, D[p]) if fit else p
+    return (n, None) if fit else n
 def link_ends(gfa):
     '''L lines of a GFA -> [frozenset of the two (unitig, end) that meet], in order; end "+" is the 3' end'''
     out = []

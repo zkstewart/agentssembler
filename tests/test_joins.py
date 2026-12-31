@@ -24,6 +24,19 @@ class T(unittest.TestCase):
             t = unit * (6000 // len(unit)); n = 3000 // len(unit) * len(unit); self.assertEqual(overlap_cut(t[:n], t, n), n)
             if len(unit) > 1: self.assertEqual(overlap_cut(t[:n], t, n + 1), n)
         self.assertEqual([overlap_sides(c) for c in ("900M", "10M2D5M", "10M3I5M", "*", "7M\n")], [(900, 900), (17, 15), (15, 18), (0, 0), (7, 7)])
+    def test_overlap_cut_near_the_tip(self):
+        """an indel of over 20 bp within the last 1,000 bp, or a length too long for a short overlap: a shorter tip places the edge; not where the longer tip contradicts it"""
+        from chainlib import cut_reach, overlap_cut
+        r = random.Random(6); s = seq(8000, r); on = seq(3000, r)
+        for k in (21, 40, 168, 290):
+            for far in (110, 200, 350, 600):
+                i = 8000 - far
+                for right in (s[:i - k] + s[i:], s[:i] + seq(k, r) + s[i:]):
+                    for n in (8000, len(right)): self.assertEqual(overlap_cut(s[-1000:], (right + on)[:n + cut_reach(n)], n, fit=True), (len(right), 0), (k, far, n))
+        for n, more in ((600, 40), (150, 40), (150, 3), (600, 200)): self.assertEqual(overlap_cut(s, s[-n:] + on, n + more), n)
+        far = seq(8100, r) + s[-300:] + on; self.assertEqual(overlap_cut(s, far, 8300, fit=True), (8300, None))   # only the last 300 bp are here, with other sequence before them: a repeat, not this overlap
+        dirty = "".join(c if r.random() > 0.04 else "ACGT"[("ACGT".index(c) + 1) % 4] for c in s); self.assertEqual(overlap_cut(s, dirty + on, 8000), 8000)
+        unit = seq(170, r); t = unit * 60; self.assertEqual(overlap_cut(t[:8160], t[:7600] + seq(30, r) + t[7600:], 8160), 8190)          # an array with 30 bp more on one side: the place where its units are in step
     def test_build_chains(self):
         """90 bp of the overlap are on one unitig only: with each line's own length, or by sequence, the chain is the sequence they were cut from, whichever way it runs"""
         r = random.Random(2); a, sh, b = seq(6000, r), seq(20000, r), seq(5000, r); short = sh[:9000] + sh[9090:]
