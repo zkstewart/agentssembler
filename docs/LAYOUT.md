@@ -56,7 +56,7 @@ Everything else is written by a stage, and **must not be edited by hand**.
 
 | File | Decision | Notes |
 |---|---|---|
-| `edits/join_breaks.txt` | D03 | |
+| `edits/join_breaks.txt` | D03 | Ends to break, or `keep` and the ends of a join the rule would break |
 | `edits/chain_breaks.txt` | D04, D06 | |
 | `edits/shared.txt` | D14 | Replaces the whole candidate list. Collapsed samples only |
 | `edits/group_edits.tsv` | D05, D06, D07, D14 | |

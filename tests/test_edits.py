@@ -34,4 +34,25 @@ class JoinDecisions(Base):
         self.assertIn("not found", self.go("acbd", ("s", "a", "b", "why")).stderr)
 
 
+class KeepJoins(Base):
+    """100: a row in join_breaks.txt that holds a join the rule would break"""
+    def go(self, *edits):
+        """stage 04's own lines: the breaks they write"""
+        src = open(f"{R}/stages/04_chains.sh").read(); blk = src[src.index("[ -s 08_final_chains/chains.agp ] || rm"):src.index("step 08_final_chains/chains.agp")]
+        self.put("07_chains2/joins.verify.tsv", ("c1", 10, "u1+", "u2+", 9000, 30), ("c1", 20, "u3+", "u4+", 9000, 2), ("c2", 10, "u5+", "u6-", 9000, 50))
+        self.put("07_chains2/joins.phase.tsv", *((c, x, a, b, 9000, v, *"......", 30000, 4, 0, 4) for c, x, a, b, v in (("c1", 10, "u1+", "u2+", "phased"), ("c1", 20, "u3+", "u4+", "unphased"), ("c2", 10, "u5+", "u6-", "reads_switch"))))
+        os.makedirs(f"{self.w}/08_final_chains", exist_ok=True); self.put("edits/join_breaks.txt", "# comment", *edits)
+        r = subprocess.run(["bash", "-c", 'set -euo pipefail; has_rows() { [ -s "$1" ] && grep -qv "^#" "$1"; }; PJ=07_chains2/joins.phase.tsv\n' + blk], cwd=self.w, capture_output=True, text=True)
+        return r, open(f"{self.w}/08_final_chains/breaks.txt").read().splitlines()
+    def test_stage04(self):
+        self.assertEqual(self.go()[1], ["u3+ u4-", "u5+ u6+"]); self.assertEqual(self.go("u1+ u2-\twhy")[1], ["u3+ u4-", "u5+ u6+", "u1+ u2-"])
+        r, b = self.go("keep u6+ u5+\t9 reads stay", "u1+ u2-\twhy"); self.assertEqual((r.returncode, b), (0, ["u3+ u4-", "u1+ u2-"]))      # either end first
+        r, b = self.go("keep u5+ u6-\twhy"); self.assertEqual((r.returncode, b), (0, ["u3+ u4-", "u5+ u6+"])); self.assertIn("does nothing: keep u5+ u6-", r.stderr)
+        r, _ = self.go("keep u5+ u6+"); self.assertNotEqual(r.returncode, 0); self.assertIn("no reason", r.stderr)
+    def test_report(self):
+        self.go("keep u5+ u6+\twhy", "keep u3+ u4-\twhy"); o, a = report.r_chains(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), {}); t = " ".join(o)
+        self.assertIn("broken by rule, but for 1 kept", t); self.assertIn("broken by rule (D03): 0. Kept by edits/join_breaks.txt: c2 at 10.", t); self.assertFalse([x for x in a if "keep" in x])
+        self.go("keep u5+ u6-\twhy"); o, a = report.r_chains(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), {}); self.assertIn("name", " ".join(x for x in a if "`keep` row in" in x)); self.assertIn("(D03): 1.", " ".join(o))
+
+
 if __name__ == "__main__": unittest.main()

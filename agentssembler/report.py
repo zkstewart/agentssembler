@@ -154,6 +154,11 @@ def r_depth(w, c, s):
     o2, a2 = homozygosity_alarms(w, c, s); out += o2
     out.append(f"Set hap_depth, repeat_depth (about {max(4.4, max(int(c['ploidy']), 2) + 1.4):.1f} x hap_depth: above anything {c['ploidy']} haplotypes can share) and collapsed. See D01.")
     return out, a2
+def kept_joins(w):
+    """`keep` rows of edits/join_breaks.txt (D03), as {both ends}: joins that stage 04's rule would break"""
+    f = f"{w}/edits/join_breaks.txt"
+    return [frozenset(l.split("\t")[0].split()[1:3]) for l in open(f) if l.startswith("keep ")] if os.path.exists(f) else []
+def ruled_join(r): return frozenset((r[2], r[3][:-1] + ("-" if r[3][-1] == "+" else "+")))   # a row of joins.verify.tsv or joins.phase.tsv, as breaks.txt names it
 def join_phase_lines(w):
     """Stage 04: does each join keep to one haplotype (07_chains2/joins.phase.tsv, from ploidy 2)?"""
     R = list(rows(f"{w}/07_chains2/joins.phase.tsv"))
@@ -162,7 +167,8 @@ def join_phase_lines(w):
     out = [f"Haplotype across joins (07_chains2/joins.phase.tsv): {K['phased']} phased by their overlap, {K['reads_keep']} by reads; {op} open "
            f"({K['unphased']} unphased, {K['weak']} weak, {K['no_allele']} with no allele to compare), which stage 05 tests by a trial grouping for D04."]
     if K["reads_switch"]:
-        out.append(f"Joins where reads change haplotype, broken by rule (D03): {K['reads_switch']}.")
+        keep = kept_joins(w); held = [r for r in R if r[5] == "reads_switch" and ruled_join(r) in keep]
+        out.append(f"Joins where reads change haplotype, broken by rule (D03): {K['reads_switch'] - len(held)}." + (f" Kept by edits/join_breaks.txt: {', '.join(f'{r[0]} at {int(r[1]):,}' for r in held)}." if held else "") + " A `keep` row there holds one that the evidence does not bear out.")
         out += [f"- {r[0]} at {int(r[1]):,}: {r[2]} to {r[3]}, reads keep {r[13]}, switch {r[14]}, overlap {int(r[4]):,}" + (f"; mostly the same reads as at {r[15].replace(',', ' and ')}, so one finding, not two" if len(r) > 15 and r[15] != "." else "") for r in R if r[5] == "reads_switch"]
     return out
 
@@ -240,8 +246,10 @@ def r_chains(w, c, s):
         if L: out.append(f"{d}: {len(L)} chains, {Mb(sum(L.values()))}, N50 {Mb(n50(L.values()))}")
     a, b = (sum(fai(f"{w}/{d}/chains.fasta.fai").values()) for d in ("07_chains2", "08_final_chains"))
     if a and b and abs(a - b) > 0.05 * max(a, b): al.append(f"07_chains2 ({Mb(a)}) and 08_final_chains ({Mb(b)}) should hold nearly the same sequence: join verification may have run on incomplete chains.")
-    V = list(rows(f"{w}/07_chains2/joins.verify.tsv")); low = [r for r in V if int(r[5]) < 10]; br = [r for r in V if int(r[5]) < 3]
-    out.append(f"Joins {len(V)}; under 3 reads {len(br)} (broken by rule); under 10 reads {len(low)} (review in joins.verify.tsv).")
+    V = list(rows(f"{w}/07_chains2/joins.verify.tsv")); low = [r for r in V if int(r[5]) < 10]; br = [r for r in V if int(r[5]) < 3]; keep = kept_joins(w); nk = sum(ruled_join(r) in keep for r in br)
+    out.append(f"Joins {len(V)}; under 3 reads {len(br)} (broken by rule{f', but for {nk} kept by edits/join_breaks.txt' if nk else ''}); under 10 reads {len(low)} (review in joins.verify.tsv).")
+    idle = [k for k in keep if k not in {ruled_join(r) for r in br} | {ruled_join(r) for r in rows(f"{w}/07_chains2/joins.phase.tsv") if r[5] == "reads_switch"}]
+    if idle: al.append(f"{len(idle)} `keep` row{'s' if len(idle) != 1 else ''} in edits/join_breaks.txt name{'' if len(idle) != 1 else 's'} no join that the rule breaks, and {'do' if len(idle) != 1 else 'does'} nothing: " + "; ".join(" ".join(sorted(k)) for k in idle) + ". Write the two ends as in a break: the second name's sign is turned from the `right` column (D03).")
     out += join_phase_lines(w) + dropped_allele_line(w); o2, a2 = join_rdna_lines(w); out += o2; al += a2
     if os.path.exists(f"{w}/07_chains2/restored_arms.tsv"): out.append(f"Restored arms: {sum(1 for _ in rows(f'{w}/07_chains2/restored_arms.tsv'))}.")
     pin = s.get("length_scale") if isinstance(s, dict) else None; f = f"{w}/state/length_scale.json"

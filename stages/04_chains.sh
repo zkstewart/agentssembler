@@ -31,8 +31,16 @@ if [ "$AS_PLOIDY" -ge 2 ]; then
   step $PJ python3 "$S/join_phase.py" 07_chains2/chains.joins.tsv "$U" 03_unitig_align/unitigs_self.paf.gz $PJ --keep 07_chains2/kept2.txt --ploidy "$AS_PLOIDY" \
     --mapped 07_chains2/ont_vs_chains.paf.gz --agp 07_chains2/chains.agp --reads "$R" --seqkit "$AS_SEQKIT"
 fi
-# rule: under 3 spanning reads breaks the join, and so do reads that change haplotype there. Further breaks go in edits/join_breaks.txt.
-[ -e 08_final_chains/breaks.txt ] || { awk -F'\t' '!/^#/ && (FILENAME ~ /phase/ ? $6=="reads_switch" : $6<3) {print $3, ($4 ~ /\+$/ ? substr($4,1,length($4)-1)"-" : substr($4,1,length($4)-1)"+")}' 07_chains2/joins.verify.tsv $PJ > 08_final_chains/breaks.txt; has_rows edits/join_breaks.txt && grep -v '^#' edits/join_breaks.txt | cut -f1 >> 08_final_chains/breaks.txt || true; }
+# rule: under 3 spanning reads breaks the join, and so do reads that change haplotype there. edits/join_breaks.txt adds breaks, and `keep END END<TAB>reason` holds a join the rule would break.
+[ -s 08_final_chains/chains.agp ] || rm -f 08_final_chains/breaks.txt
+[ -e 08_final_chains/breaks.txt ] || { awk -F'\t' '!/^#/ && (FILENAME ~ /phase/ ? $6=="reads_switch" : $6<3) {print $3, ($4 ~ /\+$/ ? substr($4,1,length($4)-1)"-" : substr($4,1,length($4)-1)"+")}' 07_chains2/joins.verify.tsv $PJ > 08_final_chains/breaks.txt; }
+if has_rows edits/join_breaks.txt && [ ! -s 08_final_chains/chains.agp ]; then
+  awk -F'\t' 'function k(s,  a){split(s, a, " "); return a[1] < a[2] ? a[1] " " a[2] : a[2] " " a[1]}
+    NR==FNR {if (/^#/ || !NF) next; if ($1 !~ /^keep /) {B[++n]=$1; next}; if ($2 !~ /[^ ]/) {print "ERROR: edits/join_breaks.txt: no reason for: " $1 > "/dev/stderr"; bad=1; exit}; K[k(substr($1, 6))]=$1; next}
+    k($0) in K {used[k($0)]=1; next} !seen[$0]++ {print}
+    END {if (bad) exit 1; for (i=1; i<=n; i++) if (!seen[B[i]]++) print B[i]; for (x in K) if (!(x in used)) print "edits/join_breaks.txt: the rule breaks no such join, so this row does nothing: " K[x] > "/dev/stderr"}' edits/join_breaks.txt 08_final_chains/breaks.txt > 08_final_chains/breaks.txt.part
+  mv 08_final_chains/breaks.txt.part 08_final_chains/breaks.txt
+fi
 step 08_final_chains/chains.agp python3 "$S/build_chains.py" --keep 07_chains2/kept2.txt --gfa 07_chains2/links.gfa --fai "$F" --out 08_final_chains/chains --breaks 08_final_chains/breaks.txt
 [ -s 08_final_chains/chains.fasta ] || agp2fa 08_final_chains/chains.agp "$U" 08_final_chains/chains.fasta
 [ -s 08_final_chains/chains.fasta.fai ] || "$AS_SAMTOOLS" faidx 08_final_chains/chains.fasta
