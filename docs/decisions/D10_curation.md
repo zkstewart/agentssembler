@@ -30,7 +30,7 @@ For each row:
 - Does the chain of the other haplotype hold the stretch once? If it runs through with a single copy, join. If it has two, or if either chain is mostly repeat (`10_groups/chain_repeat.tsv`) and nothing spans it, leave the gap.
 - The reference may show where to look, not what to do.
 
-After the build, the stage 11 report says how many rows joined, and `13_scaffold/build.log` has a `curated overlap` line for each. The overlap is written once, from the row's first chain. A few stray bases at either chain's end, outside the overlap, are left out (once, 207 bp of a high-copy repeat that no read through the join held).
+After the build, the stage 11 report says how many rows joined, and `13_scaffold/build.log` has a `curated overlap` line for each. The overlap is written once, from the row's first chain; turn the row round to write the other chain's copy. Where the copies differ, the stage 10 report says which one the reads fit ([D09](D09_order.md)). A few stray bases at either chain's end, outside the overlap, are left out (once, 207 bp of a high-copy repeat that no read through the join held).
 
 **Reads at a join.** With raw reads, stage 13 counts them at every such join (`17_raw_reads/overlap_join_reads.tsv`, in its report):
 - *Through:* reads that cross the whole overlap. Any is good evidence. None is usual for an overlap longer than the reads, and proves nothing.

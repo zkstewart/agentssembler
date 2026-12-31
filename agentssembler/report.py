@@ -503,14 +503,22 @@ def gap_copies_report(w, c, rel, when, skip=None):
     placed_copies.tsv of the same build, whose one_copy rows have an alarm of their own."""
     R = [r for r in rows(f"{w}/{rel}")]; P = [r for r in rows(f"{w}/{skip}") if r[13] == "one_copy"] if skip and int(c.get("ploidy", 1)) == 1 else []
     R = [r for r in R if not any(p[0] == r[0] and int(p[1]) < int(r[2]) and int(r[1]) < int(p[2]) and int(p[3]) < int(r[4]) and int(r[3]) < int(p[4]) for p in P)]
-    A = [r for r in R if r[7] != "array"]; Q = [r for r in R if r[7] == "array"]
+    A = [r for r in R if r[7] not in ("array", "ring")]; Q = [r for r in R if r[7] == "array"]; G = [r for r in R if r[7] == "ring"]; new = lambda r: len(r) > 28
+    many = [r for r in Q if new(r) and int(r[25]) > 1]; Q = [r for r in Q if r not in many]; told = lambda r: (f", {float(r[24]):.2g}% apart" if new(r) else "") + (f", raw reads {r[26]} + {r[27]}" if new(r) and r[26] != "." else "") + (f", {r[28]}" if new(r) and r[28] not in (".", "not_told") else "")
     third = lambda r: third_copy(r, int(c.get("ploidy", 1)))
-    say = lambda r: (f"{r[0]}:{int(r[1]):,}-{int(r[2]):,} and {int(r[3]):,}-{int(r[4]):,} ({int(r[6]) / 1e3:.0f} kb, {r[7]}" + (", turned round" if r[5] == "-" else "") + (f", reads {r[13]} + {r[14]}" if r[13] != "." else "")
+    say = lambda r: (f"{r[0]}:{int(r[1]):,}-{int(r[2]):,} and {int(r[3]):,}-{int(r[4]):,} ({int(r[6]) / 1e3:.0f} kb, {r[7]}" + (", turned round" if r[5] == "-" else "") + (f", reads {r[13]} + {r[14]}" if r[13] != "." else "") + told(r)
                      + (f"; {r[15]} | {r[16]}" if r[15] != "." else "") + third(r) + ")")
     out = [f"Facing ends of a gap that agree inside a repeat array ({rel}, kind array): {len(Q)}, {sum(int(r[6]) for r in Q) / 1e3:,.0f} kb. Equal ends need not be one copy there; no alarm: "
-           + "; ".join(f"{r[0]}:{int(r[2]):,} {int(r[6]) / 1e3:.0f} kb" for r in Q[:8]) + ("; ..." if len(Q) > 8 else "") + "."] if Q else []
-    if not A: return out, []
-    return out, [f"{len(A)} stretch{'es stand' if len(A) != 1 else ' stands'} twice on one scaffold, both times at a gap, {sum(int(r[6]) for r in A) / 1e3:,.0f} kb ({rel}): " + "; ".join(map(say, A[:10])) + (f"; and {len(A) - 10} more in the table, longest first" if len(A) > 10 else "")
+           + "; ".join(f"{r[0]}:{int(r[2]):,} {int(r[6]) / 1e3:.0f} kb{told(r)}" for r in Q[:8]) + ("; ..." if len(Q) > 8 else "") + "." + (" The ends agree at one length only. Whether they are one stretch the reads say that cross it: gap_consensus.py with --reads raw, after stage 13 (D18)." if any(map(new, Q)) else "")] if Q else []
+    if many: out.append(f"Facing ends that agree at more than one length ({rel}, column lengths): {len(many)} gap{'s' if len(many) != 1 else ''} in arrays. The length is not known there, and nothing follows from the row.")
+    one = lambda r: r[15] == r[16] and r[15] != "." and "," not in r[15]; T = [r for r in G if not one(r) or r[28] == "two_copies"]; G = [r for r in G if r not in T]      # a ring is one chain, and its shared stretch is one copy
+    run = lambda v: f"{len(v)} run{'s' if len(v) != 1 else ''} between gaps or scaffold ends begin{'s' if len(v) == 1 else ''} and end{'s' if len(v) == 1 else ''} with the same stretch"
+    ends = lambda v: "; ".join(f"{r[0]}:{int(r[1]):,}-{int(r[4]):,} ({'chain not known' if r[15] == '.' else r[15] if one(r) else r[15] + ' | ' + r[16]}), {int(r[6]) / 1e3:.0f} kb at each end{told(r)}" for r in v[:8]) + ("; ..." if len(v) > 8 else "")
+    if T: out.append(f"{run(T)}, and no sign of a ring ({rel}, kind ring): two copies' reads, which is a real repeat at both ends, or not one chain from end to end. No alarm: {ends(T)}.")
+    ra = [f"{run(G)}, all of it one chain ({rel}, kind ring): {ends(G)}"
+          + f". One copy's reads there mean a ring in the graph, cut open anywhere: its ends say nothing about where it stands, and the stretch is written twice. Unplace the chain unless something inside it holds it here (D09). Where depth does not tell, look for the chain in 12_shared/ring_chains.tsv first: a real repeat at both ends reads the same ({when})."] if G else []
+    if not A: return out, ra
+    return out, ra + [f"{len(A)} stretch{'es stand' if len(A) != 1 else ' stands'} twice on one scaffold, both times at a gap, {sum(int(r[6]) for r in A) / 1e3:,.0f} kb ({rel}): " + "; ".join(map(say, A[:10])) + (f"; and {len(A) - 10} more in the table, longest first" if len(A) > 10 else "")
                  + ". Either one copy written twice, whose genes then count as duplicated, or both haplotypes' copies on this scaffold, or a real duplication: count the reads and the homolog (D16). same: one overlap on both sides, which an overlap:N row in edits/order_links.tsv joins (D10). alike: usually the two arms of a bubble; "
                  f"leave one out. Reads are in haplotypes: two halves are one copy; two full copies need the count on the homolog ({when})."]
 def grouping_log_alarms(w, want):
@@ -1131,7 +1139,7 @@ def r_order(w, c, s):
                           + ". A telomere ends an arm: the chains beyond it are misplaced, or the telomeric chain is. Check the graph links and the homolog's order there (D09).")
         gone = [x for x in raw if x[:2] not in {f[:2] for f in fin}]
         if gone: out.append("Inward telomeres in the search's order that the order edits removed: " + ", ".join(f"{g} {x}" for g, x, _ in gone) + ".")
-    o, a = left_out_twin_lines(w); out += unchecked_links(w) + o; al += a
+    o, a = left_out_twin_lines(w); out += unchecked_links(w) + o; al += a; o, a = ring_lines(w); out += o; al += a
     HL = list(rows(f"{w}/12_shared/hand_links.tsv")); bad = [r for r in HL if r[0] != "old_name"]; old = [r for r in HL if r[0] == "old_name"]
     if bad:
         say = {"gone": lambda r: f"{r[1]} names no chain here" + (f" (now {r[4]})" if r[4] != "." else "") + f", so its link to {r[2]} does nothing",
@@ -1531,6 +1539,7 @@ def r_arms(w, c, s):
     if A: vo, va = arm_versions(w, True, built=True); out += vo; al += va
     po, pa = placed_copies_report(w, c, "12_shared/placed_copies.tsv"); out += po; al += pa
     go, ga = gap_copies_report(w, c, "12_shared/gap_copies.tsv", "D16: fix it now, before the build is mapped", "12_shared/placed_copies.tsv"); out += go; al += ga
+    oo, oa = overlap_copy_lines(w); out += oo; al += oa
     far = [r for r in C if "far_end_repeats_next_chain" in r[-1]]
     if far: al.append(f"{len(far)} tail{'s end' if len(far) != 1 else ' ends'} in the sequence that starts the chain across the gap: " + ", ".join(f"{r[0]} {r[3]} into {r[-3]} ({int(r[-2]) / 1e3:.0f} kb)" for r in far)
                       + ". Placed as it is, the build holds that stretch on both sides of the gap. The tail may be the piece that closes it: order it there as a chain, with an overlap:N row for the far end (D16, D10); or leave it out.")
@@ -1547,6 +1556,18 @@ def r_arms(w, c, s):
         on = {r[9]: r for r in F}; P = int(c.get("ploidy", 2)); al.append(f"{len(pairs)} lost-route forks in 12_shared/chain_forks.tsv (LOST): a placed or tail chain runs through a 2x hub whose other exit reaches an unplaced 1x chain: "
                   + ", ".join(f"{x}->{t} ({n // 1000} kb{lost_same(on.get(t), P)})" for x, t, n in pairs[:12]) + (". Where every haplotype holds most of the lost chain (99.8% identity or better), a break gains only the part a scaffold lacks (on_scaffolds, not_held)" if any("every" in lost_same(on.get(t), P) for _, t, _ in pairs) else "") + ". Do the tangle check in D16 (docs/TANGLES.md) before choosing tails: a break at break_at needs `reset 06_evidence --remap`.")
     return out, al
+def ring_lines(w):
+    """Stage 09: chains whose end the graph links to their own start (12_shared/ring_chains.tsv). An alarm where one has a place in the order."""
+    f = "12_shared/ring_chains.tsv"; R = list(rows(f"{w}/{f}")); at = [r for r in R if " of " in r[6]]; off = [r for r in R if r not in at]; kb = lambda r: f"{r[0]} ({int(r[1]) / 1e6:.2f} Mb, {int(r[2]) / 1e3:.0f} kb shared"
+    out = [f"Chains that close on themselves in the graph and have no place in the order ({f}): " + ", ".join(kb(r) + ")" for r in off[:8]) + (" ..." if len(off) > 8 else "") + "."] if off else []
+    return out, [f"{len(at)} place{'s' if len(at) != 1 else ''} in the order {'are' if len(at) != 1 else 'is'} held by a chain that closes on itself in the graph ({f}): " + "; ".join(f"{kb(r)}) in {r[5]}, {r[6]}, between {r[7]} and {r[8]}, confidence {r[9]}" for r in at[:8]) + ("; ..." if len(at) > 8 else "")
+                 + ". Such a ring was cut open anywhere: it has no ends to be joined by, its direction means nothing, and the shared stretch is written twice. Hi-C can name its chromosome, seldom its place. Unplace it unless reads or a link in other_links tie it to a neighbour; its two neighbours may then join each other (D09)."] if at else []
+def overlap_copy_lines(w):
+    """Stage 10: the copies of the overlap that an overlap:N row joins, where they differ, and the reads for each (12_shared/overlap_copies.tsv)"""
+    f = "12_shared/overlap_copies.tsv"; R = list(rows(f"{w}/{f}")); D = [r for r in R if r[4].isdigit() and r[5] != "."]; T = [r for r in D if r[8] == "second"]
+    say = lambda r: f"{r[0]} {r[1]} ({int(r[2]) / 1e3:.0f} kb, {r[3]} differences): {r[5]} reads fit the copy that is written, {r[6]} the other"
+    out = [f"Overlaps joined by an overlap:N row whose two copies differ ({f}): {len(D)} of {len(R)}. " + "; ".join(map(say, D[:8])) + ("; ..." if len(D) > 8 else "") + "."] if D else []
+    return out, [f"The reads fit the copy that is not written at {len(T)} joined overlap{'s' if len(T) != 1 else ''} ({f}): " + "; ".join(map(say, T)) + ". The builder writes the copy of the row's first chain: turn the row round in edits/order_links.tsv (second end first) and `reset 09_order --keepDecision` (D09, D10)."] if T else []
 def lost_same(r, ploidy, whole=0.8):
     """a LOST row of chain_forks.tsv: who holds the lost chain already, with the shares, and how much of it no scaffold holds"""
     if len(r) < 21: return ""
@@ -1839,6 +1860,19 @@ def join_base_lines(w):
     L, T = ([r for r in R if r[4] == k] for k in ("lost", "twice"))
     return out, [f"Bases missing at {len(L)} of {n} joins without a gap ({sum(int(r[5]) for r in L):,} bp) and written twice at {len(T)} ({sum(int(r[5]) for r in T):,} bp; {f}): " + "; ".join(f"{at(r)} {r[5]} bp {r[4]}" for r in R[:6]) + (f" and {len(R) - 6} more" if len(R) > 6 else "")
                  + ". The overlap was taken off at the wrong length. Chains built by an older version have such joins; elsewhere read filling made them. A join inside a gene matters most; name them to the user (D13)."] if R else []
+def organelle_lines(w, given=False):
+    """Stage 15: unplaced sequences that look like an organelle's genome, by review/organelles.py; a likeness unless a FASTA was given (inputs.organelles)"""
+    f = "16_validate/organelles.tsv"; R = list(rows(f"{w}/{f}")); K = collections.defaultdict(list); M = collections.defaultdict(list)
+    if not R: return ["inputs.organelles is given, but organelles.py made no table: the stage's log says why."] if given and not os.path.exists(f"{w}/{f}") else []
+    for r in R:
+        if r[3] != ".": K[r[3]].append(r)
+        if r[11] != "." and float(r[12]) >= 0.5: M[r[11]].append(r)
+    bp = lambda v: Mb(sum(int(r[1]) for r in v)); rest = [r for r in R if r[3] == "." and r not in [x for v in M.values() for x in v]]
+    size = lambda v: " and ".join(f"{int(x[6]) / 1e3:.0f} kb at {float(x[8]):.0%} GC" + (f", linked in the graph to {x[10]} other unitig{'s' if x[10] != '1' else ''}" if int(x[10]) else "") for x in {r[2]: r for r in v}.values())
+    out = f"Unplaced sequences that look like an organelle ({f}): " + ("; ".join(f"{k} {len(v)}, {bp(v)} (one genome written many times: {size(v)})" for k, v in sorted(K.items())) or "none") + "."
+    if M: out += " By the FASTA of inputs.organelles: " + "; ".join(f"{k} {len(v)}, {bp(v)}" for k, v in sorted(M.items())) + "."
+    elif K: out += " By size, GC and depth, with no gene looked at: say `looks like` in the hand-over: a large nuclear repeat, which has graph links to other unitigs, or a bacterium of that size and GC reads the same (D13). " + ("No sequence matches the FASTA of inputs.organelles." if given else "A FASTA in inputs.organelles names them.")
+    return [out + (f" Other repeat unitigs: {len(rest)}, {bp(rest)}." if rest else "") + (" If they are, they are no part of the nuclear genome: tell the user, who may want them in a file of their own (D13)." if K or M else "")]
 def weak_join_lines(w):
     """Stage 15: merged joins with too few corrected reads across (16_validate/join_reads.tsv, flag weak: under 3 with 10 kb on each side). An alarm where
     even 2 kb on each side finds under 3 and no audit of the raw reads (stage 13) passed the join; the others are named in a line."""
@@ -1921,7 +1955,7 @@ def r_validate(w, c, s):
     ln = homolog_lengths(f"{w}/{F}/{c['sample']}.final.fasta.fai", f"{w}/{F}/{c['sample']}.final.agp"); d11 = {homolog_short(x) for x in homolog_lengths(f"{w}/15_final/{c['sample']}.final.fasta.fai", "")}
     old = [x for x in ln if homolog_short(x) in d11]; al += [x for x in ln if x not in old]   # stage 12 raised these, and D11 answered them
     if old: out.append(f"Scaffolds much shorter than their longest homolog, as at stage 12 and answered at D11, {len(old)}: " + ", ".join(f"{a} by {b}" for a, b in map(homolog_short, old)) + ". For the hand-over (D13).")
-    al += component_alarms(f"{V}/unplaced_components.txt")
+    al += component_alarms(f"{V}/unplaced_components.txt"); out += organelle_lines(w, bool((c.get("inputs") or {}).get("organelles")))
     # Hand tables set aside by a reset. Coordinates and haplotype numbers can change in a re-run, so these are lists to re-check, never rows to copy back.
     old = [os.path.relpath(f, w) for pat in ("16_validate/sv/sv_calls.tsv", "16_validate/curation_targets.tsv") for f in sorted(glob.glob(f"{w}/archive/*/{pat}")) if any(True for _ in rows(f))]
     if old: al.append("Hand tables from before a reset: " + ", ".join(old) + ". Re-test each row against this build and write the result in the new tables. Do not copy rows across: scaffold names and coordinates may have changed (D12, D13).")

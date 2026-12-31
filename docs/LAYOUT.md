@@ -178,6 +178,8 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 | `rescue_swaps.tsv`: Hi-C gaps of the pre-build that swapping two chains between homologs would close; a swap is a group edit and `reset 08_bridges` | 10, read at D16 |
 | `placed_copies.tsv` (ploidy 1): sequence written twice in one scaffold, with the reads on each side; `one_copy` is one copy's reads (D09). Stage 15 repeats it as `16_validate/placed_copies.tsv` | 10, read at D16 |
 | `gap_copies.tsv`: sequence one scaffold holds twice, both times at a gap, at any ploidy. Stages 11 and 15 repeat it as `13_scaffold/gap_copies.tsv` and `16_validate/gap_copies.tsv` | 10, read at D16 |
+| `ring_chains.tsv`: chains whose end the graph links to their own start, with their place in the order (D09) | 09 |
+| `overlap_copies.tsv` **[edit: order_links]**: for each `overlap:N` row, how often the two chains' copies differ and how many corrected reads fit each (D09, D10) | 10, read at D16 |
 | `homolog_direction.tsv`: the pre-build's scaffolds against their first homolog, bp forward and reversed; an `inverted` one goes in `edits/flip.txt`, which stage 12 applies | 10, read at D16 |
 | `names.check.tsv`: with names in `edits/names.tsv`, whether each still fits the order and the groups (`ok`, `turned`, `moved`, `unclear`, `gone`, `against`) | 10 |
 
@@ -229,7 +231,7 @@ A fill writes seven files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`
 ## `16_validate/` (stage 15, and one file from stage 06)
 
 - `telomeres.chains.tsv` (stage 06), `telomeres.final.tsv`, `stats.txt`.
-- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`, `join_bases.tsv` (joins without a gap where bases are missing or written twice; the first line says how many were compared), `gap_copies.tsv`.
+- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`, `join_bases.tsv` (joins without a gap where bases are missing or written twice; the first line says how many were compared), `gap_copies.tsv`, `organelles.tsv` (repeat unitigs that look like a plastid or a plant mitochondrion, or match `inputs.organelles`, D13).
 - `dosage.txt`, `sv_candidates.tsv` **[ref]**.
 - `tail_joins.tsv`, `tail_joins.log` **[edit: accepted_tails]**.
 - `maps/specific/` and `maps/scaffold/`, each with `crosstalk.tsv` and `chrN.png`; `maps/specific.log`, `maps/scaffold.log` **[opt: plot_python]**.
