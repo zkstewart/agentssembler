@@ -7,11 +7,22 @@ chain column `.`), the same chains the order already places; this is how a stage
 accepted at D09. Every row must carry a reason. Ranks are renumbered; added rows have no Hi-C statistics. In an `order` row, chains the edit
 leaves in place (the longest common subsequence of chain and orientation, by bp) keep their LLRs, so the build still places a chain Hi-C
 placed; chains it moves get LLRs 0, and every new adjacency gets end_link `edit`.
+Chains that an unplace, append or prepend row names are taken out before the search (--takeOut, stage 09): a chain that is left in holds a place, and what its
+neighbours' confidences say then rests on it. An `order` row may still name one, as rows written on an order that held it do: it is passed over.
 An unplaced chain is also written as unassigned in groups_out, so the stages that read it (arms, tails) treat it as free, not as a group
 member missing from the order. With junctions_out, every adjacency an `order` row creates is written there (group, left end, right end,
 reason): the build marks those gaps as set by homolog evidence, not by Hi-C. Blank lines are skipped. `order` rows apply before the others.
-Usage: apply_order_edits.py edits.tsv order.tsv groups.tsv order_out.tsv groups_out.tsv [junctions_out.tsv]'''
+Usage: apply_order_edits.py edits.tsv order.tsv groups.tsv order_out.tsv groups_out.tsv [junctions_out.tsv]
+       apply_order_edits.py --takeOut edits.tsv groups.tsv groups_out.tsv     (the groups the search gets: those chains unassigned)'''
 import sys, collections
+if sys.argv[1] == "--takeOut":
+    ed, gr, go = sys.argv[2:5]; out = {s[0] for s in (l.rstrip("\n").split("\t") for l in open(ed) if l.strip() and l[0] != "#") if s[1] in ("unplace", "append", "prepend")}
+    with open(go, "w") as o:
+        for l in open(gr):
+            s = l.rstrip("\n").split("\t")
+            if s[0] in out: s[2] = "unassigned"; l = "\t".join(s) + "\n"
+            o.write(l)
+    raise SystemExit
 ed, od, gr, oo, go = sys.argv[1:6]; jo = sys.argv[6] if len(sys.argv) > 6 else None
 drop = set(); add = collections.defaultdict(list); to = {}; L = {}; reorder = {}
 hdr = None; G = []
@@ -30,11 +41,12 @@ for l in open(ed):
     if s[1] == "unplace": drop.add(s[0])
     elif s[1] in ("append", "prepend"): add[s[2]].append((s[1], s[0], s[4])); to[s[0]] = s[2]
     else: raise SystemExit(f"unknown action {s[1]}")
-R = collections.defaultdict(list); head = ""; rest = collections.defaultdict(list)
+R = collections.defaultdict(list); head = ""; rest = collections.defaultdict(list); gone = drop | set(to)
 for l in open(od):
     if not l.strip(): continue
     if l[0] == "#": head = l; continue
     s = l.rstrip("\n").split("\t")
+    if s[2] in gone: continue
     if s[1] == ".": rest[s[0]].append(s)
     else: R[s[0]].append(s)
 fl = {"+": "-", "-": "+"}
@@ -53,7 +65,7 @@ def in_place(old, new, L):
 
 created = []
 for g, (want, why) in reorder.items():
-    have = {s[2]: s for s in R.get(g, [])}
+    have = {s[2]: s for s in R.get(g, [])}; want = [x for x in want if x[0] not in gone]
     if sorted(c for c, _ in want) != sorted(have) or any(o not in fl for _, o in want):
         raise SystemExit(f"order row for {g}: must name each of its {len(have)} placed chains once, with + or -")
     old_adj = {frozenset(((a[2], a[3]), (b[2], fl[b[3]]))) for a, b in zip(R[g], R[g][1:])}
@@ -68,8 +80,8 @@ for g, (want, why) in reorder.items():
         if frozenset(((c1, o1), (c2, fl[o2]))) not in old_adj: created.append((g, c1 + o1, c2 + fl[o2], why))
     R[g] = rows_
 for g in list(R):
-    R[g] = [s for s in R[g] if s[2] not in drop] + [s for s in rest.pop(g, []) if s[2] not in drop]
-for g, v in rest.items(): R[g] = [s for s in v if s[2] not in drop]
+    R[g] = R[g] + rest.pop(g, [])
+for g, v in rest.items(): R[g] = v
 for g, v in add.items():
     for act, c, o in v:
         row = [g, "0", c, o, L[c], "0", "0", "0", "edit"]

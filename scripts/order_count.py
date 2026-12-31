@@ -16,7 +16,7 @@ process, so the pairs are read once.
    Chains Hi-C hardly sees (--faint: satellites mostly) are held back until the rest is ordered, unless a link or a telomere places them. In the
    search they would be free spacers: two true neighbours often show somewhat fewer pairs than expected, and a chain that expects none itself
    mends that by standing between them, whatever its own pairs say. Each is then put where its own pairs fit best. What the others lose by
-   standing further apart there is charged to it, and what they gain is not credited.
+   standing further apart there is charged to it, and what they gain is not credited. How sure its place is, is judged without the shorter ones of its kind.
 3. A telomeric end faces out, as far as a scaffold's two ends allow; if Hi-C disagrees it is flagged.
 4. Every junction between runs gets a confidence: the score lost by the best other arrangement that breaks it, divided by phi (hic_model.py).
    An arrangement here is any move of a block of runs, either way round, any one or two turns in place, and any other choice of competing
@@ -206,6 +206,24 @@ def put_faint(S, tb, order, faint, R):
         jl = np.concatenate([jl[:p], [lose[1], lose[1]], jl[p + 1:]]); at = [x + (x >= p and x > 0) for x in at]
     at[0], at[-1] = 0, len(u)
     return (u, o), (jl, hu, ul, [(x, (m[0], *(at[c] for c in m[1:]))) for x, m in ties])
+
+
+def faint_sure(S, tb, order, faint, R):
+    """How sure the place and the turn of each unit of `faint` are in the whole order, for R of put_faint. Each is judged without the faint units shorter than it: Hi-C
+    hardly sees those either, so a swap with one of them says nothing about where the longer one lies, and it would be left out for it. Where the
+    rest is one run with a telomere at both ends there is no place for them (put_faint puts them beyond a telomere): that place is worth 0. A junction
+    beside faint units is as sure as the least sure of them."""
+    u, o = order; jl, hu, ul, ties = R; f = np.isin(u, list(faint)); L = S.keep[1][u]; r = np.flatnonzero(~f); shut = len(r) == 1 and min(tb[2 * u[r[0]]], tb[2 * u[r[0]] + 1]) > 0
+    for q in np.flatnonzero(f).tolist():
+        keep = ~f | (L > L[q]) | ((L == L[q]) & (u < u[q])); keep[q] = False; x, t = I_(u[keep]), I_(o[keep]); p = int(keep[:q].sum()); n = len(x); own, shift = S.places((x, t), u[q]); val = own + np.minimum(shift, 0.0)[:, None]; here = val[p, o[q]]; turned = val[p, 1 - o[q]]
+        if n and tb[2 * x[0] + t[0]] > 0: val[0] = -np.inf
+        if n and tb[2 * x[-1] + 1 - t[-1]] > 0: val[n] = -np.inf
+        val[p] = -np.inf
+        if n and p in (0, n): val[n - p, 1 - o[q]] = -np.inf                                    # the others turned as one, not a move
+        hu[q] = ul[q] = max(here - turned, 0.0), 0.0 if shut else max(here - val.max(), 0.0)
+    for m in range(1, len(u)):
+        if f[m - 1] or f[m]: jl[m] = min(ul[q][1] for q in (m - 1, m) if f[q])
+    return jl, hu, ul, ties
 
 
 def canon(o):
@@ -646,7 +664,7 @@ def main():
             if hj[b] < -10 * M.phi: flags.append(("telomere_against_hic", f"Hi-C alone prefers another order by {-hj[b] / M.phi:.0f}: the telomeric ends facing out hold this one"))
         if faint:
             m = len(runs); runs = runs + [[(c, "+")] for c in faint]; S, mass = build(g, runs); tb = np.concatenate([tb, np.zeros(2 * len(faint))])
-            order, (jl, hu, ul, ties) = put_faint(S, tb, order, sorted(range(m, len(runs)), key=lambda q: (-mass[q], q)), (jl, hu, ul, ties))
+            order, (jl, hu, ul, ties) = put_faint(S, tb, order, sorted(range(m, len(runs)), key=lambda q: (-mass[q], q)), (jl, hu, ul, ties)); jl, hu, ul, ties = faint_sure(S, tb, order, range(m, len(runs)), (jl, hu, ul, ties))
         return dict(order=[(int(u), int(o)) for u, o in zip(*order)], runs=runs, rest=rest, jl=jl / M.phi, hu=hu / M.phi, ul=ul / M.phi, cnt={c: int(cnt[ix[c]]) for c in cs}, flags=flags, chosen=chosen, out=out, ties=[(x / M.phi, m) for x, m in ties], left={e: (x, y / M.phi, z) for e, (x, y, z) in left.items()},
                     array=array, piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h}, stat=f"{len(use) + len(faint)} chains in {len(runs)} runs, {len(faint)} of them Hi-C hardly sees and put in last ({len(chosen)} links used, {len(out)} competing ones left out; the choice of them changed {switched} times), {len(rest)} not ordered; {scans} scans; kicks won {len(lead)} (by {sum(lead) / M.phi:.1f} in all), came back {back} of {tried}; score {net:.0f}; {time.time() - t1:.1f} s")
     todo = sorted(gs, key=lambda g: -len(gr[g])); res = {}

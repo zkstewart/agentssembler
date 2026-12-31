@@ -40,6 +40,10 @@ if [ ! -s 10_groups/groups.tsv ]; then
     [ -s 12_broken/connector_chains.tsv ] && JA+=(--connectors 12_broken/connector_chains.tsv)
     [ -n "$CL" ] && JA+=($CL)   # the two sides of a unitig cut are a graph link (cut_links.py). No --breaks: shared cores take part in this grouping
     [ "$AS_PLOIDY" != 2 ] && [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ] && JA+=(--classDepth 11_ont_chains/chain_class.tsv --hap "$AS_HAP")
+    # one stretch assembled twice does not go on two haplotypes: the reads of all its places together say how many copies there are (D06)
+    if [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && [ -s 10_groups/alleles.blocks.tsv ] && [ -s 10_groups/end_links.tsv ]; then
+      JA+=(--copyDepth 11_ont_chains/depth.windows.tsv 10_groups/alleles.blocks.tsv $([ -s 10_groups/alleles.clipped.tsv ] && echo 10_groups/alleles.clipped.tsv) --hap "$AS_HAP")
+    fi
     rm -f 10_groups/groups.dosage.tsv   # written only when a shared chain is in fewer haplotypes than its chromosome has
     python3 "$S/group_joint.py" "${IN[@]}" "${JA[@]}" | tee 10_groups/hic_group.log
   else

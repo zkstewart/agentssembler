@@ -671,7 +671,8 @@ class T(unittest.TestCase):
             for mid in ([], [W("rf_raw_s_1", 1, 7)]):
                 r, o = go(pre, [W("a", 1, 50), W("x", 1, 90), W("a", 1, 95)] + mid + [W("d", 11, 88, "-"), W("e", 1, 80)]); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(o, back)
             pre = [W("a", 1, 100), G, W("b", 1, 30), W("c", 1, 20), G, W("d", 1, 100)]; r, o = go(pre, [W("a", 1, 100), G, W("d", 5, 100)]); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual([x[0] for x in o], ["a", "10", "b", "c", "10", "d"]); self.assertEqual(o[-1][1:], ("1", "100"))
-            r, _ = go(pre, pre); self.assertNotEqual(r.returncode, 0); self.assertIn("meet at 0 places", r.stderr)      # nothing was removed there
+            r, o = go(pre, pre); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("open already", r.stderr); self.assertEqual([x[0] for x in o], ["a", "10", "b", "c", "10", "d"])      # nothing was removed there: the join is not made any more
+            r, _ = go(pre, [W("a", 1, 100), G, W("b", 1, 30), W("c", 1, 20), W("d", 1, 100)]); self.assertNotEqual(r.returncode, 0); self.assertIn("meet at 0 places", r.stderr)      # one of its gaps is closed: not the same thing
             r, _ = go([W("a", 1, 100), W("d", 1, 100)], [W("a", 1, 100), W("d", 1, 100)]); self.assertIn("no gap between", r.stderr)
     @unittest.skipUnless((os.environ.get("MINIMAP2") or shutil.which("minimap2")) and (os.environ.get("SEQKIT") or shutil.which("seqkit")), "needs minimap2 and seqkit")
     def test_readfill_whole_components(self):
@@ -3088,10 +3089,10 @@ class CountModel(unittest.TestCase):
         sys.path.insert(0, R); from agentssembler import report
         with tempfile.TemporaryDirectory() as d:
             for x in ("12_shared", "13_scaffold", "edits"): os.makedirs(f"{d}/{x}")
-            self.write(f"{d}/13_scaffold/p", "#h\n" + "".join(f"{c}\t{n}\tg1\tx\t{t}\n" for c, n, t in (("A", 1037113, "unplaced:hic_not_decisive"), ("B", 300000, "unplaced:hic_not_decisive"), ("C", 5000000, "placed"))))
+            self.write(f"{d}/13_scaffold/p", "#h\n" + "".join(f"{c}\t{n}\tg1\thic_not_decisive\t{q}\t20\t80\t700\t0\n" for c, n, q in (("A", 1037113, 0), ("B", 300000, 2.8))))
             self.write(f"{d}/12_shared/order.tsv", "#h\ng1\t1\tC\t+\t5000000\t9\t50\t60\t.\ng1\t2\tA\t-\t1037113\t64\t0\t0\tedit\ng1\t3\tB\t+\t300000\t5\t3.3\t2.8\tno\n")
-            out, al = report.left_out(d, "13_scaffold/p"); self.assertIn("2 chains, 1.3 Mb: A 1.04 Mb, B 0.30 Mb.", out[0]); self.assertEqual(al, [])
-            self.write(f"{d}/edits/order_edits.tsv", "#h\n.\torder\tg1\tC+,A-,B+\t.\twhy\n"); out, al = report.left_out(d, "13_scaffold/p"); self.assertEqual(len(al), 1); self.assertIn("A 1.04 Mb.", al[0]); self.assertNotIn("B 0.30", al[0])
+            out, al = report.left_out(d, "13_scaffold/p", "s"); self.assertIn("2 chains, 1.3 Mb; of 100 kb or more, 2: A 1.04 Mb in g1: its place has confidence 0, 20 needed, with 80 Hi-C pairs/Mb in itself, 700 needed; B 0.30 Mb in g1: its place has confidence 3,", out[0]); self.assertEqual(al, [])
+            self.write(f"{d}/edits/order_edits.tsv", "#h\n.\torder\tg1\tC+,A-,B+\t.\twhy\n"); out, al = report.left_out(d, "13_scaffold/p", "s"); self.assertEqual(len(al), 1); self.assertIn("A 1.04 Mb.", al[0]); self.assertNotIn("B 0.30", al[0])
 
     def test_compare_reads_identity(self):
         """the q20 count is by MAPQ alone; the table says how well the best read across a gap matches, beside what is usual there"""

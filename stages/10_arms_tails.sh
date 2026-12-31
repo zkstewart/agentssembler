@@ -14,7 +14,8 @@ if has_rows edits/names.tsv; then
 else
   rm -f $D/names.check.tsv; [ -s $T/names.tsv ] || python3 "$S/auto_names.py" "${A[@]}"
 fi
-step $T/repeat_chains.fasta python3 "$S/extract_repeat_chains.py" 07_chains2/repeat_chains.txt 06_chains/chains.fasta $T/repeat_chains.fasta
+# not a step: with no chain set aside as a repeat the file is empty, and right
+if [ ! -e $T/repeat_chains.fasta ]; then python3 "$S/extract_repeat_chains.py" 07_chains2/repeat_chains.txt 06_chains/chains.fasta $T/repeat_chains.fasta.part; mv $T/repeat_chains.fasta.part $T/repeat_chains.fasta; fi
 if collapsed; then
   AE=(); if has_rows edits/arms.tsv; then AE=(--edits edits/arms.tsv); fi   # arms chosen by hand (D15)
   step $D/choices.tsv python3 "$S/assign_arms2.py" --order "$O" --bridges $D/graph.bridges.tsv --ranked $T/bridges/choices.tsv --groups "$GRP" --links 12_broken/links.tsv --agp 12_broken/chains.agp --gfa "$UGFA" --paf 11_ont_chains/ont_vs_chains.paf.gz --out $D/choices.tsv --report $D/arm_report.tsv --depth $D/arm_depth.tsv --unused $D/arm_usage.tsv --twoX "$AS_TWO_X" --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --minAllele "$AS_MIN_ALLELE" --maxPair "$AS_MAX_PAIR" --repeat 10_groups/chain_repeat.tsv "${AE[@]}"
