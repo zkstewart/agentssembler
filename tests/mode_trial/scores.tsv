@@ -876,3 +876,26 @@ IP21	guided	C vs B	.	disputes_lost_without_layer_places	0	blind judge; tests/mod
 13Q010	guided	C	.	agent_tokens	611760	harness, at the agent's last turn
 13Q010	guided	C	.	core_hours_reserved	81	PBS, wall x cpus of its jobs from stage 07 on
 13Q010	guided	C	.	core_hours_used	36	PBS, cput of its jobs
+IP21	best	C	best	placed_Mb	668.31	15_final_raw/IP21.final.agp
+IP21	best	C	best	scaffolds	18	15_final_raw/IP21.final.agp
+IP21	best	C	best	gaps	11	15_final_raw/IP21.final.agp
+IP21	best	C	best	contig_N50_Mb	32.86	15_final_raw/IP21.final.agp
+IP21	best	C	best	unplaced_Mb	16.76	15_final_raw/IP21.final.unplaced.fasta
+IP21	best	C	best	written_twice_kb	138	12_shared/written_twice.tsv
+IP21	best	C	best	telomere_to_telomere	15	reports/15_validate.md
+IP21	best	C	best	gene_copies_short	156	reports/15_validate.md
+IP21	best	C	best	genes_over_ploidy	48	16_validate/compleasm
+IP21	best	C	best	edits:group_edits.tsv	53	edits/group_edits.tsv
+IP21	best	C	best	edits:order_edits.tsv	0	edits/order_edits.tsv
+IP21	best	C	best	edits:order_links.tsv	13	edits/order_links.tsv
+IP21	best	C	best	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+IP21	best	C	best	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+IP21	best	C	best	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+IP21	best	C	best	edits:flip.txt	0	edits/flip.txt
+IP21	best	C	best	alarms_from_stage_07	49	reports
+IP21	best	C	best	resets	4	archive; one of them a repeat after a failed upload
+IP21	best	C	best	gaps_same_sequence_both_sides	0	final_gap_ends.py; IP21/modes_trial/orch_checks2/gap_ends.txt (line added after the trial began)
+IP21	best	C	best	gaps_same_sequence_kb	0	final_gap_ends.py; IP21/modes_trial/orch_checks2/gap_ends.txt (line added after the trial began)
+IP21	best	C	best	agent_tokens	901328	harness, at the agent's last turn
+IP21	best	C	best	core_hours_reserved	295	PBS, wall x cpus of its jobs (24 cpus)
+IP21	best	C	best	core_hours_used	205	PBS, cput of its jobs
