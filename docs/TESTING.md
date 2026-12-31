@@ -383,7 +383,11 @@ A closure in or beside a repeat, or with another gap within about 50 kb, still n
 
 ### Not run
 
-- **Stages 13 to 15 whole through the driver, on any real build.** The gap-fill package ran them on made-up builds of ploidy 1 to 3, before its last repair. Stage 12 has run whole on minneola's curated build: 4 min and 1.4 GB from finished mappings, 6 of 15 gaps closed, one more than with 0.3.42 (338 bp, 6 of 6 reads); the closure inside ribosomal DNA that had been undone by hand is not made.
+- **Stages 13 to 15 whole through the driver, on a second real build.** They have run on one, minneola's curated build, from stage 10 on; the gap-fill package ran them on made-up builds of ploidy 1 to 3. What came out on minneola (2026-12-31, 24 cpus):
+  - **Stage 12:** 4 min and 1.4 GB from finished mappings. 6 of 15 gaps closed, one more than with 0.3.42 (338 bp, 6 of 6 reads). The closure inside ribosomal DNA that had been undone by hand is not made.
+  - **Stage 13:** one more gap closed from raw reads, on an overlap of 7,309 bp with 18 clean reads across. No read fits both flanks, which its note says. All 7 closures pass the audit. With the raw mapping made anew, and D11 before it, 2 h 13 min and 14.1 GB.
+  - **Stages 14 and 15:** 2 h 8 min and 10.8 GB. 8 gaps are left, for 10 in the build of 0.3.42; 16 of 18 scaffolds are the same component for component, and gene copies short (16 of 5,610), telomeric ends (25 of 36) and SV candidates are unchanged. The user adopted it.
+  - **Stage 15 raises two alarms that 0.3.42 did not:** merged joins with under 3 corrected reads across. Both joins are in the older build too. One rests on a graph overlap of 72 kb with 9 raw reads across, the other on 63 raw reads.
 - **A build whose `count` orders changed, past stage 11,** or one with fewer restored arms, past stage 04.
 - **The homolog rule of the gap filling with more than two haplotypes.** It also needs scaffold names that end in `_hN`.
 - `cutfill.py`, one of the pass mark's two real sets, at all; `cut2.py` after c92901d. The last commit, 9eea54e, was run on the saved gaps and the array sets only: not on the cut-out places, nor on the finished builds, where the code before it closes 3 gaps at stage 13 on ten builds (1e7578c closed 9).
