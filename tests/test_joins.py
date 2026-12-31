@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""How two pieces are written where they overlap: no base lost or written twice, and short graph links between neighbours named. Run: python3 tests/test_joins.py"""
+import os, random, sys, tempfile, unittest
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts", f"{R}/tests"]
+from test_doubled import fasta, get, put, rc, run, seq, table
+def agp(n, v):
+    """rows of one object from (unitig, start, end, strand), or a gap's length"""
+    p = 0; o = []
+    for i, x in enumerate(v, 1):
+        m = x if isinstance(x, int) else x[2] - x[1] + 1; o.append("\t".join(map(str, (n, p + 1, p + m, i, *(("U", m, "scaffold", "yes", "na") if isinstance(x, int) else ("W", *x)))))); p += m
+    return "\n".join(o) + "\n"
+class T(unittest.TestCase):
+    def ok(self, r): self.assertEqual(r.returncode, 0, r.stderr); return r.stdout
+    def test_overlap_cut(self):
+        from chainlib import overlap_cut, overlap_sides
+        r = random.Random(1); s = seq(20000, r); on = seq(3000, r); gone = s[:9000] + s[9090:]                 # the side entered lacks 90 bp of the overlap
+        self.assertEqual([overlap_cut(s, y + on, n) for y, n in ((s, 20000), (gone, 20000), (gone, 19910), (s, 19910), (s, 19999))], [20000, 19910, 19910, 20000, 20000])
+        self.assertEqual(overlap_cut(s, s[:-40] + ("A" if s[-40] != "A" else "C") + s[-39:] + on, 20000), 20000)   # a difference near the end moves nothing
+        self.assertEqual(overlap_cut(s, s[:-40] + ("A" if s[-40] != "A" else "C") + s[-39:] + on, 20003), 20000)
+        self.assertEqual(overlap_cut(s, seq(23000, r), 20000), 20000); self.assertEqual(overlap_cut(s, s + on, 0), 0)      # no match anywhere, no overlap: as given
+        for unit in ("A", "CAG", seq(170, r)):                                                       # repeats: every copy fits as well, so the graph's length stands, or the nearest place that fits
+            t = unit * (6000 // len(unit)); n = 3000 // len(unit) * len(unit); self.assertEqual(overlap_cut(t[:n], t, n), n)
+            if len(unit) > 1: self.assertEqual(overlap_cut(t[:n], t, n + 1), n)
+        self.assertEqual([overlap_sides(c) for c in ("900M", "10M2D5M", "10M3I5M", "*", "7M\n")], [(900, 900), (17, 15), (15, 18), (0, 0), (7, 7)])
+    def test_build_chains(self):
+        """90 bp of the overlap are on one unitig only: with each line's own length, or by sequence, the chain is the sequence they were cut from, whichever way it runs"""
+        r = random.Random(2); a, sh, b = seq(6000, r), seq(20000, r), seq(5000, r); short = sh[:9000] + sh[9090:]
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/k", "u\nv\n")
+            for U, V, nu, nv in ((a + sh, short + b, 20000, 19910), (a + short, sh + b, 19910, 20000)):
+                for turned in (False, True):
+                    S = {"u": U, "v": rc(V) if turned else V}; fasta(f"{d}/u.fa", S); s, t = ("-", "+") if turned else ("+", "-")
+                    there, back = f"L\tu\t+\tv\t{s}\t{{}}M\tL1:i:1\n", f"L\tv\t{t}\tu\t-\t{{}}M\tL1:i:1\n"
+                    for lines, more in (((there.format(nu), back.format(nv)), ()), ((back.format(nv), there.format(nu)), ()), ((there.format(nu), back.format(nv), there.format(20005)), ()),
+                                        ((there.format(nu),), ("--unitigs", f"{d}/u.fa")), ((there.format(20003),), ("--unitigs", f"{d}/u.fa"))):
+                        put(f"{d}/g", "".join(lines)); self.ok(run("build_chains.py", "--keep", f"{d}/k", "--gfa", f"{d}/g", "--fai", f"{d}/u.fa.fai", "--out", f"{d}/c", *more))
+                        self.ok(run("agp_to_fasta.py", f"{d}/c.agp", f"{d}/u.fa", f"{d}/c.fa")); got = "".join(get(f"{d}/c.fa").split("\n")[1:]); self.assertTrue(got in (U + b, rc(U + b)), (turned, lines))
+        with open(f"{R}/stages/04_chains.sh") as f: self.assertEqual(sum("build_chains.py" in l and '--unitigs "$U"' in l for l in f), 3)
+    def scaffold(self, d, order, links, choices="", more=()):
+        put(f"{d}/o", "#h\n" + "".join(f"g1\t{i + 1}\t{c[0]}\t{c[1]}\t.\t.\t.\t0\n" for i, c in enumerate(order.split()))); put(f"{d}/l", "#h\n" + links); put(f"{d}/ch", "#h\n" + choices)
+        o = self.ok(run("build_scaffolds.py", "--order", f"{d}/o", "--agp", f"{d}/c.agp", "--links", f"{d}/l", "--choices", f"{d}/ch", "--stats", f"{d}/s", "--names", f"{d}/n", "--unitigs", f"{d}/u.fa", "--out", f"{d}/b", *more))
+        return get(f"{d}/b.fasta").split("\n")[1], o
+    def test_build_scaffolds(self):
+        """a graph link, a bridge and a tail whose overlap is 90 bp shorter on one side: nothing lost and nothing twice, in both directions; an even one as before"""
+        r = random.Random(3); a, s1, m, s2, b = seq(6000, r), seq(9000, r), seq(5000, r), seq(8000, r), seq(7000, r); cut = lambda s: s[:4000] + s[4090:]; ov = ("A+\tM-\t0\tNA\t9000\n", "M+\tB-\t0\tNA\t8000\n")
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/n", "g1\tchr1\tkeep\n"); put(f"{d}/t", "#h\nA+\tg1\tM+\n")
+            for p, q, moved in ((s1, s2, 0), (cut(s1), s2, 1), (cut(s1), cut(s2), 1)):
+                M = p + m + q; S = {"A": a + s1, "M": M, "B": s2 + b}; fasta(f"{d}/u.fa", S); put(f"{d}/c.agp", "".join(agp(c, [(c, 1, len(x), "+")]) for c, x in S.items())); put(f"{d}/s", "".join(f"{c}\t9\t1000\n" for c in S))
+                fwd = a + s1 + m + q + b; self.assertTrue(self.scaffold(d, "A+ M+ B+", "".join(ov))[0] == fwd); self.assertTrue(self.scaffold(d, "B- M- A-", "".join(ov))[0] == rc(a + p + m + s2 + b))   # what stands first is whole
+                g, o = self.scaffold(d, "A+ B+", "".join(ov), "A+\tB-\tyes\tM+\t1\t1\t.\t.\t.\n"); self.assertTrue(g == fwd); self.assertIn(f"graph's length: {moved}", o)
+                self.assertTrue(self.scaffold(d, "A+", "".join(ov), more=("--tails", f"{d}/t"))[0] == a + s1 + m + q)
+    def test_join_bases(self):
+        from agentssembler import report
+        r = random.Random(4); a, sh, b = seq(6000, r), seq(20000, r), seq(5000, r); short = sh[:9000] + sh[9090:]; w = seq(3000, r)
+        with tempfile.TemporaryDirectory() as d:
+            fasta(f"{d}/u.fa", {"u": a + sh, "v": short + b, "w": w, "z": seq(9000, r)}); os.mkdir(f"{d}/16_validate"); n = len(short) + 5000; u = ("u", 1, 26000, "+")
+            v = lambda k: ("v", k + 1, n, "+"); turned = lambda k: [("v", k + 1, n, "-"), ("u", 1, 26000, "-")]
+            put(f"{d}/a", agp("ok", [u, v(19910), 100, *turned(19910)]) + agp("lost", [u, v(20000)]) + agp("lost2", turned(20000)) + agp("twice", [u, v(19900)]) + agp("cut", [("w", 1, 1500, "+"), ("w", 1501, 3000, "+")]) + agp("fill", [u, ("rf_1", 1, 50, "+"), v(19910)]) + agp("other", [u, ("z", 5001, 9000, "+")]))
+            t = self.ok(run("validate/join_bases.py", f"{d}/a", f"{d}/u.fa")); self.assertEqual([x[0:1] + x[4:] for x in table(t)], [["lost", "lost", "90"], ["lost2", "lost", "90"], ["twice", "twice", "10"], ["other", "differs", "."]]); self.assertTrue(t.startswith("# 7 joins"), t)
+            self.assertEqual(report.join_base_lines(d), ([], [])); put(f"{d}/16_validate/join_bases.tsv", t); o, al = report.join_base_lines(d); self.assertIn("missing at 2 of 7 joins without a gap (180 bp) and written twice at 1 (10 bp", al[0]); self.assertIn("at 1 the two sides differ", o[0])
+            put(f"{d}/16_validate/join_bases.tsv", "# 5 joins looked at\n#h\n"); o, al = report.join_base_lines(d); self.assertEqual(al, []); self.assertIn("5, none with", o[0])
+if __name__ == "__main__": unittest.main()

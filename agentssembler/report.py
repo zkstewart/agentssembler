@@ -1596,6 +1596,16 @@ def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
             al.append(f"{m.group(1)} gene copies ({m.group(3)}%) short on the scaffolds, in {m.group(4)} genes; {m.group(5)} of those genes are complete in unplaced sequence. "
                       "Find which unplaced chains carry them (compleasm/unplaced) and why they were not placed: Hi-C rescue, tails (D16), tangles, or unloc/.")
     return al
+def join_base_lines(w):
+    """Stage 15: joins without a gap where bases are missing or stand twice (16_validate/join_bases.tsv, join_bases.py)"""
+    f = "16_validate/join_bases.tsv"
+    if not os.path.exists(f"{w}/{f}"): return [], []
+    with open(f"{w}/{f}") as h: n = h.readline().split()[1]
+    R = sorted((r for r in rows(f"{w}/{f}") if r[5] != "."), key=lambda r: -int(r[5])); D = [r for r in rows(f"{w}/{f}") if r[5] == "."]; at = lambda r: f"{r[0]}:{r[1]} {r[2]}|{r[3]}"
+    out = [f"Joins without a gap, compared base by base ({f}): {n}" + ("" if R else ", none with bases missing or written twice") + (f"; at {len(D)} the two sides differ too much there to tell: {', '.join(map(at, D[:6]))}{' ...' if len(D) > 6 else ''}" if D else "") + "."]
+    L, T = ([r for r in R if r[4] == k] for k in ("lost", "twice"))
+    return out, [f"Bases missing at {len(L)} of {n} joins without a gap ({sum(int(r[5]) for r in L):,} bp) and written twice at {len(T)} ({sum(int(r[5]) for r in T):,} bp; {f}): " + "; ".join(f"{at(r)} {r[5]} bp {r[4]}" for r in R[:6]) + (f" and {len(R) - 6} more" if len(R) > 6 else "")
+                 + ". The overlap was taken off at the wrong length. Chains built by an older version have such joins; elsewhere read filling made them. A join inside a gene matters most; name them to the user (D13)."] if R else []
 def weak_join_lines(w):
     """Stage 15: merged joins with too few corrected reads across (16_validate/join_reads.tsv, flag weak: under 3 with 10 kb on each side). An alarm where
     even 2 kb on each side finds under 3 and no audit of the raw reads (stage 13) passed the join; the others are named in a line."""
@@ -1670,6 +1680,7 @@ def r_validate(w, c, s):
                           + ". Hi-C says little about the direction of blocks this small. Grade one only after its own test (D12).")
     o_, a_ = overlap_join_reads(f"{V}/overlap_join_reads.tsv", "16_validate/overlap_join_reads.tsv", "corrected", f"{w}/17_raw_reads/overlap_join_reads.tsv"); out += o_; al += a_
     o_, a_ = weak_join_lines(w); out += o_; al += a_
+    o_, a_ = join_base_lines(w); out += o_; al += a_
     al += swap_alarms(f"{w}/13_scaffold/rescue_swaps.tsv")
     al += placed_copies_report(w, c, "16_validate/placed_copies.tsv", final=True)[1]
     o_, a_ = gap_copies_report(w, c, "16_validate/gap_copies.tsv", "D13: tell the user, or join and rebuild", "16_validate/placed_copies.tsv"); out += o_; al += a_
