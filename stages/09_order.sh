@@ -118,6 +118,7 @@ python3 "$S/review/unhonoured.py" $D/order.tsv $D/end_links.tsv $D/graph.bridges
 WT=(--groups $D/groups.tsv --bridges $D/graph.bridges.tsv --turns $D/order_turns.tsv); rm -f $D/overlap_joins.edits.tsv $D/short_links.tsv; [ -s 10_groups/alleles.dovetails.tsv ] && WT+=(--dovetails 10_groups/alleles.dovetails.tsv --proposals $D/overlap_joins.edits.tsv)   # rows to copy into edits/order_links.tsv (D10)
 [ -s 10_groups/unlinked_overlaps.tsv ] && WT+=(--unlinked 10_groups/unlinked_overlaps.tsv --proposals $D/overlap_joins.edits.tsv)
 [ -s 12_broken/chains.fasta ] && WT+=(--short $D/short_links.tsv --fasta 12_broken/chains.fasta --proposals $D/overlap_joins.edits.tsv)
+[ -s 08_final_chains/breaks.txt ] && WT+=(--broken 08_final_chains/breaks.txt --agp 12_broken/chains.agp)
 python3 "$S/review/written_twice.py" $D/order.tsv $D/order_links.tsv $D/end_links.tsv $D/chains.fasta.fai "${WT[@]}" > $D/written_twice.tsv || echo "written_twice.py failed"
 # Chains left out whose near-identical twin is placed on one haplotype, with the gap on the other where they would fit (D09)
 if [ "$AS_PLOIDY" -ge 2 ] && [ -n "${AS_HAP:-}" ] && [ -s 13_scaffold/bridges/choices.tsv ]; then

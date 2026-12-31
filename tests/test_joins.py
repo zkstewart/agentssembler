@@ -85,13 +85,17 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             os.mkdir(f"{d}/12_shared"); w = f"{d}/12_shared"; S = {"A": x + sh, "B": rc(sh + y), "C": bad + y[::-1], "T": x[-6000:] + sh + y[:6000], "Q": q + x[-7000:] + sh}; fasta(f"{d}/c.fa", S)
             put(f"{d}/e", "#h\nA+\tB+\t0\tNA\t3000\nA+\tT-\t0\tNA\t9000\nA+\tQ+\t0\tNA\t10000\nA+\tC-\t0\tNA\t3000\nA-\tC+\t1\t5\t0\n"); put(f"{d}/g", "#h\n" + "".join(f"{c}\t9\tg{'2' if c == 'Q' else '1'}\n" for c in S)); put(f"{d}/b", "#h\n"); put(f"{d}/k", "#h\n")
-            def go(order, links="#h\n"):
+            def go(order, links="#h\n", more=()):
                 put(f"{d}/o", "#\n" + "".join(f"g1\t{i + 1}\t{c[0]}\t{c[1]}\t1\n" for i, c in enumerate(order.split())) + "g2\t1\tQ\t+\t1\n"); put(f"{d}/n", links)
-                self.ok(run("review/written_twice.py", f"{d}/o", f"{d}/n", f"{d}/e", f"{d}/c.fa.fai", "--groups", f"{d}/g", "--bridges", f"{d}/b", "--proposals", f"{w}/overlap_joins.edits.tsv", "--short", f"{w}/short_links.tsv", "--fasta", f"{d}/c.fa"))
+                self.ok(run("review/written_twice.py", f"{d}/o", f"{d}/n", f"{d}/e", f"{d}/c.fa.fai", "--groups", f"{d}/g", "--bridges", f"{d}/b", "--proposals", f"{w}/overlap_joins.edits.tsv", "--short", f"{w}/short_links.tsv", "--fasta", f"{d}/c.fa", *more))
                 return table(get(f"{w}/short_links.tsv")), table(get(f"{w}/overlap_joins.edits.tsv"))
             for order, ends in (("A+ B-", ["A+", "B+"]), ("B+ A-", ["B+", "A+"])):
                 s, p = go(order); self.assertEqual([z[1:6] for z in s], [ends + ["3000", "0", "0.00"]]); self.assertEqual([z[:3] for z in p], [ends + ["overlap:3000"]]); self.assertIn("FOR: T runs through this join. AGAINST: ", p[0][3]); self.assertIn("A+ also joins Q+ (10,000 bp; in g2)", p[0][3])
             al = report.short_link_alarm(d); self.assertEqual(len(al), 1); self.assertIn("1 pair of neighbours has a graph overlap under 5 kb", al[0]); self.assertIn("B+|A+ 3,000 bp (FOR: T runs", al[0])
+            put(f"{d}/a", agp("A", [("a1", 1, 15000, "+"), ("a2", 1, 8000, "-")]) + agp("B", [("b1", 1, 9000, "-"), 100, ("b2", 1, 13900, "+")]) + agp("T", [("t", 1, 15000, "+")])); more = ("--agp", f"{d}/a", "--broken", f"{d}/br")
+            for br, hit in (("b2+ a2-\n", 1), ("a2-  b2+\n", 1), ("a2+ b2+\na1- b2+\n", 0), ("", 0)):         # as 08_final_chains/breaks.txt names the ends: a2 is written backwards, so A+ is its start
+                put(f"{d}/br", br); self.assertEqual("AGAINST: broken at stage 04 (D03)" in go("A+ B-", more=more)[1][0][3], bool(hit), br)
+            self.assertIn("broken at stage 04", go("A+ B-", more=("--agp", f"{d}/a", "--broken", put(f"{d}/br", "a2- b2+\n") or f"{d}/br"))[1][0][3]); self.assertIn("broken at stage 04", report.short_link_alarm(d)[0]); s, p = go("B+ A-")
             self.assertNotIn(" read", p[0][3]); self.assertIn("means that they were not looked at", al[0]); e = get(f"{d}/e"); put(f"{d}/e", e.replace("A+\tB+\t0", "A+\tB+\t4"))      # the links' column counts few of the reads that cross: 0 is not said
             self.assertIn("by itself; 4 reads with 5 kb on each chain cross. FOR: T", go("A+ B-")[1][0][3]); self.assertIn("(4 reads with 5 kb", report.short_link_alarm(d)[0]); put(f"{d}/e", e)
             self.assertEqual(go("A+ B-", "A+\tB+\tbridge\n"), ([], [])); self.assertEqual(go("A+ B-", "B+\tA+\toverlap:3000\n"), ([], [])); self.assertEqual(report.short_link_alarm(d), []); self.assertEqual(len(go("A+ B-", "A+\tB+\tdirect\n")[0]), 1)

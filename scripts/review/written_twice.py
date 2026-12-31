@@ -16,13 +16,14 @@ the two ends, by a link or a bridge, if no link gives that chain a neighbour the
 elsewhere, so the overlap stands on both sides of a gap. differences: of the two ends over the overlap. repeat: share of its 31-mers that come again within 100 kb of
 either end, where the overlap could lie elsewhere too. reads: as in end_links.tsv, only those with 5 kb on each chain, so nearly always 0 for a graph link: 0 is no evidence against the join. other_links: what else the graph or reads join to the two ends
 (end|other end:bp:reads:through, 1 where that chain runs on past the overlap as the other neighbour does, and so speaks for the join). Those that pass the builder's check (99.8%) go to --proposals, with what speaks against each.
+--broken (08_final_chains/breaks.txt) with --agp (12_broken/chains.agp): joins of two unitigs that stage 04 broke (D03), which then speaks against the row.
 Usage: written_twice.py order.tsv order_links.tsv end_links.tsv chains.fai [--dovetails alleles.dovetails.tsv] [--unlinked unlinked_overlaps.tsv] [--proposals rows.tsv] [--minOverlap 5000]
-       [--groups groups.tsv --bridges graph.bridges.tsv] [--turns turns.tsv] [--short short_links.tsv --fasta chains.fasta] > written_twice.tsv'''
+       [--groups groups.tsv --bridges graph.bridges.tsv] [--turns turns.tsv] [--short short_links.tsv --fasta chains.fasta [--broken breaks.txt --agp chains.agp]] > written_twice.tsv'''
 import argparse, collections, os, re, sys
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for x in "order links ends fai".split(): p.add_argument(x)
 p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--dovetails"); p.add_argument("--unlinked"); p.add_argument("--proposals"); p.add_argument("--endTol", type=int, default=1000, help="bp a dovetail may stop short of a chain end")
-p.add_argument("--groups"); p.add_argument("--bridges"); p.add_argument("--turns"); p.add_argument("--short"); p.add_argument("--fasta")
+p.add_argument("--groups"); p.add_argument("--bridges"); p.add_argument("--turns"); p.add_argument("--short"); p.add_argument("--fasta"); p.add_argument("--broken"); p.add_argument("--agp")
 a = p.parse_args(); fl = {"+": "-", "-": "+"}
 rows = lambda f: (l.rstrip("\n").split("\t") for l in open(f) if l.strip() and l[0] != "#")
 L = {r[0]: int(r[1]) for r in rows(a.fai)}; ov = {}; how = {}; ide = {}; by = collections.defaultdict(list); G = collections.defaultdict(list)
@@ -103,8 +104,12 @@ if a.short:
     with open(a.short, "w") as f:
         f.write("#group\tend_a\tend_b\toverlap\tdifferences\trepeat\treads\tother_links\n")
         for g, x, y, n, d, rep, rd, o in short: print(g, x, y, n, d, f"{rep:.2f}", rd, ",".join(f"{e}|{z}:{m}:{q}:{t}" for e, z, m, q, t in o) or ".", sep="\t", file=f)
+tips = {}; broken = {frozenset(l.split()[:2]) for l in open(a.broken) if l.strip()} if a.broken and a.agp else set()      # chain end -> the unitig end there
+for r in rows(a.agp) if broken else ():
+    if r[4] not in "NU": tips.setdefault(r[0] + "-", r[5] + fl[r[8]]); tips[r[0] + "+"] = r[5] + r[8]
 def reasons(g, x, y, n, d, rep, rd, o):
-    v = [f"{e} also joins {z} ({f'{m:,} bp' if m > 0 else f'{q} reads'}; {'not placed' if z[:-1] not in where else 'in ' + ('this group' if where[z[:-1]] == g else where[z[:-1]])})" for e, z, m, q, t in o if not t]
+    v = ["broken at stage 04 (D03)"] if frozenset(tips.get(COPY.sub("", e[:-1]) + e[-1]) for e in (x, y)) in broken else []
+    v += [f"{e} also joins {z} ({f'{m:,} bp' if m > 0 else f'{q} reads'}; {'not placed' if z[:-1] not in where else 'in ' + ('this group' if where[z[:-1]] == g else where[z[:-1]])})" for e, z, m, q, t in o if not t]
     if rep >= 0.5: v.append(f"{rep:.0%} of the overlap is repeat of these ends")
     w = sorted({z[:-1] for _, z, _, _, t in o if t})
     return f"D10: neighbours in {g} by a graph link of {n:,} bp ({d} differences), under the {a.minOverlap:,} bp that joins by itself" + (f"; {rd} read{'s' if rd > 1 else ''} with 5 kb on each chain cross{'' if rd > 1 else 'es'}" if rd else "") + (f". FOR: {', '.join(w)} runs through this join" if w else "") + (f". AGAINST: {'; '.join(v)}" if v else "")
