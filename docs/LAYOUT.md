@@ -12,7 +12,7 @@ Stages are numbered 01 to 15. Directories are numbered 00 to 17. **The two sets 
 | `02_map_unitigs` | `02_ont_map/`, `03_unitig_align/` | |
 | `03_depth` | `04_copynumber/` | D01 |
 | `04_chains` | `04_copynumber/copy_number.tsv`, `05_nonredundant/`, `06_chains/`, `07_chains2/`, `08_final_chains/` | D03 |
-| `05_hic_chains` | `09_hic_map/`, `10_groups/chain_breaks.tsv`; from ploidy 2: `10_groups/join_routes.d04.tsv`, `10_groups/phase_breaks.d04*`, `10_groups/chain_repeat.d04.tsv`; collapsed only: `07_chains2/depth*`, `10_groups/hub_cores.d04.tsv` | D04 |
+| `05_hic_chains` | `09_hic_map/`, `10_groups/chain_breaks.tsv`, `10_groups/join_skips.d04*`; from ploidy 2: `10_groups/join_routes.d04.tsv`, `10_groups/phase_breaks.d04*`, `10_groups/chain_repeat.d04.tsv`; collapsed only: `07_chains2/depth*`, `10_groups/hub_cores.d04.tsv` | D04 |
 | `06_evidence` | `12_broken/`, `11_ont_chains/`, `10_groups/` (alleles, chain statistics, end links, shared candidates), `16_validate/telomeres.chains.tsv` | |
 | `07_group` | `10_groups/` (`groups*`, `shared.txt`, `eval_groups.txt`, `chain_forks.txt`, `group_copies.tsv`) | D05, D06, D14 |
 | `08_bridges` | `10_groups/final*`, `12_shared/`, `13_scaffold/bridges/` | D07 |
@@ -128,7 +128,7 @@ Only `pairs.tsv.gz` and `pairs.rescued.tsv.gz` are read later, by any stage or r
 
 | File | Stage |
 |---|---|
-| `chain_breaks.tsv`; `join_routes.d04.tsv` (joins that passed a longer overlap by, leading through a dropped unitig to another chain, and where Hi-C leans); `hub_cores.d04.tsv` **[C]** (collapsed hubs on the chains D04 breaks, from stage 04's mapping, which also gets `07_chains2/depth.*`) | 05, read at D04 |
+| `chain_breaks.tsv`; `join_routes.d04.tsv` (joins that passed a longer overlap by, leading through a dropped unitig to another chain, and where Hi-C leans); `join_skips.d04.tsv` (joins on a short overlap where a dropped unitig links the same two with another length, and the reads for each length; `.txt`: the breaks for those the reads speak against); `hub_cores.d04.tsv` **[C]** (collapsed hubs on the chains D04 breaks, from stage 04's mapping, which also gets `07_chains2/depth.*`) | 05, read at D04 |
 | `phase_breaks.d04.tsv` (from ploidy 2: every join stage 04 left open, broken and grouped on a scratch layout, with a call), `phase_breaks.d04.txt` (its `break` rows, ready for `edits/chain_breaks.txt`), `phase_breaks.d04.log` (the trial grouping's log), `chain_repeat.d04.tsv` (repeat fraction of `08_final_chains`) | 05, read at [D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype) |
 | `alleles.pairs.tsv`, `alleles.blocks.tsv`, `alleles.dovetails.tsv` (identical end overlaps: graph links, not alleles), `alleles.clipped.tsv` (alignments that end in a trimmed overlap, which the other three leave out unless `allele_clip` is on; only `group_copies.tsv`, and the rescue for `arbitrary` calls, use it), `unlinked_overlaps.tsv` (chain ends that are the same sequence with no graph link, and whether one haplotype or both hold it), `chain_stats.tsv`, `chain_repeat.tsv`, `end_links.tsv`, `shared.candidates.txt` | 06 |
 | `hub_edges.d04.tsv`, `hub_edges.tsv` **[C]** (each proposed hub break: is there satellite beyond, and do two copies go on by raw reads), `break_holes.d04.tsv`, `break_holes.tsv` **[C]** (what a break leaves on one haplotype only: for the breaks proposed, and for those made), `chain_repeat.d04.windows.tsv`, `chain_repeat.windows.tsv` (repeat share per 10 kb) | 05 and 06, read at [D04](decisions/D04_chimeric_chains.md#also-at-d04-collapsed-hubs) |

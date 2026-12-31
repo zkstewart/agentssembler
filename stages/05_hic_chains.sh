@@ -65,3 +65,8 @@ if [ "$AS_PLOIDY" -ge 2 ]; then
   step 10_groups/join_routes.d04.tsv python3 "$S/join_routes.py" 08_final_chains/chains.agp 08_final_chains/chains.joins.tsv 07_chains2/links.gfa 09_hic_map/pairs.tsv.gz 10_groups/join_routes.d04.tsv \
     --repeat 07_chains2/repeat_chains.txt --contained 08_final_chains/chains.contained.tsv --window "$AS_BREAK_DIST"
 fi
+# Joins on a short overlap where a dropped unitig links the same two with longer ones and another length: the reads of stage 04 say which length is right (D04)
+if [ -s 07_chains2/ont_vs_chains.paf.gz ]; then
+  step 10_groups/join_skips.d04.tsv python3 "$S/join_skips.py" 08_final_chains/chains.agp 08_final_chains/chains.joins.tsv 07_chains2/links.gfa 00_inputs/unitigs.fasta.fai 07_chains2/chains.joins.tsv 07_chains2/ont_vs_chains.paf.gz 10_groups/join_skips.d04.tsv \
+    --repeat 07_chains2/repeat_chains.txt --contained 08_final_chains/chains.contained.tsv
+fi

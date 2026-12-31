@@ -225,6 +225,17 @@ def route_lines(w):
     return out, [f"{len(bad)} join{'s' if len(bad) > 1 else ''} where Hi-C follows the dropped way, not the chain ({f}, call leaves): " + ", ".join(f"{v[0][0]} at {int(v[0][1]):,}" for v in bad[:12]) + (" ..." if len(bad) > 12 else "")
                  + ". The chain most likely changes haplotype there. Check them (D04, \"a way passed by\") and break them in edits/chain_breaks.txt."] if bad else []
 
+def skip_lines(w):
+    """Stage 05: joins on a short overlap that skip sequence a dropped unitig holds (10_groups/join_skips.d04.tsv). Returns lines and alarms."""
+    f = "10_groups/join_skips.d04"; R = list(rows(f"{w}/{f}.tsv"))
+    if not R: return [], []
+    K = collections.Counter(r[-1] for r in R); one = lambda r: f"{r[0]} at {int(r[1]):,}: {r[2]} to {r[3]} on {int(r[4]):,} bp, but dropped {r[5]} links them by {int(r[6]):,} and has {int(r[7]):+,} bp; reads with the chain's length {r[8]}, with the other {r[9]}"
+    bad = sorted((r for r in R if r[-1] == "dropped"), key=lambda r: (int(r[8]) / int(r[9]), -int(r[9]))); rest = [r for r in R if r[-1] == "both"]
+    out = [f"Joins whose two unitigs a dropped unitig also links, with longer overlaps and another length ({f}.tsv): {len(R)}; the reads have the dropped length at {K['dropped']}, the chain's at {K['built']}, both at {K['both']}, too few at {K['few']}."]
+    out += [f"- {one(r)}" for r in (bad + rest)[:10]] + ([f"- ... and {len(bad + rest) - 10} more in the table"] if len(bad + rest) > 10 else [])
+    return out, [f"{len(bad)} join{'s' if len(bad) > 1 else ''} on an overlap that the reads speak against: " + "; ".join(one(r) for r in bad[:5]) + (" ..." if len(bad) > 5 else "")
+                 + f". Such an overlap can be two copies of a repeat, and what lies between them is then missing. Breaks for all of them: {f}.txt; add those you accept to edits/chain_breaks.txt, and check after stage 06 that the unitig is back (D04, \"a join that skips sequence\")."] if bad else []
+
 def phase_trial_lines(w):
     """Stage 05: joins that change haplotype by the trial grouping (10_groups/phase_breaks.d04.tsv). Returns lines and alarms."""
     f = "10_groups/phase_breaks.d04"; P = list(rows(f"{w}/{f}.tsv"))
@@ -305,6 +316,7 @@ def r_hic(w, c, s):
         else: al += [x[len("ALARM: "):] + f" The setting is now {'on' if on else 'off'}." for x in L_ if x.startswith("ALARM")]
     o, l = phase_trial_lines(w); out += o; al += l
     o, l = route_lines(w); out += o; al += l
+    o, l = skip_lines(w); out += o; al += l
     return out, al
 def shared_seed_alarms(w, c, mw, s=None):
     """(lines, alarms) on grouping's seeds before stage 07: chains of at least the seed length above min_within, and how many are shared

@@ -71,6 +71,8 @@ Hi-C to the final chains, keeping pairs at MAPQ >= 1 and NM < 3. **This is the o
 
 Say in the work directory's `README.md` that stage 05 was mapped in chunks.
 
+**Joins that skip sequence.** `10_groups/join_skips.d04.tsv` lists joins on a short overlap where a dropped unitig links the same two unitigs with longer ones and another length, with the reads for each length ([D04](decisions/D04_chimeric_chains.md#also-at-d04-a-join-that-skips-sequence)). It reads stage 04's mapping once: 5 to 60 s.
+
 **Hi-C allele rescue, decided at D04.** Whatever the setting, this stage also keeps pairs with an allele-ambiguous end, and lists the Hi-C-blind chains that grouping will leave unassigned (`09_hic_map/rescue_signal.txt`, with their gene copies). At ploidy 2 only, deciding `hic_allele_rescue` here costs nothing (above it the driver refuses the setting); later it costs `reset 07_group` or more ([D04](decisions/D04_chimeric_chains.md)). If collapsed, the stage also lists collapsed hubs on the chains D04 will break (`10_groups/hub_cores.d04.tsv`), so their breaks go in with the chimera breaks.
 
 **Joins that change haplotype, from ploidy 2.** Every join stage 04 left open is broken on a scratch layout, and the pieces are grouped with `group_joint.py`, whatever `group_method` is. A join whose two sides go to the two haplotypes of one chromosome, with clear Hi-C on both, is proposed as a break in `10_groups/phase_breaks.d04.txt` ([D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype)). The trial layout is thrown away and nothing is broken without D04.

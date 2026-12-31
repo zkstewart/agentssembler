@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-"""Which arm of a bubble is built (bubble_arms.py, stage 08), on made-up data. Run: python3 tests/test_arms.py"""
+"""Which arm of a bubble is built (bubble_arms.py, stage 08), and joins that skip sequence (join_skips.py, stage 05), on made-up data. Run: python3 tests/test_arms.py"""
 import os, random, shutil, unittest
 from test_chains import Base, R
 from agentssembler import report
-import bubble_arms as ba
+import bubble_arms as ba, join_skips as js
 MM = os.environ.get("MINIMAP2") or shutil.which("minimap2"); SK = os.environ.get("SEQKIT") or shutil.which("seqkit")
 TR = str.maketrans("ACGT", "TGCA")
 
@@ -83,6 +83,62 @@ class Bubbles(Base):
         for names, seed, turn in ((["m5", "m2"], 1, False), (["m2", "m5"], 2, False), (["m5", "m2"], 3, True)): self.assertEqual(self.bubble([m, m], [14, 14], names, seed, turn)[0], names[0])
 
 
+class Skips(Base):
+    """x and y are joined on 300 bp; the dropped d links both by 20 and 30 kb and has 1,800 bp more"""
+    def setUp(self):
+        super().setUp(); q = dna(161500, 21); q = q[:81500] + q[79700:80000] + q[81800:]; self.x, self.d, self.y = q[:80000], q[60000:111500], q[81500:]   # a repeat of 300 bp
+        self.U = {"x": self.x, "y": self.y, "d": self.d}
+        self.put("u.fa", *(f">{k}\n{s}" for k, s in self.U.items())); self.put("u.fa.fai", *((k, len(s), 3, 60, 61) for k, s in self.U.items()))
+        self.put("g", ("L", "x", "+", "y", "+", "300M"), ("L", "x", "+", "d", "+", "20000M"), ("L", "d", "+", "y", "+", "30000M")); self.put("keep", "x", "y")
+        self.script("build_chains.py", "--keep", self.w + "/keep", "--gfa", self.w + "/g", "--fai", self.w + "/u.fa.fai", "--out", self.w + "/c")
+
+    def reads(self, built, dropped):
+        """to the chain, as minimap2 would write them; the dropped version's in one alignment or in two"""
+        n = 159700; row = lambda i, q0, q1, t0, t1, cg, st="+": (i, 14000, q0, q1, st, "chain0001", n, t0, t1, 9, 9, 0, "tp:A:P\tcg:Z:" + cg); L = []
+        for i in range(built): L.append(row(f"b{i}", 0, 14000, 73000 + i, 87000 + i, "14000M"))
+        for i in range(dropped):
+            if i % 3 == 0: L += [row(f"d{i}", 0, 7000, 73000, 80000, "7000M"), row(f"d{i}", 8800, 14000, 80000, 85200, "5200M")]
+            elif i % 3 == 1: L += [row(f"d{i}", 0, 5200, 80000, 85200, "5200M", "-"), row(f"d{i}", 7000, 14000, 73000, 80000, "7000M", "-")]
+            else: L.append(row(f"d{i}", 0, 14000, 73000, 85200, "7000M1800I5200M"))
+        self.put("r.gz", *L)
+
+    def go(self, *extra):
+        self.script("join_skips.py", *(f"{self.w}/{k}" for k in ("c.agp", "c.joins.tsv", "g", "u.fa.fai", "c.joins.tsv", "r.gz", "o.tsv")), *extra); return self.table(f"{self.w}/o.tsv")
+
+    def test_calls(self):
+        for built, dropped, want in ((7, 19, "dropped"), (0, 10, "dropped"), (19, 7, "built"), (9, 11, "both"), (1, 2, "few")):
+            self.reads(built, dropped); (r,) = self.go(); self.assertEqual(r[2:], ["x+", "y+", "300", "d", "20000", "1800", str(built), str(dropped), "0", want])
+            self.assertEqual([l.split("\t")[:2] for l in open(f"{self.w}/o.txt")], [["chain0001", "80000"]] if want == "dropped" else [])
+        self.put("rep", ("chain9", 9, "d+")); self.assertEqual(self.go("--repeat", f"{self.w}/rep"), [])
+
+    def test_no_row(self):
+        """a dropped unitig with the same length is only the longer way of writing the same join; one with an overlap no longer than the join's says nothing"""
+        self.reads(0, 9); self.put("g", ("L", "x", "+", "y", "+", "300M"), ("L", "x", "+", "d", "+", "20000M"), ("L", "d", "+", "y", "+", "31800M")); self.assertEqual(self.go(), [])
+        self.put("g", ("L", "x", "+", "y", "+", "300M"), ("L", "x", "+", "d", "+", "20000M"), ("L", "d", "+", "y", "+", "9000M")); self.assertEqual(self.go(), [])
+
+    def test_less(self):
+        """the dropped way can be the shorter one"""
+        self.assertEqual(next(iter(js.skips([("c", 9, "x+", "y+", "300")], {("x", "+"): {("d", "-"): 40000}, ("d", "+"): {("y", "-"): 40000}, ("y", "-"): {}}, {"d": 78000}, set(), set(), 1.3, 10000, 3, 50)))[-1], -1700)
+
+    def test_recipe(self):
+        """D04: the break from the .txt, then stage 06 gives the unitig back, and it is a path between the two pieces with the lost bases"""
+        from bridge_targets import layout, sequence
+        self.reads(2, 9); self.go(); self.put("h.gz"); os.mkdir(f"{self.w}/b"); w = self.w
+        self.script("break_chain.py", f"{w}/o.txt", f"{w}/c.agp", f"{w}/h.gz", f"{w}/b", f"{w}/u.fa")
+        self.put("cn", *((k, len(s), 20, 1, 1, 27, 1, 1, "normal", "redundant") for k, s in self.U.items())); self.put("rep")
+        self.script("restore_connectors.py", f"{w}/b/chains.agp", f"{w}/g", f"{w}/cn", f"{w}/rep", f"{w}/con", "--repeat", 100); self.assertEqual([(r[0], r[-1]) for r in self.table(f"{w}/con")], [("d", "chain0001|chain0001b")])
+        self.script("add_restored_arms.py", f"{w}/con", f"{w}/u.fa.fai", f"{w}/b/chains.agp", f"{w}/cc", "chain8"); self.script("agp_to_fasta.py", f"{w}/b/chains.agp", f"{w}/u.fa", f"{w}/ch.fa")
+        S = {}
+        for l in open(f"{w}/ch.fa"):
+            if l[0] == ">": k = l[1:].split()[0]; S[k] = ""
+            else: S[k] += l.strip()
+        L = {k: len(s) for k, s in S.items()}; self.put("fai", *((k, n) for k, n in L.items()))
+        self.script("chain_end_links.py", f"{w}/b/chains.agp", f"{w}/g", f"{w}/h.gz", f"{w}/fai", f"{w}/ends"); self.put("gr", *((k, n, "g01" if k[5] != "8" else "unassigned") for k, n in L.items()))
+        self.script("chain_bridges.py", f"{w}/ends", f"{w}/gr", f"{w}/br"); (r,) = self.table(f"{w}/br.bridges.tsv"); self.assertEqual(r[:4], ["chain0001+", "chain0001b-", "yes", "chain8001+"])
+        ov = {frozenset(x[:2]): int(x[4]) for x in self.table(f"{w}/ends")}; path = [r[3]]; t = layout(L, ov, r[0], r[1], path, 40000)
+        self.assertEqual(sequence(S, r[0], r[1], path, t)[20000:60000 + 1800], (self.x + self.d[20000:] + self.y[30000:])[40000:81800])
+
+
 class Reports(Base):
     def test_stage08_and_10(self):
         """named from 1 kb, or with more reads on the other path; an alarm from twice the reads; none where another junction of the two ends takes the other path"""
@@ -93,6 +149,11 @@ class Reports(Base):
         ch(("a.g01+", "b.g01-", "n+"), ("a.g02+", "b.g02-", "m+")); self.assertEqual(report.arm_versions(self.w, True, built=True)[1], [])
         ch(("a.g01+", "b.g01-", "n+"), how="edit"); self.assertEqual(report.arm_versions(self.w, True, built=True)[1], [])
         os.remove(f"{self.w}/13_scaffold/bridges/arms.tsv"); self.assertEqual(report.arm_versions(self.w, True), ([], []))
+
+    def test_stage05(self):
+        self.assertEqual(report.skip_lines(self.w), ([], [])); r = lambda a, b, k: ("c1", 80000, "x+", "y+", 300, "d", 20000, 1800, a, b, 0, k)
+        self.put("10_groups/join_skips.d04.tsv", r(9, 1, "built")); self.assertEqual(report.skip_lines(self.w)[1], [])
+        self.put("10_groups/join_skips.d04.tsv", r(9, 1, "built"), r(7, 19, "dropped")); L, (x,) = report.skip_lines(self.w); self.assertEqual(len(L), 2); self.assertIn("+1,800 bp; reads with the chain's length 7, with the other 19", x)
 
 
 if __name__ == "__main__": unittest.main()
