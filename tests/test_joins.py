@@ -89,6 +89,8 @@ class T(unittest.TestCase):
             for order, ends in (("A+ B-", ["A+", "B+"]), ("B+ A-", ["B+", "A+"])):
                 s, p = go(order); self.assertEqual([z[1:6] for z in s], [ends + ["3000", "0", "0.00"]]); self.assertEqual([z[:3] for z in p], [ends + ["overlap:3000"]]); self.assertIn("FOR: T runs through this join. AGAINST: ", p[0][3]); self.assertIn("A+ also joins Q+ (10,000 bp; in g2)", p[0][3])
             al = report.short_link_alarm(d); self.assertEqual(len(al), 1); self.assertIn("1 pair of neighbours has a graph overlap under 5 kb", al[0]); self.assertIn("B+|A+ 3,000 bp (FOR: T runs", al[0])
+            self.assertNotIn(" read", p[0][3]); self.assertIn("means that they were not looked at", al[0]); e = get(f"{d}/e"); put(f"{d}/e", e.replace("A+\tB+\t0", "A+\tB+\t4"))      # the links' column counts few of the reads that cross: 0 is not said
+            self.assertIn("by itself; 4 reads with 5 kb on each chain cross. FOR: T", go("A+ B-")[1][0][3]); self.assertIn("(4 reads with 5 kb", report.short_link_alarm(d)[0]); put(f"{d}/e", e)
             self.assertEqual(go("A+ B-", "A+\tB+\tbridge\n"), ([], [])); self.assertEqual(go("A+ B-", "B+\tA+\toverlap:3000\n"), ([], [])); self.assertEqual(report.short_link_alarm(d), []); self.assertEqual(len(go("A+ B-", "A+\tB+\tdirect\n")[0]), 1)
             self.assertEqual(go("A+ B+"), ([], [])); s, p = go("A+ C+"); self.assertEqual((len(s), p), (1, [])); self.assertIn("too many to join: no row", report.short_link_alarm(d)[0])
 if __name__ == "__main__": unittest.main()

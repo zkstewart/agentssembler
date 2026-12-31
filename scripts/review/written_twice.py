@@ -14,7 +14,7 @@ the two ends, by a link or a bridge, if no link gives that chain a neighbour the
 --turns FILE: neighbours joined by no link whose ends would be the same sequence if one of them, or both, lay the other way round, and no link joins those ends to another chain.
 --short FILE with --fasta (12_broken/chains.fasta): neighbours that a graph link under --minOverlap joins. The builder merges none of them, since most links that short lead
 elsewhere, so the overlap stands on both sides of a gap. differences: of the two ends over the overlap. repeat: share of its 31-mers that come again within 100 kb of
-either end, where the overlap could lie elsewhere too. other_links: what else the graph or reads join to the two ends
+either end, where the overlap could lie elsewhere too. reads: as in end_links.tsv, only those with 5 kb on each chain, so nearly always 0 for a graph link: 0 is no evidence against the join. other_links: what else the graph or reads join to the two ends
 (end|other end:bp:reads:through, 1 where that chain runs on past the overlap as the other neighbour does, and so speaks for the join). Those that pass the builder's check (99.8%) go to --proposals, with what speaks against each.
 Usage: written_twice.py order.tsv order_links.tsv end_links.tsv chains.fai [--dovetails alleles.dovetails.tsv] [--unlinked unlinked_overlaps.tsv] [--proposals rows.tsv] [--minOverlap 5000]
        [--groups groups.tsv --bridges graph.bridges.tsv] [--turns turns.tsv] [--short short_links.tsv --fasta chains.fasta] > written_twice.tsv'''
@@ -107,7 +107,7 @@ def reasons(g, x, y, n, d, rep, rd, o):
     v = [f"{e} also joins {z} ({f'{m:,} bp' if m > 0 else f'{q} reads'}; {'not placed' if z[:-1] not in where else 'in ' + ('this group' if where[z[:-1]] == g else where[z[:-1]])})" for e, z, m, q, t in o if not t]
     if rep >= 0.5: v.append(f"{rep:.0%} of the overlap is repeat of these ends")
     w = sorted({z[:-1] for _, z, _, _, t in o if t})
-    return f"D10: neighbours in {g} by a graph link of {n:,} bp ({d} differences), under the {a.minOverlap:,} bp that joins by itself; {rd} reads cross" + (f". FOR: {', '.join(w)} runs through this join" if w else "") + (f". AGAINST: {'; '.join(v)}" if v else "")
+    return f"D10: neighbours in {g} by a graph link of {n:,} bp ({d} differences), under the {a.minOverlap:,} bp that joins by itself" + (f"; {rd} read{'s' if rd > 1 else ''} with 5 kb on each chain cross{'' if rd > 1 else 'es'}" if rd else "") + (f". FOR: {', '.join(w)} runs through this join" if w else "") + (f". AGAINST: {'; '.join(v)}" if v else "")
 if a.turns:
     with open(a.turns, "w") as f:
         f.write("#group\tleft\tright\toverlap\tturn\tseen_by\n"); f.writelines("\t".join(map(str, t)) + "\n" for t in turns)

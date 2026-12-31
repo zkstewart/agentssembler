@@ -1599,11 +1599,11 @@ def completeness_alarms(V, c, minComplete=95.0, maxRecoverable=1.0):
     return al
 def short_link_alarm(w):
     """Stage 09: neighbours that a graph link shorter than the builder's minimum joins (written_twice.py --short), with the ready-made row's reasons for and against"""
-    S = list(rows(f"{w}/12_shared/short_links.tsv")); why = {(r[0], r[1]): r[3].partition(" reads cross")[2].lstrip(". ") for r in rows(f"{w}/12_shared/overlap_joins.edits.tsv") if len(r) > 3}
+    S = list(rows(f"{w}/12_shared/short_links.tsv")); why = {(r[0], r[1]): r[3].partition(" joins by itself")[2].lstrip(".; ") for r in rows(f"{w}/12_shared/overlap_joins.edits.tsv") if len(r) > 3}
     if not S: return []
-    one = lambda r: f"{r[0]} {r[1]}|{r[2]} {int(r[3]):,} bp" + (f" ({why[r[1], r[2]] or 'nothing for or against but the link'})" if (r[1], r[2]) in why else f" ({r[4]} differences, too many to join: no row)")
+    one = lambda r: f"{r[0]} {r[1]}|{r[2]} {int(r[3]):,} bp" + (f" ({why[r[1], r[2]] or 'no other link, under half repeat'})" if (r[1], r[2]) in why else f" ({r[4]} differences, too many to join: no row)")
     return [f"{len(S)} pair{'s' if len(S) != 1 else ''} of neighbours {'have' if len(S) != 1 else 'has'} a graph overlap under 5 kb, which the builder does not join (12_shared/short_links.tsv): " + "; ".join(map(one, S[:15])) + (f" and {len(S) - 15} more" if len(S) > 15 else "")
-            + ". Left so, there is a gap with the overlap on both sides of it, and stage 10 may offer a third chain that runs through as a tail. Most such pairs are true neighbours. 12_shared/overlap_joins.edits.tsv has the rows: check, and copy into edits/order_links.tsv now, since after stage 10 it costs a reset (D10)."]
+            + ". Left so, there is a gap with the overlap on both sides of it, and stage 10 may offer a third chain that runs through as a tail. Where the two do belong side by side, the link is nearly always right; an order not yet curated can put them there wrongly, so check their places too. No count of reads here means that they were not looked at, not that none cross. 12_shared/overlap_joins.edits.tsv has the rows: check, and copy into edits/order_links.tsv now, since after stage 10 it costs a reset (D10)."]
 def join_base_lines(w):
     """Stage 15: joins without a gap where bases are missing or stand twice (16_validate/join_bases.tsv, join_bases.py)"""
     f = "16_validate/join_bases.tsv"
