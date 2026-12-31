@@ -162,9 +162,20 @@ class IdenticalCopies(Base):
             if dep: self.put("w", *((c, k * 10000, k * 10000 + 10000, dep) for c in ("c002", last) for k in range(n(c) // 10000)))
             r = script("group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 2, "--endLinks", f"{d}/e", *(["--copyDepth", f"{d}/w", f"{d}/bl", "--hap", 30] if dep else [])); self.assertEqual(r.returncode, 0, r.stderr[-900:])
             G = {x[0]: x[2] for x in self.rows("g.tsv")}; self.assertEqual({x[0]: x[6] for x in self.rows("g.margins.tsv")}[last], want, r.stdout); self.assertEqual(G[last] == "unassigned", want == "one_copy")
-            if dep == 15: self.assertEqual([x[:3] + x[6:] for x in self.rows("g.one_copy.tsv")], [[last, str(n(last)), "1.00", "left_out"]])
+            if dep == 15: self.assertEqual([x[:3] + x[6:] for x in self.rows("g.one_copy.tsv")], [[last, str(n(last)), "1.00", "left_out", "2"]])
+    def test_third_copy(self):
+        """above ploidy 2 a third haplotype gets the sequence only where the reads make a third copy: two that hold it already use up two"""
+        import test_units
+        spans = [(k, h, 10.0 * x, 10.0 * x + 10) for k in range(4) for h in range(3) for x in range(5) if (k, x) != (0, 2) or not h] + [(0, 0, 20.0, 23.0), (0, 0, 20.0, 22.9)]; b, c = (f"c{len(spans) - i:03d}" for i in (2, 1)); T = [("c002", b), ("c002", c), (b, c)]; d = self.w
+        host = next(x for x in vars(test_units).values() if isinstance(x, type) and "test_group_joint_identical_copies" in vars(x)); host("test_group_joint_identical_copies").model(d, spans, 100, extra="".join(f"{x}\t{y}\t2700000\t2700000\t0.00001\n" for x, y in T))
+        self.put("e", "#"); self.put("bl", *((x, 0, 2700000, y, 0, 2700000, "0.0", "+") for x, y in T)); L = {r[0]: int(r[1]) for r in self.rows("fai")}
+        for cop, want, state in ((2, "one_copy", ["2.00", "left_out", "3"]), (2.6, "identical", ["2.60", "close", "3"]), (3, "identical", None)):
+            self.put("w", *((x, k * 10000, k * 10000 + 10000, 10 * cop) for x in ("c002", b, c) for k in range(L[x] // 10000)))
+            r = script("group_joint.py", f"{d}/links.tsv", f"{d}/alleles", f"{d}/fai", f"{d}/g", "--chroms", 4, "--ploidy", 3, "--endLinks", f"{d}/e", "--copyDepth", f"{d}/w", f"{d}/bl", "--hap", 30); self.assertEqual(r.returncode, 0, r.stderr[-900:])
+            M = {x[0]: x for x in self.rows("g.margins.tsv")}; self.assertEqual(M[c][6], want, (cop, r.stdout)); self.assertEqual(len({M[x][2] for x in ("c002", b, c)} - {"unassigned"}), 2 if want == "one_copy" else 3); self.assertEqual([[x[2], *x[6:]] for x in self.rows("g.one_copy.tsv") if x[0] == c], [state] if state else [])
     def test_report(self):
-        self.put("10_groups/groups.one_copy.tsv", ("a", 120000, "0.90", "unassigned", "b", "g02", "left_out"), ("c", 90000, "1.10", "g03", "d", "g01", "placed")); x, y = report.one_copy_lines(self.w); self.assertIn("a (120 kb, 0.90 copies, the same as b in g02)", x); self.assertIn("now in g03", y); self.assertNotIn("a (", y)
+        self.put("10_groups/groups.one_copy.tsv", ("a", 120000, "0.90", "unassigned", "b", "g02", "left_out", 2), ("c", 90000, "1.10", "g03", "d", "g01", "placed", 2), ("e", 80000, "1.48", "unassigned", "b", "g02", "left_out", 2), ("f", 70000, "1.55", "g04", "b", "g02", "close", 2))
+        x, y, z = report.one_copy_lines(self.w); self.assertIn("a (120 kb, 0.90 copies for 2 haplotypes, the same as b in g02)", x); self.assertIn("e (80 kb, 1.48 copies for 2 haplotypes, near the limit, the same as b in g02)", x); self.assertIn("now in g03", y); self.assertNotIn("a (", y); self.assertIn("f (70 kb, 1.55", z)
 
 
 class FaintBesideFaint(Base):

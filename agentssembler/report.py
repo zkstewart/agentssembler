@@ -762,12 +762,15 @@ def rescue_alarms(w, t="10_groups/groups.rescued.tsv"):
         if v: al.append(f"{len(v)} chain{a if len(v) == 1 else b}, {Mb(sum(int(r[1]) for r in v))} ({t}, chrom_by {k}): " + ", ".join(map(one, v[:10])) + (" ..." if len(v) > 10 else "") + f". {c}: check the chain and its allele by graph links and genes (D06).")
     return al
 def one_copy_lines(w):
-    """group_joint.py --copyDepth: a stretch that two chains hold and of which the reads make one copy. Left out where joint would have put it on a haplotype only
-    because that lacks the sequence; placed where other evidence did, and then to be looked at"""
-    f = "10_groups/groups.one_copy.tsv"; R = list(rows(f"{w}/{f}")); say = lambda v: ", ".join(f"{r[0]} ({int(r[1]) / 1e3:.0f} kb, {r[2]} copies" + (f", the same as {r[4]}" + (f" in {r[5]}" if r[5] != "." else "") if r[4] != "." else "") + (f"; now in {r[3]}" if r[6] == "placed" else "") + ")" for r in v[:12]) + (", ..." if len(v) > 12 else "")
-    L, P = ([r for r in R if r[6] == k] for k in ("left_out", "placed"))
-    return ([f"Left in no group, since a longer chain holds the same sequence and the reads of all its places together make one copy ({f}): {len(L)}: {say(L)}. The haplotypes without it lack it."] if L else []) \
-        + ([f"On another haplotype than a chain with the same sequence, though the reads make one copy of the two ({f}): {len(P)}: {say(P)}. One of the two is probably spare. Look at the graph links of both, and unassign the one that adds nothing (D06)."] if P else [])
+    """group_joint.py --copyDepth: a stretch that two chains hold and of which the reads make fewer copies than haplotypes would have it. Left out where joint would have put
+    it on a haplotype only because that lacks the sequence; placed where other evidence did, and then to be looked at"""
+    f = "10_groups/groups.one_copy.tsv"; R = list(rows(f"{w}/{f}"))
+    def one(r): return (f"{r[0]} ({int(r[1]) / 1e3:.0f} kb, {r[2]} copies for {r[7]} haplotypes" + (", near the limit" if abs(float(r[2]) - int(r[7]) + 0.5) < 0.2 else "") + (f", the same as {r[4]}" + (f" in {r[5]}" if r[5] != "." else "") if r[4] != "." else "")
+                        + (f"; now in {r[3]}" if r[6] != "left_out" else "") + ")")
+    say = lambda v: f"{len(v)}: " + ", ".join(map(one, v[:12])) + (", ..." if len(v) > 12 else "") + "."; L, P, N = ([r for r in R if r[6] == k] for k in ("left_out", "placed", "close"))
+    return ([f"Left in no group, since a longer chain holds the same sequence and the reads of all its places together make no copy for one more haplotype ({f}): {say(L)} The haplotypes without it lack it. One near the limit can be a real copy: look at its graph links (D06)."] if L else []) \
+        + ([f"On another haplotype than a chain with the same sequence, though the reads make a copy less than that takes ({f}): {say(P)} One of the chains is probably spare. Look at the graph links of each, and unassign the one that adds nothing (D06)."] if P else []) \
+        + ([f"Put on the haplotype that lacks the sequence, with only just the reads for it ({f}): {say(N)} Look at the graph links: if they lead only to the haplotype that has it, unassign it (D06)."] if N else [])
 def r_group(w, c, s):
     G = collections.Counter(); B = collections.Counter(); want = c["chromosomes"] * c["ploidy"]
     for r in rows(f"{w}/10_groups/groups.tsv"): G[r[2]] += 1; B[r[2]] += int(r[1])
