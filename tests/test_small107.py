@@ -68,8 +68,18 @@ class Reports(Base):
     def table(self, *r): self.put("13_scaffold/bridges/direct.tsv", "#end_a", *r)
     ROW = ("chain1-", "chain2-", 5549, "chain3-,chain8+", 189127, 60657, 1, 21, 27, 3, 24, 31, "path")
     def test_alarm_names_the_edit(self):
-        self.table(self.ROW); self.put("12_shared/groups.tsv", ("chain1", 9, "g04"), ("chain2", 9, "g04")); self.O(("g04", "chain2", "-"), ("g04", "chain1", "+")); o, a = report.passed_paths(self.w)
+        self.table(self.ROW); [self.put(f"{x}/groups.tsv", ("chain1", 9, "g04"), ("chain2", 9, "g04")) for x in ("10_groups", "12_shared")]; self.O(("g04", "chain2", "-"), ("g04", "chain1", "+")); o, a = report.passed_paths(self.w)
         self.assertEqual((o, len(a)), ([], 1)); [self.assertIn(x, a[0]) for x in ("chain1- to chain2- in g04: link 5,549 bp", "60.7 kb longer", "1 over the link, 21 and 27 on the path", "`chain3<TAB>group<TAB>with:chain1<TAB>reason`, `chain8<TAB>group<TAB>with:chain1<TAB>reason`")]
+    def test_the_edit_puts_the_chain_beside_an_end_an_edit_moved(self):
+        # with: means the group at stage 07: it may name only an end that no edit moved
+        L = {"chain1": 9, "chain2": 9, "chain3": 9, "chain8": 9, "chain5": 9}
+        for one, two, want in (("g04", "g04", "with:chain1"), ("unassigned", "g04", "with:chain2"), ("g01", "g04", "with:chain2"), ("unassigned", "g01", "g04"), ("g01", "unassigned", "g04")):
+            with self.subTest(one=one, two=two):
+                was = {"chain1": one, "chain2": two, "chain3": "unassigned", "chain8": "unassigned", "chain5": "g04"}; self.put("10_groups/groups.tsv", *((c, n, was[c]) for c, n in L.items())); self.put("10_groups/groups.chroms.tsv", ("g01", "c1"), ("g04", "c2"))
+                E = [f"{c}\tgroup\tg04\tmoved" for c in ("chain1", "chain2") if was[c] != "g04"]; self.put("12_shared/groups.tsv", *((c, n, "g04" if c in ("chain1", "chain2") else was[c]) for c, n in L.items()))
+                self.table(self.ROW); self.O(("g04", "chain2", "-"), ("g04", "chain1", "+")); a = report.passed_paths(self.w)[1][0]; self.assertIn(f"`chain3<TAB>group<TAB>{want}<TAB>reason`", a)
+                e = self.put("e.tsv", *E, *(x.replace("<TAB>", "\t") for x in a.split("`") if "<TAB>group<TAB>" in x)); r = subprocess.run([sys.executable, f"{R}/scripts/apply_group_edits.py", f"{self.w}/10_groups/groups", e, f"{self.w}/final"], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual({x[0]: x[2] for x in self.rows("final.tsv")}, dict.fromkeys(L, "g04")); self.assertEqual(self.rows("final.with_moved.tsv"), [])
     def test_only_neighbours_joined_there(self):
         self.table(self.ROW)
         for v in ([("g04", "chain2", "+"), ("g04", "chain1", "+")], [("g04", "chain2", "-"), ("g04", "chain9", "+"), ("g04", "chain1", "+")], [("g04", "chain2", "-"), ("g05", "chain1", "+")]):
@@ -85,7 +95,7 @@ class Reports(Base):
         self.O(*two); self.assertIn("`chain3<TAB>group<TAB>g04<TAB>", report.passed_paths(self.w)[1][0])
         self.O(*two, ("g07", "chain1.g07", "-"), ("g07", "chain2.g07", "+")); a = report.passed_paths(self.w)[1]; self.assertEqual(len(a), 1); self.assertIn("in g04 and g07", a[0]); self.assertIn("`chain3<TAB>shared_in<TAB>g04,g07<TAB>", a[0])
     def test_a_build_names_only_what_is_new(self):
-        self.table(self.ROW); self.put("12_shared/groups.tsv", ("chain1", 9, "g04")); J = self.put("j.tsv", ("chr1_h1", 5, "chain2-", "chain1+", "direct", 5549, 0, ".", ".", ".", ".")); self.O(("g04", "chain2", "-"), ("g04", "chain1", "+"))
+        self.table(self.ROW); [self.put(f"{x}/groups.tsv", ("chain1", 9, "g04")) for x in ("10_groups", "12_shared")]; J = self.put("j.tsv", ("chr1_h1", 5, "chain2-", "chain1+", "direct", 5549, 0, ".", ".", ".", ".")); self.O(("g04", "chain2", "-"), ("g04", "chain1", "+"))
         self.assertEqual(report.passed_paths(self.w, J, "09_order"), ([], [])); self.O(("g04", "chain2", "+"), ("g04", "chain1", "+"))
         a = report.passed_paths(self.w, J, "09_order")[1]; self.assertEqual(len(a), 1); self.assertIn("in chr1_h1", a[0]); self.assertIn("with:chain1", a[0]); self.assertEqual(report.passed_paths(self.w, J, J), ([], []))
     def test_empty_reference_tables(self):

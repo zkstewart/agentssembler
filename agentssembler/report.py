@@ -1412,10 +1412,11 @@ def passed_paths(w, build=None, told=None):
     def one(q):
         r = T[q]; n = "not counted" if r[12] == "." else f"{r[6]} over the link, {r[7]} and {r[8]} on the path where the first chain stops and where the last begins" + (f" ({r[9]}, {r[10]} and {r[11]} with those that fit both)" if r[6:9] != r[9:12] else "")
         return f"{r[0]} to {r[1]} in {' and '.join(sorted(g for g, _ in P[q]))}: link {int(r[2]):,} bp, path {r[3]} ({int(r[4]) / 1e3:.0f} kb), which makes the scaffold {abs(int(r[5])) / 1e3:.1f} kb {'longer' if int(r[5]) >= 0 else 'shorter'}; reads {n}"
-    G = {r[0]: r[2] for r in rows(f"{w}/12_shared/groups.tsv")}
+    G, was = ({r[0]: r[2] for r in rows(f"{w}/{d}/groups.tsv")} for d in ("12_shared", "10_groups"))
     def edit(q):
         ends = [next(x for x in k if base(x) == T[q][0])[:-1] for _, k in P[q]]; to = sorted({G.get(e, "?") for e in ends})
-        where = f"shared_in<TAB>{','.join(to)}" if len(to) > 1 else f"group<TAB>{to[0] if '.g' in ends[0] else 'with:' + ends[0]}"
+        stay = [e[:-1] for e in sorted(P[q][0][1], key=lambda x: base(x) != T[q][0]) if was.get(e[:-1]) == to[0]]   # with: is the group at stage 07, so an end that an edit moved will not do
+        where = f"shared_in<TAB>{','.join(to)}" if len(to) > 1 else f"group<TAB>{'with:' + stay[0] if stay else to[0]}"
         return [f"`{c[:-1]}<TAB>{where}<TAB>reason`" for c in T[q][3].split(",")]
     al = [q for q in P if T[q][12] == "path"]; rest = [q for q in P if q not in al]; s = lambda v: "s" if len(v) != 1 else ""
     out = [f"Neighbours joined by a graph link where a path through further chains joins them too, {len(rest)} that the reads do not settle for the path ({f}): " + "; ".join(map(one, rest[:10])) + (" ..." if len(rest) > 10 else "") + ". The builder takes the link (D09)."] if rest else []
