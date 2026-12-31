@@ -1340,8 +1340,12 @@ def left_out(w, p, sample, minBp=100000):
     B = run_before(w, sample)
     if B:
         L = {r[2]: int(r[4]) for r in O.values()} | {r[0]: int(r[1]) for r in rows(f"{w}/12_shared/groups.tsv")}; now = set(O) - set(T); size = lambda v: sorted((c for c in v if L.get(c, 0) >= minBp), key=lambda c: -L[c])
-        lost = size(c for c in B[0] & set(T) if c not in by_hand); gone = size(B[0] - set(O)); came = size(c for c in now - B[0] if c in B[1]); say = lambda v: ", ".join(f"{c} {L[c] / 1e6:.2f} Mb" for c in v[:12]) + (", ..." if len(v) > 12 else "")
-        if gone: out.append(f"In the build of the run before the last reset, and in no group's order now: {say(gone)}. Edits took them out, or grouping changed; as a path between two chains one can still be in the build.")
+        lost = size(c for c in B[0] & set(T) if c not in by_hand); gone = size(B[0] - set(O)); came = size(c for c in now - B[0] if c in B[1]); say = lambda v, more=lambda c: "": ", ".join(f"{c} {L[c] / 1e6:.2f} Mb{more(c)}" for c in v[:12]) + (", ..." if len(v) > 12 else "")
+        way = collections.defaultdict(set); b = f"{w}/{p.removesuffix('.left_out.tsv')}"; built = os.path.exists(b + ".placement.tsv")        # stages 10 and 11 have a build to look at
+        for r in rows(b + ".junctions.tsv") if built else ():
+            for x in r[7].split(",") if len(r) > 7 else (): way[x[:-1]].add(r[0])
+        tail = {r[0] for r in rows(b + ".placement.tsv") if r[4] == "placed"} if built else set(); still = lambda c: f" (a path in {' and '.join(sorted(way[c]))})" if c in way else " (a tail)" if c in tail else ""
+        if gone: out.append(f"In the build of the run before the last reset, and in no group's order now: {say(gone, still)}. Edits took them out, or grouping changed" + ("." if built and "/pre/" not in p else "; a tail comes in at stage 11." if built else "; as a path between two chains, or as a tail, one can still be in the build."))
         if B[2]: out.append(f"Not compared with the run before the last reset: {len(B[2])} chain{'s' if len(B[2]) != 1 else ''} of 0.1 Mb or more ({Mb(sum(B[2]))}) that it had in the build {'are' if len(B[2]) != 1 else 'is'} made of other unitigs now.")
         if came: out.append(f"Left out in the run before the last reset, and placed now: {say(came)}.")
         old = [c for c in lost if c in told]; lost = [c for c in lost if c not in told]
