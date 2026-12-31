@@ -404,7 +404,12 @@ What was changed, and why, is in [RECORD](RECORD.md#third-round-of-the-trials-is
 - **Joint (102):** ten diploids and 13Q010: 9 chains of 11 builds are left out more. minneola's g04 and g05 change numbers.
 - **Gap filling (106):** no rule changed; 152 gap rows on five genomes have the same outcome. Made-up triploid gaps: 214 closed of 360, 0 wrong.
 - **The merged branch** gives the builder's output of the joins package byte for byte on 22 sets of inputs. A made-up diploid went through stages 04 and 07 to 11 by the driver, with and without edits and after resets.
-- **Not run:** a real build through stages 04 to 15 on this version; joint grouping on a second genome above ploidy 2; the new cutting on 14Q044, IP21 and the four IrPhSD builds. Row 107 of the log (a direct link taken before the path that the reads prefer) is open.
+- **One real genome from stage 04 to 15** (commit 35c1d0f; only documents changed after it): 13Q010, a triploid, with `cluster` and `count`, the breaks of the trial's shared start and no other edit, beside the same build on 0.3.43 to stage 11. 6 h 9 min on 24 cpus, 27.9 GB, no error.
+  - **The same build:** 401 chains with the same unitigs in the same order, the same 28 groups, the same order and status of every chain, 27 scaffolds, 938.36 Mb, 36 gaps. 11 of 1,308 chain rows of stage 04 are cut a few bases elsewhere.
+  - **Joins:** of 1,195 none loses or repeats bases, and one cannot be told; the adopted build of an older version has 16.
+  - **Alarms** of stages 07 to 11: the same, but for one more at stage 09, on neighbours joined by a short graph link.
+  - It shows that the version runs whole and changes nothing it should not. Its rules for faint chains (98), for chains taken out by hand (104) and for `joint` (102) had nothing to act on here.
+- **Not run:** joint grouping on a second genome above ploidy 2; the new cutting on 14Q044, IP21 and the four IrPhSD builds. Row 107 of the log (a direct link taken before the path that the reads prefer) is open.
 
 ## What the regressions do not show
 

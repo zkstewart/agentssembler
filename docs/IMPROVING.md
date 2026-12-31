@@ -157,6 +157,7 @@ Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto
 
 One line each: what was decided. The numbers are in [RECORD](RECORD.md), under the section named.
 
+- **Ordering without the Hi-C pairs that the allele rescue brings in** (`pairs.rescue_order.tsv.gz` left out of stage 09; four citrus diploids against their best-effort builds): not taken. On the right groups nothing changes on three genomes and `count` gets a little worse on the fourth (0.2 Mb put right, 2.8 made wrong). On automatic groups `count` gets better on some and worse on others (14Q044 with `cluster` 3.3 to 16.3, IP21 with `joint` 13.9 to 3.3). The gain on IP21 is in groups that hold a 3.5 Mb chain which the rescue had put on the wrong chromosome.
 - **Order bonuses scaled down for shallow libraries:** no gain when pairs were thinned to 1/2, 1/4 and 1/8 on four citrus builds, and closer to the edge where orders break. 0.3.24 scales them up only. The report's run-flip alarm and `--blindLLR` follow depth since 0.3.25 (SETTINGS). Not done: the decay model's 50-pair floor per bin, which may make LLRs fall slightly faster than depth (0.21 at 1/4, 0.033 at 1/25 on soy123).
 
 - **Shared-shared Hi-C pairs at 1/ploidy weight in ordering:** no better than weight 1 on three builds and clearly worse on 292 (10 of 223 junctions). Kept as the cross-check, now with an alarm. RECORD: "The order cross-check's disagreements".
