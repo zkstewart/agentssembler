@@ -100,4 +100,16 @@ class T(unittest.TestCase):
             self.assertIn("by itself; 4 reads with 5 kb on each chain cross. FOR: T", go("A+ B-")[1][0][3]); self.assertIn("(4 reads with 5 kb", report.short_link_alarm(d)[0]); put(f"{d}/e", e)
             self.assertEqual(go("A+ B-", "A+\tB+\tbridge\n"), ([], [])); self.assertEqual(go("A+ B-", "B+\tA+\toverlap:3000\n"), ([], [])); self.assertEqual(report.short_link_alarm(d), []); self.assertEqual(len(go("A+ B-", "A+\tB+\tdirect\n")[0]), 1)
             self.assertEqual(go("A+ B+"), ([], [])); s, p = go("A+ C+"); self.assertEqual((len(s), p), (1, [])); self.assertIn("too many to join: no row", report.short_link_alarm(d)[0])
+    def test_old_mapping(self):
+        """a mapping without a checksum, made before there were any: chains that have changed length since stop the stage, where they were passed without a word"""
+        import gzip, subprocess
+        with tempfile.TemporaryDirectory() as d:
+            def go(fa, paf, name="m.paf.gz", fai=False):
+                put(f"{d}/t.fa", fa); open(f"{d}/{name}", "wb").write(gzip.compress(paf.encode()))
+                if fai: put(f"{d}/t.fa.fai", "a\t9\t0\t9\t10\n")
+                return subprocess.run(["bash", "-c", f'source {R}/stages/lib.sh; check_target {name} t.fa; echo ok'], capture_output=True, text=True, env=dict(os.environ, AS_WORK=d, AS_REPO=R, AS_MINIMAP2="/bin/true", AS_SAMTOOLS="/bin/true", AS_SEQKIT="/bin/true"))
+            row = lambda t, n: f"r\t9\t0\t9\t+\t{t}\t{n}\t0\t9\t9\t9\t60\n"; many = row("a", 8) * 300000                # many: awk stops long before gzip has written it all
+            for fa, paf, ok in ((">a x\nACGT\nACGT\n>b\nAC\n", many, 1), (">a x\nACGT\nACGT\n", row("a", 8) + row("a", 9), 0), (">a\nACGTACGT\n", row("b", 8), 0), (">a\nACGTACGT\n", "", 1)):
+                r = go(fa, paf); self.assertEqual((r.returncode, r.stdout.strip()), (0, "ok") if ok else (4, ""), r.stderr)
+            self.assertIn("--remap", go(">a\nACGT\n", row("a", 8)).stderr); self.assertEqual(go(">a\nACGT\n", row("a", 8), "pairs.tsv.gz").returncode, 0); self.assertEqual(go(">a\nACGTACGTA\n", row("a", 9), fai=True).returncode, 0)
 if __name__ == "__main__": unittest.main()

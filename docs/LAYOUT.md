@@ -24,7 +24,7 @@ Stages are numbered 01 to 15. Directories are numbered 00 to 17. **The two sets 
 | `14_apply_joins` | `15_final_raw/` | |
 | `15_validate` | `16_validate/` | D12, D13 |
 
-**A read mapping has a `.target` beside it** (`X.paf.gz.target`, `pairs.tsv.gz.target`): the checksum of the sequence it was mapped to. A kept mapping whose target has since changed stops the stage instead of being reused; `reset --remap` archives the mapping and its `.target` together.
+**A read mapping has a `.target` beside it** (`X.paf.gz.target`, `pairs.tsv.gz.target`): the checksum of the sequence it was mapped to. A kept mapping whose target has since changed stops the stage instead of being reused (a mapping older than these files is tested by the names and lengths of its targets); `reset --remap` archives the mapping and its `.target` together.
 
 Three things look like mistakes and are not:
 

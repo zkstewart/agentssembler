@@ -26,11 +26,17 @@ step() {
 ONE_INDEX=(-I 1000G)
 # map_paf OUT.paf.gz minimap2-args...: a guarded mapping that writes OUT only when complete
 # A kept mapping (`keep` in stages.py) survives a reset without --remap. OUT.target holds the checksum of the sequence it was mapped to, so
-# a kept mapping whose target has since changed stops the stage instead of being reused. Mappings made before this have no OUT.target.
+# a kept mapping whose target has since changed stops the stage instead of being reused. Mappings made before this have no OUT.target:
+# for those the names and lengths of the targets in the first 200,000 lines of a PAF have to be those of the sequence.
 target_sum() { md5sum < "$1" | cut -d' ' -f1; }
 check_target() { # OUT TARGET
   [ -s "$1.target" ] && [ -f "$2" ] && [ "$(target_sum "$2")" != "$(cat "$1.target")" ] && {
     echo "ERROR: $1 was mapped to an earlier $2. Reset with --remap so it is made again." >&2; exit 4; }
+  case "$1" in *.paf.gz) if [ ! -s "$1.target" ] && [ -s "$1" ] && [ -f "$2" ]; then
+    local f="$2" x; if [ -s "$2.fai" ] && [ ! "$2" -nt "$2.fai" ]; then f="$2.fai"; fi
+    x=$({ gzip -cd "$1" 2>/dev/null || true; } | awk -F'\t' -v fai="$([ "$f" = "$2" ] || echo 1)" 'NR==FNR {if (fai) L[$1]=$2; else if (/^>/) {split(substr($0,2),a,/[ \t]/); c=a[1]; L[c]=0} else L[c]+=length($0); next}
+      FNR>200000 {exit} NF>11 && L[$6]!=$7 {print $6; exit}' "$f" -)
+    [ -z "$x" ] || { echo "ERROR: $1 was mapped to an earlier $2: $x is not there, or has another length. Reset with --remap so it is made again." >&2; exit 4; }; fi;; esac
   return 0
 }
 map_paf() {
