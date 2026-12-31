@@ -54,4 +54,33 @@ class Rings(T):
             os.mkdir(f"{d}/12_shared"); put(f"{d}/12_shared/ring_chains.tsv", "#h\n" + "".join("\t".join(v) + "\n" for v in t.values())); out, al = report.ring_lines(d)
             self.assertIn("1 place in the order is held", al[0]); self.assertIn("c1 (0.09 Mb, 5 kb shared) in g1, 2 of 3, between c2+ and c3+, confidence 22.7", al[0]); self.assertIn("c3", out[0]); self.assertNotIn("c1", out[0]); self.assertEqual(report.ring_lines(f"{d}/none"), ([], []))
 
+@unittest.skipUnless(MM and SK, "needs minimap2 and seqkit")
+class LowMapq(T):
+    def gap(self, d, others, own=True):
+        """a gap of 3 kb between flanks whose last 9 kb stand elsewhere in the build too (d_h1: alike to 0.05%), raw reads across it. others: a second haplotype with the place whole, `far` apart, and its reads. own: this one's reads are there"""
+        r = random.Random(7); F1, A, M, B, F2 = seq(r, 12000), seq(r, 9000), seq(r, 3000), seq(r, 9000), seq(r, 12000); T = F1 + A + M + B + F2; H = mutate(r, T, others) if others else ""
+        rd = {}
+        for t, s in (("o", T if own else ""), ("h", H)): rd.update({f"{t}{i}": raw(r, s[a:a + 16500]) if i % 2 else rc(raw(r, s[a:a + 16500])) for i, a in enumerate(range(13500, 16500, 375)) if s})
+        g = Gap(d, F1 + A, B + F2, rd); S = {"s_h1": F1 + A + "N" * 100 + B + F2, "d_h1": seq(r, 3000) + mutate(r, A, 0.0005) + seq(r, 100) + mutate(r, B, 0.0005) + seq(r, 3000)}
+        fasta(f"{d}/s.fa", S); put(f"{d}/r.paf", subprocess.run([MM, "-x", "lr:hq", "--secondary=no", f"{d}/s.fa", f"{d}/r.fa"], capture_output=True, text=True).stdout)
+        if H: fasta(f"{d}/s.fa", S | {"s_h2": H})      # as if the mapping had not found the homolog: the worst it can do
+        return g, M
+    def test_reads_that_fit_nowhere_else(self):
+        # parts of each read fit another chromosome as well, so their MAPQ is low; whole they fit only the closed gap
+        with tempfile.TemporaryDirectory() as d:
+            g, M = self.gap(d, 0); o, f = cons(g, "raw"); self.assertIn("With reads anchored at MAPQ 20: refused: too_few_reads", o); self.assertIn("8 others that fit it better than any other place", o); self.assertIn("Verdict: fill", o); self.assertLess(gaplib.edit_distance(f, M), 15)
+            self.assertIn("under MAPQ 20, which fit the closed gap better", open(f"{d}/c.row.tsv").read())
+    def test_reads_of_the_homolog(self):
+        # the fault to fear: all reads across the gap are the homolog's, 0.3% apart, and have their place there, but were mapped here
+        with tempfile.TemporaryDirectory() as d: g, M = self.gap(d, 0.003, own=False); o, f = cons(g, "raw")
+        self.assertIn("0 reads at the gap", o); self.assertIn("refused", o.split("Verdict:")[1]); self.assertIsNone(f)
+    def test_nowhere_else(self):
+        # q1 fits the closed gap alone; q2 the homolog as well (4 differences); q3 the homolog better; q4 runs into a gap of the homolog with what it has beside it, and fits as well as far as that place goes; q5 is a bad read
+        r = random.Random(9); L, M, Q = seq(r, 9000), seq(r, 2000), seq(r, 9000); T = L + M + Q; far = mutate(r, T, 0.01); near = mutate(r, T[2000:18000], 0.0003); s = lambda x, a, b: x[a:b]
+        with tempfile.TemporaryDirectory() as d:
+            fasta(f"{d}/b.fa", {"c_h1": L + "N" * 100 + Q, "c_h2": far, "c_h3": seq(r, 5000) + near[:9500] + "N" * 100 + seq(r, 4000)})
+            q = {"q1": s(T, 500, 5000) + s(T, 5000, 19500), "q3": s(far, 1000, 18000), "q4": rc(s(T, 3000, 13000)), "q5": mutate(r, s(T, 1000, 19000), 0.12)}
+            out = gaplib.nowhere_else(q, [T], ("c_h1", 0, 18100), f"{d}/b.fa", MM, "lr:hq", d); self.assertEqual(sorted(out), ["q1"]); self.assertGreater(out["q1"], 100)
+            fasta(f"{d}/b.fa", {"c_h1": L + "N" * 100 + Q, "c_h2": mutate(r, T, 0.0003)}); self.assertEqual(gaplib.nowhere_else({"q2": s(T, 1000, 18000)}, [T], ("c_h1", 0, 18100), f"{d}/b.fa", MM, "lr:hq", d), {})
+
 if __name__ == "__main__": unittest.main()

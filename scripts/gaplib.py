@@ -383,6 +383,37 @@ def edits_in(a, q0, q1):
         q += m
     return c
 
+def nowhere_else(seqs, closed, own, assembly, mm2, preset, tmp, threads=1):
+    '''the reads that belong at this gap, whatever their MAPQ: {read: edits by which the best other place in the build is worse}. MAPQ says how near the second place is to the first in the build as it
+    stands, where a read across an open gap has only its parts to show. Here the read is laid whole on the gap as it would be closed (closed: the sequences to try), or on a flank as it stands (own: (scaffold,
+    first base, end) of the gap with its flanks), and against every other place of the build: homologs, other chromosomes, unplaced sequence. It belongs here if every other place costs more than MARGIN
+    edits more, unaligned bases counted. Bases that hang over a gap or an end are not held against any place, and a place that then holds under half of the read is none. A read with far more errors than the others is left out: it breaks anywhere.'''
+    F = Fasta(assembly); f, g = os.path.join(tmp, "shut.fa"), os.path.join(tmp, "asked.fa"); open(f, "w").write("".join(f">N{i}\n{s}\n" for i, s in enumerate(closed))); open(g, "w").write("".join(f">{q}\n{s}\n" for q, s in seqs.items()))
+    C = { f"N{i}": len(s) for i, s in enumerate(closed) }; here, there = collections.defaultdict(list), collections.defaultdict(list)
+    opt = ("--eqx", "--secondary=yes", "-N", "20", "-p", "0.5", *LOCAL, "-t", str(threads))
+    for ref, extra in ((f, opt), (assembly, (*opt, "-I", "500M"))):      # in parts of 500 Mb: a third of the memory
+        for x in run_minimap2(mm2, preset, ref, g, extra):
+            n = len(seqs[x.q]); a, b = (x.qs, n - x.qe) if x.strand == "+" else (n - x.qe, x.qs); y = x._replace(qs=a, qe=n - b)     # as the read runs along the place
+            if ref is f: lo, hi = a > x.ts, b > C[x.t] - x.te
+            else: lo, hi = ("N" in w or len(w) < SHORT for w in (F.get(x.t, x.ts - SHORT, x.ts) if x.ts >= SHORT else "", F.get(x.t, x.te, x.te + SHORT)))
+            s0, s1 = (y.qs if lo else 0), (y.qe if hi else n)            # what of the read this place has to explain
+            (here if ref is f or x.t == own[0] and x.te > own[1] and x.ts < own[2] else there)[x.q].append((y, n, s0, s1))
+    turn = lambda y, n, u, v: (u, v) if y.strand == "+" else (n - v, n - u)
+    def cost(y, n, u, v):       # u, v on the read as it is given
+        u, v = turn(y, n, u, v); return edits_in(y, u, v) + (v - u) - max(0, min(v, y.qe) - max(u, y.qs))
+    out = {}; rate = { q: edits(y) / (y.qe - y.qs) for q in here for y in [max((v[0] for v in here[q] + there[q]), key=lambda y: y.qe - y.qs)] }; poor = 0.02 + 2 * statistics.median(rate.values()) if rate else 0
+    for q, H in here.items():
+        if rate[q] > poor: continue
+        n = len(seqs[q]); best = None
+        for h in H:
+            least = n
+            for r in there[q]:
+                (a, b), (c, d) = turn(h[0], n, *h[2:]), turn(r[0], n, *r[2:]); u, v = max(a, c), min(b, d)
+                if v - u >= n / 2: least = min(least, cost(r[0], n, u, v) - cost(h[0], n, u, v))
+            if h[3] - h[2] >= n / 2: best = least if best is None else max(best, least)
+        if best is not None and best > MARGIN: out[q] = best
+    return out
+
 def of_homolog(seqs, rate, homolog, mm2, preset, tmp, threads=1):
     '''the reads that lie on a homologous scaffold from end to end, with the errors they have here (rate): the other haplotype's. Where both share a stretch, and it is masked on the homolog for the
     mapping, they come here and leave together where the stretch ends. homolog: (Fasta, the scaffolds)'''
