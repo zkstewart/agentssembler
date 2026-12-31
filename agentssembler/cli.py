@@ -7,7 +7,7 @@ from .stages import STAGES, BY_ID, GUIDES
 from . import report, compare, __version__
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, raw_depth_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, allele_clip=False, found_sets=True, place_cores="off", flat_gate=1.7, group_method="cluster", order_method="count")
+DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, raw_depth_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, allele_clip=False, found_sets=True, place_cores="forks", flat_gate=1.7, group_method="cluster", order_method="count")
 METHODS = dict(group_method=("cluster", "joint"), order_method=("search", "count"))   # stages 07 and 09: the first script and its replacement
 PLACE_CORES = {"false": "off", "off": "off", "none": "off", "forks": "forks", "true": "all", "all": "all"}   # stage 07. YAML reads off as false; false and true were its only values once
 TOOLS = dict(minimap2="minimap2", samtools="samtools", seqkit="seqkit", bwa="bwa", samblaster="samblaster", juicer_tools="", compleasm="", plot_python="")

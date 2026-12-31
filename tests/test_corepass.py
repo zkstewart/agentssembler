@@ -102,9 +102,9 @@ class Place(Tables):
             self.assertEqual("t.g03" in {r[0] for r in self.table(f"{self.w}/o/groups.tsv")}, on, row)
     def test_default(self):
         from agentssembler import cli
-        self.assertEqual(cli.DEFAULTS["place_cores"], "off"); os.makedirs(f"{self.w}/00_inputs"); inp = {k: self.put(k, ">x", "A") for k in ("unitigs_fasta", "unitigs_gfa", "corrected_reads", "hic_r1", "hic_r2")}
+        self.assertEqual(cli.DEFAULTS["place_cores"], "forks"); os.makedirs(f"{self.w}/00_inputs"); inp = {k: self.put(k, ">x", "A") for k in ("unitigs_fasta", "unitigs_gfa", "corrected_reads", "hic_r1", "hic_r2")}
         def env(s): self.put("config.yaml", "sample: s", "chromosomes: 2", "ploidy: 2", "inputs:", *(f"  {k}: {v}" for k, v in inp.items()), "settings: {hap_depth: 80" + s + "}"); return cli.stage_env(self.w)["AS_PLACE_CORES"]
-        self.assertEqual([env(x and f", place_cores: {x}") for x in ("", "forks", "false", "off", "true", "all")], ["off", "forks", "off", "off", "all", "all"])
+        self.assertEqual([env(x and f", place_cores: {x}") for x in ("", "forks", "false", "off", "true", "all")], ["forks", "forks", "off", "off", "all", "all"])
         with self.assertRaises(SystemExit) as e: env(", place_cores: some")
         self.assertIn("must be off, forks or all", str(e.exception))
     def test_report(self):

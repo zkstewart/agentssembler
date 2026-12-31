@@ -95,7 +95,7 @@ fi
 # Short hubs (10_groups/shared.core.tsv) that miss a haplotype, judged against the finished groups: those where the graph forks to both haplotypes are shared
 # here, the others get ready D14 rows. settings.place_cores: off shares none, all shares also those in no group. After the rescue, and at ploidy 2 only: above it a short hub's dosage has not been tested (D14)
 if collapsed && [ "$AS_PLOIDY" = 2 ] && [ -s 10_groups/shared.core.tsv ] && [ ! -s 10_groups/groups.cores.tsv ]; then
-  PC=(--propose --forks); case "${AS_PLACE_CORES:-off}" in off) PC=(--propose);; all) PC=(--forks);; esac
+  PC=(--propose --forks); case "${AS_PLACE_CORES:-forks}" in off) PC=(--propose);; all) PC=(--forks);; esac
   has_rows edits/group_edits.tsv && PC+=(--edits edits/group_edits.tsv --agp 12_broken/chains.agp)
   python3 "$S/place_cores.py" 10_groups/groups 12_broken/links.tsv 10_groups/end_links.tsv 10_groups/shared.core.tsv 10_groups/chain_repeat.tsv --alleles 10_groups/alleles.pairs.tsv "${PC[@]}" $CL | tee -a 10_groups/hic_group.log
 fi
