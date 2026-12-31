@@ -156,4 +156,19 @@ class IdenticalCopies(Base):
         self.put("10_groups/groups.one_copy.tsv", ("a", 120000, "0.90", "unassigned", "b", "g02", "left_out"), ("c", 90000, "1.10", "g03", "d", "g01", "placed")); x, y = report.one_copy_lines(self.w); self.assertIn("a (120 kb, 0.90 copies, the same as b in g02)", x); self.assertIn("now in g03", y); self.assertNotIn("a (", y)
 
 
+class FaintBesideFaint(Base):
+    """98: a long chain that Hi-C hardly sees is not left out because a shorter one of its kind could change places with it"""
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_confidence(self):
+        import random
+        lay = [[("a", "+", 7, 0), ("big", "+", 1.4, 0), ("small", "+", 1.0, 0), ("b", "+", 7, 0)], [("x", "+", 8, 0), ("y", "+", 7, 0)]]; rr = random.Random(1); keep = dict(big=.01, small=.05); L = {c: int(m * 1e6) for v in lay for c, _, m, _ in v}
+        self.put("p.gz", *(r for r in draw(lay, .05, 2, 1) if rr.random() < min(keep.get(r[0], 1), keep.get(r[2], 1)))); self.put("g", *((c, L[c], f"g{k}") for k, v in enumerate(lay) for c, *_ in v)); self.put("fai", *L.items()); self.put("l", "#")
+        def conf(*tel):
+            self.put("t", *tel); r = script("order_count.py", *(f"{self.w}/{x}" for x in ("g", "p.gz", "fai", "o")), "--endLinks", f"{self.w}/l", "--telomeres", f"{self.w}/t", "--kernelDir", self.w, "--decisionsOut", f"{self.w}/d"); self.assertEqual(r.returncode, 0, r.stderr[-900:]); return {r[2]: float(r[7]) for r in self.rows("o") if r[1] != "."}
+        a, b = ("a", 1, 90, 0, "T-"), ("b", 1, 0, 90, "-T"); q = conf(a, b)
+        self.assertEqual(q["big"], float("inf"), q); self.assertLess(q["small"], 20)                          # between two telomeres there is one place for the long chain; the short one can be on either side of it
+        j = {(r[1][:-1], r[2][:-1]): float(r[6]) for r in self.rows("d") if r[6] != "."}; self.assertTrue(all(v < 20 for k, v in j.items() if "small" in k), j)
+        q = conf(); self.assertTrue(all(v >= 0 for v in q.values()), q)
+
+
 if __name__ == "__main__": unittest.main()
