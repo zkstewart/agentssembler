@@ -37,10 +37,18 @@ class Copies(T):
         # corrected reads cannot show one copy in a repeat; raw ones can, on their own scale: 60 where the corrected reads show one copy
         self.assertEqual((g["s1_h1"][13], g["s1_h1"][28], h["s1_h1"][26], h["s1_h1"][28]), ("0.10", "not_told", "0.50", "one_copy"))
     def test_report(self):
-        row = lambda s, k, n, says=".": "\t".join(map(str, (s, 1000, 9000, 9100, 17100, "+", 8000, k, "1.00", "0.00", 0, 0, 0, "0.50", "0.50", "c1", "c2", *["."] * 7, 0.4, n, 0.5, 0.6, says))) + "\n"
+        row = lambda s, k, n, says=".", b="c2": "\t".join(map(str, (s, 1000, 9000, 9100, 17100, "+", 8000, k, "1.00", "0.00", 0, 0, 0, "0.50", "0.50", "c1", b, *["."] * 7, 0.4, n, 0.5, 0.6, says))) + "\n"
         with tempfile.TemporaryDirectory() as d:
-            put(f"{d}/g", "#h\n" + row("s1", "array", 1, "one_copy") + row("s2", "array", 30) + row("s3", "ring", 1, "one_copy")); out, al = report.gap_copies_report(d, {"ploidy": 2}, "g", "D16")
+            put(f"{d}/g", "#h\n" + row("s1", "array", 1, "one_copy") + row("s2", "array", 30) + row("s3", "ring", 1, "one_copy", "c1")); out, al = report.gap_copies_report(d, {"ploidy": 2}, "g", "D16")
             self.assertIn("s1:9,000 8 kb, 0.4% apart, raw reads 0.5 + 0.6, one_copy", out[0]); self.assertIn("gap_consensus.py", out[0]); self.assertNotIn("s2", out[0]); self.assertIn("1 gap in arrays", out[1]); self.assertEqual(len(al), 1); self.assertIn("s3:1,000-17,100 (c1)", al[0])
+
+    def test_no_ring(self):
+        # an alarm to unplace a chain only where the run is one chain and its ends are not two copies by their reads
+        row = lambda s, a, b, says: "\t".join(map(str, (s, 0, 9000, 91000, 100000, "+", 9000, "ring", "1.00", "0.00", 0, 0, 0, "1.00", "1.00", a, b, *["."] * 7, 0.4, 1, ".", ".", says))) + "\n"
+        with tempfile.TemporaryDirectory() as d:
+            put(f"{d}/g", "#h\n" + row("s1", "c1", "c1", "not_told") + row("s2", "c2", "c2", "two_copies") + row("s3", "c3", "c4", "one_copy") + row("s4", ".", ".", ".")); out, al = report.gap_copies_report(d, {"ploidy": 2}, "g", "D16")
+            self.assertEqual(len(al), 1); self.assertIn("1 run between gaps or scaffold ends begins", al[0]); self.assertIn("s1:0-100,000 (c1)", al[0]); self.assertNotIn("s2", al[0]); self.assertNotIn("s3", al[0])
+            self.assertEqual(len(out), 1); self.assertIn("3 runs", out[0]); self.assertIn("(c3 | c4)", out[0]); self.assertIn("(c2), 9 kb at each end, 0.4% apart, two_copies", out[0]); self.assertIn("(chain not known)", out[0])
 
 class Rings(T):
     def test_ring_chains(self):

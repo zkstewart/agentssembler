@@ -13,7 +13,8 @@ Column kind, for what the two copies are:
   same    nearly identical (alike >= 0.97): one overlap, written on both sides
   alike   more differences, up to about 2.5%: often the two arms of a bubble; as far as this test goes also a real tandem copy
   array   the two facing ends of one gap agree end to end, but inside a repeat, or at more than one length: equal ends need not be one copy there
-  ring    a run between two gaps begins and ends with the same stretch: a ring in the graph, cut open anywhere (D09), or a real copy at each end
+  ring    a run between gaps or scaffold ends begins and ends with the same stretch: a ring in the graph, cut open anywhere (D09), where it is one chain (chains_a and
+          chains_b) and depth_says is not two_copies; otherwise a real copy at each end, or two chains that share a stretch
 alike is the share of anchors in the non-repeat 31-mers of the first copy (0.97 is about 1 difference in 1,000 bp); for ends laid on each other, of all 31-mers, found in place.
 diff is the differences between the copies in percent, counted for ends laid on each other, from alike for the others (about); lengths: at how many lengths the ends agree within --maxDiff,
 the one listed being the best (. where not tried). More than 1: an array, whose units fit each other, so the length is not known.
