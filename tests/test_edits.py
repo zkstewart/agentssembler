@@ -55,4 +55,20 @@ class KeepJoins(Base):
         self.go("keep u5+ u6-\twhy"); o, a = report.r_chains(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), {}); self.assertIn("name", " ".join(x for x in a if "`keep` row in" in x)); self.assertIn("(D03): 1.", " ".join(o))
 
 
+class SharedRows(Base):
+    """101: with collapsed false no chain is shared, and the report and stage 08 say so"""
+    def test_stage08_refuses(self):
+        src = open(f"{R}/stages/08_bridges.sh").read(); blk = src[src.index("if ! collapsed && has_rows"):src.index("\nif has_rows edits/group_edits.tsv")]
+        def go(collapsed, *rows):
+            self.put("edits/group_edits.tsv", "#chain\taction\tvalue\treason", *rows)
+            return subprocess.run(["bash", "-c", 'set -euo pipefail; has_rows() { [ -s "$1" ] && grep -qv "^#" "$1"; }; collapsed() { [ "$C" = true ]; }\n' + blk + "\necho on"], cwd=self.w, env=dict(os.environ, C=collapsed), capture_output=True, text=True)
+        a, b = ("chain1", "shared_in", "g01,g02", "why"), ("chain2", "group", "g01", "it was shared before")
+        for c, v, ok in (("false", (a, b), 0), ("true", (a, b), 1), ("false", (b,), 1), ("false", (), 1)): r = go(c, *v); self.assertEqual((r.returncode == 0, "on" in r.stdout), (bool(ok),) * 2)
+        r = go("false", a, b); self.assertIn("chain1", r.stderr); self.assertNotIn("chain2", r.stderr); self.assertIn("`group` row", r.stderr)
+    def test_report07(self):
+        self.put("10_groups/groups.tsv", ("a", 900000, "g01"), ("b", 90000, "unassigned")); self.put("11_ont_chains/depth.windows.tsv", *(("b", k * 10000, k * 10000 + 10000, 60) for k in range(9)))
+        for c, want, no in (("false", "is refused", "hub_depth.py"), ("true", "hub_depth.py", "is refused")):
+            t = " ".join(report.r_group(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), dict(hap_depth=30, collapsed=c))[0]); self.assertIn("b (60x)", t); self.assertIn(want, t); self.assertNotIn(no, t)
+
+
 if __name__ == "__main__": unittest.main()

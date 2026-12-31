@@ -808,11 +808,14 @@ def r_group(w, c, s):
         W = collections.defaultdict(list); core = {r[0] for r in rows(f"{w}/10_groups/shared.core.tsv")}   # those are named above
         for r in rows(f"{w}/11_ont_chains/depth.windows.tsv"): W[r[0]].append(float(r[3]))
         hub = [f"{u} ({st.median(W[u][len(W[u]) // 3:2 * len(W[u]) // 3]):.0f}x)" for u in Un if u not in core and len(W[u]) >= 6 and 1.54 * h <= st.median(W[u][len(W[u]) // 3:2 * len(W[u]) // 3]) <= (max(int(c["ploidy"]), 2) + 0.68) * h]
-        if hub: out.append(f"Unassigned with {'2x' if int(c['ploidy']) <= 2 else '2x or more'} depth in their middle third, candidates only; test each with review/hub_depth.py (D14): {', '.join(hub)}.")
+        shares = isinstance(s, dict) and str(s.get("collapsed", "false")).lower() == "true"
+        if hub and not shares: out.append(f"Unassigned with {'2x' if int(c['ploidy']) <= 2 else '2x or more'} depth in their middle third: {', '.join(hub)}. With collapsed false a chain is written once: a `shared` or `shared_in` row is refused (D14). "
+                                          "Give such a chain to the one haplotype that its graph links, a missing telomere or Hi-C point to, with a `group` row, and name what the others lack at D13. If such chains come to much, see D01.")
+        elif hub: out.append(f"Unassigned with {'2x' if int(c['ploidy']) <= 2 else '2x or more'} depth in their middle third, candidates only; test each with review/hub_depth.py (D14): {', '.join(hub)}.")
         # a rescue fork sits where the haplotypes meet; read near 2x it is collapsed shared sequence (WatsonsChoice: 9 of 11 at >= 1.2x ended shared)
         fk = [(r[0], st.median(W[r[0]]) / h) for r in rows(f"{w}/10_groups/groups.rescued.tsv") if r[4] == "fork" and W[r[0]] and of.get(r[0], none)[0] != "shared"]
         hi = sorted([x for x in fk if x[1] >= 1.2], key=lambda x: -x[1])
-        if hi: out.append(f"Rescue fork chains at >= 1.2x haplotype depth (median of 10 kb windows), shared candidates for D14, {len(hi)} of {len(fk)}: "
+        if hi and shares: out.append(f"Rescue fork chains at >= 1.2x haplotype depth (median of 10 kb windows), shared candidates for D14, {len(hi)} of {len(fk)}: "
                           + ", ".join(f"{x} ({d:.2f}x)" for x, d in hi) + ". Test each with review/hub_depth.py: its interior depth decides, not this list.")
     dos = list(rows(f"{w}/10_groups/groups.dosage.tsv"))
     if dos:
