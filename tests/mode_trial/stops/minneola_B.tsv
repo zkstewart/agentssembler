@@ -1,0 +1,22 @@
+stop	decision	raised	looked_at	edits_made	left_as_is
+07_group	D05	3	3	3	1
+07_group	D06	2	2	2	12
+07_group	D14	3	3	9	2
+08_bridges	D07	1	1	0	1
+08_bridges pass 2	D07	1	1	0	1
+09_order pass 1 (7 alarms, 24 flags)	D09	31	31	2	26
+09_order pass 2 (7 alarms, 20 flags)	D09	27	27	0	26
+09_order pass 2 (ready-made overlap row)	D10	1	1	1	0
+10_arms_tails	D17	0	0	0	0
+10_arms_tails	D15	0	0	0	0
+10_arms_tails (2 alarms, 1 tail)	D16	3	3	1	2
+11_build (no alarm)	-	0	0	0	0
+09_order pass 4 (uncertain flags of g07, g11, g16, g17 answered again)	D09	9	9	8	0
+10_arms_tails pass 2	D17	0	0	0	0
+10_arms_tails pass 2	D15	0	0	0	0
+10_arms_tails pass 2 (1 alarm, 1 tail)	D16	2	2	0	2
+11_build pass 2 (no alarm)	-	0	0	0	0
+12_fill (7 alarms, 11 gaps)	D11	18	18	0	13
+13_rawreads (29 alarms, 5 joins audited)	D18	34	34	0	34
+15_validate (7 alarms)	D12	7	7	0	7
+15_validate (19 SV candidates, 2 carried from D09)	D12	21	21	0	21

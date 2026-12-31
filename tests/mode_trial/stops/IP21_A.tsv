@@ -1,0 +1,18 @@
+stop	decision	raised	looked_at	edits	left
+07_group	D05	7	7	2	5
+07_group	D06	5	5	6	4
+07_group	D14	4	4	7	2
+08_bridges	D07	24	24	0	24
+08_bridges (after reset)	D07	24	24	0	24
+09_order (pass 1)	D09	4	4	2	0
+09_order (pass 1)	D10	2	2	2	1
+09_order (after reset)	D09	1	1	0	1
+09_order (after reset)	D10	1	1	0	1
+10_arms_tails	D17	0	0	0	0
+10_arms_tails	D15	0	0	0	0
+10_arms_tails	D16	7	7	3	4
+11_build	none	0	0	0	0
+12_fill	D11	7	7	0	7
+13_rawreads	D18	15	15	0	15
+15_validate	alarms	12	12	0	12
+15_validate	D12	32	32	0	0

@@ -1,0 +1,16 @@
+stop	decision	raised	looked_at	edits_made	left_as_is
+07_group	D05	5 alarms (small set, c6 part, satellites, 500 kb+, joint review pointer)	5	10	chain0087, chain0089, 6 satellites
+07_group	D06	4 alarms (group size, own_allele, telomeres, HUB row); 21 queue rows, 25 cases	4 alarms, 25 cases	11	13 cases: R1 (chains 0002, 0011, 0068), R2, R4, R5, R7, R10, R13, R16, R18-R20, R23 and the grouping part of R22
+07_group	D14	4 alarms on hub cores	4	12	chain0007; 7 automatic shared chains as they are
+08_bridges	D07	1 alarm (26 junctions); 24 tips	1 alarm, 24 tips	0	26 junctions, 24 tips
+09_order (first pass)	D09/D10, not recorded: reset to 08_bridges	13 alarms; 20 flags; 2 ready-made rows; 83 review rows of order_decisions	all alarms, flags and ready-made rows; the review rows by group	7 (6 in group_edits, 1 in order_links)	1 ready-made row; flags of g02, g07 (telomere against Hi-C), g08, g09 (telomere), g16 (telomere, 2 links, chain0166), g18, g04
+08_bridges (second pass)	D07	2 alarms (allele in group; 24 junctions); 27 tips	2 alarms, 27 tips	0	both alarms, 27 tips
+09_order (second pass)	D09	7 alarms; 13 flags; 73 review rows	7 alarms, 13 flags, the new review rows; the rest unchanged	0	all
+09_order (second pass)	D10	1 ready-made row left of 2	1	0 (1 in the first pass)	chain0020+ to chain0007-
+10_arms_tails	D17	0 alarms; 19 homolog links	19	0	19
+10_arms_tails	D15	0 alarms; 65 junctions, 1 reused arm	the reused arm and the junctions listed at D07 with one connector	0	all
+10_arms_tails	D16	1 alarm (4 LOST chains); 2 tails	4 LOST chains, 2 tails	0	4 LOST chains, 2 tails
+11_build	none	0 alarms; 1 chain placed on the confidence of the order	1	0	chain0056
+12_fill	D11	8 alarms (7 shorter homologs, 1 on 5 gap edges); 10 gap outcomes	8 alarms, 5 edges, 10 gaps	0	9 gaps, all alarms
+13_rawreads	D18	12 alarms (3 on gap edges, 9 arm conflicts); 1 audited join, 1 overlap join, 9 gaps	12 alarms, both joins, 9 gaps	0	12 alarms, 9 gaps
+15_validate	D12	13 alarms; 13 inverted blocks; 21 reference candidates	13 alarms, 13 blocks, 21 candidates, 3 further calls	0	all alarms; graded 15 high, 13 medium, 9 not supported

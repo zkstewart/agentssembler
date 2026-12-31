@@ -1,0 +1,12 @@
+stop	decision	raised	looked_at	edits	left_as_is
+07_group	D05	0	0	0	0
+07_group	D06	9	9	2	7
+07_group	D14	1	1	0	1
+08_bridges	D07	5	5	0	5
+09_order	D09	52	52	3	49
+09_order	D10	4	4	4	0
+10_arms_tails	D10	2	2	2	0
+10_arms_tails	D16	4	4	1	3
+12_fill	D11	18	18	0	18
+13_rawreads	D18	9	9	0	9
+15_validate	D12	26	26	0	26

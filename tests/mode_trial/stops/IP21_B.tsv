@@ -1,0 +1,17 @@
+stop	decision	raised	looked_at	edits_made	left_as_is
+07_group	D05	5 alarms (count, pair c6, pair c7, suspect groups, c1 has 3 groups)	5	1 (chain0022)	4 alarms without an edit of their own
+07_group	D06	7 alarms (size, repair summary, 4 warnings, telomeres with 13 chains)	7 alarms, 13 chains	6 (chain0080, 0025, 0054, 0068, 0078, 0082)	6 alarms; 8 of the 13 chains
+07_group	D14	4 alarms with 9 chains	9 chains	7 (chain0091, 0093, 0123, 0128, 0149, 0161, 0166)	2 chains (chain0163, chain0007)
+08_bridges	D07	2 alarms (1 edit conflict; 16 junctions); 23 tips, 1 with a telomere	2 alarms, 16 junctions, 1 telomeric tip	0	2 alarms, 1 telomeric tip
+09_order (first pass)	D09 D10	9 alarms, 12 flags, 2 ready-made rows, 43 joins for review	all	6 rows (chain0138, 0062b, 0034b; 3 links), by reset 08_bridges	5 flags (g02, g05, g07, g15 telomere, g15 link), 1 ready-made row (g07)
+09_order (second pass)	D09 D10	6 alarms, 7 flags, 1 ready-made row, 39 joins for review	all that is new or changed (3 flags)	2 links (g16), by reset 09_order	5 flags (g02, g07, g15 three), 1 ready-made row (g07)
+09_order (third pass)	D09	6 alarms, 9 flags, 39 joins for review	4 new or changed flags	0	9 flags
+09_order (third pass)	D10	1 ready-made row	1 (unchanged)	0 (5 links stand from the earlier passes)	1
+10_arms_tails	D17	0	14 links	0	0
+10_arms_tails	D15	0	43 junctions, 17 reused arms	0	0
+10_arms_tails	D16	1 alarm (3 LOST forks); 6 tails to test	3 forks, 6 tails	3 tails accepted	3 forks, 3 tails
+11_build	(no decision)	0 alarms; weak_placed: 8 chains	8	0	8
+12_fill	D11	8 alarms (7 lengths, 1 on 4 gap edges); 10 gaps	8 alarms, 10 gaps	0	8 alarms
+13_rawreads	D18	9 alarms; 1 audited join, 1 overlap join	9 alarms, 2 joins, 10 gaps	0	9 alarms
+15_validate	(alarms)	13 alarms	13	0	13
+15_validate	D12	13 inverted blocks, 19 rows of the reference table	27 candidates (rows merged)	0	27 graded: 12 high, 6 medium, 1 low, 1 undetermined, 7 not supported

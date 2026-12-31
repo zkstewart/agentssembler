@@ -1,0 +1,17 @@
+stop	decision	raised	looked_at	edits_made	left_as_is
+07_group	D05	4 alarms (2, 3, 5, 6)	4	2	3 alarms; 3 of 5 satellites in alarm 5
+07_group	D06	10 alarms (1, 4, 7-14); 29 queue entries with 37 cases	10 alarms; 37 cases	18	22 cases; alarms 1, 4, 8, 10-14
+07_group	D14	0 (chain0185 is a candidate line, not an alarm; case R26)	1	0	1
+08_bridges	D07	1 alarm; 4 telomeric tips	5	2 tips (4 rows), applied with the reset after the first stage 09	1 alarm; 2 tips
+09_order (first pass, before the reset)	D09 D10 (recorded at the second pass)	8 alarms; 17 flags; 5 ready rows (overlap joins); 80 review rows and 3 unplaced in order_decisions.tsv	all	3 chains unassigned; 5 ready joins; 1 join that turns chain0148	5 of 8 alarms in whole or part; 11 of 17 flags
+08_bridges (second pass)	D07	1 alarm; 2 telomeric tips, all unchanged	3	0	3
+09_order (second pass)	D09	4 alarms; 12 flags, 1 of them new; 79 review rows and 3 unplaced	all new; the rest unchanged	0	4 alarms; 12 flags
+09_order (second pass)	D10	0 ready rows left	0	0 (6 joins and 2 tip links of the first pass are honoured)	0
+10_arms_tails (first pass)	D16 (recorded at the second pass)	1 alarm; 2 tails; tangle check: no LOST table (collapsed false), 4 ends without a telomere, 3 unplaced chains with short genes; 3 array rows in gap_copies (no alarm)	all	3 joins, 1 chain added at an end (order_links, order_edits)	2 tails not placed; 3 of 4 ends; 3 array rows
+09_order (after the reset to 09)	D09 D10	4 alarms; 10 flags, none new	checked unchanged	0	4 alarms; 10 flags
+10_arms_tails (second pass)	D16	0 alarms; 0 tails; 3 ends without a telomere; 2 unplaced chains with a short gene; 3 array rows	all seen before	0	all
+11_build	(no stop)	0 alarms	report, build.log, weak_placed.py	0	0
+12_fill	D11	14 alarms (13 on length, 1 on read tails); 1 read conflict; 1 ambiguous repeat; 27 gaps open	all	0	all
+13_rawreads	D18	1 alarm (6 gap edges); 15 gaps with a raw read across; 9 overlap joins checked; 5 end pairs; 3 two-copy chains; 0 joins to audit	all	0	all
+15_validate	D12	4 alarms; 7 inverted blocks; 14 reference rows; 4 junctions from D09; 24 small blocks (list only)	all but the 24 small blocks; 1 junction not aligned	0	4 alarms; 19 SV rows graded
+15_validate	D13	left for the user, not recorded	.	0	16 curation sites

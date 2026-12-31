@@ -1,0 +1,17 @@
+stop	decision	raised	looked at	edits made	left as is
+07	D05	9 alarms, 1 queue case	10	249 rows (c9 227; 0179 0209; 0065 0066 0336; 0051; 0091; 15 bubble arms)	rest of R1; 26 satellites; 0103; 0052; 0353
+07	D06	6 alarms	6	0 of its own	all 6 as grouped after the D05 and D14 edits
+07	D14	4 alarms	4	9 rows shared (0112 0115 0125 0130 0090b 0132 0185 0191 0279)	0093 0117 0017; 0051 core for level 3
+08	D07	2 alarms	2	0	both: 0091 with 0016 kept; 29 arm rankings unproven
+08 (2nd)	D07	2 alarms	2	0	0091 with 0016; 0269 with 0093; 32 arm rankings unproven
+09 (1st, 2nd)	D09	8 alarms, 43 flags, 1 proposal; then 8 alarms, 12 flags	all	7 group rows (0103 0127 0269 0228 0163 0511 0562)	g13 proposal; the 12 flags of the second pass
+09 (1st, 2nd)	D10	part of the D09 flags; 1 ready-made overlap row	all	12 rows in order_links.tsv (10 curated, 2 overlap)	-
+10 (1st)	D09, D10	alarm 1 (direction)	1	1 row in order_links.tsv (0017+ to 0020+)	-
+10 (2nd)	D17	nothing raised; 15 cross links	15	0	-
+10 (2nd)	D15	48 arbitrary arm choices, 3 reused arms	labels and reuse, not each path	0	all
+10 (2nd)	D16	1 alarm (2 LOST forks), 4 tails	5	0	both forks for level 3; 4 tails unplaced
+11	(no stop)	1 report line (0268, 0262), 5 rows of weak_placed	6	0	all
+12	D11	8 alarms, 18 gaps	all	0	13 gaps open; 5 shorter homologs reported
+13	D18	15 alarms, 5 joins	all	0	2 flagged fills kept; 9 arm conflicts; 3 tails into satellite
+15	D12	7 alarms, 10 inverted blocks, 8 reference rows, 2 dosage runs	all	0	chr06 segment in chr08 for level 3; 16 rows graded
+15	D13	left for the user	-	-	-
