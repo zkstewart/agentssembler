@@ -157,7 +157,7 @@ def r_depth(w, c, s):
 def kept_joins(w):
     """`keep` rows of edits/join_breaks.txt (D03), as {both ends}: joins that stage 04's rule would break"""
     f = f"{w}/edits/join_breaks.txt"
-    return [frozenset(l.split("\t")[0].split()[1:3]) for l in open(f) if l.startswith("keep ")] if os.path.exists(f) else []
+    return [frozenset(l.split()[1:3]) for l in open(f) if l.split()[:1] and l.split()[0].lower() == "keep"] if os.path.exists(f) else []
 def ruled_join(r): return frozenset((r[2], r[3][:-1] + ("-" if r[3][-1] == "+" else "+")))   # a row of joins.verify.tsv or joins.phase.tsv, as breaks.txt names it
 def join_phase_lines(w):
     """Stage 04: does each join keep to one haplotype (07_chains2/joins.phase.tsv, from ploidy 2)?"""

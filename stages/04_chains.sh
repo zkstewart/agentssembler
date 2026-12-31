@@ -35,8 +35,10 @@ fi
 [ -s 08_final_chains/chains.agp ] || rm -f 08_final_chains/breaks.txt
 [ -e 08_final_chains/breaks.txt ] || { awk -F'\t' '!/^#/ && (FILENAME ~ /phase/ ? $6=="reads_switch" : $6<3) {print $3, ($4 ~ /\+$/ ? substr($4,1,length($4)-1)"-" : substr($4,1,length($4)-1)"+")}' 07_chains2/joins.verify.tsv $PJ > 08_final_chains/breaks.txt; }
 if has_rows edits/join_breaks.txt && [ ! -s 08_final_chains/chains.agp ]; then
-  awk -F'\t' 'function k(s,  a){split(s, a, " "); return a[1] < a[2] ? a[1] " " a[2] : a[2] " " a[1]}
-    NR==FNR {if (/^#/ || !NF) next; if ($1 !~ /^keep /) {B[++n]=$1; next}; if ($2 !~ /[^ ]/) {print "ERROR: edits/join_breaks.txt: no reason for: " $1 > "/dev/stderr"; bad=1; exit}; K[k(substr($1, 6))]=$1; next}
+  awk -F'\t' -v OFS='\t' 'function k(s,  a){split(s, a, " "); return a[1] < a[2] ? a[1] " " a[2] : a[2] " " a[1]}
+    NR==FNR {if (/^[ \t]*#/ || $0 !~ /[^ \t]/) next; sub(/^[ \t]+/, ""); if (sub(/^[Kk][Ee][Ee][Pp][ \t]+/, "")) $1 = "keep " $1; gsub(/ +/, " ", $1); sub(/ $/, "", $1)
+      if ($1 !~ /^(keep )?[^ ]+[+-] [^ ]+[+-]$/) {print "ERROR: edits/join_breaks.txt: not two unitig ends with a space between and a tab after them: " $0 > "/dev/stderr"; bad=1; exit}
+      if ($1 !~ /^keep /) {B[++n]=$1; next}; if ($2 !~ /[^ ]/) {print "ERROR: edits/join_breaks.txt: no reason for: " $1 > "/dev/stderr"; bad=1; exit}; K[k(substr($1, 6))]=$1; next}
     k($0) in K {used[k($0)]=1; next} !seen[$0]++ {print}
     END {if (bad) exit 1; for (i=1; i<=n; i++) if (!seen[B[i]]++) print B[i]; for (x in K) if (!(x in used)) print "edits/join_breaks.txt: the rule breaks no such join, so this row does nothing: " K[x] > "/dev/stderr"}' edits/join_breaks.txt 08_final_chains/breaks.txt > 08_final_chains/breaks.txt.part
   mv 08_final_chains/breaks.txt.part 08_final_chains/breaks.txt

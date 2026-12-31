@@ -16,7 +16,7 @@ side; left_hic and right_hic, the Hi-C pairs from that piece to the other chains
 of its chain left out; and the call:
   break      the nearest placed pieces are on two haplotypes of one chromosome, both of --minSide or more, both with --minMargin or more,
              and the Hi-C of each side prefers its own haplotype to the other's by that much too, with its busiest partner left out
-             (phase_switch.py's test); or the reads show the change themselves (reads_switch)
+             (phase_switch.py's test); or the reads show the change themselves (reads_switch, unless --keep holds the join)
   lean       the same, but the Hi-C of a side prefers its own haplotype by less than that: worth a look, not a proposal
   same       they are in one group
   thin       two haplotypes, but another of those tests fails: often a short piece placed by an allele or two, not by Hi-C
@@ -25,7 +25,7 @@ of its chain left out; and the call:
   between    an unplaced piece lies between two that differ, and another join there is the likelier one
 out.txt has the breaks alone, as lines for edits/chain_breaks.txt.
 Usage: phase_trial.py joins.phase.tsv chains.agp pairs.tsv.gz unitigs_self.paf.gz unitigs.fasta unitigs.gfa out --chroms N --ploidy P
-       [--repeat chain_repeat.tsv] [--depth depth.windows.tsv --sharedLo A --sharedHi B] [--minMargin 3] [--minSide 100000]
+       [--repeat chain_repeat.tsv] [--depth depth.windows.tsv --sharedLo A --sharedHi B] [--minMargin 3] [--minSide 100000] [--keep join_breaks.txt]
 unitigs.fasta needs only its .fai. --repeat is chain_repeat.py on the same chains. --depth (stage 03's windows on the unitigs), for
 collapsed samples, takes pieces whose median depth clear of the graph overlaps is in [A, B) as shared by both haplotypes, so they are placed in neither.
 '''
@@ -34,20 +34,24 @@ from chainlib import end_overlaps, gfa_overlap
 from phase_breaks import boundaries, flip, rows
 from phase_switch import strength
 
-OPEN = ("reads_switch", "unphased", "no_allele", "weak")        # the likeliest to be wrong first
+OPEN = ("reads_switch", "unphased", "no_allele", "weak", "kept")        # the likeliest to be wrong first
 SUFFIX = "bcdefghijklmnopqrstuvwxyz"
 HERE = os.path.dirname(os.path.abspath(__file__))
 Join = collections.namedtuple("Join", "chain pos left right overlap verdict keep switch")
 
 
-def open_joins(table, agp):
-    '''The joins of the layout that the overlap and the reads leave open. Found by their unitig ends, so chain names may differ.'''
-    known = {}
+def open_joins(table, agp, keep=None):
+    '''The joins of the layout that the overlap and the reads leave open. Found by their unitig ends, so chain names may differ. keep: edits/join_breaks.txt,
+    whose `keep` rows (D03) hold joins against their reads: tested like the others, as `kept`.'''
+    known = {}; held = set()
+    if keep:
+        with open(keep) as f: held = {frozenset(r[1:3]) for r in map(str.split, f) if r and r[0].lower() == "keep"}
     for r in rows(table):
         votes = tuple(int(x) if x != "." else 0 for x in r[13:15])
         for left, right in ((r[2], r[3]), (flip(r[3]), flip(r[2]))): known[left, right] = (int(r[4]), r[5], *votes)
     for (c, p), (left, right, *_) in boundaries(agp):
         j = known.get((left, flip(right)))
+        if j and j[1] == "reads_switch" and frozenset((left, right)) in held: j = (j[0], "kept", *j[2:])
         if j and j[1] in OPEN: yield Join(c, p, left, flip(right), *j)
 
 
@@ -133,12 +137,13 @@ def main():
     p.add_argument("--chroms", type=int, required=True); p.add_argument("--ploidy", type=int, required=True)
     p.add_argument("--repeat"); p.add_argument("--depth"); p.add_argument("--sharedLo", type=float); p.add_argument("--sharedHi", type=float)
     p.add_argument("--minMargin", type=float, default=3.); p.add_argument("--minSide", type=int, default=100000)
+    p.add_argument("--keep", help="edits/join_breaks.txt: joins that D03 holds against their reads")
     p.add_argument("--clip", action="store_true", help="as allele_table.py --clip"); a = p.parse_args()
     if a.ploidy < 2: p.error("there is one haplotype at ploidy 1: nothing to test")
     if a.depth and (a.sharedLo is None or a.sharedHi is None): p.error("--depth needs --sharedLo and --sharedHi")
     length = {}; by = collections.defaultdict(list); table = []
     for r in rows(a.agp): length[r[0]] = int(r[2])
-    for j in open_joins(a.table, a.agp): by[j.chain].append(j)
+    for j in open_joins(a.table, a.agp, a.keep): by[j.chain].append(j)
     found = sum(map(len, by.values())); by = {c: thin_out(v, length[c]) for c, v in by.items()}
     if by:
         with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(a.out))) as d:

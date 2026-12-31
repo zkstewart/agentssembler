@@ -50,11 +50,20 @@ class KeepJoins(Base):
         r, b = self.go("keep u6+ u5+\t9 reads stay", "u1+ u2-\twhy"); self.assertEqual((r.returncode, b), (0, ["u3+ u4-", "u1+ u2-"]))      # either end first
         r, b = self.go("keep u5+ u6-\twhy"); self.assertEqual((r.returncode, b), (0, ["u3+ u4-", "u5+ u6+"])); self.assertIn("does nothing: keep u5+ u6-", r.stderr)
         r, _ = self.go("keep u5+ u6+"); self.assertNotEqual(r.returncode, 0); self.assertIn("no reason", r.stderr)
+        for row in ("keep\tu5+ u6+\twhy", "Keep  u5+  u6+\twhy", "  keep u6+ u5+\twhy"): r, b = self.go(row, " u1+  u2- \twhy"); self.assertEqual((r.returncode, b), (0, ["u3+ u4-", "u1+ u2-"]), row)       # a tab for a space, a capital, spaces
+        for row in ("keep u5+\tu6+\twhy", "u1+\tu2-\twhy", "hold u5+ u6+\twhy", "u1 u2\twhy"): r, _ = self.go(row); self.assertNotEqual(r.returncode, 0, row); self.assertIn("not two unitig ends", r.stderr)      # it was a break of that name
     def test_report(self):
         self.go("keep u5+ u6+\twhy", "keep u3+ u4-\twhy"); o, a = report.r_chains(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), {}); t = " ".join(o)
         self.assertIn("broken by rule, but for 1 kept", t); self.assertIn("broken by rule (D03): 0. Kept by edits/join_breaks.txt: c2 at 10.", t); self.assertFalse([x for x in a if "keep" in x])
+        self.go("Keep\tu5+ u6+\twhy"); self.assertIn("(D03): 0. Kept", " ".join(report.r_chains(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), {})[0]))
         self.go("keep u5+ u6-\twhy"); o, a = report.r_chains(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), {}); self.assertIn("name", " ".join(x for x in a if "`keep` row in" in x)); self.assertIn("(D03): 1.", " ".join(o))
-
+    def test_trial(self):
+        """stage 05 does not propose to break what D03 kept: such a join is tested by Hi-C like one the reads leave open"""
+        import collections, phase_trial as pt
+        self.put("t", ("c2", 10, "u5+", "u6-", 9000, "reads_switch", *"......", 30000, 4, 0, 4), ("c2", 20, "u6-", "u7+", 9000, "reads_switch", *"......", 30000, 4, 0, 4)); self.put("a", *(("c", k * 10 + 1, k * 10 + 10, k + 1, "W", u, 1, 10, o) for k, (u, o) in enumerate((("u5", "+"), ("u6", "-"), ("u7", "+")))))
+        self.put("k", "# x", "keep u6+ u5+\twhy"); go = lambda *k: [j.verdict for j in pt.open_joins(f"{self.w}/t", f"{self.w}/a", *k)]; self.assertEqual(go(), ["reads_switch"] * 2); self.assertEqual(go(f"{self.w}/k"), ["kept", "reads_switch"])
+        J = list(pt.open_joins(f"{self.w}/t", f"{self.w}/a", f"{self.w}/k")); f = lambda g: [r[-1] for r in pt.call(J, ["a", "b", "d"], dict.fromkeys("abd", 10 ** 6), g, dict(g1="c0", g2="c0"), dict.fromkeys("abd", 99.), collections.defaultdict(lambda: collections.defaultdict(dict)), 3, 100000)]
+        self.assertEqual(f(dict(a="g1", b="g1", d="g1")), ["same", "break"]); self.assertEqual(f(dict(a="g1", d="g2")), ["between", "break"])
 
 class SharedRows(Base):
     """101: with collapsed false no chain is shared, and the report and stage 08 say so"""
