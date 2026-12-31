@@ -807,3 +807,72 @@ IP21	guided	C vs B	.	disputes_lost_without_layer_places	0	blind judge; tests/mod
 13Q010	raw	B	.	pieces_put_back	238 of 252	cut_recover.py, cluster groups; 13Q010/modes_trial/orch/hpc/cut_cluster/summary.tsv
 13Q010	raw	C	.	pieces_put_back	230 of 252	cut_recover.py, joint groups; 13Q010/modes_trial/orch/hpc/cut_joint/summary.tsv
 13Q010	raw	C	.	pieces_put_back_by_search	212 of 252	cut_recover.py, joint groups; 13Q010/modes_trial/orch/hpc/cut_joint/summary.tsv
+13Q010	guided	A	.	placed_Mb	938.83	15_final_raw/13Q010.final.agp
+13Q010	guided	A	.	scaffolds	27	15_final_raw/13Q010.final.agp
+13Q010	guided	A	.	gaps	29	15_final_raw/13Q010.final.agp
+13Q010	guided	A	.	contig_N50_Mb	26.32	15_final_raw/13Q010.final.agp
+13Q010	guided	A	.	unplaced_Mb	22.82	15_final_raw/13Q010.final.unplaced.fasta
+13Q010	guided	A	.	written_twice_kb	0	12_shared/written_twice.tsv
+13Q010	guided	A	.	telomere_to_telomere	23	reports/15_validate.md
+13Q010	guided	A	.	gene_copies_short	51	reports/15_validate.md
+13Q010	guided	A	.	genes_over_ploidy	103	16_validate/compleasm
+13Q010	guided	A	.	edits:group_edits.tsv	2	edits/group_edits.tsv
+13Q010	guided	A	.	edits:order_edits.tsv	0	edits/order_edits.tsv
+13Q010	guided	A	.	edits:order_links.tsv	9	edits/order_links.tsv
+13Q010	guided	A	.	edits:accepted_tails.tsv	1	edits/accepted_tails.tsv
+13Q010	guided	A	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+13Q010	guided	A	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+13Q010	guided	A	.	edits:flip.txt	0	edits/flip.txt
+13Q010	guided	A	.	alarms_from_stage_07	27	reports
+13Q010	guided	A	.	resets	3	archive
+13Q010	guided	A	.	gaps_same_sequence_both_sides	2	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.guided_A.txt (line added after the trial began)
+13Q010	guided	A	.	gaps_same_sequence_kb	21	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.guided_A.txt (line added after the trial began)
+13Q010	guided	A	.	agent_tokens	612934	harness, at the agent's last turn
+13Q010	guided	A	.	core_hours_reserved	77	PBS, wall x cpus of its jobs from stage 07 on
+13Q010	guided	A	.	core_hours_used	35	PBS, cput of its jobs
+13Q010	guided	B	.	placed_Mb	938.35	15_final_raw/13Q010.final.agp
+13Q010	guided	B	.	scaffolds	27	15_final_raw/13Q010.final.agp
+13Q010	guided	B	.	gaps	28	15_final_raw/13Q010.final.agp
+13Q010	guided	B	.	contig_N50_Mb	25.65	15_final_raw/13Q010.final.agp
+13Q010	guided	B	.	unplaced_Mb	23.4	15_final_raw/13Q010.final.unplaced.fasta
+13Q010	guided	B	.	written_twice_kb	0	12_shared/written_twice.tsv
+13Q010	guided	B	.	telomere_to_telomere	23	reports/15_validate.md
+13Q010	guided	B	.	gene_copies_short	50	reports/15_validate.md
+13Q010	guided	B	.	genes_over_ploidy	103	16_validate/compleasm
+13Q010	guided	B	.	edits:group_edits.tsv	2	edits/group_edits.tsv
+13Q010	guided	B	.	edits:order_edits.tsv	2	edits/order_edits.tsv
+13Q010	guided	B	.	edits:order_links.tsv	8	edits/order_links.tsv
+13Q010	guided	B	.	edits:accepted_tails.tsv	1	edits/accepted_tails.tsv
+13Q010	guided	B	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+13Q010	guided	B	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+13Q010	guided	B	.	edits:flip.txt	0	edits/flip.txt
+13Q010	guided	B	.	alarms_from_stage_07	29	reports
+13Q010	guided	B	.	resets	2	archive
+13Q010	guided	B	.	gaps_same_sequence_both_sides	3	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.guided_B.txt (line added after the trial began)
+13Q010	guided	B	.	gaps_same_sequence_kb	71	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.guided_B.txt (line added after the trial began)
+13Q010	guided	B	.	agent_tokens	524806	harness, at the agent's last turn
+13Q010	guided	B	.	core_hours_reserved	74	PBS, wall x cpus of its jobs from stage 07 on
+13Q010	guided	B	.	core_hours_used	35	PBS, cput of its jobs
+13Q010	guided	C	.	placed_Mb	938.42	15_final_raw/13Q010.final.agp
+13Q010	guided	C	.	scaffolds	27	15_final_raw/13Q010.final.agp
+13Q010	guided	C	.	gaps	27	15_final_raw/13Q010.final.agp
+13Q010	guided	C	.	contig_N50_Mb	26.32	15_final_raw/13Q010.final.agp
+13Q010	guided	C	.	unplaced_Mb	22.85	15_final_raw/13Q010.final.unplaced.fasta
+13Q010	guided	C	.	written_twice_kb	0	12_shared/written_twice.tsv
+13Q010	guided	C	.	telomere_to_telomere	24	reports/15_validate.md
+13Q010	guided	C	.	gene_copies_short	50	reports/15_validate.md
+13Q010	guided	C	.	genes_over_ploidy	103	16_validate/compleasm
+13Q010	guided	C	.	edits:group_edits.tsv	25	edits/group_edits.tsv
+13Q010	guided	C	.	edits:order_edits.tsv	1	edits/order_edits.tsv
+13Q010	guided	C	.	edits:order_links.tsv	11	edits/order_links.tsv
+13Q010	guided	C	.	edits:accepted_tails.tsv	0	edits/accepted_tails.tsv
+13Q010	guided	C	.	edits:fill_retry.tsv	0	edits/fill_retry.tsv
+13Q010	guided	C	.	edits:join_decisions.tsv	0	edits/join_decisions.tsv
+13Q010	guided	C	.	edits:flip.txt	0	edits/flip.txt
+13Q010	guided	C	.	alarms_from_stage_07	38	reports
+13Q010	guided	C	.	resets	2	archive
+13Q010	guided	C	.	gaps_same_sequence_both_sides	4	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.guided_C.txt (line added after the trial began)
+13Q010	guided	C	.	gaps_same_sequence_kb	82	final_gap_ends.py; 13Q010/modes_trial/orch/hpc/gap_ends.guided_C.txt (line added after the trial began)
+13Q010	guided	C	.	agent_tokens	611760	harness, at the agent's last turn
+13Q010	guided	C	.	core_hours_reserved	81	PBS, wall x cpus of its jobs from stage 07 on
+13Q010	guided	C	.	core_hours_used	36	PBS, cput of its jobs

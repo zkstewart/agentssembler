@@ -1,0 +1,19 @@
+stop	decision	raised	looked_at	edits_made	left_as_is
+07_group	D05	0	0	0	0
+07_group	D06	3 alarms (2 large groups; 4 telomeric chains; 2 near-copies)	3 alarms, 8 items	1 (chain0185 to g12: a group_edits row and its order_links row)	7 items: g01, g02, chain0224, chain0258, chain0269, chain0147, chain0152
+07_group	D14	0 (1 candidate outside the alarms, chain0185)	1	0	0 (chain0185 handled under D06)
+08_bridges	D07	1 alarm (2 near-copies), 3 telomeric tips	1 alarm, 3 tips	0	5 items, all answered at 07 and unchanged: chain0147, chain0152, chain0224, chain0258, chain0269
+09_order	D09	2 alarms (6 items), second run 1 alarm (same item)	6 items	0 (order); the 5 joins are under D10	1: chain0141/chain0181 (g21)
+09_order	D10	5 ready-made overlap rows (the 5 pairs of alarm 1)	5	5 overlap rows in order_links.tsv	0
+09_order (3rd run)	D09	1 alarm (same item)	1	1 order edit (chain0205 unplaced; raised by 10 alarm 1)	1: chain0141/chain0181 (g21), unchanged
+09_order (3rd run)	D10	0 (rows come from 10 alarms 1 and 2)	0	3 overlap rows in order_links.tsv	0
+08_bridges (2nd run)	D07	1 alarm (2 near-copies), 3 telomeric tips; all as before	6 (these 5 and the new tip chain0205)	0 (chain0205 unassigned in group_edits.tsv, raised by 10 alarm 1, replaces the unplace row)	5: chain0147, chain0152, chain0258, chain0269; chain0224 goes to D16
+09_order (4th run)	D09	1 alarm (same item)	1	0 (the unplace row is gone)	1: chain0141/chain0181 (g21), unchanged
+09_order (4th run)	D10	0	0	0 (8 overlap rows and 1 telomere_tip row stand)	0
+10_arms_tails (1st run)	D16	2 alarms (3 items), 4 tails (2 of them in alarm 2)	5 separate items	3 items: 3 overlap rows, chain0205 out	2 tails kept for the last run
+10_arms_tails (3rd run)	D16	0 alarms, 2 tails	2	1 tail accepted (chain0224, g16)	1: tail chain0212 (g21)
+11_build	(no decision)	0	0	0	0 (weak_placed.py run as PROCESS asks: chain0194, chain0161 noted for level 3)
+12_fill	D11	15 alarms (13 short scaffolds, 1 edge with tails into an unplaced chain, 4 edges with tails into a scaffold), 1 gap named as ambiguous_repeat	19 items	0	19
+13_rawreads	D18	3 alarms (1 place twice: chain0212 at chr01_h1; 7 edges with tails into a scaffold)	8 places, 8 overlap joins, 14 gaps with a raw read across, 3 two-copy chains	0	all
+15_validate	D12	4 alarms, 7 inverted pairs (4 places), 14 reference rows	all	0	all; 14 rows in sv_calls.tsv
+15_validate	D13	not recorded	.	.	for the user
