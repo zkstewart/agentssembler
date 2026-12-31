@@ -1178,7 +1178,7 @@ def r_order(w, c, s):
                    + f". Groups whose best single block move ties the order (margin 0): {len(tie)}" + (f" ({', '.join(tie[:12])})" if tie else "") + ".")
     o3, a3 = count_report(w) if os.path.exists(f"{w}/12_shared/order_flags.tsv") else stage3_report(w)
     if os.path.exists(f"{w}/12_shared/order_flags.tsv"): a3 += density_only(w, s)
-    ro, ra = run_orientation_alarms(w); a3 += rdna_alarms(w); lo, la = left_out(w, "12_shared/order.left_out.tsv", c.get("sample")); o3 += lo + unplaced_paths(w); a3 += la
+    ro, ra = run_orientation_alarms(w); a3 += rdna_alarms(w); lo, la = left_out(w, "12_shared/order.left_out.tsv", c.get("sample")); o3 += lo + taken_out(w) + unplaced_paths(w); a3 += la
     return out + o3 + ro, al + a3 + ra
 def count_report(w):
     """order_count.py (settings.order_method: count, D09): its flags, its uncertain junctions, and proposals from the homologs"""
@@ -1353,6 +1353,26 @@ def left_out(w, p, sample, minBp=100000):
         if lost: al.append(f"{len(lost)} chain{'s' if len(lost) != 1 else ''} that the run before the last reset had in the build {'are' if len(lost) != 1 else 'is'} left out now: " + "; ".join(map(why, lost)) + ". How sure a place is depends on what else is in the group, so an edit to one chain can do this to another. "
                            "Look at what stands beside it in 12_shared/order.tsv: a spare copy or a chain of few pairs next to it is enough. Take that one out, or hold this one with a link in edits/order_links.tsv if there is evidence for its place (D09).")
     return out, al
+def taken_out(w):
+    """stage 09: chains that order_edits.tsv takes out before the search, each with the links it had in its group that the order does not use now. The search never saw them, so
+    the comparison with its order (order_edit_check.py) cannot name them (D09)"""
+    E = [r for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 2 and r[1] in ("unplace", "append", "prepend")]; G = {r[0]: r[2] for r in rows(f"{w}/12_shared/groups.tsv")}; fl = {"+": "-", "-": "+"}; O = collections.defaultdict(list); K = {}
+    if not E: return []
+    for r in rows(f"{w}/12_shared/order.tsv"):
+        if r[1] != ".": O[r[0]].append((r[2], r[3]))
+    side = {frozenset((x + a, y + fl[b])) for v in O.values() for (x, a), (y, b) in zip(v, v[1:])}; named = collections.defaultdict(list)
+    for c in G: named[c.split(".g")[0]].append(c)
+    for a, b, *_ in rows(f"{w}/12_broken/cut_links.tsv"): K.update({(x + a[-1], y + b[-1]): "one unitig, cut" for x in named[a[:-1]] for y in named[b[:-1]]})
+    for r in rows(f"{w}/12_shared/end_links.tsv"):
+        if int(r[4]) >= 5000 or int(r[2]) >= 3: K.setdefault((r[0], r[1]), f"{int(r[4]):,} bp" if int(r[4]) >= 5000 else f"{r[2]} reads")
+    for r in rows(f"{w}/12_shared/graph.bridges.tsv"):
+        if r[2] == "yes": K.setdefault((r[0], r[1]), "bridge")
+    v = []
+    for c, act, to, *_ in E:
+        g = G.get(c, "unassigned"); lost = [f"{x}/{y} {how}" for k, how in K.items() for x, y in (k, k[::-1]) if x[:-1] == c and g != "unassigned" and G.get(y[:-1]) == g and frozenset(k) not in side]
+        was = "in no group before" if g == "unassigned" else g if act == "unplace" else f"from {g}" if g != to else ""
+        v.append(f"{c} ({'unplaced' if act == 'unplace' else 'added to ' + to}{', ' if was else ''}{was})" + (f": {', '.join(lost)}" if lost else "" if g == "unassigned" else ": none lost"))
+    return ["Taken out before the search by edits/order_edits.tsv, each with the links it had in its group and has no more: " + "; ".join(v) + ". An `unplace` row means to give these up; if one is a true neighbour, the chain is not spare (D09)."]
 def unplaced_paths(w):
     """stage 09: chains an `unplace` row took out that the graph links to both chains now side by side: as `unassigned` they could be the path between them (D09)"""
     U = {r[0] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 1 and r[1] == "unplace"}; fl = {"+": "-", "-": "+"}; K = collections.defaultdict(set); prev = {}; v = []
