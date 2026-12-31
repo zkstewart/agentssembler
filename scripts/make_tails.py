@@ -59,7 +59,7 @@ for l in open(a.hic):
 cls = {}
 for l in open(a.__dict__["class"]):
     if l[0] != "#":
-        s = l.rstrip("\n").split("\t"); cls[s[0]] = s[-1]
+        s = l.rstrip("\n").split("\t"); cls[s[0]] = s[6]
 
 adj = collections.defaultdict(dict); CUT = read_cut_links(a.cutLinks)
 excl = {l.split("\t")[0] for l in open(a.exclude)} if a.exclude and os.path.exists(a.exclude) else set()

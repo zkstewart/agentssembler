@@ -4,9 +4,11 @@
 '''
 How many Hi-C pairs to expect between any two stretches of sequence, learned from this library alone (used by order_count.py).
 
-  expected pairs between x and y on one chromosome, d bp apart  =  v(x) v(y) (lam(d) + bg) dx dy
+  expected pairs between x and y on one chromosome, d bp apart  =  v(x) v(y) max(lam(d), bg) dx dy
 
-lam(d)  contact against distance, from pairs within chains divided by the chance to see each distance.
+lam(d)  contact against distance, from pairs within chains divided by the chance to see each distance. Chance ligation joins two places of one
+        chain as often as two of different chromosomes, so lam holds bg already: adding it again would expect 1.2 to 1.6 times the pairs that
+        chains in one linked run show 3 to 30 Mb apart, and an order would gain by standing them further apart than they are.
 v(x)    visibility: how well Hi-C reads can be placed there, 1 for a typical chain. A satellite array, or sequence near-identical to its
         homolog, is far below 1. Fitted per chain, then per bin (--bin) within it, each pulled towards the level above by PSEUDO pairs, so a
         chain with few pairs is taken as typical and not as invisible.
@@ -51,7 +53,7 @@ class Decay:
         self.h = np.concatenate([[0.0], np.cumsum(0.5 * (a[1:] + a[:-1]) * np.diff(g))])   # h'' = lam beyond NEAR, 0 below it
     def lam(self, d):
         x = np.log(np.maximum(d, 1000.0)); return np.exp(np.where(x > self.lx[-1], self.ly[-1] + self.slope * (x - self.lx[-1]), np.interp(x, self.lx, self.ly)))
-    def rate(self, d): return self.lam(d) + self.bg
+    def rate(self, d): return np.maximum(self.lam(d), self.bg)
     def H(self, x): return np.interp(x, self.g, self.h)
     def within(self, w): return self.H(w)                                                    # pairs inside one stretch of w bp, at visibility 1
     def between(self, sep, a, b): return self.H(sep + a + b) - self.H(sep + a) - self.H(sep + b) + self.H(sep)   # two stretches, sep bp apart

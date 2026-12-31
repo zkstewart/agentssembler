@@ -8,6 +8,9 @@ of the chain, and both sides talk to the same other chains.
                  at other positions (insulation).
   partner_cos    cosine between left- and right-flank contact profiles over other chains (--flank bp), each
                  side normalised; a chimera has two different chromosomes' profiles.
+  partner_excess the same from what each side has above expectation: pairs with a chain less those its total predicts, over the root of
+                 the prediction. partner_cos follows the largest and busiest chains, which every chain meets, so two chromosomes can reach
+                 0.95; here they come out near 0. Low values also come of weak Hi-C: read it beside cross_ratio, not alone.
 Sides shorter than --minSide are not tested. Output sorted by cross_ratio. The defaults suit chromosomes of about 36 Mb; the driver
 scales all three with the sample's length scale.
 Usage: chain_breaks.py pairs.tsv.gz chains.agp out.tsv [--dist 500000 --flank 1000000 --minSide 100000]
@@ -34,6 +37,11 @@ def crossing(arr, pos):
     if len(arr) == 0: return 0
     m = (arr[:, 0] < pos) & (arr[:, 1] >= pos) & (arr[:, 0] >= pos - a.dist) & (arr[:, 1] < pos + a.dist)
     return int(m.sum())
+E = { c: len(v) for c, v in T.items() }
+def excess(n, c, every):
+    '''chain -> (seen - expected) / root of expected, from the chain totals'''
+    k = sum(n.values()) / max(every, 1); return { y: (n[y] - e * k) / math.sqrt(e * k + 1) for y, e in E.items() if y != c }
+def cosine(x, y): return sum(v * y[k] for k, v in x.items()) / (math.sqrt(sum(v * v for v in x.values()) * sum(v * v for v in y.values())) or 1)
 out = []
 for c, us in J.items():
     if len(us) < 2: continue
@@ -41,7 +49,7 @@ for c, us in J.items():
     grid = np.arange(a.dist // 2, max(L[c] - a.dist // 2, a.dist // 2 + 1), max(a.dist // 5, 1))
     bg = np.array([crossing(arr, g) for g in grid]) if len(grid) else np.array([0])
     med = max(float(np.median(bg)), 1.0)
-    tr = T[c]
+    tr = T[c]; every = sum(E.values()) - E.get(c, 0)
     for (s1, e1, u1), (s2, e2, u2) in zip(us, us[1:]):
         pos = e1
         if pos < a.minSide or L[c] - pos < a.minSide: continue
@@ -52,9 +60,9 @@ for c, us in J.items():
         ks = set(lc) | set(rc)
         dot = sum(lc[k] * rc[k] for k in ks); na = math.sqrt(sum(v * v for v in lc.values())) or 1; nb = math.sqrt(sum(v * v for v in rc.values())) or 1
         cr = crossing(arr, pos)
-        out.append((cr / med, c, pos, u1, u2, cr, med, dot / na / nb, sum(lc.values()), sum(rc.values())))
+        out.append((cr / med, c, pos, u1, u2, cr, med, dot / na / nb, sum(lc.values()), sum(rc.values()), cosine(excess(lc, c, every), excess(rc, c, every))))
 out.sort()
 with open(a.out, "w") as o:
-    o.write("#cross_ratio\tchain\tpos\tleft_unitig\tright_unitig\tcross\tmedian\tpartner_cos\tleft_trans\tright_trans\n")
-    for r in out: o.write(f"{r[0]:.3f}\t{r[1]}\t{r[2]}\t{r[3]}\t{r[4]}\t{r[5]}\t{r[6]:.0f}\t{r[7]:.3f}\t{r[8]}\t{r[9]}\n")
+    o.write("#cross_ratio\tchain\tpos\tleft_unitig\tright_unitig\tcross\tmedian\tpartner_cos\tleft_trans\tright_trans\tpartner_excess\n")
+    for r in out: o.write(f"{r[0]:.3f}\t{r[1]}\t{r[2]}\t{r[3]}\t{r[4]}\t{r[5]}\t{r[6]:.0f}\t{r[7]:.3f}\t{r[8]}\t{r[9]}\t{r[10]:.3f}\n")
 print(len(out), "junctions tested")

@@ -7,7 +7,7 @@ from .stages import STAGES, BY_ID, GUIDES
 from . import report, compare, __version__
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, allele_clip=False, found_sets=True, flat_gate=1.7, group_method="cluster", order_method="count")
+DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, raw_depth_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, allele_clip=False, found_sets=True, place_cores=False, flat_gate=1.7, group_method="cluster", order_method="count")
 METHODS = dict(group_method=("cluster", "joint"), order_method=("search", "count"))   # stages 07 and 09: the first script and its replacement
 TOOLS = dict(minimap2="minimap2", samtools="samtools", seqkit="seqkit", bwa="bwa", samblaster="samblaster", juicer_tools="", compleasm="", plot_python="")
 
@@ -174,9 +174,13 @@ def input_link(w, p, base, ext, old):
     new = base + ext[fmt] + (".gz" if gz else "") if fmt in ext else old
     if not os.path.lexists(f"{w}/00_inputs/{new}") and os.path.lexists(f"{w}/00_inputs/{old}"): new = old
     return "00_inputs/" + new
+def has_rows(p):
+    """True when an edit file holds more than comments (stages/lib.sh has the same test)"""
+    return os.path.exists(p) and any(l[0] != "#" for l in open(p))
 def active(w, cond):
     if cond is None: return True
     if cond == "raw": return bool(raw_reads(cfg(w)))
+    if cond == "joins": return active(w, "raw") or any(has_rows(f"{w}/edits/{f}") for f in ("join_decisions.tsv", "manual_fills.tsv"))
     if cond == "collapsed": return str(settings(w).get("collapsed")).lower() == "true"
     raise ValueError(cond)
 def stage_env(w):
@@ -192,12 +196,12 @@ def stage_env(w):
         AS_REFERENCE=abspath(i.get("reference")), AS_BASELINE_AGP=abspath(i.get("baseline_agp")), AS_RAW_READS=":".join(abspath(b) for b in raw_reads(c)),
         AS_THREADS=str(comp.get("threads", 16)), AS_MIN_FREE_GB=str(comp.get("min_free_gb", 40)), AS_GUARD_PATH=str(comp.get("guard_path", w)), AS_JUICER_GB=str(int(comp.get("juicer_gb", 8))),
         AS_MOTIF=str(s["telomere_motif"]), AS_TEL_WINDOW=str(s["telomere_window"]), AS_TEL_MIN=str(s["telomere_min_copies"]), AS_HOPS=str(s["hops"]), AS_CONNECTORS=str(s["restore_connectors"]).lower(),
-        AS_READ_PRESET=str(s["read_preset"]), AS_RAW_PRESET=str(s["raw_preset"]), AS_HIC_RESCUE=str(s["hic_allele_rescue"]).lower(), AS_RAW_PHASE_EARLY=str(s["raw_phase_early"]).lower(), AS_REF_DOTPLOT=str(s["reference_dotplot"]).lower(), AS_HOMOLOG_ORDER=str(s["homolog_order"]).lower(),
+        AS_READ_PRESET=str(s["read_preset"]), AS_RAW_PRESET=str(s["raw_preset"]), AS_HIC_RESCUE=str(s["hic_allele_rescue"]).lower(), AS_RAW_PHASE_EARLY=str(s["raw_phase_early"]).lower(), AS_RAW_DEPTH_EARLY=str(s["raw_depth_early"]).lower(), AS_REF_DOTPLOT=str(s["reference_dotplot"]).lower(), AS_HOMOLOG_ORDER=str(s["homolog_order"]).lower(),
         AS_READS_LINK=input_link(w, i["corrected_reads"], "ont_corrected_reads", dict(fasta=".fasta", fastq=".fastq"), "ont_corrected_reads.fasta"),
         AS_HIC_R1_LINK=input_link(w, i["hic_r1"], "hic_R1", dict(fasta=".fa", fastq=".fq"), "hic_R1.fq.gz"),
         AS_HIC_R2_LINK=input_link(w, i["hic_r2"], "hic_R2", dict(fasta=".fa", fastq=".fq"), "hic_R2.fq.gz"),
         AS_COLLAPSED=str(s.get("collapsed", "false")).lower(), AS_UNLOC_PURGE=str(s.get("unloc_purge", 0.2)), AS_HAP_FIRST=str(s.get("hap_first", c["ploidy"] == 2)).lower(), AS_HEMI_DENSITY=str(float(s["hemizygous_density"] or 0)),   # false or null: off
-        AS_REFINE_CHROMS=str(s["refine_chroms"]).lower(), AS_FOUND_SETS=str(s["found_sets"]).lower(), AS_ALLELE_REPAIR=str(s["allele_repair"]).lower(), AS_ALLELE_CLIP=str(s["allele_clip"]).lower(), AS_FLAT_GATE=str(float(s["flat_gate"] or 0)), AS_GROUP_METHOD=s["group_method"], AS_ORDER_METHOD=s["order_method"],   # flat_gate false or null: off
+        AS_REFINE_CHROMS=str(s["refine_chroms"]).lower(), AS_FOUND_SETS=str(s["found_sets"]).lower(), AS_PLACE_CORES=str(s["place_cores"]).lower(), AS_ALLELE_REPAIR=str(s["allele_repair"]).lower(), AS_ALLELE_CLIP=str(s["allele_clip"]).lower(), AS_FLAT_GATE=str(float(s["flat_gate"] or 0)), AS_GROUP_METHOD=s["group_method"], AS_ORDER_METHOD=s["order_method"],   # flat_gate false or null: off
         AS_LINEAGE=str(bus.get("lineage", "")), AS_BUSCO_LIB=abspath(bus.get("library")))
     for k, v in t.items(): e["AS_" + k.upper()] = str(v)
     if s.get("hap_depth"):
@@ -303,6 +307,8 @@ def cmd_run(a):
     for st in STAGES:
         if a.to and ids.index(st.id) > ids.index(a.to): print(f"Stopped after {a.to}, as asked."); return
         if st.when and not active(w, st.when):
+            if st.id == "14_apply_joins" and os.path.exists(f"{w}/15_final_raw"):   # stage 15 would take it for the assembly
+                sys.exit(f"15_final_raw/ is left from joins or fills since taken out of edits/: agentssembler reset {w} {st.id}, then run")
             continue
         if done(w, st.id):
             if a.only != st.id: continue
@@ -311,6 +317,8 @@ def cmd_run(a):
         if gst and not a.only:
             print(f"\nSTOP: decision needed: {', '.join(miss)}\nReport: {w}/reports/{gst.id}.md"); [print(f"Guide:  {REPO}/docs/decisions/{GUIDES[m]}") for m in miss]
             print(f"Record: agentssembler decide {w} {miss[0]} --by NAME --reason '...'"); return
+        if st.id == "14_apply_joins" and done(w, "15_validate") and not a.only:   # without raw reads, the first row in an edit file makes this stage part of the run
+            sys.exit(f"edits/ has joins or fills for {st.id} that 15_validate has not seen: agentssembler reset {w} {st.id}, then run")
         if not logged: log_version(w, "run", prov); logged = True
         if st.id == "04_chains":   # the first point hap_depth is known: say now if most of the genome is collapsed (an inbred sample at ploidy 2)
             for x in report.homozygosity_alarms(w, cfg(w), settings(w))[1]: print(f"WARNING: {x}", flush=True)
@@ -323,6 +331,13 @@ def cmd_run(a):
         print(f"Record: agentssembler decide {w} {miss[0]} --by NAME --reason '...'")
     elif all(done(w, s.id) or (s.when and not active(w, s.when)) for s in STAGES):
         print("All stages finished and all decisions recorded.")
+
+def dropped_settings(w, dec, vals):
+    """{setting: (value the last record of this decision gave it, that record)} for the settings the new record leaves out. The last record is the one
+    in decisions/, or after a reset the newest in archive/"""
+    f = f"{w}/decisions/{dec}.yaml"; old = [f] if os.path.exists(f) else sorted(glob.glob(f"{w}/archive/*/decisions/{dec}.yaml"))[-1:]
+    was = ((yaml.safe_load(open(old[0])) or {}).get("set") or {}) if old else {}
+    return {k: (v, os.path.relpath(old[0], w)) for k, v in was.items() if k not in vals}
 
 def cmd_decide(a):
     w = wd(a)
@@ -341,7 +356,11 @@ def cmd_decide(a):
     rec = dict(decision=a.decision, by=a.by, when=now(), reason=a.reason, set=vals or None, edits={})
     for f in sorted(glob.glob(f"{w}/edits/*")):
         if os.path.getsize(f): rec["edits"][os.path.basename(f)] = hashlib.md5(open(f, "rb").read()).hexdigest()
-    yaml.safe_dump(rec, open(f"{w}/decisions/{a.decision}.yaml", "w"), sort_keys=False)
+    drop = dropped_settings(w, a.decision, vals)
+    with open(f"{w}/decisions/{a.decision}.yaml", "w") as o: yaml.safe_dump(rec, o, sort_keys=False)
+    now_ = settings(w)
+    for k, (v, f) in drop.items():
+        if now_.get(k) != v: print(f"WARNING: the last record of {a.decision} ({f}) set {k}={v}; this one does not, so it is now {now_.get(k, 'not set')}. To keep it, record {a.decision} again with --set {k}={v}")
     print(f"Recorded {a.decision}. Next: agentssembler run {w}")
 
 def cmd_reset(a):

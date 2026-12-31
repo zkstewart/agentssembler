@@ -22,6 +22,12 @@ if collapsed; then
   # settings.found_sets: a graph component with no seed and no Hi-C to any set becomes a chromosome set (D05)
   [ "${AS_FOUND_SETS:-true}" = "true" ] && ARGS+=(--foundSets)
 fi
+# Chains that are probably another organism's (D05): a report, which changes no group
+if [ ! -f 10_groups/foreign.tsv ] && [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/chain_class.tsv ]; then
+  FA=(12_broken/chains.fasta 11_ont_chains/chain_class.tsv 10_groups/chain_repeat.tsv 10_groups/alleles.pairs.tsv 10_groups/foreign.tsv --hap "$AS_HAP" --ploidy "$AS_PLOIDY" $CL)
+  [ -s 10_groups/end_links.tsv ] && FA+=(--endLinks 10_groups/end_links.tsv); [ -s 10_groups/alleles.dovetails.tsv ] && FA+=(--dovetails 10_groups/alleles.dovetails.tsv)
+  python3 "$S/review/foreign_chains.py" "${FA[@]}" > 10_groups/foreign.txt || { rm -f 10_groups/foreign.tsv; exit 1; }
+fi
 # settings.group_method: joint runs group_joint.py in its place, with the same outputs; the settings above are hic_group.py's. Above ploidy 2
 # it takes the depth too, for the dosage of shared chains, and has been run on made-up genomes and one real build only: its log says so
 IN=(12_broken/links.tsv 10_groups/alleles.pairs.tsv 12_broken/chains.fasta.fai 10_groups/groups)
@@ -62,6 +68,8 @@ fi
 # that costs `reset 07_group`, since stages 05-06 made the pairs either way.
 RP=(12_broken/pairs.rescued.tsv.gz 12_broken/pairs.tsv.gz 10_groups/alleles.pairs.tsv 10_groups/chain_repeat.tsv --blocks 10_groups/alleles.blocks.tsv --endLinks 10_groups/end_links.tsv); RT=""
 [ -f 10_groups/alleles.dovetails.tsv ] && RP+=(--dovetails 10_groups/alleles.dovetails.tsv)   # work dirs from before 0.3.7 have none
+[ -s 12_broken/connector_chains.tsv ] && RP+=(--connectors 12_broken/connector_chains.tsv)   # only for the column graph_to
+[ -s 10_groups/alleles.clipped.tsv ] && RP+=(--clipped 10_groups/alleles.clipped.tsv)   # an arbitrary call beside the chain's own copy: a ready row in groups.near_copies.edits.tsv
 [ -s 11_ont_chains/depth.windows.tsv ] && [ -n "$AS_HAP" ] && RP+=(--depthWindows 11_ont_chains/depth.windows.tsv --hap "$AS_HAP")   # copy call
 # chains with a breakable 2x unique-read core get no haplotype; with collapsed sharing off there is no shared class to send them to
 collapsed && [ -s 10_groups/hub_cores.tsv ] && RP+=(--hubCores 10_groups/hub_cores.tsv)
@@ -80,14 +88,24 @@ elif [ -s 12_broken/pairs.rescued.tsv.gz ]; then
   fi
   RT=10_groups/rescue_preview/groups.rescued.tsv; GB=10_groups/groups.tsv
 fi
+# Short hubs (10_groups/shared.core.tsv) still in no group, judged against the finished groups: ready D14 rows that share them, or with
+# settings.place_cores they are shared here. After the rescue, and at ploidy 2 only: above it a short hub's dosage has not been tested (D14)
+if collapsed && [ "$AS_PLOIDY" = 2 ] && [ -s 10_groups/shared.core.tsv ] && [ ! -s 10_groups/groups.cores.tsv ]; then
+  python3 "$S/place_cores.py" 10_groups/groups 12_broken/links.tsv 10_groups/end_links.tsv 10_groups/shared.core.tsv 10_groups/chain_repeat.tsv --alleles 10_groups/alleles.pairs.tsv $([ "${AS_PLACE_CORES:-false}" = "true" ] || echo --propose) $CL | tee -a 10_groups/hic_group.log
+fi
 # A chain held twice in one group (one haplotype's sequence twice): listed for D06 and D14, never changed here
 if [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/alleles.blocks.tsv ]; then
-  python3 "$S/review/group_copies.py" 10_groups/groups.tsv 10_groups/alleles.blocks.tsv ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.shared.tsv ] && echo --shared 10_groups/groups.shared.tsv) > 10_groups/group_copies.tsv
+  python3 "$S/review/group_copies.py" 10_groups/groups.tsv 10_groups/alleles.blocks.tsv $([ -s 10_groups/alleles.clipped.tsv ] && echo 10_groups/alleles.clipped.tsv) ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.shared.tsv ] && echo --shared 10_groups/groups.shared.tsv) > 10_groups/group_copies.tsv
 else rm -f 10_groups/group_copies.tsv   # a table from an earlier run at ploidy 2 is not this build's
 fi
 # Genes short of a copy in the groups, and how many the rescue places (D05); needs compleasm on the unitigs (stage 01)
 if has_genes && [ ! -s 10_groups/genes_placed.txt ]; then
-  python3 "$S/review/genes_placed.py" --genes "$GENES" --agp 12_broken/chains.agp --groups "${GB:-10_groups/groups.tsv}" --ploidy "$AS_PLOIDY" --out 10_groups/genes_placed.tsv ${RT:+--rescued "$RT"} > 10_groups/genes_placed.txt
+  python3 "$S/review/genes_placed.py" --genes "$GENES" --agp 12_broken/chains.agp --groups "${GB:-10_groups/groups.tsv}" --ploidy "$AS_PLOIDY" --out 10_groups/genes_placed.tsv ${RT:+--rescued "$RT"} $([ -s 10_groups/groups.cores.tsv ] && echo --cores 10_groups/groups.cores.tsv) $([ -s 10_groups/groups.shared.tsv ] && echo --shared 10_groups/groups.shared.tsv) > 10_groups/genes_placed.txt
+fi
+# Unplaced parts of the graph whose hubs hold two copies: what each carries, its chromosome, and ready D14 rows. Changes no group
+if collapsed && [ "$AS_PLOIDY" -ge 2 ] && [ -s 10_groups/shared.core.tsv ] && [ ! -s 10_groups/groups.unplaced_hubs.tsv ]; then
+  UH=(--ploidy "$AS_PLOIDY" $CL); [ -s 12_broken/connector_chains.tsv ] && UH+=(--connectors 12_broken/connector_chains.tsv); has_genes && UH+=(--genes "$GENES" --agp 12_broken/chains.agp)
+  python3 "$S/review/unplaced_hubs.py" 10_groups/groups 10_groups/end_links.tsv 12_broken/links.tsv 10_groups/shared.core.tsv 10_groups/chain_repeat.tsv "${UH[@]}" | tee -a 10_groups/hic_group.log
 fi
 if has_ref; then
   B="${AS_BASELINE_AGP:-/dev/null}"

@@ -3,7 +3,9 @@
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 '''Placed chains with no link to either order neighbour: pairs to their group and to the neighbours, and where the contacts lie.
 Collapsed builds write a shared chain's copies as <chain>.<group>; lengths, links and Hi-C are read for the chain itself, and the copy name is kept in the output.
-Usage: weak_placed.py order.tsv end_links.tsv choices.tsv groups.tsv pairs.tsv.gz'''
+Chains of a group that have no place in the order (rank ".") are neither tested nor taken for a neighbour.
+Usage: weak_placed.py 12_shared/order.tsv 12_shared/end_links.tsv 12_shared/choices.tsv 12_shared/groups.tsv 12_broken/pairs.tsv.gz
+(the pairs of 12_broken: those of 12_shared name copies, and repeat pairs between shared chains in every haplotype)'''
 import sys, gzip, collections
 od, el, ch, gr, pa = sys.argv[1:6]
 fl = {"+": "-", "-": "+"}
@@ -21,7 +23,8 @@ for l in open(gr):
 rows = collections.defaultdict(list)
 for l in open(od):
     if l[0] != "#":
-        s = l.rstrip("\n").split("\t"); rows[s[0]].append(s)
+        s = l.rstrip("\n").split("\t")
+        if s[1] != ".": rows[s[0]].append(s)
 Q = {}
 for gg, rs in rows.items():
     for i, r in enumerate(rs):
@@ -32,6 +35,7 @@ for gg, rs in rows.items():
 cnt = {B(c): collections.Counter() for c in Q}
 for l in gzip.open(pa, "rt"):
     s = l.split("\t"); a, b = s[0], s[2]
+    if "." in a or "." in b: sys.exit(f"{pa} names copies of shared chains ({a if '.' in a else b}): give 12_broken/pairs.tsv.gz, or their pairs would count as none")
     if a == b: continue
     if a in cnt: cnt[a][b] += 1
     if b in cnt: cnt[b][a] += 1

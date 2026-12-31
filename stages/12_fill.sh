@@ -5,8 +5,9 @@
 source "$AS_REPO/stages/lib.sh"
 T=13_scaffold; R=14_readfill; F=15_final; mkdir -p $R $F; AGP=$T/$AS_SAMPLE.graph.agp; READS="$AS_READS_LINK"
 RF=(--seqkit "$AS_SEQKIT" --minimap2 "$AS_MINIMAP2" --preset "$AS_READ_PRESET")
-# depth of the reads on the chains, to tell one overlap written on both sides of a gap from two copies of a repeat (readfill.py --depth)
-[ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && RF+=(--depth 11_ont_chains/depth.windows.tsv --chains 12_broken/chains.agp --hap "$AS_HAP")
+# depth of the reads on the chains (readfill.py --depth): a gap in an array stays open, and one overlap written on both sides of a gap is told from two copies of a repeat
+[ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && RF+=(--depth 11_ont_chains/depth.windows.tsv --chains 12_broken/chains.agp --hap "$AS_HAP" --maxDepth "$(awk "BEGIN{print $AS_REPEAT/$AS_HAP}")")
+RF+=(--assembly $T/target.fasta)   # to know the other haplotype's reads, where both share a stretch
 if collapsed; then
   [ -s $R/target.masked.tsv ] || python3 "$S/mask_shared.py" $AGP $T/target.fasta $R/target
   HAPS=$(haps_of $AGP); agps=(); fills=()
@@ -30,7 +31,7 @@ if collapsed; then
   for h in $HAPS; do grep -v '^#' $R/$h/fill.$h.agp; done > $R/merged.agp
   cat $R/h*/fill.h*.fills.fasta > $R/fills.fasta
   # D11: re-fill listed scaffolds at another MAPQ (a shared flank can leave anchored reads at MAPQ 0), and/or with a longer flank trim.
-  # Second column: the MAPQ, then optionally maxTrim=N, e.g. "20 maxTrim=25000". The trim applies to every gap of that scaffold.
+  # Second column: the MAPQ, then optionally maxTrim=N, e.g. "20 maxTrim=25000". The trim is tried at every gap of that scaffold, and taken only where most reads leave the flanks at one place.
   if has_rows edits/fill_retry.tsv; then
     grep -v '^#' edits/fill_retry.tsv | while IFS=$'\t' read -r sc opts why; do
       [ -n "$sc" ] || continue

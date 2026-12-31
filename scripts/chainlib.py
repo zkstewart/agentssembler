@@ -22,6 +22,17 @@ def lift_strand(P, u, x):
     for c, cs, a, b, st in P.get(u, ()):
         if a <= x < b: return c, (cs + x - a if st == "+" else cs + b - 1 - x), st
     return None, None, None
+SC = re.compile(r"\d+S")
+def one_base(cigar, seq):
+    '''The base that is 9/10 or more of the aligned part of this read (SAM fields 6 and 10), or ''. Two-colour Illumina machines call a cluster without signal
+    as G, and bwa lays such reads on the genome's few long runs of G, at MAPQ up to 5 where one run is the longest: thousands of Hi-C pairs
+    in one place that join it to everything.'''
+    if "S" in cigar:
+        m = SC.match(cigar)
+        if m: seq = seq[int(m.group()[:-1]):]
+        if cigar[-1] == "S": seq = seq[:-int(re.split("[A-Z=]", cigar)[-2])]
+    b = max("GCAT", key=seq.count)
+    return b if seq and seq.count(b) >= 0.9 * len(seq) else ""
 CG = re.compile(r"(\d+)([MIDNSHP=X])")
 def clip_blocks(P, s):
     '''A unitig alignment (PAF fields, with cg:Z:) cut to the kept ranges of both unitigs, by walking its CIGAR, and lifted: one tuple per pair of
@@ -187,6 +198,18 @@ def gfa_overlap(cig):
     if cig in ("*", ""): return 0
     return sum(int(n) for n, op in re.findall(r"(\d+)([MIDNSHP=X])", cig) if op in "MIS=X")
 FLIP = {"+": "-", "-": "+"}
+def link_ends(gfa):
+    '''L lines of a GFA -> [frozenset of the two (unitig, end) that meet], in order; end "+" is the 3' end'''
+    out = []
+    for l in open(gfa):
+        if l[0] == "L": s = l.rstrip("\n").split("\t"); out.append(frozenset(((s[1], s[2]), (s[3], FLIP[s[4]]))))
+    return out
+def graph_ends(links, inferred):
+    '''The pairs of ends that the assembly graph links: stage 04's links.gfa is the graph's links followed by its own dovetails.gfa'''
+    a, n = link_ends(links), len(link_ends(inferred)); return set(a[:len(a) - n])
+def join_ends(left, right):
+    '''The two ends that meet where a chain goes from left to right, both named with their strand'''
+    return frozenset(((left[:-1], left[-1]), (right[:-1], FLIP[right[-1]])))
 def end_overlaps(gfa):
     '''(unitig, end) -> longest overlap of any GFA link at that end; end "+" is the 3' end, "-" the 5' end'''
     ov = collections.defaultdict(int)

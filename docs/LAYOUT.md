@@ -12,12 +12,12 @@ Stages are numbered 01 to 15. Directories are numbered 00 to 17. **The two sets 
 | `02_map_unitigs` | `02_ont_map/`, `03_unitig_align/` | |
 | `03_depth` | `04_copynumber/` | D01 |
 | `04_chains` | `04_copynumber/copy_number.tsv`, `05_nonredundant/`, `06_chains/`, `07_chains2/`, `08_final_chains/` | D03 |
-| `05_hic_chains` | `09_hic_map/`, `10_groups/chain_breaks.tsv`; from ploidy 2: `10_groups/phase_breaks.d04*`, `10_groups/chain_repeat.d04.tsv`; collapsed only: `07_chains2/depth*`, `10_groups/hub_cores.d04.tsv` | D04 |
+| `05_hic_chains` | `09_hic_map/`, `10_groups/chain_breaks.tsv`; from ploidy 2: `10_groups/join_routes.d04.tsv`, `10_groups/phase_breaks.d04*`, `10_groups/chain_repeat.d04.tsv`; collapsed only: `07_chains2/depth*`, `10_groups/hub_cores.d04.tsv` | D04 |
 | `06_evidence` | `12_broken/`, `11_ont_chains/`, `10_groups/` (alleles, chain statistics, end links, shared candidates), `16_validate/telomeres.chains.tsv` | |
 | `07_group` | `10_groups/` (`groups*`, `shared.txt`, `eval_groups.txt`, `chain_forks.txt`, `group_copies.tsv`) | D05, D06, D14 |
 | `08_bridges` | `10_groups/final*`, `12_shared/`, `13_scaffold/bridges/` | D07 |
 | `09_order` | `12_shared/` (`order*`, `by_chrom/`) | D09, D10 |
-| `10_arms_tails` | `12_shared/` (`choices.tsv`, `arm_*`, `tails*`, `chain_forks.tsv`, `rescue_swaps.tsv`, `homolog_direction.tsv`, `placed_copies.tsv` at ploidy 1, `pre/`), `13_scaffold/names.tsv`, `13_scaffold/repeat_chains.fasta` | D17, D15, D16 |
+| `10_arms_tails` | `12_shared/` (`choices.tsv`, `arm_*`, `tails*`, `chain_forks.tsv`, `rescue_swaps.tsv`, `homolog_direction.tsv`, `placed_copies.tsv` at ploidy 1, `gap_copies.tsv`, `pre/`), `13_scaffold/names.tsv`, `13_scaffold/repeat_chains.fasta` | D17, D15, D16 |
 | `11_build` | `13_scaffold/` | |
 | `12_fill` | `14_readfill/`, `15_final/` | D11 |
 | `13_rawreads` | `17_raw_reads/` | D18 |
@@ -61,12 +61,14 @@ Everything else is written by a stage, and **must not be edited by hand**.
 | `edits/shared.txt` | D14 | Replaces the whole candidate list. Collapsed samples only |
 | `edits/group_edits.tsv` | D05, D06, D07, D14 | |
 | `edits/order_links.tsv` | D07, D09, D10 | The type column is free text: `telomere_tip`, `curated`, `ttt` ([TANGLES](TANGLES.md)), except `overlap:N`: an end overlap the graph lacks, joined with no gap after a sequence check ([D10](decisions/D10_curation.md)) |
-| `edits/order_edits.tsv` | D09 | Actions `unplace`, `append`, `prepend`, and `order`: a group's whole order (oriented chains in the `where` column), copied from `12_shared/order_proposals.edits.tsv` |
-| `edits/names.tsv` | stage 10 | Replaces the automatic names |
+| `edits/order_edits.tsv` | D09 | Actions `unplace`, `append`, `prepend`, and `order`: a group's whole order (oriented chains in the `where` column), copied from `12_shared/order_proposals.edits.tsv` (homologs, or ribosomal DNA) |
+| `edits/arms.tsv` | D15 | The arm of a junction, chosen by hand among its candidates. Collapsed samples only |
+| `edits/names.tsv` | stage 10 | Replaces the automatic names. With the `chains` and `ref` columns of `13_scaffold/names.tsv`, kept as they are, `flip` follows the order when it is written from its other end |
 | `edits/accepted_tails.tsv` | D16 | Rows copied unchanged from `12_shared/tails.tsv` |
 | `edits/fill_retry.tsv` | D11 | |
 | `edits/flip.txt` | D11, D12 | |
 | `edits/join_decisions.tsv` | D18 | |
+| `edits/manual_fills.tsv` | D11, D18 | Sequences for single gaps, one row each, made by `scripts/gap_consensus.py`. The sequences themselves go in `edits/manual_fills.fasta`, names beginning `rf_manual_` |
 | `16_validate/sv/sv_calls.tsv` | D12 | Stage 15 puts the header there |
 | `16_validate/curation_targets.tsv` | D13, D17 | Stage 15 puts the header there |
 | `README.md` | D13 | |
@@ -88,6 +90,8 @@ Symlinks to the inputs under fixed names, and two indexes. Raw reads are not lin
 
 `unitigs.fasta`, `unitigs.gfa`, `ont_corrected_reads.*`, `hic_R1.*`, `hic_R2.*`, `unitigs.fasta.fai`, `reference.fasta` and `reference.fasta.fai` **[ref]**.
 
+`links.check.tsv`: every graph link, with whether its overlap is in the sequence (`exact`, `same`, `unjudged`, `none` given, `failed`). If any failed, `unitigs.gfa` is a copy of the input without those links, not a symlink.
+
 ## `01_genes/` (stage 01) **[opt: compleasm]**
 
 compleasm's own output on the unitigs (`summary.txt`, `LINEAGE/full_table_busco_format.tsv`), and `01_genes.log` beside it: every gene copy on the unitigs, lifted onto chains by stages 05, 07 and 10. Kept by `reset` unless `--remap`. A run made elsewhere can be put in place: the step is skipped when `summary.txt` exists.
@@ -95,6 +99,7 @@ compleasm's own output on the unitigs (`summary.txt`, `LINEAGE/full_table_busco_
 ## `02_ont_map/`, `03_unitig_align/` (stage 02)
 
 - `02_ont_map/ont_vs_unitigs.paf.gz`: corrected reads to all unitigs.
+- `02_ont_map/raw.windows.tsv`, `raw.unitigs.tsv` **[raw, setting raw_depth_early]**: depth of the raw reads on them (stage 03; kept by `reset`).
 - `03_unitig_align/unitigs_self.paf.gz`: unitigs against themselves.
 - `03_unitig_align/unitigs_vs_ref.paf.gz` **[ref]**.
 
@@ -110,7 +115,7 @@ Three rounds of chains. Each round has `chains.agp`, `chains.fasta`, `chains.fas
 
 - `05_nonredundant/kept.txt`: unitigs kept.
 - `06_chains/`: first chains, plus `chains_self.paf.gz`, `ont_vs_chains.paf.gz`, `depth.windows.tsv`, `depth.unitigs.tsv`.
-- `07_chains2/`: round 2, plus `kept2.txt`, `dovetails.gfa`, `links.gfa`, `redundant_chains.txt`, `repeat_chains.txt`, `ont_vs_chains.paf.gz`, `joins.verify.tsv` (read at D03), `joins.phase.tsv` (from ploidy 2: does each join keep to one haplotype, by its overlap and by single reads; read at D03, used by stage 05), `restored_arms.tsv` **[C]**.
+- `07_chains2/`: round 2, plus `kept2.txt`, `dovetails.gfa`, `links.gfa`, `redundant_chains.txt`, `repeat_chains.txt`, `ont_vs_chains.paf.gz`, `joins.verify.tsv` (read at D03; `graph_link` says whether the assembly graph has the join), `joins.rdna.tsv` (joins inside ribosomal DNA, D03), `joins.phase.tsv` (from ploidy 2: does each join keep to one haplotype, by its overlap and by single reads; read at D03, used by stage 05), `restored_arms.tsv` **[C]**.
 - `08_final_chains/`: chains after join breaks, plus `breaks.txt`. **These are the chains Hi-C maps to.**
 
 ## `09_hic_map/` (stage 05)
@@ -123,18 +128,24 @@ Only `pairs.tsv.gz` and `pairs.rescued.tsv.gz` are read later, by any stage or r
 
 | File | Stage |
 |---|---|
-| `chain_breaks.tsv`; `hub_cores.d04.tsv` **[C]** (collapsed hubs on the chains D04 breaks, from stage 04's mapping, which also gets `07_chains2/depth.*`) | 05, read at D04 |
+| `chain_breaks.tsv`; `join_routes.d04.tsv` (joins that passed a longer overlap by, leading through a dropped unitig to another chain, and where Hi-C leans); `hub_cores.d04.tsv` **[C]** (collapsed hubs on the chains D04 breaks, from stage 04's mapping, which also gets `07_chains2/depth.*`) | 05, read at D04 |
 | `phase_breaks.d04.tsv` (from ploidy 2: every join stage 04 left open, broken and grouped on a scratch layout, with a call), `phase_breaks.d04.txt` (its `break` rows, ready for `edits/chain_breaks.txt`), `phase_breaks.d04.log` (the trial grouping's log), `chain_repeat.d04.tsv` (repeat fraction of `08_final_chains`) | 05, read at [D04](decisions/D04_chimeric_chains.md#also-at-d04-joins-that-change-haplotype) |
-| `alleles.pairs.tsv`, `alleles.blocks.tsv`, `alleles.dovetails.tsv` (identical end overlaps: graph links, not alleles), `chain_stats.tsv`, `chain_repeat.tsv`, `end_links.tsv`, `shared.candidates.txt` | 06 |
+| `alleles.pairs.tsv`, `alleles.blocks.tsv`, `alleles.dovetails.tsv` (identical end overlaps: graph links, not alleles), `alleles.clipped.tsv` (alignments that end in a trimmed overlap, which the other three leave out unless `allele_clip` is on; only `group_copies.tsv`, and the rescue for `arbitrary` calls, use it), `unlinked_overlaps.tsv` (chain ends that are the same sequence with no graph link, and whether one haplotype or both hold it), `chain_stats.tsv`, `chain_repeat.tsv`, `end_links.tsv`, `shared.candidates.txt` | 06 |
+| `hub_edges.d04.tsv`, `hub_edges.tsv` **[C]** (each proposed hub break: is there satellite beyond, and do two copies go on by raw reads), `break_holes.d04.tsv`, `break_holes.tsv` **[C]** (what a break leaves on one haplotype only: for the breaks proposed, and for those made), `chain_repeat.d04.windows.tsv`, `chain_repeat.windows.tsv` (repeat share per 10 kb) | 05 and 06, read at [D04](decisions/D04_chimeric_chains.md#also-at-d04-collapsed-hubs) |
+| `shared.core.tsv`: chains classed single-copy that read two copies between their graph overlaps, with the windows and the 1x stretch of that core | 06, read at D14 |
 | `hub_cores.tsv` **[C]**: chains classed single-copy with a 2x core of unique reads, the unitig-boundary breaks that free it, and whether it is breakable | 06, read at D06 |
-| `groups.tsv`, `groups.chroms.tsv`, `groups.shared.tsv` **[C]**, `groups.dosage.tsv` **[C]** (above ploidy 2, and only if a shared chain is in fewer haplotypes than its chromosome has; with `group_method: joint` its `hic_ratio` column is a score), `groups.hemizygous.tsv` (every seed's Hi-C depth per Mb against the median, allelic share and read depth, and whether it was scored as hemizygous-like), `groups.margins.tsv` **[set: group_method joint]** (what each chain would lose in its next best set and on the other haplotype), `hic_group.log`, `shared.txt` **[C]**, `eval_groups.txt` **[ref]**, `chain_forks.txt` **[C]**; `groups.rescued.tsv` and `groups.hic.tsv` (grouping before the rescue) **[set: hic_allele_rescue]**, or `rescue_preview/` and `rescue_preview.txt` (what it would place) when off; `genes_placed.txt`, `genes_placed.tsv` **[opt: compleasm]** | 07, read at D05 |
+| `groups.tsv`, `groups.chroms.tsv`, `groups.shared.tsv` **[C]**, `groups.dosage.tsv` **[C]** (above ploidy 2, and only if a shared chain is in fewer haplotypes than its chromosome has; with `group_method: joint` its `hic_ratio` column is a score), `groups.hemizygous.tsv` (every seed's Hi-C depth per Mb against the median, allelic share and read depth, and whether it was scored as hemizygous-like), `groups.margins.tsv` **[set: group_method joint]** (what each chain would lose in its next best set and on the other haplotype), `hic_group.log`, `shared.txt` **[C]**, `eval_groups.txt` **[ref]**, `chain_forks.txt` **[C]**; `groups.rescued.tsv` and `groups.hic.tsv` (grouping before the rescue) **[set: hic_allele_rescue]**, or `rescue_preview/` and `rescue_preview.txt` (what it would place) when off; `genes_placed.txt`, `genes_placed.tsv` **[opt: compleasm]**; `foreign.tsv`, `foreign.txt` (chains that look like another organism's; a header alone when there are none) | 07, read at D05 |
+| `groups.cores.tsv`, `groups.cores.edits.tsv` **[C]** | 07, ploidy 2: a row for every chain of `shared.core.tsv` (proposed as shared, or made shared with `place_cores`; left out and why; or on one haplotype), and ready rows for `edits/group_edits.tsv` that share those proposed and those on one haplotype ([D14](decisions/D14_shared_chains.md)) |
+| `groups.near_copies.edits.tsv` | 07, with the Hi-C rescue: ready rows for `edits/group_edits.tsv` for chains that balance alone put beside their own copy ([D06](decisions/D06_wrong_group.md)) |
+| `groups.unplaced_hubs.tsv`, `groups.unplaced_hubs.edits.tsv` **[C]** | 07: unplaced parts of the graph that hang on chains with two copies, with the gene copies each holds and the chromosome that the graph and Hi-C give it, and (ploidy 2) ready rows for `edits/group_edits.tsv` that share those hubs ([D14](decisions/D14_shared_chains.md)) |
 | `groups.decisions.tsv`, `groups.review.tsv`, `groups.queue.tsv` | 07, joint grouping before rescue and edits. Per-chain status, complete evidence by case (including within-chain `phase_switch` leads when the AGP and positional pairs are available) and a prioritized index of cases for [D05](decisions/D05_group_count.md) |
 | `groups.phase_breaks.tsv` | 07, joint grouping with stage 06 positional inputs. One row per warned chain. Current and [D04](decisions/D04_chimeric_chains.md) coordinates, adjacent component margins, overlapping sequence, spanning reads and reciprocal graph alternatives. Review only. |
 | `groups.phase_routes.tsv` | 07, joint grouping with stage 06 positional inputs. Two rows per reciprocal phase alternative for [D04](decisions/D04_chimeric_chains.md). Connector lengths, overlaps and matched read intervals from earlier mappings. Review only. |
 | `groups.repeat_phase.tsv` | 07, joint grouping with repeat data and ploidy above one. Advisory phase sensitivity for accepted late repeats with an occupied rival. See [D06](decisions/D06_wrong_group.md). |
 | `groups.end_evidence.tsv`, `groups.junctions.tsv` | 07, joint grouping with stage 06 pairs, alignments and end links available. Physical end counts and split-read gaps, then oriented graph routes and alternative contacts indexed by review case. See [D05](decisions/D05_group_count.md). |
 | `final.tsv`, `final.chroms.tsv`, `final.shared.tsv` **[C]**, `final.dosage.tsv` **[C]** | 08, the groups after `edits/group_edits.tsv` |
-| `final.edit_conflicts.tsv` | 08, chains a group edit put in a group with their own allele; an alarm, not a refusal ([D06](decisions/D06_wrong_group.md)) |
+| `final.edit_conflicts.tsv` | 08, chains a group edit put in a group with their own allele, with the depth of both where they align; an alarm, not a refusal ([D05](decisions/D05_group_count.md), [D06](decisions/D06_wrong_group.md)) |
+| `final.dropped.txt` | 08, chains a `drop` row took out of the grouping and of the graph links ([D06](decisions/D06_wrong_group.md)) |
 | `final.edit_cores.tsv` | 08, group edits that take a chain out of shared (`unshared`: the other haplotype loses its copy) or part the two sides of a unitig cut (`cut_apart`); an alarm, not a refusal ([D14](decisions/D14_shared_chains.md)) |
 | `final.with_moved.tsv` | 08, group edits whose `with:<chain>` names a chain the edits then moved or re-paired: `with:` resolves on the stage 07 grouping (TRAPS T19); a check, not a refusal |
 
@@ -144,7 +155,7 @@ Groups are `g01`, `g02`, ... and chromosomes `c1`, `c2`, ..., both numbered by s
 
 - `12_broken/`: chains after D04 breaks, with restored arms and connectors. `breaks.txt`, `chains.agp`, `chains.fasta`, `chains.fasta.fai`, `pairs.tsv.gz` and `links.tsv` (Hi-C lifted to these chains, no remapping), `pairs.rescued.tsv.gz` (the same for allele-ambiguous pairs), `connectors.tsv` and `connector_chains.tsv` (unless `restore_connectors: false`), `restored_chains.tsv` **[C]**.
 - `12_broken/` when D04 has inside breaks (a cut inside a unitig, [D04](decisions/D04_chimeric_chains.md)): `unitig_cuts.tsv` (one row per piece: unitig, piece, start and end on the unitig, and the chain position of the cut on its right), `chains.split.agp` and `breaks.split.txt` (08_final_chains with the pieces in place of each cut unitig, and the breaks, all at junctions now), `cut_links.tsv` (chain ends that meet at a cut), `split_unitigs.log`, and `unitigs/`: the unitig-level files with the pieces in place of each cut unitig (`unitigs.fasta`, `unitigs.gfa`, `unitigs_self.paf.gz`, `unitigs_vs_ref.paf.gz`, `copy_number.tsv`, `depth.unitigs.tsv`, `genes.tsv`). Every stage from 06 on reads those in place of `00_inputs/`, `03_unitig_align/`, `04_copynumber/` and the compleasm table (`unitig_files` in `stages/lib.sh`), since the AGPs from here on name the pieces.
-- `11_ont_chains/`: `ont_vs_chains.paf.gz` (reads to `12_broken/chains.fasta`), `depth.windows.tsv`, `depth.unitigs.tsv`, `chain_class.tsv`.
+- `11_ont_chains/`: `ont_vs_chains.paf.gz` (reads to `12_broken/chains.fasta`), `depth.windows.tsv`, `depth.unitigs.tsv`, `chain_class.tsv`; `raw_depth.tsv`, `raw_depth.windows.tsv` **[raw, setting raw_depth_early]** (copies of each chain by raw reads, D14).
 
 **From here on, "chains" means `12_broken/chains.*`.**
 
@@ -156,16 +167,19 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 |---|---|
 | `groups.tsv`, `chains.agp`, `chains.fasta.fai`, `pairs.tsv.gz`, `end_links.tsv`, `chain_stats.tsv`, `telomeres.tsv`, `copies.log` **[C]** | 08 |
 | `pairs.rescue_order.tsv.gz` and `projected.log` **[set: hic_allele_rescue]**: rescued pairs projected onto one group, read by ordering only; `pairs.tsv.gz` keeps unique pairs, which validation uses | 08 |
-| `graph.bridges.tsv`, `graph.tips.tsv` (read at D07), `base.bridges.tsv` **[C]** | 08 |
+| `graph.bridges.tsv`, `graph.tips.tsv` (read at D07), `graph.beyond.tsv` (pairs of ends that only a path longer than `hops` connects, D07), `base.bridges.tsv` **[C]** | 08 |
 | **[order_method count, the default]** `order_count.log`, `order_flags.tsv` (what to look at, per group), and `order.raw.tsv`, `order_runs.tsv`, `order_junctions.tsv` (with each junction's confidence), `order_proposals.tsv` in the columns of the search's own; none of its `by_chrom` files, cross-check, calibration or `order_stage3.txt` | 09 |
-| `hand_links.tsv` (rows of `edits/order_links.tsv` that may name the wrong end since a D04 break, D09), `written_twice.tsv` (overlaps the order would write twice, D09), `overlap_joins.edits.tsv` (rows for `edits/order_links.tsv` that join neighbours with the same sequence at the facing ends, D10; once joined, `13_scaffold/SAMPLE.graph.overlap_joins.tsv` says where each lies, and `17_raw_reads/overlap_join_reads.tsv` and `16_validate/overlap_join_reads.tsv` count the reads there), `order_links.base.tsv`, `order_links.tsv`, `by_chrom/decay.tsv` (Hi-C decay model, built once for all chromosomes), `by_chrom/cN.groups.tsv`, `by_chrom/cN.order.tsv`, `by_chrom/cN.log`, `by_chrom/order_kernel.TAG.so` and `by_chrom/order_kernel.log` (the search's C kernel, built once; TAG from its source), `order.raw.tsv`, `order.tsv`, `groups.edited.tsv` **[edit: order_edits]**, `eval_order.txt` **[ref]**, `unhonoured.txt`; the cross-check **[C]**: `by_chrom/cN.xcheck.order.tsv`, `order.xcheck.tsv`, `by_chrom/xcheck*`, `order_crosscheck.tsv` (verdict `better`, `disagrees` or `tie` per group that differs, and `junctions_changed`), `order_crosscheck.edits.tsv`; stage 3 **[set: homolog_order]**: `by_chrom/hic_calibration.tsv`, `by_chrom/cN.{runs,junctions,proposals}.tsv`, `by_chrom/cN.stage3.log`, `order_runs.tsv`, `order_junctions.tsv`, `order_proposals.tsv`, `order_proposals.edits.tsv`, `order_stage3.txt`, and `order_homolog_junctions.tsv` **[edit: order rows]** | 09 |
+| `order_rdna.tsv`: chain ends in ribosomal DNA, joined or apart; `order_rdna_ends.tsv` **[order_method count]**: every such end, read by `order_count.py`; `order_rdna_joins.tsv` **[order_method count]**: per group, the best order that joins two of them, with the bp missing between and the score gained; `order_turns.tsv`: neighbours whose ends would be the same sequence if one were turned round (D09) | 09 |
+| `hand_links.tsv` (rows of `edits/order_links.tsv` that may name the wrong end since a D04 break, D09), `written_twice.tsv` (overlaps the order would write twice, D09), `left_out_twins.tsv` (chains left out whose near-identical twin is placed, with the gap they would fit, D09), `overlap_joins.edits.tsv` (rows for `edits/order_links.tsv` that join neighbours with the same sequence at the facing ends, D10; once joined, `13_scaffold/SAMPLE.graph.overlap_joins.tsv` says where each lies, and `17_raw_reads/overlap_join_reads.tsv` and `16_validate/overlap_join_reads.tsv` count the reads there), `order_links.base.tsv`, `order_links.tsv`, `by_chrom/decay.tsv` (Hi-C decay model, built once for all chromosomes), `by_chrom/cN.groups.tsv`, `by_chrom/cN.order.tsv`, `by_chrom/cN.log`, `by_chrom/order_kernel.TAG.so` and `by_chrom/order_kernel.log` (the search's C kernel, built once; TAG from its source), `order.raw.tsv`, `order.tsv`, `groups.edited.tsv` **[edit: order_edits]**, `eval_order.txt` **[ref]**, `unhonoured.txt`; the cross-check **[C]**: `by_chrom/cN.xcheck.order.tsv`, `order.xcheck.tsv`, `by_chrom/xcheck*`, `order_crosscheck.tsv` (verdict `better`, `disagrees` or `tie` per group that differs, and `junctions_changed`), `order_crosscheck.edits.tsv`; stage 3 **[set: homolog_order]**: `by_chrom/hic_calibration.tsv`, `by_chrom/cN.{runs,junctions,proposals}.tsv`, `by_chrom/cN.stage3.log`, `order_runs.tsv`, `order_junctions.tsv`, `order_proposals.tsv`, `order_proposals.edits.tsv`, `order_stage3.txt`, and `order_homolog_junctions.tsv` **[edit: order rows]** | 09 |
 | `choices.tsv`, `arm_report.tsv` `arm_depth.tsv` `arm_usage.tsv` **[C]**, `build_args.txt` | 10 |
 | `pre/S.agp`, `pre/S.fasta`, `pre/S.junctions.tsv`, `pre/S.placement.tsv`, `pre/S.unplaced.fasta`, `pre/target.fasta` | 10, a trial build to find tails |
 | `tails.tsv`, `tail_report.tsv`, `tail_checks.tsv` (when there are candidates), `phase_reads.pre.tsv` **[C, setting raw_phase_early]**, `tail_genes.tsv` and `tail_genes.txt`, `unplaced_genes.tsv` and `unplaced_genes.txt` (genes on chains left unplaced) **[opt: compleasm]** | 10, read at D16 |
-| `chain_forks.tsv` **[C]**: forks with `LOST` rows first, for D16's tangle check | 10 |
+| `chain_forks.tsv` **[C]**: forks with `LOST` rows first, for D16's tangle check. For those, `on_scaffolds`, `on_chains` and `identity` say how much of the lost chain the pre-build holds already, and `not_held` which stretches it does not | 10 |
 | `rescue_swaps.tsv`: Hi-C gaps of the pre-build that swapping two chains between homologs would close; a swap is a group edit and `reset 08_bridges` | 10, read at D16 |
 | `placed_copies.tsv` (ploidy 1): sequence written twice in one scaffold, with the reads on each side; `one_copy` is one copy's reads (D09). Stage 15 repeats it as `16_validate/placed_copies.tsv` | 10, read at D16 |
+| `gap_copies.tsv`: sequence one scaffold holds twice, both times at a gap, at any ploidy. Stages 11 and 15 repeat it as `13_scaffold/gap_copies.tsv` and `16_validate/gap_copies.tsv` | 10, read at D16 |
 | `homolog_direction.tsv`: the pre-build's scaffolds against their first homolog, bp forward and reversed; an `inverted` one goes in `edits/flip.txt`, which stage 12 applies | 10, read at D16 |
+| `names.check.tsv`: with names in `edits/names.tsv`, whether each still fits the order and the groups (`ok`, `turned`, `moved`, `unclear`, `gone`, `against`) | 10 |
 
 ## `13_scaffold/` (stages 08, 10, 11)
 
@@ -174,13 +188,15 @@ The working set for ordering. When **[C]**, shared chains appear here as one cop
 - `names.tsv`, `repeat_chains.fasta` (stage 10).
 - `S.graph.agp`, `S.graph.fasta`, `S.graph.fasta.fai`, `S.graph.junctions.tsv`, `S.graph.placement.tsv`, `S.graph.unplaced.fasta`, `target.fasta` (scaffolds plus unplaced), `target.fasta.fai`, `build.log` (stage 11).
 - `rescue_swaps.tsv` (stage 11): the same test as stage 10's on the final scaffolds, read at D13.
+- `rdna_gaps.tsv` (stage 11): gaps with ribosomal DNA on both sides, for the hand-over ([D09](decisions/D09_order.md)).
 - `homolog_direction.tsv` (stage 11): stage 10's direction check repeated on the scaffolds with tails. An `inverted` scaffold goes in `edits/flip.txt` before stage 12.
+- `gap_copies.tsv` (stage 11): stage 10's check for sequence written twice at a gap, repeated with the tails.
 
 Scaffolds are named `chrN_hK`. Unplaced sequence is named `unplaced_<chain>` or `repeat_*`.
 
 ## `14_readfill/`, `15_final/` (stage 12)
 
-A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, `.links.tsv`, `.membership.tsv`, `.excised.tsv`.
+A fill writes seven files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, `.links.tsv`, `.membership.tsv`, `.excised.tsv`, and `.conflicts.tsv` (where the reads of each `read_conflict` go on, with the trim that would let them cross, D11).
 
 **[N]** one fill over all scaffolds:
 
@@ -193,7 +209,7 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - `retry_<scaffold>/` **[edit: fill_retry]**, with `in.agp`, `fill.*`, `fill.log`.
 - `merged.agp`, `fills.fasta`, `gap_tails.tsv`.
 
-`15_final/`: `S.final.agp`, `S.final.fasta`, `S.final.fasta.fai`, `S.final.unplaced.fasta`, `S.final.unplaced.fasta.fai`, `stats.txt`. **This is the assembly when there are no raw reads.**
+`15_final/`: `S.final.agp`, `S.final.fasta`, `S.final.fasta.fai`, `S.final.unplaced.fasta`, `S.final.unplaced.fasta.fai`, `stats.txt`. **This is the assembly when there is no `15_final_raw/`.**
 
 ## `17_raw_reads/`, `15_final_raw/` (stages 13 and 14) **[raw]**
 
@@ -206,24 +222,24 @@ A fill writes six files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`, 
 - `fill/in.fasta`, `fill/in.fasta.fai`, `fill/candidate.agp`, `fill/candidate.fasta`, `fill/candidate.fasta.fai`, `fill/fills.fasta`.
 - **[N]** `fill/raw.paf.gz`, `fill/fill.*` (the six files), `fill/fill.log`, `fill/audit.paf.gz`.
 - **[C]** `fill/target.masked.tsv`, `fill/raw.hK.paf.gz`, `fill/hK/` (as in `14_readfill/hK/`, with `raw.paf.gz` and `fill.*`), `fill/audit.masked.tsv`, `fill/audit.hK.paf.gz`.
-- `audit.tsv` (read at D18), `gap_tails.tsv`, `phase_reads.tsv` **[C]**.
+- `audit.tsv` (read at D18), `end_joins.tsv` (scaffold ends, gap edges and unplaced chains that raw reads join, D18), `raw_depth.tsv` and `raw_depth.windows.tsv` (copies of each chain by raw reads, and how many haplotypes hold it, D14), `gap_tails.tsv`, `phase_reads.tsv` **[C]**.
 
-`15_final_raw/`: the same six files as `15_final/`. **This is the assembly when there are raw reads.** `15_final/` stays as it was.
+`15_final_raw/`: the same six files as `15_final/`. It appears whole, once the stage has succeeded. **This is the assembly when there are raw reads**, and also without them once `edits/join_decisions.tsv` or `edits/manual_fills.tsv` has rows. `15_final/` stays as it was. `manual_fills.applied.tsv` **[edit: manual_fills]**: each fill with its place in the final coordinates.
 
 ## `16_validate/` (stage 15, and one file from stage 06)
 
 - `telomeres.chains.tsv` (stage 06), `telomeres.final.tsv`, `stats.txt`.
-- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`.
+- `identity.agp`, `pairs.scaffold.tsv.gz`, `pairs.specific.tsv.gz`, `lift.log`, `homolog_groups.tsv`, `phase_scan.txt`, `unplaced_components.txt`, `join_reads.tsv`, `gap_copies.tsv`.
 - `dosage.txt`, `sv_candidates.tsv` **[ref]**.
 - `tail_joins.tsv`, `tail_joins.log` **[edit: accepted_tails]**.
 - `maps/specific/` and `maps/scaffold/`, each with `crosstalk.tsv` and `chrN.png`; `maps/specific.log`, `maps/scaffold.log` **[opt: plot_python]**.
 - `reads/`: **[N]** `ont.paf.gz`; **[C]** `target.masked.tsv`, `mask.log`, `all.hK.paf.gz`, `ont.hK.paf.gz`.
-- `depth_flat.txt` **[N]**; `depth.windows.tsv`, `depth_classes.log`, `depth.2x_chains.tsv` (haplotype-specific windows above 1.5x, with their chain) **[C]**.
-- `sv/final_vs_ref.paf` **[ref, setting reference_dotplot]**, `sv/inv/<scaffold>_vs_<scaffold>.paf` (each haplotype against the first), `sv/inv/merged.tsv`, `sv/inversion_test.txt` and `sv/bp_reads.tsv` (when there are inverted blocks), `sv/final_vs_ref.paf` **[ref]**.
+- `depth_flat.txt` **[N]**; `depth.windows.tsv`, `depth_classes.log`, `depth.2x_chains.tsv` (haplotype-specific windows above 1.5x, with their chain; `note` says where a shared chain's end or a satellite explains one) **[C]**.
+- `sv/final_vs_ref.paf` **[ref, setting reference_dotplot]**, `sv/inv/<scaffold>_vs_<scaffold>.paf` (each haplotype against the first), `sv/inv/merged.tsv` and `sv/inv/small.tsv` (inverted blocks of 400 kb and up, and of 100 to 400 kb), `sv/inversion_test.txt` and `sv/bp_reads.tsv` (when there are inverted blocks), `sv/final_vs_ref.paf` **[ref]**.
 - `sv/sv_calls.tsv`, `curation_targets.tsv`: **yours to fill.**
 - `juicebox/`: `out_JBAT.hic`, `out_JBAT.assembly`, `out_JBAT.sizes`, `out_JBAT.components.tsv`, `juicer_tools.log`, `done.ok` **[opt: juicer_tools]**.
 - `compleasm/`: `hK/` and `unplaced/` (compleasm's own output, with `summary.txt`), `hK.log`, `unplaced.log`, `complement.txt` **[opt: compleasm]**; `hK_unloc/` and `hK_unloc.log`: haplotype K's scaffolds plus its unlocalized sequences **[opt: compleasm, ploidy 2]**.
-- `unloc/` **[ploidy 2]**: `SAMPLE.unloc.fasta` (`<scaffold>_unloc_NN`: unplaced chains with a known chromosome and no position), `SAMPLE.unloc.tsv` (chain, haplotype, phase evidence, depth), `SAMPLE.unplaced_rest.fasta`, `SAMPLE.unloc.skipped.tsv`, `SAMPLE.unloc.conflicts.tsv` (allele pairs that could not all be split, once each), `unloc.txt`. Part of the assembly handed over, with the scaffolds; leaving it out is the user's call ([D13](decisions/D13_user_decisions.md)).
+- `unloc/` **[ploidy 2]**: `SAMPLE.unloc.fasta` (`<scaffold>_unloc_NN`: unplaced chains with a known chromosome and no position), `SAMPLE.unloc.tsv` (chain, haplotype, phase evidence, depth), `SAMPLE.unplaced_rest.fasta`, `SAMPLE.unloc.skipped.tsv` (every sequence left in it, with the reason), `SAMPLE.unloc.conflicts.tsv` (allele pairs that could not all be split, once each), `unloc.txt`. Part of the assembly handed over, with the scaffolds; leaving it out is the user's call ([D13](decisions/D13_user_decisions.md)).
 
 ## Re-running
 

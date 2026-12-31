@@ -22,6 +22,13 @@ The user's decisions, so that nobody re-proposes them as next steps:
 | A rescued chain placed by Hi-C alone holding a link end, checked by re-scoring without it | Runs locked backwards by a copy's graph link (14Q044 chr4) found before D13 | Low |
 | Weighing each graph link in joint grouping by whether its overlap tells the haplotypes apart | Chains pulled onto the wrong haplotype by a link that either haplotype fits | Low |
 | Two-colouring the allele-conflict graph of a set with four or more groups | `_h3`/`_h4` copies of a diploid set merged when the alleles decide | Low |
+| Testing a large chain again without the small uncertain one beside it, before it is left out (98) | Megabases left out by `--minConf`: IP21 `chain0057`, 2.49 Mb, has confidence 1.8 beside a 222 kb chain with 4 Hi-C pairs, and had 35.8 where that chain stood elsewhere. The small one has `inf` only because telomeres at both ends of the group leave its position no other place (read from the code and tables, not run); by Hi-C alone it has 0.5. The large one is the chain Hi-C hardly sees, and was put in last | Low |
+| A search at stage 05 for a one-copy end on a shared chain, with a break for D04 (48) | An arm written on both haplotypes (IrPhSD_3252 chr04, 198 kb) prevented; now D16 only catches it | Low |
+| An alarm, or a rule, for a bridge without reads that puts a one-copy chain on both haplotypes | The largest harm of `place_cores`, which could then be judged again (IP21 `chain0081`, 784 kb) | Low |
+| Before a gap closes, looking for the missing piece on other placed chromosomes | The false closures that are left: 10 of 204 made-up gaps of that kind | 40 s or more and over 1 GB a gap |
+| Small unplaced parts whose graph contacts are all with one chromosome, as unlocalized sequence | 0.5 to 3.4 Mb a build | Low; needs gene counts with and without on two genomes |
+
+Numbers in brackets, here and below, are rows of the mode trial's issue log ([RECORD](RECORD.md#the-mode-trials-issue-log-0343-2026-12)).
 
 ### Weighing each link by its overlap
 
@@ -76,7 +83,7 @@ Small changes from the first build run through hportalc ([RECORD](RECORD.md#17q0
 - **Stage 15's Java call:** pass `-Djava.io.tmpdir="${TMPDIR:-...}"` to `juicer_tools`, so it does not depend on the environment.
 - **D01 report:** a table of long unitigs (100 kb or more) by median primary and class depth with GFA degree per end, and the Mb of windows at 1.6-2.5x. The "about 2x in both" list missed what D01 asks about class depth.
 - **D03 report:** joins under 10 reads and long-overlap joins with few MAPQ >= 20 reads, each with chain length and flank depth.
-- **`group_profile.py`:** partly done, after 14Q046. Shared chains are no longer a target. Group size counts only chains with pairs, and own density is measured against the rest of the group. A flag needs a group above the others' background. On 17Q015 that took `OTHER_CHROM` from 101 chains (561 Mb) to 3 near-ties (32 Mb); 13Q010 was unchanged. Still open: a target group whose density comes from one promiscuous satellite member (RECORD 17Q020 #3). Leaving members below `min_within` out of targets would cover it.
+- **`group_profile.py`:** partly done, after 14Q046. Shared chains are no longer a target. Group size counts only chains with pairs, and own density is measured against the rest of the group. A flag needs a group above the others' background. On 17Q015 that took `OTHER_CHROM` from 101 chains (561 Mb) to 3 near-ties (32 Mb); 13Q010 was unchanged. Still open: a target group whose density comes from one promiscuous satellite member (RECORD 17Q020 #3). Leaving members below `min_within` out of targets would cover it. Since 0.3.43 flags rest on observed over expected pairs, and `--alleles` asks that a flag stand without a chain's own alleles (93); it still misses 22 of 84 chains put on the homolog on purpose.
 - **Per-scaffold end telomere calls** in stage 12, printed beside the D11 "shorter homolog" alarms that ask to check them.
 
 ## Tooling suggested by HG002
@@ -102,8 +109,12 @@ Low priority; nothing changes results ([RECORD](RECORD.md#hg002-2026-12)).
 | **One unmasked raw-read pass to pick reads near gaps** | stage 13 | `neargap` reads, fills and audits identical; time |
 | **`homolog_order` on by default** (stage 3 of `hic_order.py`, 0.3.10): proposals for D09 where Hi-C cannot see a junction or a run | `hic_order.py`, `hic_calibrate.py`, `apply_order_edits.py`, `09_order.sh` | Done for one diploid: 17Q015 Trial 4 (RECORD: "Homolog-guided ordering at Hi-C-blind junctions"). On 13Q010 only stage 09 was run: no proposals, orders identical. Each new genome: proposals, contradicted junctions, and the build after accepting them |
 | **`raw_phase_early` on by default** (built, off; on two 292 builds it matched stage 13 on 16 of 16 arms, including both conflicts; see RECORD) | stage 10 | Whether an early conflict changes a D15 choice on a new genome, and the time (about 2.7 h on 292, repeated on every reset to stage 10) |
+| **Fewer restored arms** (in since 0.3.43) | `restore_arms.py` | Placed bases and genes on a genome that loses some: WatsonsChoice (6 arms) or IrPhSD_4346 (3). Nothing past stage 04 has been built with it |
+| **`raw_depth_early` on by default** (built, off; 50) | stage 03 | That it calls the same chains two copies as stage 13 does, on IrPhSD_3252 and minneola; time and disk |
+| **`place_cores` on by default** (built, off; 12) | stage 07 | Stages 07 to 15 on two collapsed diploids, on and off: genes on fewer than two haplotypes, chains marked `over`, raw depth over the new copies, gaps. No build may be worse |
+| **`hops` 16** (62) | stage 08 | IP21, IrPhSD_4346, irma: reads through the whole of the long paths chosen, new arm conflicts, doubled genes |
 
-Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto chains instead of mapping again ("not worth the risk of bugs or behaviour non-identical to a real mapping run"). Splitting chains inside a unitig, POA consensus for fills, MILP ordering and three-way swaps stay deferred until a genome needs them.
+Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto chains instead of mapping again ("not worth the risk of bugs or behaviour non-identical to a real mapping run"). Splitting chains inside a unitig, MILP ordering and three-way swaps stay deferred until a genome needs them. (A consensus for raw-read fills was deferred here too; stage 13 has one since 0.3.43.)
 
 ## Open questions
 
@@ -119,6 +130,20 @@ Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto
 - **Does anything work outside heterozygous citrus?** An inbred soybean at `ploidy: 1` does ([RECORD](RECORD.md#an-inbred-soybean-both-alleles-in-one-scaffold-soy123-2026-12)), one genome. Allopolyploids and mostly collapsed genomes above ploidy 2 have config recipes ([SETTINGS](SETTINGS.md)) and no run behind them.
 - **Should grouping take graph must-links?** Chains joined by a graph path, with no allele conflict, would be joined before Hi-C merging. That would have prevented the 17Q015 chr7 phasing error, but it is a hard rule, and many genomes grouped correctly without it, so the user chose an alarm and a procedure instead: group edits are checked against alleles, and [D05](decisions/D05_group_count.md) gives the steps. Revisit if the alarm fires on another genome. RECORD: "17Q015 (2026-11)".
 - **Juicebox edits:** the route back into the AGP has not been exercised.
+
+**From the mode trial's issue log (0.3.43):**
+
+- **Is `count` right at ribosomal DNA?** (71) It proposes joins across an array, and does not make them: it was right in 15 of 16 cut chains, but also proposed 10 of 222 false pairs. IrPhSD_3252 chr08 stays unexplained. And should stage 04 stop making joins inside rDNA without a graph link or a unique read? Only minneola `chain0022` is shown wrong; IrPhSD_3284 `chain0045` at 2,132,856 and IrPhSD_3252 `chain0148` at 198,435 would have to be tested.
+- **What to do with a rescue call that only follows its allele** (54, 82). After `joint` 21 of 58 are on another chromosome, after `cluster` 4 of 39. Leaving them out under `joint` would lose about as many right ones. Where the graph led only elsewhere it was right in 3 of 3, all on one genome.
+- **Should `joint` set another organism's chains aside?** (59, 64) It needs a second genome that has them.
+- **Unplaced parts where Hi-C is clear and one graph link disagrees** (17, 87) get no ready row: 20.1 Mb on the adopted IP21 build. Hi-C may not overrule the graph by rule: of 26 such parts it was right in 4.
+- **How many reads should a long fill need?** `readfill.py` closes a gap outside repeats on 2 agreeing reads, `gap_consensus.py` asks for 3 corrected or 5 raw. The two 77.9 kb fills of minneola rest on 2, and raw reads bear them out. A raw fill from 2 reads had 10.7 errors per kb.
+- **Right closures lost beside other gaps** (77% kept, 85% asked). Most are on WatsonsChoice, where the flank may be at fault. Do not loosen the rule before that is known.
+- **`array_depth` in the join audit** still adds up both mappings of a collapsed build, so it can fire at half the depth it was meant for. The limit would have to be set again.
+- **Joins of two chromosomes where Hi-C is thin** (67): more than half of the made-up ones are still not raised on minneola, IrPhSD_4346 and IrPhSD_4153. **Haplotype changes at joins on a triploid** (16): no test by single reads passed its controls.
+- **Left-out twins** (92): the third pair of the known case is not named, at 1.46 copies against a limit of 1.5.
+- **How much is enough for `collapsed: true`?** (14) No build has been run both ways.
+- **Finished builds to look at again:** sequence twice at a gap, 4 to 12 places a citrus build, and 20 stretches of 270 kb or more on human_v2, where both copies have reads; IrPhSD_3284 chr02_h1, the gaps at 4,880,026 and 5,706,651 (97 of 97 raw reads join them); WatsonsChoice chr9_h1:17,606,090-17,617,078 (about 20 raw reads jump back 11 kb); IrPhSD_3252 chr08_h1:43,899,391 (no corrected read across); IP21 `chain0122`, a collapse or not (85).
 
 ## Tested, and what it showed
 
@@ -144,8 +169,8 @@ The numbers are in [RECORD](RECORD.md) where a section is named; the others are 
 
 - **Placing unplaced satellite in gaps by its Hi-C order and raw-read tails:** on 17Q020 the reads at the new junctions did not support the order (4 of 20 with any q20 spanner), so it adds uncertain sequence for no gene. RECORD: "17Q020 (2026-11)", #5.
 - **Loosening `readfill.py`:** `--minIdentity 0.95 --maxTrim 15000` gained 1 gap and lost 2.
-- **Fewer or more hops than 12:** 3 missed a real path on one genome, and 8 missed one on another once connectors were in the graph. 16 found the same as 12.
-- **Raw reads to place unplaced sequence:** one q20 link in total on 13Q010. The evidence there is Hi-C or nothing.
+- **Fewer or more hops than 12:** 3 missed a real path on one genome, and 8 missed one on another once connectors were in the graph. 16 found the same as 12 on 10 of 15 finished builds; on the others see "Waiting for a regression build".
+- **Raw reads to place unplaced sequence:** one q20 link in total on 13Q010. The evidence there is Hi-C or nothing. minneola is an exception: raw reads at MAPQ 5 and up join six satellite chains to scaffold ends and gaps, which stage 13 lists since 0.3.43 (`end_joins.py`).
 - **Allele-aware Hi-C for unplaced chains and arms:** near-identical copies are near-identical in Hi-C reads too; the few reads with a margin spread over all chromosomes. RECORD: "Allele-aware Hi-C for hard unplaced chains", "Phasing arms".
 - **TTT as an early stage, before chains:** planned for after D01 on GammaCitrus, and not built. Its one gain came from one small tangle. The largest tangle (254 unitigs) was beyond it, and most other output confirmed the baseline or was bubble alleles that chains cannot express. RECORD: "TTT on graph tangles (GammaCitrus)".
 - **TTT on a large tangle or one with dead ends:** no valid path, as every route needs banned connections, and the MILP grew by about 340 MB a minute. RECORD: "TTT on graph tangles (GammaCitrus)".

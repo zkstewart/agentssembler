@@ -41,14 +41,26 @@ python3 "$S/rescue/rescue_signal.py" 09_hic_map/pairs.tsv.gz 09_hic_map/pairs.re
 if hubs_on; then
   step 07_chains2/depth.windows.tsv python3 "$S/unitig_depth.py" 07_chains2/ont_vs_chains.paf.gz 07_chains2/chains.fasta.fai 07_chains2/depth
   step 10_groups/hub_cores.d04.tsv python3 "$S/review/hub_cores.py" 07_chains2/depth.windows.tsv 07_chains2/chains.agp - 10_groups/hub_cores.d04.tsv --sharedLo "$AS_SHARED_LO" --liftAgp 08_final_chains/chains.agp --sharedHi "$AS_SHARED_HI" --gfa 00_inputs/unitigs.gfa $NOINSIDE
+  # Edges with satellite beyond, where a fall of corrected reads is no end of the two copies; the raw reads of settings.raw_depth_early decide if they are there
+  step 10_groups/chain_repeat.d04.windows.tsv python3 "$S/chain_repeat.py" 08_final_chains/chains.fasta 10_groups/chain_repeat.d04.tsv 20000 --windows 10_groups/chain_repeat.d04.windows.tsv
+  HE=(); [ -s 02_ont_map/raw.windows.tsv ] && HE=(--raw 02_ont_map/raw.windows.tsv --agp 08_final_chains/chains.agp)
+  step 10_groups/hub_edges.d04.tsv python3 "$S/review/hub_edges.py" 10_groups/hub_cores.d04.tsv 10_groups/chain_repeat.d04.windows.tsv 10_groups/hub_edges.d04.tsv "${HE[@]}"
+  # What each break would leave out of the other haplotype, up to where its own unitig begins
+  step 10_groups/break_holes.d04.tsv python3 "$S/review/break_holes.py" 10_groups/hub_cores.d04.tsv 08_final_chains/chains.agp 03_unitig_align/unitigs_self.paf.gz 10_groups/break_holes.d04.tsv --genes "$GENES"
 fi
 # Joins that change haplotype, for D04: every join the overlap and the reads left open is broken on a scratch layout and the pieces are
 # grouped. Breaks taken from here go in with the chimera breaks and cost no remap; found at D06 they cost one.
 if [ -s 07_chains2/joins.phase.tsv ]; then
   step 10_groups/chain_repeat.d04.tsv python3 "$S/chain_repeat.py" 08_final_chains/chains.fasta 10_groups/chain_repeat.d04.tsv 20000
   PT=(--chroms "$AS_CHROMS" --ploidy "$AS_PLOIDY" --repeat 10_groups/chain_repeat.d04.tsv "${CLIP[@]}")
-  collapsed && PT+=(--depth 04_copynumber/depth.unitigs.tsv --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI")
+  collapsed && PT+=(--depth 04_copynumber/depth.windows.tsv --sharedLo "$AS_SHARED_LO" --sharedHi "$AS_SHARED_HI")
   step 10_groups/phase_breaks.d04.tsv python3 "$S/phase_trial.py" 07_chains2/joins.phase.tsv 08_final_chains/chains.agp 09_hic_map/pairs.tsv.gz \
     03_unitig_align/unitigs_self.paf.gz 00_inputs/unitigs.fasta 00_inputs/unitigs.gfa 10_groups/phase_breaks.d04 "${PT[@]}"
 fi
 step 10_groups/chain_breaks.tsv python3 "$S/chain_breaks.py" 09_hic_map/pairs.tsv.gz 08_final_chains/chains.agp 10_groups/chain_breaks.tsv --dist "$AS_BREAK_DIST" --flank "$AS_BREAK_FLANK" --minSide "$AS_BREAK_MIN_SIDE"
+# Joins that passed a longer overlap by, because it leads through a dropped unitig, and which way Hi-C leans there (D04). At ploidy 1 the second
+# allele is dropped on purpose, and to pass it by means nothing.
+if [ "$AS_PLOIDY" -ge 2 ]; then
+  step 10_groups/join_routes.d04.tsv python3 "$S/join_routes.py" 08_final_chains/chains.agp 08_final_chains/chains.joins.tsv 07_chains2/links.gfa 09_hic_map/pairs.tsv.gz 10_groups/join_routes.d04.tsv \
+    --repeat 07_chains2/repeat_chains.txt --contained 08_final_chains/chains.contained.tsv --window "$AS_BREAK_DIST"
+fi

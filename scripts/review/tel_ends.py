@@ -9,7 +9,7 @@ agp, cagp, od, nm, te, el, gr, paf, pairs = sys.argv[1:10]
 names = {}; flip = {}
 for l in open(nm):
     if l[0] != "#":
-        g, n, f = l.rstrip().split("\t"); names[g] = n; flip[g] = f == "flip"
+        g, n, f = l.rstrip().split("\t")[:3]; names[g] = n; flip[g] = f == "flip"
 O = collections.defaultdict(list)
 for l in open(od):
     if l[0] != "#":

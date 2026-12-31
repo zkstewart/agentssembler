@@ -772,15 +772,20 @@ def main():
             t *= i / lam; s += t
             if t < 1e-12 * s: break
         return s
+    def surer(n, m):
+        """whether n pairs against m is more than chance would split them, one-sided at 0.05"""
+        return n > m and sum(math.comb(n + m, i) for i in range(m + 1)) * 20 <= 1 << (n + m)
     def judge(g, x, y):
-        sL, sR, cr = jstat(g, x, y); r = math.sqrt(sL * sR)
+        """a junction by its cross pairs. Half of what neighbours show confirms it only if neither run would show as many turned round in place: a
+        run of a few Mb beside its true neighbour does, either way round (sign test at 0.05 on the pairs of the two ways)"""
+        sL, sR, cr = jstat(g, x, y); r = math.sqrt(sL * sR); tu = max(jstat(g, (x[0], not x[1]), y)[2], jstat(g, x, (y[0], not y[1]))[2])
         e90, e50, e10 = CAL["ratio_q90"] * r, CAL["ratio_q50"] * r, CAL["ratio_q10"] * r
         blind = e90 < 5 and cr <= 1
         contradicted = e10 >= 5 and pcdf(cr, e10) < 0.01
         breakable = (cr == 0) or (cr == 1 and (e90 < 5 or contradicted))
         return {"self_L": sL, "self_R": sR, "cross": cr, "e90": e90, "e50": e50, "e10": e10,
                 "blind": blind, "breakable": breakable,
-                "confirmed": e50 >= 5 and cr >= max(3, 0.5 * e50),
+                "confirmed": e50 >= 5 and cr >= max(3, 0.5 * e50) and surer(cr, tu), "turned": tu, "either": e50 >= 5 and cr >= max(3, 0.5 * e50) and not surer(cr, tu),
                 "contradicted": contradicted}
     def lcs_moved(arr0, arr1):
         """the runs that moved: those outside the common subsequence of the two orders (either direction of arr1) that keeps the most bp"""
@@ -832,7 +837,7 @@ def main():
                 if c:
                     j = judge(g, x, y)
                     alarms.append(f"# CONTRADICTED {g}: {R[x[0]][-1][0]}|{R[y[0]][0][0]}: {c} homolog(s) contradict, {s} agree; "
-                                  f"{j['cross']} measured cross pairs ({'Hi-C confirms' if j['confirmed'] else 'blind' if j['blind'] else 'Hi-C weak'})")
+                                  f"{j['cross']} measured cross pairs, {j['turned']} with a run beside it turned ({'Hi-C confirms' if j['confirmed'] else 'blind' if j['blind'] else 'Hi-C fits either way round' if j['either'] else 'Hi-C weak'})")
             h0 = hom(arr0); o0 = mat(arr0); pc = priors(o0); hcur = h0; chosen = None
             unbrk = {k for k, xy in J0.items() if not judge(g, *xy)["breakable"]}
             d2_warned = False
