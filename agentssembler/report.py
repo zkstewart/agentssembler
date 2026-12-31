@@ -1304,15 +1304,18 @@ def left_out(w, p, sample, minBp=100000):
     O = {r[2]: r for r in rows(f"{w}/12_shared/order.tsv") if len(r) > 7}; E = list(rows(f"{w}/edits/order_edits.tsv")); G = {r[2] for r in E if len(r) > 2 and r[1] == "order"}; A = {r[0] for r in E if len(r) > 1 and r[1] in ("append", "prepend")}
     big = [c for c in T if int(T[c][1]) >= minBp]; hand = [c for c in big if T[c][3] != "too_few_pairs" and c in O and (c in A or (O[c][0] in G and O[c][6] == O[c][7] == "0"))]
     out = [f"In a group and not in the build ({p}): {len(T)} chains, {Mb(sum(int(r[1]) for r in T.values()))}; of {minBp // 1000} kb or more, {len(big)}{': ' if big else ''}" + "; ".join(map(why, big)) + ". A chain needs one of these: enough Hi-C pairs in itself, a sure place, a telomere that faces out at a scaffold's end, or a link to a chain that has one."] if T else []
-    al = [f"{len(hand)} chains that edits/order_edits.tsv moved are left out of the build: " + ", ".join(map(n, hand)) + ". A chain moved by hand has no Hi-C confidence, and these have no link or telomere and "
+    told = {r[0] for r in rows(f"{w}/12_shared/order.left_out.tsv")} if p != "12_shared/order.left_out.tsv" else set()   # raised by the 09 report already
+    if any(c in told for c in hand): out.append(f"Moved by edits/order_edits.tsv and left out, as the 09 report says: {', '.join(n(c) for c in hand if c in told)}.")
+    by_hand = hand; hand = [c for c in hand if c not in told]
+    al = [f"{len(hand)} chain{'s' if len(hand) != 1 else ''} that edits/order_edits.tsv moved {'are' if len(hand) != 1 else 'is'} left out of the build: " + ", ".join(map(n, hand)) + ". A chain moved by hand has no Hi-C confidence, and these have no link or telomere and "
           "little Hi-C. If the evidence for the place is good, hold it with a hand-made link in edits/order_links.tsv in place of the order row; if not, leave it out, and say so at D13 (D09)."] if hand else []
     B = run_before(w, sample)
     if B:
         L = {r[2]: int(r[4]) for r in O.values()} | {r[0]: int(r[1]) for r in rows(f"{w}/12_shared/groups.tsv")}; now = set(O) - set(T); size = lambda v: sorted((c for c in v if L.get(c, 0) >= minBp), key=lambda c: -L[c])
-        lost = size(c for c in B[0] & set(T) if c not in hand); gone = size(B[0] - set(O)); came = size(c for c in now - B[0] if c in B[1]); say = lambda v: ", ".join(f"{c} {L[c] / 1e6:.2f} Mb" for c in v[:12]) + (", ..." if len(v) > 12 else "")
+        lost = size(c for c in B[0] & set(T) if c not in by_hand); gone = size(B[0] - set(O)); came = size(c for c in now - B[0] if c in B[1]); say = lambda v: ", ".join(f"{c} {L[c] / 1e6:.2f} Mb" for c in v[:12]) + (", ..." if len(v) > 12 else "")
         if gone: out.append(f"In the build of the run before the last reset, and in no group's order now: {say(gone)}. Edits took them out, or grouping changed; as a path between two chains one can still be in the build.")
         if came: out.append(f"Left out in the run before the last reset, and placed now: {say(came)}.")
-        told = {r[0] for r in rows(f"{w}/12_shared/order.left_out.tsv")} if p != "12_shared/order.left_out.tsv" else set(); old = [c for c in lost if c in told]; lost = [c for c in lost if c not in told]
+        old = [c for c in lost if c in told]; lost = [c for c in lost if c not in told]
         if old: out.append(f"In the build of the run before the last reset, and left out now, as the 09 report says: {say(old)}.")
         if lost: al.append(f"{len(lost)} chain{'s' if len(lost) != 1 else ''} that the run before the last reset had in the build {'are' if len(lost) != 1 else 'is'} left out now: " + "; ".join(map(why, lost)) + ". How sure a place is depends on what else is in the group, so an edit to one chain can do this to another. "
                            "Look at what stands beside it in 12_shared/order.tsv: a spare copy or a chain of few pairs next to it is enough. Take that one out, or hold this one with a link in edits/order_links.tsv if there is evidence for its place (D09).")
