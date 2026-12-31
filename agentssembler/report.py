@@ -1164,7 +1164,7 @@ def r_order(w, c, s):
                    + f". Groups whose best single block move ties the order (margin 0): {len(tie)}" + (f" ({', '.join(tie[:12])})" if tie else "") + ".")
     o3, a3 = count_report(w) if os.path.exists(f"{w}/12_shared/order_flags.tsv") else stage3_report(w)
     if os.path.exists(f"{w}/12_shared/order_flags.tsv"): a3 += density_only(w, s)
-    ro, ra = run_orientation_alarms(w); a3 += rdna_alarms(w)
+    ro, ra = run_orientation_alarms(w); a3 += rdna_alarms(w); lo, la = left_out(w, "12_shared/order.left_out.tsv", c.get("sample")); o3 += lo + unplaced_paths(w); a3 += la
     return out + o3 + ro, al + a3 + ra
 def count_report(w):
     """order_count.py (settings.order_method: count, D09): its flags, its uncertain junctions, and proposals from the homologs"""
@@ -1275,17 +1275,54 @@ def stage3_report(w):
     if seen: out.append("Junctions Hi-C confirms that a homolog contradicts (SV candidates for D12, no order change): " + "; ".join(seen) + ".")
     if gated: out.append("Not proposed because a moved run is one Hi-C can see (--maxInformative): " + "; ".join(gated) + ".")
     return out, al
-def left_out(w, p, minBp=200000):
-    """Chains that have a place in the order and that the builder leaves out for want of evidence for it (build_scaffolds.py, Placement). One that an
-    order edit moved has no confidence of its own (apply_order_edits.py), so only Hi-C density, a link or a telomere keeps it: named, as the edit did nothing"""
-    P = {r[0]: int(r[1]) for r in rows(f"{w}/{p}") if len(r) > 4 and r[4] == "unplaced:hic_not_decisive"}
-    if not P: return [], []
+def run_before(w, sample):
+    """(chains in the build, {chain: group}) of the last run before a reset, from archive/: its placement table (stage 11's, or the pre-build's), or stage 09's order less
+    the chains it left out. None when no archive has one"""
+    for a in sorted(glob.glob(f"{w}/archive/*/"), reverse=True):
+        for f in (f"13_scaffold/{sample}.graph.placement.tsv", f"12_shared/pre/{sample}.placement.tsv"):
+            P = list(rows(a + f))
+            if P: return {r[0] for r in P if r[4] == "placed"}, {r[0]: r[2] for r in P}
+        O = list(rows(f"{a}12_shared/order.tsv"))
+        if O and os.path.exists(f"{a}12_shared/order.left_out.tsv"): return {r[2] for r in O} - {r[0] for r in rows(f"{a}12_shared/order.left_out.tsv")}, {r[2]: r[0] for r in O}
+    return None
+def left_out(w, p, sample, minBp=100000):
+    """Chains that are in a group and that the builder leaves out (build_scaffolds.py, Placement; p: its left_out.tsv), each with the rule, and what changed against the run
+    before the last reset: an edit elsewhere in the group can move a chain's confidence across the limit. One that an order edit moved has none of its own
+    (apply_order_edits.py), so only Hi-C density, a link or a telomere keeps it"""
+    T = {r[0]: r for r in rows(f"{w}/{p}")}; n = lambda c: f"{c} {int(T[c][1]) / 1e6:.2f} Mb"
+    def why(c):
+        _, _, g, rule, conf, need, dens, mw, k = T[c][:9]
+        if rule == "too_few_pairs": return f"{n(c)} in {g}: not ordered, for want of Hi-C pairs to its group and of a link"
+        return f"{n(c)} in {g}: " + (f"its place has confidence {float(conf):,.0f}, {need} needed" if need != "." else f"none of the {int(k) + 1} chains linked here has what it takes") + f", with {dens} Hi-C pairs/Mb in itself, {mw} needed"
     O = {r[2]: r for r in rows(f"{w}/12_shared/order.tsv") if len(r) > 7}; E = list(rows(f"{w}/edits/order_edits.tsv")); G = {r[2] for r in E if len(r) > 2 and r[1] == "order"}; A = {r[0] for r in E if len(r) > 1 and r[1] in ("append", "prepend")}
-    v = sorted(P, key=lambda x: -P[x]); hand = [x for x in v if x in O and (x in A or (O[x][0] in G and O[x][6] == O[x][7] == "0"))]
-    out = [f"Ordered, but left out because too little says where they belong ({p}): {len(v)} chains, {Mb(sum(P.values()))}: " + ", ".join(f"{x} {P[x] / 1e6:.2f} Mb" for x in v[:12]) + ("; ..." if len(v) > 12 else "") + "."]
-    big = [x for x in hand if P[x] >= minBp]
-    return out, [f"{len(big)} chains that edits/order_edits.tsv moved are left out of the build: " + ", ".join(f"{x} {P[x] / 1e6:.2f} Mb" for x in big) + ". A chain moved by hand has no Hi-C confidence, and these have no link or telomere and "
-                 "little Hi-C. If the evidence for the place is good, hold it with a hand-made link in edits/order_links.tsv in place of the order row; if not, leave it out, and say so at D13 (D09)."] if big else []
+    big = [c for c in T if int(T[c][1]) >= minBp]; hand = [c for c in big if T[c][3] != "too_few_pairs" and c in O and (c in A or (O[c][0] in G and O[c][6] == O[c][7] == "0"))]
+    out = [f"In a group and not in the build ({p}): {len(T)} chains, {Mb(sum(int(r[1]) for r in T.values()))}; of {minBp // 1000} kb or more, {len(big)}{': ' if big else ''}" + "; ".join(map(why, big)) + ". A chain needs one of these: enough Hi-C pairs in itself, a sure place, a telomere that faces out at a scaffold's end, or a link to a chain that has one."] if T else []
+    al = [f"{len(hand)} chains that edits/order_edits.tsv moved are left out of the build: " + ", ".join(map(n, hand)) + ". A chain moved by hand has no Hi-C confidence, and these have no link or telomere and "
+          "little Hi-C. If the evidence for the place is good, hold it with a hand-made link in edits/order_links.tsv in place of the order row; if not, leave it out, and say so at D13 (D09)."] if hand else []
+    B = run_before(w, sample)
+    if B:
+        L = {r[2]: int(r[4]) for r in O.values()} | {r[0]: int(r[1]) for r in rows(f"{w}/12_shared/groups.tsv")}; now = set(O) - set(T); size = lambda v: sorted((c for c in v if L.get(c, 0) >= minBp), key=lambda c: -L[c])
+        lost = size(c for c in B[0] & set(T) if c not in hand); gone = size(B[0] - set(O)); came = size(c for c in now - B[0] if c in B[1]); say = lambda v: ", ".join(f"{c} {L[c] / 1e6:.2f} Mb" for c in v[:12]) + (", ..." if len(v) > 12 else "")
+        if gone: out.append(f"In the build of the run before the last reset, and in no group's order now: {say(gone)}. Edits took them out, or grouping changed; as a path between two chains one can still be in the build.")
+        if came: out.append(f"Left out in the run before the last reset, and placed now: {say(came)}.")
+        told = {r[0] for r in rows(f"{w}/12_shared/order.left_out.tsv")} if p != "12_shared/order.left_out.tsv" else set(); old = [c for c in lost if c in told]; lost = [c for c in lost if c not in told]
+        if old: out.append(f"In the build of the run before the last reset, and left out now, as the 09 report says: {say(old)}.")
+        if lost: al.append(f"{len(lost)} chain{'s' if len(lost) != 1 else ''} that the run before the last reset had in the build {'are' if len(lost) != 1 else 'is'} left out now: " + "; ".join(map(why, lost)) + ". How sure a place is depends on what else is in the group, so an edit to one chain can do this to another. "
+                           "Look at what stands beside it in 12_shared/order.tsv: a spare copy or a chain of few pairs next to it is enough. Take that one out, or hold this one with a link in edits/order_links.tsv if there is evidence for its place (D09).")
+    return out, al
+def unplaced_paths(w):
+    """stage 09: chains an `unplace` row took out that the graph links to both chains now side by side: as `unassigned` they could be the path between them (D09)"""
+    U = {r[0] for r in rows(f"{w}/edits/order_edits.tsv") if len(r) > 1 and r[1] == "unplace"}; fl = {"+": "-", "-": "+"}; K = collections.defaultdict(set); prev = {}; v = []
+    if not U: return []
+    for r in rows(f"{w}/12_shared/end_links.tsv"):
+        if int(r[4]) >= 5000 or int(r[2]) >= 3: K[r[0]].add(r[1]); K[r[1]].add(r[0])
+    for r in rows(f"{w}/12_shared/order.tsv"):
+        if r[1] == ".": continue
+        if r[0] in prev and r[8] != "yes":
+            x, y = prev[r[0]], r[2] + fl[r[3]]; v += [f"{e[:-1]} between {x} and {y}" for e in sorted(K[x]) if e[:-1] in U and y in K[e[:-1] + fl[e[-1]]]]
+        prev[r[0]] = r[2] + r[3]
+    return [f"Chains that edits/order_edits.tsv unplaces and that the graph links to both neighbours of the gap they leave: {'; '.join(v)}. `unplace` leaves the gap. If the chain is the way through, give it an `unassigned` row in edits/group_edits.tsv in its place, "
+            "and `reset 08_bridges`: stage 08 can then use it as the path (D09)."] if v else []
 def thin_arm_lines(w, s):
     """stage 10: arms that assign_arms2.py gave no weight because few reads carry them, with how near the bound each is"""
     U = sorted((r for r in rows(f"{w}/12_shared/arm_usage.tsv") if r[-1] == "thin"), key=lambda r: -float(r[3])); h = float(s.get("hap_depth") or 0) if isinstance(s, dict) else 0
@@ -1325,7 +1362,7 @@ def r_arms(w, c, s):
     far = [r for r in C if "far_end_repeats_next_chain" in r[-1]]
     if far: al.append(f"{len(far)} tail{'s end' if len(far) != 1 else ' ends'} in the sequence that starts the chain across the gap: " + ", ".join(f"{r[0]} {r[3]} into {r[-3]} ({int(r[-2]) / 1e3:.0f} kb)" for r in far)
                       + ". Placed as it is, the build holds that stretch on both sides of the gap. The tail may be the piece that closes it: order it there as a chain, with an overlap:N row for the far end (D16, D10); or leave it out.")
-    lo, la = left_out(w, f"12_shared/pre/{c['sample']}.placement.tsv"); out += lo; al += la
+    lo, la = left_out(w, f"12_shared/pre/{c['sample']}.left_out.tsv", c["sample"]); out += lo; al += la
     al += swap_alarms(f"{w}/12_shared/rescue_swaps.tsv", pre=True)
     al += [f"{r[0]}:{r[1]}: arm phase conflict by raw reads, reads to specific sequence here {int(r[8]) + int(r[9])}, on the homolog {r[11]} (12_shared/phase_reads.pre.tsv). "
            "Look before D15: the arm's choice may be the other haplotype's." for r in PH if r[-1] == "conflict"]
@@ -1346,7 +1383,7 @@ def lost_same(r, ploidy, whole=0.8):
     return ", " + ("held by " if n < ploidy else "every haplotype holds most of it: ") + ", ".join(f"{x} {v}" for x, v in S) + (f"; {m / 1000:.0f} kb on no scaffold" if m else "")
 def r_build(w, c, s):
     p = f"{w}/13_scaffold/{c['sample']}.graph"; L = fai(p + ".fasta.fai"); J = collections.Counter(r[4] for r in rows(p + ".junctions.tsv") if len(r) > 4)
-    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); co, ca = cut_link_alarms(w, p + ".junctions.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.placement.tsv")
+    al = direction_alarms(w, "13_scaffold/homolog_direction.tsv"); co, ca = cut_link_alarms(w, p + ".junctions.tsv"); lo, la = left_out(w, f"13_scaffold/{c['sample']}.graph.left_out.tsv", c["sample"])
     cur = [l.strip() for l in (open(f"{w}/13_scaffold/build.log") if os.path.exists(f"{w}/13_scaffold/build.log") else []) if l.startswith("curated overlap")]; no = [l for l in cur if "not joined" in l]
     if no: al.append(f"{len(no)} overlap:N row{'s' if len(no) != 1 else ''} in edits/order_links.tsv did not pass the sequence check, and the junction is a gap with the overlap on both sides: " + "; ".join(" ".join(l.split()[2:6]) for l in no) + ". Measure N again or take the row out (D10).")
     tc, ta = tail_cut_alarms(w); go, ga = gap_copies_report(w, c, "13_scaffold/gap_copies.tsv", "D16, D10; after stage 12 the same edit costs a second mapping"); ta += ga; tc += go

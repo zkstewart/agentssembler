@@ -30,12 +30,18 @@ written in the direction of its name's reference when --flip lists it.
 --tails adds one-sided graph paths from make_tails.py beside the chain end they link to, at a Hi-C gap or a scaffold end. A tail is cut
 before the first chain the order already places, so no chain is placed twice.
 
+PREFIX.left_out.tsv lists each chain that has a group and no place in the build, with the rule: too_few_pairs (the order left it out) or
+hic_not_decisive, with its position confidence, the least that is enough, its density and --minWithin, and how many chains are linked to it. --leftOutOnly FILE
+writes that table alone, before there are names or an arm choice (stage 09): give graph.bridges.tsv for --choices. Curated overlaps then count as joined, unchecked.
+
 Usage: build_scaffolds.py --order order.tsv --agp chains.agp --links end_links.tsv --choices choices.tsv
          --stats chain_stats.tsv --names names.tsv --unitigs unitigs.fasta --out prefix [--extraUnplaced fasta]
 '''
 import argparse, collections
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-for x in ("order", "agp", "links", "choices", "stats", "names", "unitigs", "out"): p.add_argument("--" + x, required=True)
+for x in ("order", "agp", "links", "choices", "stats"): p.add_argument("--" + x, required=True)
+for x in ("names", "unitigs", "out"): p.add_argument("--" + x)
+p.add_argument("--leftOutOnly", help="write the table of chains left out here and stop")
 p.add_argument("--minWithin", type=float, default=700); p.add_argument("--minLLR", type=float, default=500)
 p.add_argument("--minConf", type=float, help="instead of --minLLR: the order is order_count.py's, and a piece with a position confidence this high stays")
 p.add_argument("--minOverlap", type=int, default=5000); p.add_argument("--minReads", type=int, default=3)
@@ -51,6 +57,7 @@ p.add_argument("--homologJunctions", help="order_homolog_junctions.tsv (apply_or
                "stage 3 proposal, so from the homologs' graph joins: a Hi-C gap at either end of one has AGP linkage evidence unspecified, "
                "not proximity_ligation")
 a = p.parse_args()
+if not a.leftOutOnly and not (a.names and a.unitigs and a.out): p.error("--names, --unitigs and --out are needed, or --leftOutOnly")
 fl = {"+": "-", "-": "+"}
 
 rows = collections.defaultdict(list); clen = {}
@@ -61,7 +68,7 @@ for l in open(a.agp):
     clen[s[0]] = max(clen.get(s[0], 0), int(s[2]))
 within = {l.split("\t")[0]: float(l.split("\t")[2]) for l in open(a.stats) if l[0] != "#"}
 names = {}; flips = set()
-for l in open(a.names):
+for l in open(a.names) if a.names else ():
     if l[0] == "#": continue
     g, n, f = l.rstrip().split("\t")[:3]; names[g] = n
     if f == "flip": flips.add(g)
@@ -114,7 +121,7 @@ def tel_out(x, xs):
     if x is xs[0] and (call[0] if x["o"] == "+" else call[1]) == "T": return True
     return x is xs[-1] and (call[1] if x["o"] == "+" else call[0]) == "T"
 U = {}; n = None
-for l in open(a.unitigs):
+for l in open(a.unitigs) if not a.leftOutOnly else ():
     if l[0] == ">": n = l[1:].split()[0]; U[n] = []
     else: U[n].append(l.strip())
 for k in U: U[k] = "".join(U[k])
@@ -163,6 +170,7 @@ if a.curated:
         if len(s) < 3 or not s[2].startswith("overlap:"): continue
         x, y, n = s[0], s[1], int(s[2].split(":")[1]); k = frozenset((x, y))
         if ov.get(k, -1) >= a.minOverlap: continue
+        if a.leftOutOnly: ov[k] = n; curated.add(k); continue
         free = min(a.endFree, n // 20); left = chain_seq(x[:-1], x[-1])[-n:].upper(); right = chain_seq(y[:-1], fl[y[-1]])[:n + n // 50 + 100 + free].upper()
         hit = end_align(left, right, n // 500, max(300, n // 100), free) if len(left) == n else None
         if hit:
@@ -193,7 +201,7 @@ def trim(rs, k, what):
     return rs
 
 # Keep linked components that contain a chain placed with confidence
-plan = {}; by_conf = []
+plan = {}; by_conf = []; left_out = [[c, clen[c], group_of[c], "too_few_pairs", ".", ".", f"{within.get(c, 0):.0f}", f"{a.minWithin:g}", 0] for c, x in status.items()]
 for g, xs in order.items():
     comp = []; cur = [xs[0]]
     for u, v in zip(xs, xs[1:]):
@@ -208,8 +216,15 @@ for g, xs in order.items():
         for x in cp:
             status[x["c"]] = "placed" if ok else "unplaced:hic_not_decisive"
             if ok: keep.append(x)
+            else: left_out.append([x["c"], clen[x["c"]], g, "hic_not_decisive", f"{x['pllr']:g}", f"{a.minConf:g}" if a.minConf is not None else f"{a.minLLR:g}" if len(cp) == 1 else ".", f"{within.get(x['c'], 0):.0f}", f"{a.minWithin:g}", len(cp) - 1])
     plan[g] = keep
-
+def write_left_out(path):
+    with open(path, "w") as o:
+        o.write("#chain\tlength\tgroup\trule\tposition_confidence\tneeded\tpairs_per_Mb\tmin_within\tlinked_chains\n")
+        for r in sorted(left_out, key=lambda r: (-r[1], r[0])):
+            if r[0] not in used_in_bridge: o.write("\t".join(map(str, r)) + "\n")
+used_in_bridge = {}
+if a.leftOutOnly: write_left_out(a.leftOutOnly); raise SystemExit
 
 tails = {}
 if a.tails:
@@ -229,7 +244,6 @@ def tail_path(end):
 agp = open(a.out + ".agp", "w"); agp.write("##agp-version 2.1\n"); fa = open(a.out + ".fasta", "w")
 oj = open(a.out + ".overlap_joins.tsv", "w"); oj.write("#scaffold\tend_a\tend_b\toverlap\tfirst_unitig\tfirst_base\tlast_unitig\tlast_base\n")
 jt = open(a.out + ".junctions.tsv", "w"); jt.write("#scaffold\tpos\tleft\tright\tkind\toverlap\tspanning_reads\tpath\tleft_join_reads\tright_join_reads\talternatives\n")
-used_in_bridge = {}
 out = {}
 for g in sorted(plan, key=lambda g: names[g]):
     xs = plan[g]; name = names[g]; els = []
@@ -297,7 +311,7 @@ for g in sorted(plan, key=lambda g: names[g]):
     tail_out(seq[-1][0] + seq[-1][1])
     fa.write(f">{name}\n{''.join(pieces)}\n")
     out[name] = pos
-fa.close(); agp.close(); jt.close(); oj.close()
+fa.close(); agp.close(); jt.close(); oj.close(); write_left_out(a.out + ".left_out.tsv")
 
 placed = {x["c"] for xs in plan.values() for x in xs}
 connectors = {l.split("\t")[0] for l in open(a.connectors)} if a.connectors else set()

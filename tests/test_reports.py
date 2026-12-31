@@ -102,7 +102,7 @@ class Order(Base):
     def test_edit_score_uses_every_group(self):
         """order_count.py learns contact against distance from the chains it is given, so the edited groups alone are not enough"""
         l, = [l for l in open(f"{R}/stages/09_order.sh") if "order_count.py" in l and "--scoreOrders" in l]
-        self.assertIn("$D/groups.tsv", l); self.assertNotIn("order_edit_check.groups.tsv", l)
+        self.assertIn("order_count.py\" $GS ", l); self.assertNotIn("order_edit_check.groups.tsv", l)
     def test_placed_on_density_alone(self):
         """named: x (dense, unsure, no link). Not: thin (the builder leaves it out), lk (linked), sure, tel (telomere), moved by hand"""
         o = lambda g, k, c, conf, link: (g, k, c, "+", 100000, 9, conf, conf, link)

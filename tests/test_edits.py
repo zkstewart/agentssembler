@@ -2,9 +2,10 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """Edits that do what the person means: rows that do nothing say so, a chain taken out of the order is out before the search, and chains left out of a build are named. Run: python3 tests/test_edits.py"""
-import gzip, os, re, subprocess, sys, tempfile, unittest
-R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts"]
+import gzip, os, shutil, subprocess, sys, tempfile, unittest
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, f"{R}/scripts", f"{R}/tests"]
 from agentssembler import report
+from test_ordering import draw
 def script(name, *a): return subprocess.run([sys.executable, f"{R}/scripts/{name}", *map(str, a)], capture_output=True, text=True)
 class Base(unittest.TestCase):
     def setUp(self): self.t = tempfile.TemporaryDirectory(); self.w = self.t.name
@@ -69,6 +70,65 @@ class SharedRows(Base):
         self.put("10_groups/groups.tsv", ("a", 900000, "g01"), ("b", 90000, "unassigned")); self.put("11_ont_chains/depth.windows.tsv", *(("b", k * 10000, k * 10000 + 10000, 60) for k in range(9)))
         for c, want, no in (("false", "is refused", "hub_depth.py"), ("true", "hub_depth.py", "is refused")):
             t = " ".join(report.r_group(self.w, dict(sample="s", chromosomes=1, ploidy=3, inputs={}), dict(hap_depth=30, collapsed=c))[0]); self.assertIn("b (60x)", t); self.assertIn(want, t); self.assertNotIn(no, t)
+
+
+class OutBeforeTheSearch(Base):
+    """104: a chain that order_edits.tsv takes out is out before the search, in both methods"""
+    LAY = [[("a", "+", 4, 0), ("c", "-", 3, 0), ("d", "+", .4, 0), ("e", "+", 3, 0)], [("x", "+", 4, 0), ("y", "+", 3, 0)]]
+    def genome(self):
+        P = draw(self.LAY, .05, .5, 1); self.put("12_shared/pairs.tsv.gz", *P); L = {c: int(m * 1e6) for v in self.LAY for c, _, m, _ in v}; n = {c: 0 for c in L}
+        for x, _, y, _ in P: n[x] += x == y
+        self.G = [(c, L[c], f"g0{g + 1}") for g, v in enumerate(self.LAY) for c, *_ in v]; self.put("12_shared/groups.tsv", "#chain\tlength\tgroup", *self.G); self.put("12_shared/chains.fasta.fai", *((c, x, 0, 60, 61) for c, x in L.items()))
+        self.put("12_shared/chain_stats.tsv", "#", *((c, L[c], round(n[c] / L[c] * 1e6)) for c in L)); self.put("12_shared/chains.agp", *((c, 1, L[c], 1, "W", "u" + c, 1, L[c], "+") for c in L))
+        for f in ("graph.bridges.tsv", "telomeres.tsv"): self.put("12_shared/" + f, "#")
+        self.put("12_shared/end_links.tsv", ("x+", "y-", 9, 9, 9000))
+        self.put("10_groups/final.chroms.tsv", ("g01", "c0"), ("g02", "c1")); os.makedirs(f"{self.w}/12_broken"); os.makedirs(f"{self.w}/edits")
+    def stage(self, method):
+        e = {f"AS_{k}": v for k, v in dict(WORK=self.w, REPO=R, ORDER_METHOD=method, PLOIDY="1", COLLAPSED="false", HOMOLOG_ORDER="false", THREADS="1", LINK_BONUS="20000", TEL_BONUS="20000", MIN_WITHIN="1", BLIND_LLR="20", MINIMAP2="x/m", SAMTOOLS="x/s", SEQKIT="x/s").items()}
+        r = subprocess.run(["bash", f"{R}/stages/09_order.sh"], env=dict(os.environ, **e), capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr[-900:]); return self.rows("12_shared/order.tsv")
+    def reset(self):
+        for f in os.listdir(f"{self.w}/12_shared"):
+            if f.startswith(("order", "by_chrom")): p = f"{self.w}/12_shared/{f}"; shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+    def both(self, method):
+        """an unplace row gives what the chain unassigned in the groups gives, and an order made before the row was written is made again"""
+        self.genome(); H = "#chain\taction\tgroup\twhere\torientation\treason"; first = self.stage(method); self.assertIn("d", [r[2] for r in first])
+        self.put("edits/order_edits.tsv", H, ("d", "unplace", "g01", ".", ".", "a spare copy")); row = self.stage(method); self.assertNotIn("d", [r[2] for r in row]); self.assertIn(["d", "400000", "unassigned"], self.rows("12_shared/groups.edited.tsv"))
+        self.reset(); self.put("edits/order_edits.tsv", H); self.put("12_shared/groups.tsv", "#", *((c, n, "unassigned" if c == "d" else x) for c, n, x in self.G)); self.assertEqual(self.stage(method), row)
+        self.assertFalse(os.path.exists(f"{self.w}/12_shared/groups.edited.tsv"))                      # left from the row, it kept the chain out of the tails and names
+        return first, row
+    @unittest.skipUnless(shutil.which("gcc") or shutil.which("cc"), "no C compiler")
+    def test_count(self): a, b = self.both("count"); self.assertNotEqual([r[6:8] for r in a if r[2] == "e"], [r[6:8] for r in b if r[2] == "e"])      # its neighbour's confidence is worked out without it
+    def test_search(self): self.both("search")
+    def test_rows(self):
+        """a chain put at a group's end leaves the group it was in, and an order row written when a chain was still there passes over it"""
+        self.put("g", "#h", *((c, 10, "g1" if c in "abc" else "g2") for c in "abcxy")); self.put("o", "#h", *((g, k, c, "+", 10, 5, 9, 9, "no") for g, k, c in (("g1", 1, "a"), ("g1", 2, "b"), ("g1", 3, "c"), ("g2", 1, "x"), ("g2", 2, "y"))))
+        self.put("e", "#h", (".", "order", "g1", "c-,b+,a+", ".", "why"), ("b", "append", "g2", ".", "-", "why"), ("x", "unplace", ".", ".", ".", "why"))
+        r = script("apply_order_edits.py", *(f"{self.w}/{f}" for f in ("e", "o", "g", "oo", "go"))); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual([(r[0], r[1], r[2] + r[3]) for r in self.rows("oo")], [("g1", "1", "c-"), ("g1", "2", "a+"), ("g2", "1", "y+"), ("g2", "2", "b-")])
+        r = script("apply_order_edits.py", "--takeOut", *(f"{self.w}/{f}" for f in ("e", "g", "gs"))); self.assertEqual([x[0] for x in self.rows("gs") if x[2] == "unassigned"], ["b", "x"])
+
+
+class LeftOut(Base):
+    """104: the chains that a build leaves out, with the rule, and what an edit changed"""
+    def test_builder(self):
+        """the table before the names are known, and of the build: the same chains"""
+        C = "ABCDE"; self.put("u.fa", *(x for c in C for x in (f">u{c}", "ACGT" * 5000))); self.put("c.agp", *((c, 1, 20000, 1, "W", "u" + c, 1, 20000, "+") for c in C)); self.put("l.tsv", ("B+", "C-", 0, 0, 6000)); self.put("n.tsv", ("g1", "chr1_h1", "keep"))
+        self.put("o.tsv", *(("g1", k + 1, c, "+", 20000, 9, 50, q, "no") for k, (c, q) in enumerate(zip("ABCD", (90, 3, 4, 2.6)))), ("g1", ".", "E", ".", 20000, 1, ".", ".", "unplaced_in_group")); self.put("s.tsv", *((c, 20000, 900 if c == "A" else 5) for c in C)); self.put("ch.tsv", "#")
+        a = [x for f, k in (("o.tsv", "order"), ("c.agp", "agp"), ("l.tsv", "links"), ("ch.tsv", "choices"), ("s.tsv", "stats")) for x in ("--" + k, f"{self.w}/{f}")] + ["--minConf", 20]
+        r = script("build_scaffolds.py", *a, "--leftOutOnly", f"{self.w}/t"); self.assertEqual(r.returncode, 0, r.stderr); t = self.rows("t"); self.assertEqual([(x[0], x[3], x[4], x[5], x[8]) for x in t], [("B", "hic_not_decisive", "3", "20", "1"), ("C", "hic_not_decisive", "4", "20", "1"), ("D", "hic_not_decisive", "2.6", "20", "0"), ("E", "too_few_pairs", ".", ".", "0")])
+        r = script("build_scaffolds.py", *a, "--names", f"{self.w}/n.tsv", "--unitigs", f"{self.w}/u.fa", "--out", f"{self.w}/b"); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(self.rows("b.left_out.tsv"), t); self.assertEqual(sorted(x[0] for x in self.rows("b.placement.tsv") if x[4].startswith("unplaced")), list("BCDE"))
+        self.assertNotEqual(script("build_scaffolds.py", *a, "--out", f"{self.w}/b").returncode, 0)
+    def test_report(self):
+        order = lambda *v: [("g1", k + 1, c, "+", n, 9, 50, q, "no") for k, (c, n, q) in enumerate(v)]; out = lambda c, n, q: (c, n, "g1", "hic_not_decisive", q, 500, 25, 727, 0)
+        self.put("12_shared/groups.tsv", ("big", 1450000, "g1"), ("spare", 150000, "g1"), ("small", 50000, "g1"), ("back", 200000, "g1")); self.put("12_shared/order.tsv", *order(("big", 1450000, 2.6), ("small", 50000, 1), ("back", 200000, 900))); self.put("12_shared/order.left_out.tsv", out("big", 1450000, 2.6), out("small", 50000, 1))
+        say = lambda: report.left_out(self.w, "12_shared/order.left_out.tsv", "s"); o, a = say(); self.assertEqual(a, []); self.assertEqual(len(o), 1); self.assertIn("big 1.45 Mb in g1: its place has confidence 3, 500 needed", o[0]); self.assertNotIn("small", o[0])      # no run before
+        self.put("archive/20260101_000000/12_shared/pre/s.placement.tsv", ("big", 1, "g1", "n", "unplaced:hic_not_decisive")); A = "archive/20260102_000000/12_shared/"
+        self.put(A + "order.tsv", *order(("big", 1450000, 5412), ("small", 50000, 900), ("spare", 150000, 900), ("back", 200000, 5))); self.put(A + "order.left_out.tsv", out("back", 200000, 5))
+        o, a = say(); t = " ".join(o); self.assertEqual(len(a), 1); self.assertIn("big 1.45 Mb", a[0]); self.assertNotIn("small", a[0]); self.assertIn("in no group's order now: spare 0.15 Mb", t); self.assertIn("placed now: back 0.20 Mb", t)
+        self.put("13_scaffold/s.graph.left_out.tsv", out("big", 1450000, 2.6)); o, a = report.left_out(self.w, "13_scaffold/s.graph.left_out.tsv", "s"); self.assertEqual(a, []); self.assertIn("as the 09 report says: big", " ".join(o))      # raised once
+    def test_path(self):
+        """an unplaced chain that is the way between its two neighbours"""
+        self.put("edits/order_edits.tsv", "#", ("p", "unplace", "g1", ".", ".", "why"), ("q", "unplace", "g1", ".", ".", "why")); self.put("12_shared/order.tsv", ("g1", 1, "a", "+", 9, 9, 9, 9, "."), ("g1", 2, "b", "-", 9, 9, 9, 9, "no"))
+        self.put("12_shared/end_links.tsv", ("a+", "p-", 0, 0, 9000), ("b+", "p+", 0, 0, 9000), ("a+", "q-", 0, 0, 9000), ("b-", "q+", 0, 0, 9000)); l, = report.unplaced_paths(self.w); self.assertIn("p between a+ and b+", l); self.assertNotIn("q between", l)
 
 
 if __name__ == "__main__": unittest.main()

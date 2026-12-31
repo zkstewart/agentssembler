@@ -58,6 +58,17 @@ The search looks for three exact gene motifs of plants. It finds nothing in huma
 **Edit:**
 
 - `edits/order_edits.tsv` to unplace or add a chain at a group's end, or (`order`) to set a group's whole order from a stage 3 proposal, with a reason. Then `reset 09_order --keepDecision`.
+- **Which edit takes a chain out:**
+
+| You mean | Edit | Then | What the chain can still be |
+|---|---|---|---|
+| It has no place in this order (a spare copy, the other arm of a bubble) | `unplace` in `edits/order_edits.tsv` | `reset 09_order` | A tail or unplaced sequence. Stage 08 had it in the group, so it is no path: the gap it leaves stays a gap. The report says so where the graph links it to both sides |
+| It belongs to no group, but may be the way between two chains | `unassigned` in `edits/group_edits.tsv` | `reset 08_bridges` | A path (a bridge, no gap), a tail, unplaced sequence |
+| The chain itself is wrong | `drop` in `edits/group_edits.tsv` | `reset 08_bridges` | Unplaced sequence only |
+
+- **A chain that is taken out is out before the search**, by any of these, and `append` and `prepend` take theirs out too before they add it. So the others' confidences are worked out without it. Until 0.3.43 `unplace` acted on the finished order: on one build a spare copy of 154 kb held the place beside a chain of 1.45 Mb, whose confidence fell from 5,412 to 2.6, and with the copy unplaced the builder left the large chain out as well.
+- **An `order` row does not change what the search found**, so the chains it leaves in place keep the confidences of the search's order.
+- **After any edit, read which chains the build leaves out.** The reports of stages 09, 10 and 11 name every chain of 100 kb or more that is in a group and not in the build, with the rule (`12_shared/order.left_out.tsv`), and raise an alarm for one that the run before the reset had placed.
 - **After the reset, read the report's "Order edits" lines** (`12_shared/order_edit_check.tsv`, `order_edit_check.scores.tsv`): per changed group, the links honoured before and after, each one lost, any neighbours joined at ends their link does not join, and the change in the search objective and in Hi-C alone (with `count` both are the one score, from a model of the whole library; two ends named in `order_rdna_joins.tsv` are scored with the distance given there). A lost link between two chains still in the order is an alarm: it is right only if the edit means to break it. On WatsonsChoice a hand-written `chain0520-` for `chain0520+` in a 56-chain row lost a 30.4 kb overlap (objective −20,117) and went unnoticed until D13.
 - A changed link needs [D10](D10_curation.md).
 
