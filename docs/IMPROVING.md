@@ -23,7 +23,7 @@ The user's decisions, so that nobody re-proposes them as next steps:
 | Weighing each graph link in joint grouping by whether its overlap tells the haplotypes apart | Chains pulled onto the wrong haplotype by a link that either haplotype fits | Low |
 | Two-colouring the allele-conflict graph of a set with four or more groups | `_h3`/`_h4` copies of a diploid set merged when the alleles decide | Low |
 | A search at stage 05 for a one-copy end on a shared chain, with a break for D04 (48) | An arm written on both haplotypes (IrPhSD_3252 chr04, 198 kb) prevented; now D16 only catches it | Low |
-| An alarm, or a rule, for a bridge without reads that puts a one-copy chain on both haplotypes | The largest harm of `place_cores`, which could then be judged again (IP21 `chain0081`, 784 kb) | Low |
+| An alarm, or a rule, for a bridge without reads that puts a one-copy chain on both haplotypes | The largest harm of `place_cores: all` (IP21 `chain0081`, 784 kb) | Low |
 | Before a gap closes, looking for the missing piece on other placed chromosomes | The false closures that are left: 10 of 204 made-up gaps of that kind | 40 s or more and over 1 GB a gap |
 | Small unplaced parts whose graph contacts are all with one chromosome, as unlocalized sequence | 0.5 to 3.4 Mb a build | Low; needs gene counts with and without on two genomes |
 
@@ -110,7 +110,7 @@ Low priority; nothing changes results ([RECORD](RECORD.md#hg002-2026-12)).
 | **`raw_phase_early` on by default** (built, off; on two 292 builds it matched stage 13 on 16 of 16 arms, including both conflicts; see RECORD) | stage 10 | Whether an early conflict changes a D15 choice on a new genome, and the time (about 2.7 h on 292, repeated on every reset to stage 10) |
 | **Fewer restored arms** (in since 0.3.43) | `restore_arms.py` | Placed bases and genes on a genome that loses some: WatsonsChoice (6 arms) or IrPhSD_4346 (3). Nothing past stage 04 has been built with it |
 | **`raw_depth_early` on by default** (built, off; 50) | stage 03 | That it calls the same chains two copies as stage 13 does, on IrPhSD_3252 and minneola; time and disk |
-| **`place_cores` on by default** (built, off; 12) | stage 07 | Stages 07 to 15 on two collapsed diploids, on and off: genes on fewer than two haplotypes, chains marked `over`, raw depth over the new copies, gaps. No build may be worse |
+| **`place_cores: all` by default** (12). Hubs at a fork of the graph are shared since 0.3.45; this is about the others | stage 07 | Stages 07 to 15 on two collapsed diploids, `forks` against `all`: genes on fewer than two haplotypes, chains marked `over`, raw depth over the new copies, gaps. No build may be worse |
 | **`hops` 16** (62) | stage 08 | IP21, IrPhSD_4346, irma: reads through the whole of the long paths chosen, new arm conflicts, doubled genes |
 
 Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto chains instead of mapping again ("not worth the risk of bugs or behaviour non-identical to a real mapping run"). Splitting chains inside a unitig, MILP ordering and three-way swaps stay deferred until a genome needs them. (A consensus for raw-read fills was deferred here too; stage 13 has one since 0.3.43.)
@@ -147,11 +147,19 @@ Decided not to do (owner, 2026-11-24): projecting the stage 02 read mapping onto
 **From the third round (0.3.44):**
 
 - **Joining short graph links by default** (103): right on HG002 (27 of 27), but 5 of 18 pairs of uncurated orders are not neighbours in the finished build. It would need stages 09 to 15 on two genomes, with and without.
-- **A direct link of 5 kb or more is taken before the path stage 08 ranked first** (107), whatever the reads say. On 13Q010 chr06_h3 about 55 kb may be left out so. First count such pairs on every build.
+- **A direct link of 5 kb or more is taken before the path stage 08 ranked first** (107). Counted since 0.3.45: 17 pairs on 15 finished builds, the reads for the path at 8, for the link at 1. To change the order of the two tests, stages 08 to 15 on some of the five genomes that have such pairs, with and without.
 - **An audit that sees arrays too short:** `audit_joins.py` passes a closure in an array when reads cross it, also where several kb of each read are left over (106). A check for reads clipped inside an array near the join would have caught the known one. Count its rows first.
 - **A higher limit for `count` on chains of few pairs:** between 20 and 200 32 of 114 cut pieces were right, from 200 on 9 of 10, and with inf 70 of 70.
 - **A genome with nothing unplaced:** stages 10 and 12 no longer stop on the empty file; stage 15 with one was not run.
 - **Bases lost or doubled at joins of the finished builds** (105): the count is in [TESTING](TESTING.md#the-third-round-0344). Mending one means building it again from stage 04.
+
+**From the fourth and fifth rounds (0.3.45):**
+
+- **Junctions that share an arm, solved together in samples that are not collapsed** (110), as `assign_arms2.py` does in collapsed ones. Today both homologs can take one arm: 14 chains on 14Q044's build are used more than once. The place is stage 10. It needs a full run on 14Q044 and one more genome, with fewer chains used twice and no arm forced in that next to no read holds.
+- **An automatic break where `join_skips.py` says `dropped`** (111). A run on 13Q010 and one more genome would have to show that the unitig comes back, is the path at stage 08 and leaves no new gap, with grouping and order the same.
+- **Another haplotype's sequence in a gap whose homologs lack the place:** in made-up sets built to be hard, `gap_consensus.py` closes 223 of 816 gaps falsely, mostly where the gap's own reads are missing or thin. Asking for `homolog_open` in the first round and in `readfill.py` would stop many, and cost right closures too. How often it happens in real builds is not known.
+- **The length proof refuses a right fill** at 13Q010 chr05_h1:5,519,500 (9,188 bp), because of a place 52.8 kb away in the flank.
+- **An animal's mitochondrion** is not labelled without a FASTA in `inputs.organelles`.
 
 ## Tested, and what it showed
 

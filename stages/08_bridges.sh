@@ -35,11 +35,16 @@ if collapsed; then step $D/base.bridges.tsv python3 "$S/assign_arms.py" prepare 
 BR=13_scaffold/bridges
 BR_INPUTS=("$B" 10_groups/end_links.tsv 12_broken/chains.fasta 11_ont_chains/ont_vs_chains.paf.gz "$AS_READS_LINK")
 BR_TOOLS=(--preset "$AS_READ_PRESET" --minimap2 "$AS_MINIMAP2" --seqkit "$AS_SEQKIT" --threads "$AS_THREADS")
-step "$BR/choices.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR" "${BR_TOOLS[@]}"
+step "$BR/choices.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR" "${BR_TOOLS[@]}" --agp 12_broken/chains.agp
 rm -f "$BR/reads.fasta"
 # Extending overlaps changes the competing targets and read pool. Keep
 # the independent remap out of the observation counts used by stage 10.
 if [ "${AS_GROUP_METHOD:-cluster}" = joint ] || [ "${AS_ORDER_METHOD:-count}" = count ]; then
-  step "$BR/outer/anchors.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR/outer" "${BR_TOOLS[@]}" --auditChoices "$BR/choices.tsv"
+  step "$BR/outer/anchors.tsv" python3 "$S/choose_bridges.py" "${BR_INPUTS[@]}" "$BR/outer" "${BR_TOOLS[@]}" --auditChoices "$BR/choices.tsv" --agp 12_broken/chains.agp
   rm -f "$BR/outer/reads.fasta"
+fi
+# Two ends with a graph link of 5 kb or more and a path too: the builder takes the link. The reads for each way, for the reports of stages 09 to 11 (D09)
+if [ ! -s "$BR/direct.tsv" ]; then
+  python3 "$S/direct_or_path.py" "${BR_INPUTS[@]}" "$BR/direct" --ranked "$BR/choices.tsv" --out "$BR/direct.tsv" $CL "${BR_TOOLS[@]}" || echo "direct_or_path.py failed: $BR/direct.tsv, if there, names the pairs without their reads"
+  rm -f "$BR/direct/reads.fasta"
 fi

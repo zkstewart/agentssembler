@@ -7,8 +7,9 @@ from .stages import STAGES, BY_ID, GUIDES
 from . import report, compare, __version__
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, raw_depth_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, allele_clip=False, found_sets=True, place_cores=False, flat_gate=1.7, group_method="cluster", order_method="count")
+DEFAULTS = dict(telomere_motif="CCCTAAA", telomere_window=20000, telomere_min_copies=50, link_bonus="auto", tel_bonus="auto", hops=12, restore_connectors=True, read_preset="lr:hq", raw_preset="lr:hq", hic_allele_rescue=False, raw_phase_early=False, raw_depth_early=False, reference_dotplot=True, homolog_order=True, hemizygous_density=5, refine_chroms=False, allele_repair=True, allele_clip=False, found_sets=True, place_cores="forks", flat_gate=1.7, group_method="cluster", order_method="count")
 METHODS = dict(group_method=("cluster", "joint"), order_method=("search", "count"))   # stages 07 and 09: the first script and its replacement
+PLACE_CORES = {"false": "off", "off": "off", "none": "off", "forks": "forks", "true": "all", "all": "all"}   # stage 07. YAML reads off as false; false and true were its only values once
 TOOLS = dict(minimap2="minimap2", samtools="samtools", seqkit="seqkit", bwa="bwa", samblaster="samblaster", juicer_tools="", compleasm="", plot_python="")
 
 def now(): return datetime.datetime.now().isoformat(timespec="seconds")
@@ -189,11 +190,12 @@ def stage_env(w):
     if m: sys.exit(m + " Set by config.yaml or a decision file: record the decision again without it.")
     for k, v in METHODS.items():
         if s[k] not in v: sys.exit(f"settings.{k} is {s[k]!r}: it must be {' or '.join(v)} (docs/SETTINGS.md)")
+    if str(s["place_cores"]).lower() not in PLACE_CORES: sys.exit(f"settings.place_cores is {s['place_cores']!r}: it must be off, forks or all (docs/SETTINGS.md)")
     t = dict(TOOLS); t.update(c.get("tools") or {}); comp = c.get("compute") or {}; bus = c.get("compleasm") or {}
     abspath = lambda p: os.path.abspath(p) if p else ""
     e = dict(os.environ); e.update(AS_WORK=w, AS_REPO=REPO, AS_SAMPLE=str(c["sample"]), AS_CHROMS=str(c["chromosomes"]), AS_PLOIDY=str(c["ploidy"]),
         AS_UNITIGS=abspath(i["unitigs_fasta"]), AS_GFA=abspath(i["unitigs_gfa"]), AS_READS=abspath(i["corrected_reads"]), AS_HIC_R1=abspath(i["hic_r1"]), AS_HIC_R2=abspath(i["hic_r2"]),
-        AS_REFERENCE=abspath(i.get("reference")), AS_BASELINE_AGP=abspath(i.get("baseline_agp")), AS_RAW_READS=":".join(abspath(b) for b in raw_reads(c)),
+        AS_REFERENCE=abspath(i.get("reference")), AS_BASELINE_AGP=abspath(i.get("baseline_agp")), AS_ORGANELLES=abspath(i.get("organelles")), AS_RAW_READS=":".join(abspath(b) for b in raw_reads(c)),
         AS_THREADS=str(comp.get("threads", 16)), AS_MIN_FREE_GB=str(comp.get("min_free_gb", 40)), AS_GUARD_PATH=str(comp.get("guard_path", w)), AS_JUICER_GB=str(int(comp.get("juicer_gb", 8))),
         AS_MOTIF=str(s["telomere_motif"]), AS_TEL_WINDOW=str(s["telomere_window"]), AS_TEL_MIN=str(s["telomere_min_copies"]), AS_HOPS=str(s["hops"]), AS_CONNECTORS=str(s["restore_connectors"]).lower(),
         AS_READ_PRESET=str(s["read_preset"]), AS_RAW_PRESET=str(s["raw_preset"]), AS_HIC_RESCUE=str(s["hic_allele_rescue"]).lower(), AS_RAW_PHASE_EARLY=str(s["raw_phase_early"]).lower(), AS_RAW_DEPTH_EARLY=str(s["raw_depth_early"]).lower(), AS_REF_DOTPLOT=str(s["reference_dotplot"]).lower(), AS_HOMOLOG_ORDER=str(s["homolog_order"]).lower(),
@@ -201,7 +203,7 @@ def stage_env(w):
         AS_HIC_R1_LINK=input_link(w, i["hic_r1"], "hic_R1", dict(fasta=".fa", fastq=".fq"), "hic_R1.fq.gz"),
         AS_HIC_R2_LINK=input_link(w, i["hic_r2"], "hic_R2", dict(fasta=".fa", fastq=".fq"), "hic_R2.fq.gz"),
         AS_COLLAPSED=str(s.get("collapsed", "false")).lower(), AS_UNLOC_PURGE=str(s.get("unloc_purge", 0.2)), AS_HAP_FIRST=str(s.get("hap_first", c["ploidy"] == 2)).lower(), AS_HEMI_DENSITY=str(float(s["hemizygous_density"] or 0)),   # false or null: off
-        AS_REFINE_CHROMS=str(s["refine_chroms"]).lower(), AS_FOUND_SETS=str(s["found_sets"]).lower(), AS_PLACE_CORES=str(s["place_cores"]).lower(), AS_ALLELE_REPAIR=str(s["allele_repair"]).lower(), AS_ALLELE_CLIP=str(s["allele_clip"]).lower(), AS_FLAT_GATE=str(float(s["flat_gate"] or 0)), AS_GROUP_METHOD=s["group_method"], AS_ORDER_METHOD=s["order_method"],   # flat_gate false or null: off
+        AS_REFINE_CHROMS=str(s["refine_chroms"]).lower(), AS_FOUND_SETS=str(s["found_sets"]).lower(), AS_PLACE_CORES=PLACE_CORES[str(s["place_cores"]).lower()], AS_ALLELE_REPAIR=str(s["allele_repair"]).lower(), AS_ALLELE_CLIP=str(s["allele_clip"]).lower(), AS_FLAT_GATE=str(float(s["flat_gate"] or 0)), AS_GROUP_METHOD=s["group_method"], AS_ORDER_METHOD=s["order_method"],   # flat_gate false or null: off
         AS_LINEAGE=str(bus.get("lineage", "")), AS_BUSCO_LIB=abspath(bus.get("library")))
     for k, v in t.items(): e["AS_" + k.upper()] = str(v)
     if s.get("hap_depth"):
@@ -376,13 +378,14 @@ def cmd_reset(a):
                 if st.keep and not remap and any(fnmatch.fnmatch(os.path.relpath(p, w), k) for k in st.keep): continue
                 d = f"{arch}/{os.path.relpath(p, w)}"; os.makedirs(os.path.dirname(d), exist_ok=True); shutil.move(p, d)
         for f in (f"{w}/state/{st.id}.done", f"{w}/reports/{st.id}.md") + ((f"{w}/state/length_scale.json",) if st.id == "04_chains" else (f"{w}/state/hic_density.json", f"{w}/state/order_bonus.json") if st.id == "06_evidence" else ()):
-            if os.path.exists(f): os.remove(f)
+            if os.path.exists(f):
+                d = f"{arch}/{os.path.relpath(f, w)}"; os.makedirs(os.path.dirname(d), exist_ok=True); shutil.move(f, d)
         for g, _ in st.gates if st.id != a.stage or not a.keepDecision else []:
             f = f"{w}/decisions/{g}.yaml"
             if os.path.exists(f):
                 os.makedirs(f"{arch}/decisions", exist_ok=True); shutil.move(f, f"{arch}/decisions/{g}.yaml")
     log_version(w, f"reset {a.stage}")
-    print(f"Reset from {a.stage}. Earlier outputs and stale decisions are in {arch}. Delete it when you are sure.")
+    print(f"Reset from {a.stage}. Earlier outputs, reports and stale decisions are in {arch}. Delete it when you are sure.")
 
 def cmd_report(a):
     w = wd(a); ids = [a.stage] if a.stage else [s.id for s in STAGES if done(w, s.id)]

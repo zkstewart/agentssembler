@@ -18,7 +18,8 @@ A copy is named <chain>.<group>. Every per-chain input for ordering and scaffold
 A shared chain with no Hi-C assignment takes its chromosome from graph links (>= --minOverlap, or a unitig cut in --cutLinks:
 a 2x core cut out of its unitig at D04 takes the chromosome of the arms it was cut from) to assigned shared chains or
 group members, if they agree. Otherwise it stays as a single unassigned chain. Short hubs that stage 07 placed after grouping (--cores) have no say
-in that, so that they move no other chain, unless a hand edit (--edits) grouped or shared them.
+in that, so that they move no other chain, unless a hand edit (--edits) grouped or shared them, or a fork of the graph placed them (by: fork):
+that is evidence of the same kind, and most of those had a say before, as chains of a group.
 
 Dosage: a chain listed in groups_prefix.dosage.tsv (hic_group.py, or a shared_in edit) is copied only into the groups named there,
 and every rule above then applies to those copies alone. A pair or link to a haplotype without a copy is dropped, and such a graph
@@ -58,7 +59,7 @@ CUT = set()                                     # chain ends that meet at a unit
 if a.cutLinks:
     for l in open(a.cutLinks):
         if l[0] != "#" and l.strip(): CUT.add(frozenset(l.split("\t")[:2]))
-late = {l.split("\t")[0] for l in open(a.cores) if l[0] != "#" and l.split("\t")[6] == "placed"} if a.cores else set()
+late = {l.split("\t")[0] for l in open(a.cores) if l[0] != "#" and l.split("\t")[6] == "placed" and l.split("\t")[8] != "fork"} if a.cores else set()
 if late and a.edits: U = utg_resolver(a.agp); late -= {U(l.split("\t")[0]) for l in open(a.edits) if l[0] != "#" and l.strip() and l.split("\t")[1] != "pair"}
 # graph-assign the rest, repeating because neighbours can be assigned in turn
 def chrom_of(c):

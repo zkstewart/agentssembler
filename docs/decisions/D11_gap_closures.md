@@ -12,6 +12,7 @@
 | `ambiguous_repeat` | The reads do not prove the length: see "What proves a length" below. The note says what is missing | Leave |
 | `other_haplotype` | Under 2 of the reads have the bases written in either flank, at many places on both: they are reads of another haplotype | Leave. Look where this haplotype's own reads went |
 | `array_depth` | A flank reads over `repeat_depth` beside the gap: an array, and no read shows how many copies are missing | Leave. No retry, no manual fill |
+| `homolog_open` | Only `gap_consensus.py`, for a gap that reads of low MAPQ would close: a homolog has a gap at the same place too, so its reads can pass as this haplotype's ([D18](D18_raw_read_joins.md)). The verdict says the length | Leave. Close the homolog's gap first if it can be, then try again |
 | `overlap_differs` | The reads overlap the flanks, but the two stretches are under 98% alike, so they are not one stretch written twice | Leave |
 | `local_realign_failed` | Reads leave a flank more than `--maxTrim` from its end | Leave |
 | `read_conflict` | More unique reads leave the gap's edges than cross it. The report names each such gap and where the reads go | If they go on a little further into the other flank, the report raises an alarm with a trim: see "A flank the reads leave early". Else report it as a misjoin candidate. On one build they fitted repeat anchoring |

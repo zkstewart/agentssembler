@@ -582,6 +582,13 @@ def main():
         chosen, out = choose_links(live, jn); linked = {x[0] for e in live for x in e}
         use = cs if len(cs) == 1 else [c for c in cs if c in linked or seen(c)]; us = set(use); rest = [c for c in cs if c not in us]      # a chain Hi-C hardly sees is ordered by its links, so it takes part until they are chosen
         faint = [c for c in use if a.faint and c not in linked and c not in tel and bare[ix[c]] ** 2 < a.faint]; faint = faint if len(faint) < len(use) else []; use = [c for c in use if c not in set(faint)]
+        if not use:
+            # No usable links, telomeres or visible Hi-C. Preserve every member
+            # as unplaced_in_group without passing an empty order to the kernel.
+            return dict(order=[], runs=[], rest=cs, jl=np.zeros(1), hu=np.empty((0, 2)), ul=np.empty((0, 2)),
+                        cnt={c: int(cnt[ix[c]]) for c in cs}, flags=flags, chosen=[], out=sorted(mine), ties=[], left={},
+                        array=None, piled={c for _, i, j in pu for c in (i, j)}, hand={e for e, h in mine.items() if h},
+                        stat=f"0 chains in 0 runs, {len(cs)} not ordered (no usable links or Hi-C)")
         single, many = tangles(live); free = set(single)
         met = set()                                                                            # the junctions of the order in hand: a ring is opened where it already is
         weak = lambda E: min(range(len(E)), key=lambda q: (frozenset(E[q]) in met, tuple(sorted(E[q])) in free, bool(mine.get(tuple(sorted(E[q])))), jn(*E[q])))
