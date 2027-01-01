@@ -445,6 +445,8 @@ What was changed, and why, is in [RECORD](RECORD.md#fourth-and-fifth-rounds-of-t
 
 Five chains are shared, each on the two haplotypes of one chromosome. The joins come from chains made by 0.3.42, before exact joins.
 
+The same with `cluster` and `count`: one chain is shared instead of none (chain0122, 345 kb, its core at the depth of two copies), on both haplotypes of chromosome 2. On scaffolds 601.6 Mb against 601.2, gene copies short 498 against 507, and the same 11 gaps, 22 of 38 telomeric ends, 7 joins that lose or repeat bases and 3 places written twice. Nothing else in the final AGP differs. Depth speaks for the second copy; the adopted build has this chain once, and neither place was tested with reads.
+
 **The arm of a bubble (110):** between three passes of 13Q010 on the same reads the first path changes at 2, 1 and 3 of 30 or 31 junctions; under the old rule at 10, 8 and 9. Arms 10 to 49 bases apart changed in 0 of 29 path pairs, those 4 to 9 apart in 3 of 36, those 1 apart in 16 of 119: hence the limit of 10. **Not mended:** where another junction can take the same arm, the seams still decide (10 of 21 junctions with rivals on 14Q044, 0 of 46 on 13Q010), so chance still does too.
 
 **`gap_consensus.py`, false closures of made-up gaps, before and after:** 223 and 223 of 816, 18 and 18 of 720, 9 and 9 of 288; right ones 131 and 134, 190 and 215, 73 and 88. On 27 sites cut into 13Q010 none is false, and 3 are closed right instead of 1. The sets were built to be hard, so 223 of 816 is no rate for real builds.
