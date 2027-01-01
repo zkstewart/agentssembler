@@ -1010,7 +1010,7 @@ Rows 98 to 106 of the log, met while IP21, minneola and the triploid 13Q010 were
 
 ## Fourth and fifth rounds of the trial's issue log (0.3.45, 2027-01)
 
-Rows 107 to 114, met while 13Q010 was built, and a rule for shared hubs from an outside review of grouping and ordering. The rule for the mends is that of the two sections before. What was run is in [TESTING](TESTING.md#the-fourth-and-fifth-rounds-0345).
+Rows 107 to 114 and 116, met while 13Q010 was built, and a rule for shared hubs from an outside review of grouping and ordering. The rule for the mends is that of the two sections before. What was run is in [TESTING](TESTING.md#the-fourth-and-fifth-rounds-0345).
 
 **What changes a default outcome**
 
@@ -1025,6 +1025,7 @@ Rows 107 to 114, met while 13Q010 was built, and a rule for shared hubs from an 
 - **Arms that differ by 1 kb or more** are listed at stage 08 with their reads, and at stage 10 where a collapsed build takes the one with half the reads or fewer (3 on 9 builds) (110).
 - **A join on a short overlap that skips what a dropped unitig holds (111)** is an alarm at D04. Three on 12 builds of ploidy 2 and 3; two are proved by raw reads (13Q010, 5,325 and 1,811 bp missing), the third is IrPhSD_3252 chr07_h1:35,842,728 (3,231 bp; 7 corrected reads for the join as built, 55 for the other length). On soybean at ploidy 1 it names 74.
 - **The same sequence on both sides of a gap** is found in repeats too, and chains that are rings are named at stage 09 (112). **Which copy an overlap row writes** is said in D09, and stage 10 counts the reads for each copy (113). **Unplaced unitigs that look like an organelle** are listed at stage 15 (114).
+- **`reset` keeps the reports and state files of the stages it undoes (116)** in `archive/<time>/`. It deleted them, so the record of a replaced pass was not whole.
 
 ## Automated labels that were wrong
 

@@ -245,7 +245,7 @@ A fill writes seven files from one prefix: `.agp`, `.fills.fasta`, `.report.tsv`
 
 ## Re-running
 
-**Within a work directory, use `agentssembler reset WORK STAGE`.** It moves that stage's outputs, and those of every later stage, to `archive/<YYYYmmdd_HHMMSS>/` under their own paths, with the decisions they informed in `archive/<...>/decisions/`. Costly mappings stay in place unless `--remap`. Then `run` rebuilds under the usual names.
+**Within a work directory, use `agentssembler reset WORK STAGE`.** It moves that stage's outputs, and those of every later stage, to `archive/<YYYYmmdd_HHMMSS>/` under their own paths, with the decisions they informed, their reports and their state files in `decisions/`, `reports/` and `state/` beside them (the last two since 0.3.45; before, they were deleted). Costly mappings stay in place unless `--remap`. Then `run` rebuilds under the usual names.
 
 - **Do not make `12_shared_v2/`, `15_final_v3/` or the like by hand.** Stages read and write fixed paths, so a suffixed folder is invisible to them, and a reader cannot tell which one is current.
 - **`archive/` is the record of what a re-run replaced.** Compare groups by chain against it after any reset above stage 07 (T19). It can be large: [CLEANUP](CLEANUP.md) removes the rebuildable files inside it. Delete the folder itself only when the user agrees, and write in `README.md` what was reset, why, and that the archive was deleted.

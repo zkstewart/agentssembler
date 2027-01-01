@@ -378,13 +378,14 @@ def cmd_reset(a):
                 if st.keep and not remap and any(fnmatch.fnmatch(os.path.relpath(p, w), k) for k in st.keep): continue
                 d = f"{arch}/{os.path.relpath(p, w)}"; os.makedirs(os.path.dirname(d), exist_ok=True); shutil.move(p, d)
         for f in (f"{w}/state/{st.id}.done", f"{w}/reports/{st.id}.md") + ((f"{w}/state/length_scale.json",) if st.id == "04_chains" else (f"{w}/state/hic_density.json", f"{w}/state/order_bonus.json") if st.id == "06_evidence" else ()):
-            if os.path.exists(f): os.remove(f)
+            if os.path.exists(f):
+                d = f"{arch}/{os.path.relpath(f, w)}"; os.makedirs(os.path.dirname(d), exist_ok=True); shutil.move(f, d)
         for g, _ in st.gates if st.id != a.stage or not a.keepDecision else []:
             f = f"{w}/decisions/{g}.yaml"
             if os.path.exists(f):
                 os.makedirs(f"{arch}/decisions", exist_ok=True); shutil.move(f, f"{arch}/decisions/{g}.yaml")
     log_version(w, f"reset {a.stage}")
-    print(f"Reset from {a.stage}. Earlier outputs and stale decisions are in {arch}. Delete it when you are sure.")
+    print(f"Reset from {a.stage}. Earlier outputs, reports and stale decisions are in {arch}. Delete it when you are sure.")
 
 def cmd_report(a):
     w = wd(a); ids = [a.stage] if a.stage else [s.id for s in STAGES if done(w, s.id)]
