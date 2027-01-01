@@ -12,7 +12,7 @@ if [ "$AS_PLOIDY" -eq 1 ] && [ -n "${AS_HAP:-}" ]; then
   python3 "$S/review/placed_copies.py" $AGP "$USELF" 12_broken/chains.agp 11_ont_chains/depth.windows.tsv --hap "$AS_HAP" > $V/placed_copies.tsv
 else rm -f $V/placed_copies.tsv; fi
 # The same at gaps, at any ploidy (stages 10 and 11 checked the build): what is left for D13
-DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP"); GC=(--d04 08_final_chains/chains.agp --cuts 12_broken/unitig_cuts.tsv)
+DP=(); [ -n "${AS_HAP:-}" ] && [ -s 11_ont_chains/depth.windows.tsv ] && DP=(--chains 12_broken/chains.agp --depth 11_ont_chains/depth.windows.tsv --hap "$AS_HAP"); { [ -z "${DP[*]}" ] || [ ! -s 17_raw_reads/raw_depth.windows.tsv ]; } || DP+=(--rawDepth 17_raw_reads/raw_depth.windows.tsv); GC=(--d04 08_final_chains/chains.agp --cuts 12_broken/unitig_cuts.tsv)
 [ -s $FA.fai ] || "$AS_SAMTOOLS" faidx $FA
 python3 "$S/review/gap_copies.py" $AGP $FA "${DP[@]}" "${GC[@]}" > $V/gap_copies.tsv
 # The two tables the agent fills by hand (D12, D13, D17). Headers only; never replaced once present.
@@ -27,6 +27,11 @@ cut -f1 $FA.fai | awk '{c=$1; sub(/_h[0-9]+$/,"",c); a[c]=a[c]","$1; if(!(c in s
 if [ -n "${AS_PLOT_PYTHON:-}" ]; then for t in specific scaffold; do "$AS_PLOT_PYTHON" "$S/contact_map.py" --pairs $V/pairs.$t.tsv.gz --agp $V/identity.agp --groups $V/homolog_groups.tsv --bin "$AS_MAP_BIN" --out $V/maps/$t > $V/maps/$t.log 2>&1 || echo "contact_map $t failed: see log"; done; fi
 python3 "$S/validate/phase_scan.py" $V/pairs.specific.tsv.gz $AGP > $V/phase_scan.txt 2>&1
 python3 "$S/review/unplaced_components.py" 13_scaffold/$AS_SAMPLE.graph.placement.tsv 12_broken/chains.agp "$UGFA" 12_broken/links.tsv > $V/unplaced_components.txt
+# Repeat unitigs that look like a plastid or a plant mitochondrion: by size, GC and depth, or by inputs.organelles (D13)
+if [ -n "${AS_HAP:-}" ] && [ -s 07_chains2/repeat_chains.txt ] && [ -s 06_chains/chains.fasta ]; then
+  [ -s $UN.fai ] || "$AS_SAMTOOLS" faidx $UN; OG=(); [ -n "${AS_ORGANELLES:-}" ] && OG=(--fasta "$AS_ORGANELLES")
+  python3 "$S/review/organelles.py" 07_chains2/repeat_chains.txt 06_chains/chains.fasta 04_copynumber/depth.unitigs.tsv 07_chains2/links.gfa --hap "$AS_HAP" --ploidy "$AS_PLOIDY" --unplaced $UN "${OG[@]}" > $V/organelles.tsv.part && mv $V/organelles.tsv.part $V/organelles.tsv || echo "organelles.py failed; only a table, so continuing"
+fi
 # corrected reads to the final coordinates
 cat $FA $UN > $V/reads/all.fasta; PAFS=()
 if collapsed; then

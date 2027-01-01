@@ -516,6 +516,21 @@ class T(unittest.TestCase):
                 self.assertEqual(sum("near-identical" in a for a in r.r_bridges(w, {"ploidy": p}, {})[1]), n, p)
             cli.cmd_reset(argparse.Namespace(work=w, stage="07_group", remap=False, keepDecision=False))
             self.assertFalse(os.path.exists(f"{w}/10_groups/group_copies.tsv"))
+    def test_reset_keeps_reports_and_state(self):
+        """reset moves the reports and state files of the stages it undoes into archive/, and leaves those of earlier stages."""
+        sys.path.insert(0, R); from agentssembler import cli
+        import argparse
+        files = {"reports/06_evidence.md": 1, "reports/07_group.md": 1, "state/06_evidence.done": 1, "state/07_group.done": 1, "state/hic_density.json": 1, "state/order_bonus.json": 1,
+                 "reports/05_hic_chains.md": 0, "state/05_hic_chains.done": 0, "state/length_scale.json": 0}
+        with tempfile.TemporaryDirectory() as w:
+            for d in ("state", "decisions", "reports"): os.makedirs(f"{w}/{d}")
+            open(f"{w}/config.yaml", "w").write("sample: s\n")
+            for f in files: open(f"{w}/{f}", "w").write(f)
+            cli.cmd_reset(argparse.Namespace(work=w, stage="06_evidence", remap=False, keepDecision=False))
+            arch, = glob.glob(f"{w}/archive/*")
+            for f, gone in files.items():
+                self.assertEqual((os.path.exists(f"{w}/{f}"), os.path.exists(f"{arch}/{f}")), (not gone, bool(gone)), f)
+                self.assertEqual(open(f"{arch if gone else w}/{f}").read(), f)
     def test_provenance_recorded(self):
         """The code version is found from git, else from a stamp file in a copy without .git (HPC upload), else 'unknown';
         reset and init append to state/versions.tsv, and status shows each finished stage's commit."""

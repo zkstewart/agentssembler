@@ -383,6 +383,67 @@ def edits_in(a, q0, q1):
         q += m
     return c
 
+def off_gaps(x, y, F):
+    '''alignment y of a read to a place of the build (x: as minimap2 gave it) in its parts between the open gaps of that place: [(part, the gap on its left, on its right)], a gap by name and first base.
+    minimap2 lays a read straight over the 100 N of a gap. The N, and what the read has there more or less than they stand for, say nothing of the place: such an indel is taken off within 100 bp of the N too, for a few chance bases can stand between.'''
+    N = [ (x.ts + m.start(), x.ts + m.end()) for m in re.finditer("N{10,}", F.get(x.t, x.ts, x.te)) ]; out, q, t, ops, left = [], y.qs, x.ts, [], None
+    def beside(u, v):
+        m = re.search("N{10,}", F.get(x.t, u, v)); return (x.t, max(0, u) + m.start()) if m else None
+    def part(ops, l, r):
+        for at in (0, -1)[l is None:1 + (r is not None)]:         # the end or ends at a gap
+            v = ops[::-1] if at else ops; far, cut = 0, 0
+            for i, (k, op, *_) in enumerate(v):
+                if op in "ID" and (i == 0 or k >= 50): cut = i + 1
+                far += k * (op in "=X")
+                if far > 100: break
+            ops = v[cut:][::-1] if at else v[cut:]
+        if ops:
+            a, b = ops[0], ops[-1]; z = y._replace(qs=a[2], ts=a[3], qe=b[2] + b[0] * (b[1] in "=XI"), te=b[3] + b[0] * (b[1] in "=XD"), cigar=[ o[:2] for o in ops ])
+            if z.qe - z.qs >= 500: out.append((z, l, r))
+    for k, op in y.cigar:
+        while k:
+            n0, n1 = N[0] if N else (x.te + 1, 0); inside = op != "I" and t >= n0; m = k if op == "I" else min(k, (n1 if inside else n0) - t)
+            if not inside: ops.append((m, op, q, t))
+            elif ops or left != (x.t, n0): part(ops, left, (x.t, n0)); ops, left = [], (x.t, n0)
+            q += m * (op in "=XI"); t += m * (op in "=XD"); k -= m
+            if N and t >= n1: N.pop(0)
+    part(ops, left, None)
+    return [ (z, l or beside(z.ts - SHORT, z.ts), r or beside(z.te, z.te + SHORT)) for z, l, r in out ]
+
+def nowhere_else(seqs, closed, own, assembly, mm2, preset, tmp, threads=1):
+    '''the reads that belong at this gap, whatever their MAPQ: {read: edits by which the best other place in the build is worse}. MAPQ says how near the second place is to the first in the build as it
+    stands, where a read across an open gap has only its parts to show. Here the read is laid whole on the gap as it would be closed (closed: the sequences to try), or on a flank as it stands (own: (scaffold,
+    first base, end) of the gap with its flanks), and against every other place of the build: homologs, other chromosomes, unplaced sequence. It belongs here if every other place costs more than MARGIN
+    edits more, unaligned bases counted. Bases that hang over a gap or an end are not held against any place, nor is what a read has in the gap where it lies on both sides of it (off_gaps): a homolog open at the
+    same place is judged by its flanks. A place that then holds under half of the read is none, unless it holds both sides of a gap. A read with far more errors than the others is left out: it breaks anywhere.'''
+    F = Fasta(assembly); f, g = os.path.join(tmp, "shut.fa"), os.path.join(tmp, "asked.fa"); open(f, "w").write("".join(f">N{i}\n{s}\n" for i, s in enumerate(closed))); open(g, "w").write("".join(f">{q}\n{s}\n" for q, s in seqs.items()))
+    C = { f"N{i}": len(s) for i, s in enumerate(closed) }; here, there = collections.defaultdict(list), collections.defaultdict(list)
+    opt = ("--eqx", "--secondary=yes", "-N", "20", "-p", "0.5", *LOCAL, "-t", str(threads))
+    for ref, extra in ((f, opt), (assembly, (*opt, "-I", "500M"))):      # in parts of 500 Mb: a third of the memory
+        for x in run_minimap2(mm2, preset, ref, g, extra):
+            n = len(seqs[x.q]); a, b = (x.qs, n - x.qe) if x.strand == "+" else (n - x.qe, x.qs); y = x._replace(qs=a, qe=n - b)     # as the read runs along the place
+            if ref is f: lo, hi = a > x.ts, b > C[x.t] - x.te
+            else: lo, hi = ("N" in w or len(w) < SHORT for w in (F.get(x.t, x.ts - SHORT, x.ts) if x.ts >= SHORT else "", F.get(x.t, x.te, x.te + SHORT)))
+            s0, s1 = (y.qs if lo else 0), (y.qe if hi else n)            # what of the read this place has to explain
+            if ref is f or x.t == own[0] and x.te > own[1] and x.ts < own[2]: here[x.q].append((y, n, s0, s1))
+            else: there[x.q] += [ ((z, n, s0 if z.qs == y.qs else z.qs, s1 if z.qe == y.qe else z.qe), l, r) for z, l, r in off_gaps(x, y, F) ]
+    turn = lambda y, n, u, v: (u, v) if y.strand == "+" else (n - v, n - u)
+    def cost(y, n, u, v):       # u, v on the read as it is given
+        u, v = turn(y, n, u, v); return edits_in(y, u, v) + (v - u) - max(0, min(v, y.qe) - max(u, y.qs))
+    out = {}; rate = { q: edits(y) / (y.qe - y.qs) for q in here for y in [max((v[0] for v in here[q] + [ r[0] for r in there[q] ]), key=lambda y: y.qe - y.qs)] }; poor = 0.02 + 2 * statistics.median(rate.values()) if rate else 0
+    for q, H in here.items():
+        if rate[q] > poor: continue
+        n = len(seqs[q]); best = None; R = there[q]
+        places = [ (r,) for r, *_ in R ] + [ (r, (z[0], n, max(z[2], r[3]), z[3])) for r, _, g in R for z, k, _ in R if g and g == k and r[0].strand == z[0].strand and r[2] < z[2] and r[3] < z[3] ]     # the last: both sides of one gap
+        for h in H:
+            least = n; a, b = turn(h[0], n, *h[2:])
+            for v in places:
+                V = [ (r[0], max(a, c), min(b, d)) for r in v for c, d in [turn(r[0], n, *r[2:])] ]; V = [ z for z in V if z[1] < z[2] ]
+                if len(V) == 2 or V and V[0][2] - V[0][1] >= n / 2: least = min(least, sum(cost(y, n, c, d) - cost(h[0], n, c, d) for y, c, d in V))
+            if h[3] - h[2] >= n / 2: best = least if best is None else max(best, least)
+        if best is not None and best > MARGIN: out[q] = best
+    return out
+
 def of_homolog(seqs, rate, homolog, mm2, preset, tmp, threads=1):
     '''the reads that lie on a homologous scaffold from end to end, with the errors they have here (rate): the other haplotype's. Where both share a stretch, and it is masked on the homolog for the
     mapping, they come here and leave together where the stretch ends. homolog: (Fasta, the scaffolds)'''
@@ -422,6 +483,24 @@ def homologs(F, sc):
     '''the scaffolds of F that are another haplotype of sc, by name (chr_h1, chr_h2), for of_homolog and longer_homolog: (F, names)'''
     v = [ n for n in F.idx if n != sc and "_h" in n and n.rsplit("_h", 1)[0] == sc.rsplit("_h", 1)[0] ] if F else []
     return (F, v) if F else None
+
+def open_homologs(closed, j0, j1, homolog, mm2, tmp, far=200000, near=20000):
+    '''the homologous scaffolds that are open at the place [j0, j1) of the closed sequence: nowhere do the 10 kb before it and the 10 kb after it follow each other within `far` with no gap between, and a gap
+    or the scaffold's end lies within `near` of what the homolog has of the flanks (anywhere on it, if it has nothing of them). The reads of such a haplotype have no place of their own, or only its flanks, so nowhere_else cannot tell that they do not
+    belong here. A homolog that is whole, but built otherwise there (an inversion, another satellite), keeps its reads and is not listed'''
+    if not homolog: return []
+    F, names = homolog; f, g = os.path.join(tmp, "sides.fa"), os.path.join(tmp, "homolog.fa"); Q = {"L": closed[max(0, j0 - 10000):j0], "R": closed[j1:j1 + 10000], "l": closed[:j0], "r": closed[j1:]}; H = collections.defaultdict(lambda: ([], [])); at = collections.defaultdict(list)
+    open(f, "w").write("".join(f">{k}\n{s}\n" for k, s in Q.items()))
+    with open(g, "w") as fh:
+        for n in names: fh.write(f">{n}\n{F.get(n)}\n")
+    for x in run_minimap2(mm2, "asm20", g, f, ("--secondary=yes", "-N", "50", "-p", "0.3")):
+        if x.qe - x.qs < 3000: continue
+        at[x.t].append((x.ts, x.te))
+        if x.q == "L" and x.qe >= len(Q["L"]) - 1000 or x.q == "R" and x.qs <= 1000: H[x.t, x.strand][x.q == "R"].append(x)
+    def whole(a, b, st):
+        s, e = (a.te, b.ts) if st == "+" else (b.te, a.ts); return -far <= e - s <= far and (a.ts < b.ts) == (st == "+") and "N" * 10 not in F.get(a.t, min(s, e), max(s, e))
+    held = { n for (n, st), (A, B) in H.items() if any(whole(a, b, st) for a in A for b in B) }
+    return [ n for n in names if n not in held and (any(s < near or e > F.idx[n][0] - near or "N" * 10 in F.get(n, s - near, e + near) for s, e in at[n]) if at[n] else "N" * 10 in F.get(n)) ]
 
 def reads_against(closed, j0, j1, near, mm2, preset, tmp, threads=1, also=(), homolog=None):
     '''near: {read: sequence}, every read with an alignment beside the gap, crossing or not, of whatever haplotype. If units are missing from the closed sequence, some read runs over
