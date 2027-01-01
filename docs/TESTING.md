@@ -391,7 +391,7 @@ A closure in or beside a repeat, or with another gap within about 50 kb, still n
 - **A build whose `count` orders changed, past stage 11,** or one with fewer restored arms, past stage 04.
 - **The homolog rule of the gap filling with more than two haplotypes.** It also needs scaffold names that end in `_hN`.
 - `cutfill.py`, one of the pass mark's two real sets, at all; `cut2.py` after c92901d. The last commit, 9eea54e, was run on the saved gaps and the array sets only: not on the cut-out places, nor on the finished builds, where the code before it closes 3 gaps at stage 13 on ten builds (1e7578c closed 9).
-- `raw_depth_early` on a real genome, and `place_cores` past the stage 10 pre-build.
+- `raw_depth_early` on a real genome. (`place_cores` has since gone to stage 15 on IP21: [0.3.45](#the-fourth-and-fifth-rounds-0345).)
 - The ready rows of the 07 report with real reads on another genome than IP21: the four builds of the package had an empty read mapping.
 - Ploidy above 2 beyond single scripts on 13Q010's saved tables; collapsed builds above ploidy 2 on made-up data only.
 - The ribosomal DNA search on plants other than citrus and soybean. Its motifs say nothing about animals.
@@ -414,6 +414,47 @@ What was changed, and why, is in [RECORD](RECORD.md#third-round-of-the-trials-is
   - **Alarms** of stages 07 to 11: the same, but for one more at stage 09, on neighbours joined by a short graph link.
   - It shows that the version runs whole and changes nothing it should not. Its rules for faint chains (98), for chains taken out by hand (104) and for `joint` (102) had nothing to act on here.
 - **Not run:** joint grouping on a second genome above ploidy 2; the new cutting on 14Q044, IP21 and the four IrPhSD builds. Row 107 of the log (a direct link taken before the path that the reads prefer) is open.
+
+## The fourth and fifth rounds (0.3.45)
+
+What was changed, and why, is in [RECORD](RECORD.md#fourth-and-fifth-rounds-of-the-trials-issue-log-0345-2027-01). Four packages, each built by one agent, tested by one or two others and mended. The unit suite has 574 tests, and all pass.
+
+**Shared hubs at a fork (`place_cores: forks`),** stages 07 to 09 on the trial's four diploids, from the trial's shared start and from the best-effort build's. Neighbours that the best-effort build has too, before and after:
+
+| Methods | Trial start (of 663) | Best start (of 678) |
+|---|---|---|
+| joint, count | 449, 479 | 468, 508 |
+| joint, search | 437, 467 | 458, 498 |
+| cluster, count | 373, 395 | 376, 402 |
+| cluster, search | 366, 387 | 373, 398 |
+
+- The 18 chains it shares in these runs are all in the right groups, and no neighbour that was right is lost.
+- **Costs:** with `cluster` about 4 Mb more wrong sequence that nothing flags (4.4 with `count`, 3.8 with `search`); with `joint` less (0.4 to 0.6 with `count`, 16 to 20 with `search`). Chains flagged without a fault rise by 19 with joint and count. A few chains come out worse, among them one of 388 kb on IP21, held by its link to a shared one.
+- Compare such runs in one Python environment only: another numpy changed the order's confidence, and with it which chains pass the limit.
+
+**The rule on and off, with reads, from stage 07 to 15:** IP21, a collapsed diploid, `joint` and `count`, no edit after stage 06.
+
+| | off | on |
+|---|---|---|
+| On scaffolds, Mb | 636.3 | 638.5 |
+| Gaps | 23 | 22 |
+| Gene copies short, of 5,610 | 323 | 309 |
+| Telomeric ends, of 36 | 26 | 26 |
+| Written twice at a gap | 3 places, 235 kb | the same 3 |
+| Joins that lose or repeat bases | 16 of 552 | 17 of 568 |
+
+Five chains are shared, each on the two haplotypes of one chromosome. The joins come from chains made by 0.3.42, before exact joins.
+
+**The arm of a bubble (110):** between three passes of 13Q010 on the same reads the first path changes at 2, 1 and 3 of 30 or 31 junctions; under the old rule at 10, 8 and 9. Arms 10 to 49 bases apart changed in 0 of 29 path pairs, those 4 to 9 apart in 3 of 36, those 1 apart in 16 of 119: hence the limit of 10. **Not mended:** where another junction can take the same arm, the seams still decide (10 of 21 junctions with rivals on 14Q044, 0 of 46 on 13Q010), so chance still does too.
+
+**`gap_consensus.py`, false closures of made-up gaps, before and after:** 223 and 223 of 816, 18 and 18 of 720, 9 and 9 of 288; right ones 131 and 134, 190 and 215, 73 and 88. On 27 sites cut into 13Q010 none is false, and 3 are closed right instead of 1. The sets were built to be hard, so 223 of 816 is no rate for real builds.
+
+**Two real genomes from stage 05 to 15** (ba06e3d; after it only documents changed, and `reset`), with the breaks of the trial's shared start and no other edit:
+
+- **13Q010,** a triploid, `cluster` and `count`, beside 0.3.44: 3 h 18 min on 24 cpus, 12.0 GB. The same groups and order, 27 scaffolds, 938.4 Mb, 36 gaps, 48 of 54 telomeric ends, 59 of 8,415 gene copies short, and the same one join of 1,194 that cannot be told. At D04 `join_skips.py` names two joins, 5,325 and 1,811 bp short; both had been found by hand and proved by raw reads. `ring_chains.tsv` names one chain, which a check of the curated build had just shown to stand in the wrong place. It also lists ten stretches that stand twice at gaps (six before), that ring among them, and 161 unplaced unitigs that look like an organelle.
+- **IP21,** `joint` and `count`, beside the run above with the rule on: 5 h 58 min, 14.3 GB. The final AGP is the same line for line, so the fifth round changed no sequence here; it adds the lists of arms and organelles.
+
+**Not run:** the new ranking of arms on a build where it changes a large insert, past stage 08; the second round of `gap_consensus.py` on a real gap that it closes, past stage 13; ploidy 4 and above.
 
 ## What the regressions do not show
 
